@@ -138,7 +138,7 @@ def test_the_dialog_says_what_it_looks_for_then_shows_two_cards_per_topic_at_the
 @node
 def test_a_result_from_earlier_shows_at_once_and_the_full_plan_takes_the_chat_s_topics(tmp_path):
     out = run(tmp_path, """
-  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT, weeks: [6, 7] }) });
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT, weeks: [6, 7], chat: true }) });
   spy("quick_videos", { ok: false });
   await St.qv.open("c1", { weeks: [6, 7], chat: ["Second-order RLC circuits", "RLC natural response"], focus: "Midterm" });
   out.searched = called("quick_videos").length;
@@ -151,7 +151,7 @@ def test_a_result_from_earlier_shows_at_once_and_the_full_plan_takes_the_chat_s_
   out.more = called("quick_videos_plan").slice(-1)[0];
 """)
     assert out["searched"] == 0 and "RL Circuits - Inductors & Resistors" in out["text"]
-    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "weeks": "6,7",
+    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "", "weeks": "6,7",
                            "topics": "Second-order RLC circuits, RLC natural response"}
     assert out["closed"] == ""
     assert out["more"] == ["c1", [7], None, ["Capacitor switching and discharge"]]
@@ -197,6 +197,90 @@ def test_a_failed_or_stopped_video_plan_offers_quick_videos_for_its_weeks(tmp_pa
     assert btn in out["error"] and "Quick videos for these weeks" in out["error"] and "servers had a problem" in out["error"]
     assert btn in out["paused"] and btn not in out["sheet"]
     assert out["asked"] == [["c1", [1, 6, 7], None, None]]
+
+
+@node
+def test_a_failed_plan_offers_quick_videos_only_when_its_weeks_have_topics(tmp_path):
+    out = run(tmp_path, """
+  await St.qv.weeks("c1"); await tick();                                 // weeks 6 and 7 have topics, 8 (the midterm) not
+  const p = (weeks, extra = {}) => St.planStateNotice({ id: "p", course_id: "c1", status: "error", error: "ChatGPT: HTTP 500",
+    scope: { kind: "videos", weeks, focus: "", ...extra } });
+  out.exam = p([8]); out.some = p([7, 8]); out.none = p([]);
+  out.keyed = p([6, 7], { focus: "Midterm", focus_key: "midterm:1" });
+  let asked = null; A["plan-new"] = (el) => { asked = { ...el.dataset }; };
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT, weeks: [6, 7] }) });
+  A["qv-open"]({ dataset: { cid: "c1", weeks: "6,7", focus: "Midterm", key: "midterm:1" } }); await tick();
+  A["qv-plan"](); out.plan = asked;
+""")
+    assert 'data-act="qv-open"' not in out["exam"] and "servers had a problem" in out["exam"]
+    assert 'data-act="qv-open" data-cid="c1" data-weeks="7,8"' in out["some"]
+    assert 'data-act="qv-open" data-cid="c1" data-weeks=""' in out["none"]          # (no weeks: this week's)
+    assert 'data-weeks="6,7" data-focus="Midterm" data-key="midterm:1"' in out["keyed"]
+    # the assessment's key goes on to the full plan (two of one name are two)
+    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "midterm:1", "weeks": "6,7",
+                           "topics": ""}
+
+
+@node
+def test_the_chat_s_topics_that_could_not_be_searched_leave_the_dialog_to_the_weeks(tmp_path):
+    out = run(tmp_path, """
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT, chat: false }) });     // (none of them usable)
+  await St.qv.open("c1", { weeks: [7], chat: ["$x^2$"] });
+  out.text = text(overlay());
+  let asked = null; A["plan-new"] = (el) => { asked = { ...el.dataset }; };
+  A["qv-plan"](); out.plan = asked;
+""")
+    assert out["text"].startswith("Quick videos EEE 215 · Week 7") and "topics from the chat" not in out["text"]
+    assert out["plan"]["topics"] == ""
+
+
+@node
+def test_play_all_plays_only_the_cards_shown(tmp_path):
+    out = run(tmp_path, """
+  const BAD = { id: "UC" + "b".repeat(22), name: "Clickbait Tutors" };
+  const other = { ...CARD("Other000001", "RLC natural response", 120, "the natural response"), channel: BAD.name, channel_id: BAD.id };
+  const result = { ...RESULT, topics: [RESULT.topics[0], { ...RESULT.topics[1], cards: [other] }],
+    playlist: "https://www.youtube.com/watch_videos?video_ids=RR0sQeDAxgk,OJ_Cp84to7E,Other000001" };
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result }) });
+  await St.qv.open("c1", { weeks: [7] });
+  const play = () => (overlay().match(/data-url="(https:\\/\\/www\\.youtube\\.com\\/watch_videos[^"]*)"/) || [])[1] || "";
+  out.before = play();
+  // "Never show this channel" from the card's menu: the dialog is drawn again without it
+  spy("yt_channel_set", { ok: true, prefs: { lang: "en", allow: [], block: [BAD] } });
+  await A["yt-ch"]({ dataset: { ch: JSON.stringify(BAD), which: "block" } }); await tick();
+  out.after = play(); out.shown = overlay().includes("Other000001");
+  // one card left: nothing to play one after another (the result's own playlist still had three)
+  const one = { ...result, topics: [{ ...RESULT.topics[0], cards: [{ ...RESULT.topics[0].cards[0], channel_id: "UC" + "c".repeat(22) }] }, result.topics[1]] };
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: one }) });
+  await St.qv.open("c1", { weeks: [7] }); out.one = play();
+""")
+    assert out["before"] == "https://www.youtube.com/watch_videos?video_ids=RR0sQeDAxgk,OJ_Cp84to7E,Other000001"
+    assert out["after"] == "https://www.youtube.com/watch_videos?video_ids=RR0sQeDAxgk,OJ_Cp84to7E"
+    assert out["shown"] is False and out["one"] == ""
+
+
+@node
+def test_the_full_plan_for_a_week_is_for_that_week_not_the_next_exam(tmp_path):
+    out = run(tmp_path, """
+  const FINAL = { key: "final:0", kind: "final", name: "Final Exam", week: 16, weeks: [9, 10, 11], ahead: true, los: [3, 4], sources: [] };
+  const W = (no) => ({ no, topic: "T" + no, current: no === 7, past: no < 7, exam: false, start: "x", missing: [], todo_days: [],
+    files: 1, files_ready: 1, lectures: 1, lectures_done: 1, days: [] });
+  spy("plan_options", { ok: true, model: "sonnet", ai: { available: true, can_plans: true }, assessments: [FINAL], general: [], weeks: [6, 7, 8].map(W) });
+  spy("plan_estimate", { ok: true, estimate: null });
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT }) });
+  const picked = () => (overlay().match(/class="pd-pick on" data-act="pd-assess" data-i="(-?\\d+)"/) || [])[1];
+  await St.qv.open("c1", { weeks: [7] });
+  A["qv-plan"](); await tick();
+  out.week = picked();
+  // with no weeks (the course's "Video plan"): still the next exam
+  St.closeModal(); await A["plan-new"]({ dataset: { id: "c1" } }); await tick();
+  out.none = picked();
+  // with the exam asked for: that exam, with the weeks asked for
+  St.closeModal(); await A["plan-new"]({ dataset: { id: "c1", kind: "videos", focus: "Final Exam", key: "final:0", weeks: "7" } }); await tick();
+  out.exam = picked();
+""")
+    assert out["week"] == "-1"                     # "Just these weeks", not "for Final Exam"
+    assert out["none"] == "0" and out["exam"] == "0"
 
 
 @node

@@ -35,18 +35,20 @@
   const SOURCE = () => ({ sheet: t("from your cheatsheet"), chat: t("from the chat"), syllabus: t("from the syllabus") });
 
   // ------------------------------------------------------------------ the dialog
-  // o: { weeks: [n], chat: ["topic"], only: ["title"], focus: "Quiz 2" (an assessment's name, for the full plan) }
+  // o: { weeks: [n], chat: ["topic"], only: ["title"], focus: "Quiz 2" (an assessment's name, for the full plan),
+  //      key: its key (two of one name are two) }
   async function open(cid, o = {}) {
     if (!cid) return;
     const me = ++Q.seq;
     Q.cur = { cid, weeks: (o.weeks || []).map(Number).filter(Boolean), chat: o.chat && o.chat.length ? o.chat.map(String) : null,
-      only: o.only || null, focus: o.focus || "", plan: null, result: null, error: "", busy: true, step: null, token: "qv" + me };
+      only: o.only || null, focus: o.focus || "", key: o.key || "", plan: null, result: null, error: "", busy: true, step: null, token: "qv" + me };
     draw();
     const args = [cid, Q.cur.weeks, Q.cur.chat, Q.cur.only];
     const p = await call("quick_videos_plan", ...args);
     if (me !== Q.seq || !isOpen()) return;              // (another click since, or the dialog was closed)
     if (!p.ok) { Object.assign(Q.cur, { busy: false, error: p.error || t("Something went wrong") }); draw(); return; }
-    Object.assign(Q.cur, { plan: p.quick, weeks: p.quick.weeks, result: p.quick.result, busy: !p.quick.result && p.quick.topics.length > 0 });
+    // (none of the chat's topics could be searched: the weeks' own topics, and the dialog says so)
+    Object.assign(Q.cur, { plan: p.quick, weeks: p.quick.weeks, chat: p.quick.chat ? Q.cur.chat : null, result: p.quick.result, busy: !p.quick.result && p.quick.topics.length > 0 });
     draw();
     if (!Q.cur.busy) return;
     const r = await call("quick_videos", ...args, Q.cur.token);
@@ -65,10 +67,13 @@
     else if (!p.topics.length) body = `<div class="note-sm">${I("info", "sm")}<span>${t("There is nothing to search for in these weeks: no cheatsheet topics and no syllabus topics (only exams, reviews or meetings).")}</span></div>`;
     else if (q.busy) body = busyHTML(q);
     else body = resultHTML(q);
+    // Play all: the cards shown (a channel blocked from a card's menu just now is left out, as in a plan's list)
+    const hidden = St.yt ? St.yt.hidden : () => false;
+    const ids = q.result ? [...new Set((q.result.topics || []).flatMap((x) => (x.cards || []).filter((it) => !hidden(it)).map((it) => it.video)))] : [];
     St.modal(`<div class="qv"><h2>${I("youtube")} ${t("Quick videos")}<span class="qv-for dim">${esc(head)}</span></h2>
       ${body}
       <div class="actions">${planBtn(q)}<span class="spacer"></span>
-        ${q.result && q.result.playlist ? `<button class="btn" data-act="url" data-url="${esc(q.result.playlist)}" title="${esc(t("Opens them on YouTube as one playlist, in this order (from the start of each video)"))}">${I("play", "sm")} ${t("Play all on YouTube")}</button>` : ""}
+        ${ids.length > 1 ? `<button class="btn" data-act="url" data-url="${esc("https://www.youtube.com/watch_videos?video_ids=" + ids.slice(0, 50).join(","))}" title="${esc(t("Opens them on YouTube as one playlist, in this order (from the start of each video)"))}">${I("play", "sm")} ${t("Play all on YouTube")}</button>` : ""}
         <button class="btn primary" data-act="modal-close">${t("Close")}</button></div></div>`);
   }
   function busyHTML(q) {
@@ -138,7 +143,10 @@
     planAction: (p) => {
       const sc = p.scope || {};
       if (sc.kind && sc.kind !== "videos") return null;
-      return { label: t("Quick videos for these weeks"), icon: "youtube", act: "qv-open", data: { cid: p.course_id, weeks: (sc.weeks || []).join(","), focus: sc.focus || "" } };
+      // none of its weeks has a topic to search (exam or meeting weeks); no weeks: Quick videos takes this one
+      const have = weeksOf(p.course_id), ws = sc.weeks || [];
+      if (have && ws.length && !ws.some((n) => have[String(n)])) return null;
+      return { label: t("Quick videos for these weeks"), icon: "youtube", act: "qv-open", data: { cid: p.course_id, weeks: ws.join(","), focus: sc.focus || "", key: sc.focus_key || "" } };
     },
   };
   St.onEvents["quick-videos"] = (e) => {
@@ -151,15 +159,15 @@
   const ytChannel = A["yt-ch"];         // youtube.js: a channel preferred or blocked from a card's ⋯ menu shows at once
   Object.assign(A, {
     "yt-ch": async (el) => { await (ytChannel && ytChannel(el)); if (isOpen() && !Q.cur.busy) draw(); },
-    "qv-open": (el) => open(el.dataset.cid || el.dataset.id, { weeks: (el.dataset.weeks || "").split(",").map(Number).filter(Boolean), focus: el.dataset.focus || "" }),
+    "qv-open": (el) => open(el.dataset.cid || el.dataset.id, { weeks: (el.dataset.weeks || "").split(",").map(Number).filter(Boolean), focus: el.dataset.focus || "", key: el.dataset.key || "" }),
     "qv-pick": (el) => { Q.pick = null; const cid = el.dataset.id; if (weeksOf(cid)) pickDialog(cid); else load(cid).then(() => pickDialog(cid)); },
     "qv-wk": (el) => { if (!Q.pick) return; const no = +el.dataset.no; Q.pick.sel.has(no) ? Q.pick.sel.delete(no) : Q.pick.sel.add(no); pickDialog(Q.pick.cid); },
     "qv-go": () => { if (Q.pick && Q.pick.sel.size) open(Q.pick.cid, { weeks: [...Q.pick.sel].sort((a, b) => a - b) }); },
-    "qv-more": (el) => { const q = Q.cur; if (q) open(q.cid, { weeks: q.weeks, only: [el.dataset.title], focus: q.focus }); },
+    "qv-more": (el) => { const q = Q.cur; if (q) open(q.cid, { weeks: q.weeks, only: [el.dataset.title], focus: q.focus, key: q.key }); },
     "qv-plan": () => {
       const q = Q.cur; if (!q) return;
       St.closeModal();
-      A["plan-new"]({ dataset: { id: q.cid, kind: "videos", focus: q.focus || "", weeks: (q.weeks || []).join(","), topics: (q.chat || []).join(", ") } });
+      A["plan-new"]({ dataset: { id: q.cid, kind: "videos", focus: q.focus || "", key: q.key || "", weeks: (q.weeks || []).join(","), topics: (q.chat || []).join(", ") } });
     },
   });
 
