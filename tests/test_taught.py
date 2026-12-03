@@ -1,0 +1,349 @@
+"""What was taught (4.3, taught.py): each lecture's screens matched to the pages of the course's files without AI,
+kept as runs of screens on nearby pages; made in the background (below normal priority, never while a lecture is
+transcribed, again when the files or the screens change); shown on the lecture page ("Taught from Week02 pp.1–4"),
+in the Exam room (how far class got before it, the files of its weeks not seen in the recorded part, the class days
+recorded only in part, the scope said in class) and in Export for AI chat. Every course, page and phrase here is made
+up."""
+
+import datetime as dt
+import types
+
+import pytest
+
+from studia import alerts, store, taught
+from studia.config import Settings
+from studia.domain import Course, Recording, Segment, Transcript
+from studia.library import Library
+from studia.slides import Slide
+
+# three weeks of made-up lecture notes, each page with words of its own
+PAGES = {
+    "w1": ["Vectors have magnitude and direction; components along perpendicular axes",
+           "The dot product gives projections, angles between vectors and orthogonality tests",
+           "Cross product: area of the parallelogram, right hand rule, torque about an axis",
+           "Unit vectors normalise a direction; scaling keeps orientation unchanged"],
+    "w2": ["Kinematics: displacement, velocity and acceleration as derivatives of position",
+           "Projectile motion splits horizontal uniform motion from vertical free fall",
+           "Relative velocity between reference frames moving at constant speed",
+           "Circular motion: centripetal acceleration points toward the centre of curvature",
+           "Graphs of velocity against time: slopes and enclosed areas explained"],
+    "w3": ["Newton laws: inertia, force equals mass times acceleration, action reaction pairs",
+           "Free body diagrams isolate one object and every external force acting on it",
+           "Friction opposes sliding; static and kinetic coefficients bound the tangential force"],
+}
+TITLES = {"w1": "Week01_Notes", "w2": "Week02_Notes", "w3": "Week03_Notes"}
+
+
+def _res(rid, title):
+    return types.SimpleNamespace(id=rid, title=title, file_name=f"{title}.pdf", kind="resource", ext="pdf",
+                                 url=f"https://l/{rid}", download_url=f"https://l/{rid}?dl")
+
+
+def _unit(uid, pos, title, start, resources):
+    s = dt.date.fromisoformat(start)
+    return types.SimpleNamespace(id=uid, position=pos, title=title, start=s, end=s + dt.timedelta(days=6), readings="",
+                                 resources=resources)
+
+
+@pytest.fixture
+def lib(tmp_path):
+    lib = Library(tmp_path / "lib.db")
+    lib.upsert_courses([Course(id="c", title="t", code="PHYS 101", name="Mechanics")])
+    starts = {"w1": "2026-09-21", "w2": "2026-09-28", "w3": "2026-10-05"}
+    lib.merge_units("c", [_unit(f"u{i}", i, f"Topic {i}", starts[rid], [_res(rid, TITLES[rid])])
+                          for i, rid in enumerate(PAGES, 1)], first_sync=True)
+    for rid, pages in PAGES.items():
+        f = tmp_path / f"{rid}.pdf"
+        f.write_bytes(b"%PDF-1.4")
+        lib.set_material_file(rid, str(f), 8, "u")
+        lib.set_material_text(rid, pages)
+    return lib
+
+
+def _lecture(lib, did, start, minutes, screens, kind_name="Lecture"):
+    """A transcribed recording with its screens: [(title, text, shown at, until)] numbered 1, 2, …"""
+    rec = Recording(delivery_id=did, course_id="c", folder_id="f", folder_path="", name=f"{kind_name} {did}",
+                    start=start, duration_s=minutes * 60, viewer_url=f"https://v/{did}")
+    lib.merge_recordings("c", [rec], first_sync=True)
+    t = Transcript(delivery_id=did, segments=[Segment(0, 5, "Let us begin.", "en", 0.9)], duration_s=minutes * 60,
+                   speech_s=5, language_seconds={"en": 5}, model="m", device="cpu", engine_version="t",
+                   created_at=start.isoformat())
+    lib.save_transcript(t, store.save_transcript(t))
+    lib.set_status(did, "done")
+    store.save_slides(did, [Slide(i, a, b, f"slides/{did}-{i}.jpg") for i, (_, _, a, b) in enumerate(screens, 1)])
+    store.save_screens(did, {"v": 1, "made": f"{start:%Y-%m-%dT%H:%M:%S}", "times": "exact", "powerpoint": True,
+                             "screens": {str(i): {"title": title, "text": text, "from": "powerpoint"}
+                                         for i, (title, text, _, _) in enumerate(screens, 1)}})
+    return rec
+
+
+def _shown(rid, *pages, start=0.0, each=300.0):
+    return [("", PAGES[rid][p - 1], start + k * each, start + (k + 1) * each) for k, p in enumerate(pages)]
+
+
+# ----------------------------------------------------------------------------- the matching
+def test_screens_land_on_their_pages_in_runs_and_a_lone_stray_is_dropped(lib):
+    stray = [("Exam rules", "Bring a calculator and your student card; phones stay in bags", 1500.0, 1600.0),
+             ("", "Cross product: area of the parallelogram and the right hand rule", 1600.0, 1700.0),   # (0.84)
+             ("", PAGES["w3"][1], 1700.0, 1800.0)]                                                      # (1.0)
+    _lecture(lib, "r1", dt.datetime(2026, 9, 30, 9, 0), 100, _shown("w2", 1, 2, 3, 2, 4) + stray)
+    doc = taught.map_recording(lib, "r1", "c")
+    assert doc["read"] == 8 and doc["matched"] == 7           # the exam-rules slide lands nowhere
+    runs = [(r["file"], r["first"], r["last"]) for r in doc["runs"]]
+    assert runs[0] == ("w2", 1, 4)                             # (going back a page stays in the run)
+    assert [p for _, p in doc["runs"][0]["shown"]] == [1, 2, 3, 2, 4]
+    assert doc["runs"][0]["t0"] == 0.0 and doc["runs"][0]["t1"] == 1500.0
+    # one screen alone on another file's page: kept only with that page's own words (PowerPoint's, a clean read)
+    assert runs[1:] == [("w3", 2, 2)]
+
+
+def test_runs_follow_the_lecturer_forward_and_back_but_not_far():
+    shows = [(i, i * 60.0, (i + 1) * 60.0) for i in range(1, 8)]
+    hits = {1: ("a", 2, 0.7), 2: ("a", 3, 0.6), 3: ("b", 5, 0.5), 4: ("a", 12, 0.6), 5: ("a", 13, 0.6),
+            6: ("a", 40, 0.95), 7: ("a", 41, 0.5)}
+    runs = taught.make_runs(shows, hits)
+    # pages 2-3, then a stray of file b (dropped), then 12-13 (forward within JUMP): one run; page 40 starts again
+    assert [(r["file"], r["first"], r["last"]) for r in runs] == [("a", 2, 13), ("a", 40, 41)]
+    assert "top" not in runs[0]
+
+
+def test_a_page_found_in_two_files_is_no_match(lib):
+    lib.set_material_text("w3", PAGES["w3"] + [PAGES["w1"][1]])     # the same page in week 3's notes
+    pages = taught.course_pages(lib, "c")
+    assert taught.best_page(pages, taught.grams(PAGES["w1"][1])) is None
+    hit = taught.best_page(pages, taught.grams(PAGES["w1"][2]))
+    assert hit[:2] == ("w1", 3) and hit[2] > 0.9
+
+
+def test_a_class_list_is_never_a_page(lib, tmp_path):
+    lib.merge_units("c", [_unit("u9", 9, "Results", "2026-10-12", [_res("g1", "Lab marks")])], first_sync=False)
+    f = tmp_path / "g1.pdf"
+    f.write_bytes(b"%PDF-1.4")
+    lib.set_material_file("g1", str(f), 8, "u")
+    lib.set_material_text("g1", [" ".join(f"2026{n:05d} vectors magnitude direction" for n in range(25))])
+    pages = taught.course_pages(lib, "c")
+    assert not any(k[0] == "g1" for k in pages.keys)
+
+
+def test_turkish_letters_fold_so_a_turkish_slide_finds_its_page():
+    assert taught.fold("OLASILIK Dağılımı İŞLEMLER") == "olasilik dagilimi islemler"
+    assert taught.grams("Işık") == taught.grams("isik")
+
+
+# ----------------------------------------------------------------------------- in the background
+def test_the_background_worker_maps_once_and_again_when_files_or_screens_change(lib, monkeypatch):
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 100, _shown("w1", 1, 2, 3))
+    _lecture(lib, "r2", dt.datetime(2026, 9, 30, 9, 0), 100, _shown("w2", 2, 3, 4))
+    svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: False))
+    w = taught.TaughtWorker(svc)
+    assert w.todo() == [("r2", "c"), ("r1", "c")]                   # newest first
+    for did, cid in w.todo():
+        w.make(did, cid)
+    assert taught.load("r1")["runs"][0]["file"] == "w1" and w.todo() == []
+    # a lecture's screens read again: its map next (poked first, then found by the look-round too)
+    store.save_screens("r1", {**store.load_screens("r1"), "made": "2026-12-01T10:00:00"})
+    w.poke("r1")
+    assert w.todo() == [("r1", "c")]
+    w.make("r1", "c")
+    # a course file downloaded again (its text read again): every lecture of the course again
+    lib.set_material_text("w3", PAGES["w3"] + ["Work and energy: kinetic energy theorem and power delivered"])
+    assert sorted(w.todo()) == [("r1", "c"), ("r2", "c")]
+
+
+def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(lib, monkeypatch):
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 100, _shown("w1", 1, 2, 3))
+    busy = {"now": True}
+    svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: busy["now"]))
+    w = taught.TaughtWorker(svc)
+    calm, waited = [], []
+    monkeypatch.setattr(taught, "_calm_thread", lambda: calm.append(1))
+
+    def wait(s):
+        waited.append(s)
+        if len(waited) == 3:
+            busy["now"] = False                                      # the queue empties
+        if taught.load("r1") is not None:
+            w._stop.set()
+        return w._stop.is_set()
+    monkeypatch.setattr(w._stop, "wait", wait)
+    w._run(0.0)
+    assert calm == [1]                                               # below normal priority, first thing
+    assert waited == [0.0, w.BUSY_S, w.BUSY_S, w.PACE_S]             # nothing done while busy
+    assert taught.load("r1") is not None
+
+
+# ----------------------------------------------------------------------------- the lecture page
+def test_the_lecture_page_says_which_file_and_pages_it_taught_from(lib):
+    from studia.views import day_detail
+
+    rec = _lecture(lib, "r1", dt.datetime(2026, 9, 30, 9, 0), 100, _shown("w2", 1, 2, 3, 4, start=120.0))
+    taught.save("r1", taught.map_recording(lib, "r1", "c"))
+    d = day_detail(lib, Settings(), rec.day_key, {})
+    assert [(x["id"], x["name"], x["first"], x["last"], x["part"]) for x in d["taught"]] == [("w2", "Week02_Notes", 1, 4, 1)]
+    assert d["taught"][0]["spans"][0]["from"] == "02:00" and d["taught"][0]["spans"][0]["to"] == "22:00"
+    assert taught.screen_pages("r1") == {1: ("w2", 1), 2: ("w2", 2), 3: ("w2", 3), 4: ("w2", 4)}
+    # no map yet (a lecture read before 4.3, not reached by the background yet): no chips
+    rec2 = _lecture(lib, "r2", dt.datetime(2026, 10, 7, 9, 0), 100, _shown("w3", 1, 2))
+    assert day_detail(lib, Settings(), rec2.day_key, {})["taught"] == []
+
+
+# ----------------------------------------------------------------------------- the Exam room
+def _course(lib, now):
+    from studia.views import course_detail
+
+    return course_detail(lib, Settings(), "c", [], now)
+
+
+MIDTERM = {"key": "midterm:1", "kind": "midterm", "no": 1, "name": "Midterm", "week": 4, "weeks": [1, 2, 3],
+           "weeks_from": "guessed", "guessed": [1, 2, 3], "covers": [], "sources": [], "files": [], "ahead": False}
+
+
+def _three_lectures(lib):
+    for did, day, rid, pages, minutes in (("r1", 23, "w1", (1, 2, 3, 4), 110), ("r2", 30, "w2", (1, 2, 3), 105),
+                                          ("r3", 2, "w2", (3, 4), 40)):
+        month = 9 if day > 20 else 10
+        _lecture(lib, did, dt.datetime(2026, month, day, 9, 0), minutes, _shown(rid, *pages))
+        taught.save(did, taught.map_recording(lib, did, "c"))
+
+
+def test_the_exam_room_says_how_far_class_got_and_what_it_did_not_show(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["reached"] == {"id": "w2", "name": "Week02_Notes", "page": 4, "pages": 5, "week": 2,
+                               "date": "2026-10-02", "day_key": "c|2026-10-02|lecture"}
+    assert part["last"] == {"date": "2026-10-02", "day_key": "c|2026-10-02|lecture", "mapped": True}
+    assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]    # (never "not examinable")
+    # 40 minutes on a course whose class days are usually 105-110: recorded only in part
+    assert part["short"] == [{"date": "2026-10-02", "day_key": "c|2026-10-02|lecture", "minutes": 40, "usual": 105}]
+    assert part["suggest"] == [1, 2]
+    # announced weeks are the lecturer's: no button; a quiz is held in a class: no button either
+    assert taught.exam_part(lib, Settings(), d, {**MIDTERM, "weeks_from": "announced"}, {"date": "2026-10-14"},
+                            now.date())["suggest"] is None
+    quiz = {**MIDTERM, "key": "quiz:1", "kind": "quiz", "name": "Quiz 1"}
+    assert taught.exam_part(lib, Settings(), d, quiz, {"date": "2026-10-14"}, now.date())["suggest"] is None
+
+
+def test_before_the_exam_it_counts_from_the_classes_so_far(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 9, 30, 18, 0)                          # the evening of the second class
+    d = _course(lib, now)
+    for w in d["weeks"]:                                           # (Wednesdays and Fridays, by the usual schedule)
+        w["classes"] = [{"date": x, "end": "11:00"} for x in ("2026-10-02", "2026-10-07", "2026-10-09")
+                        if w["start"] <= x <= w["end"]]
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["reached"]["page"] == 3 and part["reached"]["date"] == "2026-09-30"
+    assert part["left"] == 3 and part["suggest"] is None            # class isn't over before it: no button yet
+
+
+def test_the_scope_said_in_class_gives_its_weeks_with_the_page_reached(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    said = {"rel": "upto", "week": 0, "from_start": True, "kind": "midterm", "text": "Study everything up to today.",
+            "hl": [17, 28], "day_key": "c|2026-09-30|lecture", "part": 1, "t": 600.0, "ts": "10:00",
+            "date": "2026-09-30T09:10"}
+    d["alerts"] = {**d["alerts"], "scopes": [said]}
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    s = part["spoken"][0]
+    assert s["weeks"] == [1, 2] and s["reached"]["page"] == 3 and s["use"] is True
+    # "up to and including week 3", said twice that day: one line, the one that names the week
+    d["alerts"]["scopes"] = [said, {**said, "rel": "week", "week": 3, "text": "From week one up to week 3."}]
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert [(x["rel"], x["weeks"], x["use"]) for x in part["spoken"]] == [("upto", [1, 2], True), ("week", [1, 2, 3], False)]
+    # said about a quiz, or after the exam: not this midterm's
+    d["alerts"]["scopes"] = [{**said, "kind": "quiz"}, {**said, "date": "2026-10-16T09:00"}]
+    assert taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())["spoken"] == []
+    # only today's topics: that day's file's week
+    d["alerts"]["scopes"] = [{**said, "rel": "only", "kind": "midterm", "from_start": False}]
+    assert taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())["spoken"][0]["weeks"] == [2]
+
+
+def test_export_marks_each_screen_with_its_page_and_the_kit_says_taught_up_to(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    lines = taught.kit_lines(part, {"w2": "F2"})
+    assert lines[0].startswith("- Taught up to: F2 (Week02_Notes) p.4, as far as the recorded lectures show "
+                               "(class reached it on Fri 2 Oct).")
+    assert "may still have been taught" in lines[0]
+    assert lines[1] == "- Not seen in the recorded lectures yet: Week03_Notes."
+    assert taught.kit_lines(None, {}) == []
+
+
+def test_transcript_by_screen_names_the_page_each_screen_shows(lib):
+    from studia.course_export import Day, by_screen
+
+    rec = _lecture(lib, "r1", dt.datetime(2026, 9, 30, 9, 0), 30, _shown("w2", 1, 2, each=600.0))
+    t = Transcript(delivery_id="r1", segments=[Segment(10, 20, "Displacement first.", "en", 0.9),
+                                               Segment(700, 710, "Now projectiles.", "en", 0.9)],
+                   duration_s=1800, speech_s=20, language_seconds={"en": 20}, model="m", device="cpu",
+                   engine_version="t", created_at="2026-09-30T10:00:00")
+    shots = {"r1": [Slide(1, 0.0, 600.0, "s/1.jpg", "s1"), Slide(2, 600.0, 1200.0, "s/2.jpg", "s2")]}
+    day = Day(key=rec.day_key, date=rec.start.date(), kind="lecture", recs=[rec], done=["r1"], todo=[], parts=1,
+              duration_s=1800)
+    course = Course(id="c", title="t", code="PHYS 101", name="Mechanics")
+    md = by_screen(course, day, {"r1": t}, shots, {"s1": "a.jpg", "s2": "b.jpg"}, {("r1", 1): "F2 p.1"})
+    assert "## Part 1, screen 1 (00:00 to 10:00) (≈ F2 p.1)" in md
+    assert "## Part 1, screen 2 (10:00 to 20:00)\n" in md
+
+
+# ----------------------------------------------------------------------------- the scope said in class
+SCOPES = [
+    # English
+    ("The midterm covers everything from week one up to and including week 6.", "week", 6, True),
+    ("So the exam is from week one up to and included, week 5.", "week", 5, True),
+    ("Please study until the end of week seven for the midterm.", "week", 7, False),
+    ("For the quiz, study everything up to today.", "upto", 0, False),
+    ("The final exam includes this lecture too.", "upto", 0, False),
+    ("Today's topics are also included in the midterm.", "upto", 0, False),
+    ("Everything we have covered so far will be on the exam.", "upto", 0, False),
+    ("Study from the beginning up to now, there will be twenty questions.", "upto", 0, True),
+    ("The quiz next week will be on today's topics.", "only", 0, False),
+    # Turkish
+    ("Ara sınav bugüne kadar işlediğimiz konuları kapsıyor.", "upto", 0, False),
+    ("Sınavda bu derse kadar olan her şey var.", "upto", 0, False),
+    ("Quizde bugünkü konular da dahil.", "upto", 0, False),
+    ("Şu ana kadar gördüğümüz her şeyden sınavda sorumlusunuz.", "upto", 0, False),
+    ("Kısa sınav bugünkü konulardan olacak.", "only", 0, False),
+    ("Final 7. haftaya kadar olan konuları kapsar.", "week", 7, False),
+    ("Ara sınav ilk haftadan 6. haftanın sonuna kadar.", "week", 6, True),
+    ("Sınav baştan bugüne kadar olan konulardan.", "upto", 0, True),
+]
+
+
+@pytest.mark.parametrize("text,rel,week,from_start", SCOPES)
+def test_a_scope_said_in_class_is_heard_in_english_and_turkish(text, rel, week, from_start):
+    cue = alerts.scope_cue(text)
+    assert cue is not None, text
+    assert (cue["rel"], cue["week"], cue["from_start"]) == (rel, week, from_start)
+    a, b = cue["span"]
+    assert 0 <= a < b <= len(text)                                   # (its place in the text as said, to highlight)
+
+
+@pytest.mark.parametrize("text", [
+    "We have been doing circuits up to now. Next we start with electronics.",
+    "Any questions up to now? The quiz is next week.",
+    "Bugüne kadar anlaşıldı mı? Sınav haftaya.",
+    "Bugüne kadar çok konu işledik.",
+    "Today's lecture is about friction.",
+    "Read week 6 before the lab.",
+])
+def test_talk_about_the_class_itself_is_no_scope(text):
+    assert alerts.scope_cue(text) is None
+
+
+def test_the_heads_up_keeps_the_scopes_with_their_moment(lib):
+    rec = _lecture(lib, "r1", dt.datetime(2026, 10, 7, 9, 0), 100, _shown("w3", 1, 2))
+    t = Transcript(delivery_id="r1", segments=[
+        Segment(0, 8, "Good morning, today we finish Newton's laws.", "en", 0.9),
+        Segment(1200, 1210, "For the midterm, study everything up to today.", "en", 0.9),
+    ], duration_s=6000, speech_s=18, language_seconds={"en": 18}, model="m", device="cpu", engine_version="t",
+        created_at="2026-10-07T12:00:00")
+    lib.save_transcript(t, store.save_transcript(t))
+    found = alerts._find([rec], {"r1"}, [])
+    assert [(s["kind"], s["rel"], s["day_key"], s["ts"]) for s in found["scopes"]] == [("midterm", "upto", rec.day_key, "20:00")]
+    s = found["scopes"][0]
+    assert s["text"][s["hl"][0]:s["hl"][1]] == "up to today"
