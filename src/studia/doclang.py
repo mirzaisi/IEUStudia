@@ -119,6 +119,7 @@ WORDS_TR = {
     "stressed in class": "derste vurgulandı",
     "not heard in the recorded lectures": "kayıtlı derslerde geçmiyor",
     "the recording of {day} is incomplete": "{day} kaydı eksik",
+    "the lecture of {day} wasn't read in full": "{day} dersi tam okunmadı",
     # a practice quiz (quizzes.py)
     "{n} questions on {span}": "{span} konularından {n} soru",
     "for {name}": "{name} için",

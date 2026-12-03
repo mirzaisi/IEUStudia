@@ -138,3 +138,20 @@ out.text = M.copyText(parse("<ul><li>one $a$</li><li>two</li></ul>"));
     assert out["grown"] == [["start", "katex"], ["end", "katex"]]
     assert out["plain"]["prevented"] is False and out["plain"]["data"] == {}
     assert out["text"] == "one $a$\ntwo"
+
+
+@node
+def test_a_code_block_copied_with_a_formula_keeps_its_indentation_and_spaces(tmp_path):
+    """Review teach-3: the copy handler takes over for a selection with a formula; a code block in it is copied as it
+    is (its lines' indentation, runs of spaces), the text around it tidied as before."""
+    out = run(tmp_path, r"""
+const md = "Use $v=iR$   here:\n\n```python\ndef power(v, i):\n    if v > 0:\n        return v * i  # both\n    return 0\n```\n\nThen   **more** text.";
+out.copied = copy(parse(LSRender.md(md, {})));
+out.start = M.copyText(parse("<pre><code>        return v * i\n    return 0\n</code></pre>"));
+out.empty = M.copyText(parse("<p>a</p><pre><code></code></pre><p>b</p>"));
+""")
+    assert out["copied"]["prevented"] is True
+    assert out["copied"]["data"]["text/plain"] == ("Use $v=iR$ here:\n\ndef power(v, i):\n    if v > 0:\n"
+                                                   "        return v * i  # both\n    return 0\n\nThen more text.")
+    assert out["start"] == "        return v * i\n    return 0"        # a selection that starts in the code
+    assert out["empty"] == "a\n\nb"

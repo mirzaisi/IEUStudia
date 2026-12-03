@@ -53,8 +53,12 @@
     return { spec: { ...base, text }, title: short(text), rect: range.getBoundingClientRect() };
   }
 
-  // ---- the button: under the selection, or at the top right of the item the pointer is on
+  // ---- the button: under the selection (with its words), or, once the pointer rests on an item, a small round one
+  // beside the item's first line, outside it (over the margin or the column gap, never over the item's words)
+  const DOT = 22, WAIT = 400, LEAVE = 350;     // px; ms the pointer rests on an item first; ms to reach the button
   let pop = null, popFor = null, popSel = false;
+  let overItem = null, overTimer = 0, leaveTimer = 0;
+  const dialogOpen = () => !!document.querySelector(".backdrop");   // (the button never shows over a dialog)
   function button() {
     if (!pop) {
       pop = document.createElement("button");
@@ -64,45 +68,64 @@
     }
     pop.innerHTML = `${I("ai", "xs")}<span>${esc(t("Teach me this"))}</span>`;
     pop.title = t("A small chat teaches this from zero, from only the pages and lecture minutes it points to");
+    pop.dataset.tip = t("Teach me this");
     return pop;
   }
   function show(x, left, top, sel) {
     const b = button();
     popFor = x; popSel = !!sel; b.hidden = false;
-    const w = b.offsetWidth || 130;
+    b.classList.toggle("dot", !sel);
+    const w = b.offsetWidth || (sel ? 130 : DOT);
     b.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, left)) + "px";
     b.style.top = Math.max(8, top) + "px";
   }
   function hide() { if (pop) pop.hidden = true; popFor = null; popSel = false; }
+  function stopPointing() {
+    clearTimeout(overTimer); clearTimeout(leaveTimer);
+    overTimer = leaveTimer = 0; overItem = null;
+  }
   function onSelect(e) {
-    if (pop && e && e.target && pop.contains(e.target)) return;
+    if (dialogOpen()) { stopPointing(); hide(); return; }
+    if (pop && e && e.target && pop.contains(e.target)) return;      // (pressing the button itself)
     const x = fromSelection();
-    if (x) show(x, x.rect.left, x.rect.bottom + 6, true);
+    if (x) { stopPointing(); show(x, x.rect.left, x.rect.bottom + 6, true); }
     else if (popSel) hide();
   }
-  function onOver(e) {
-    if (popSel || !e.target || !e.target.closest) return;
-    if (pop && pop.contains(e.target)) return;
-    const item = e.target.closest(ITEMS);
-    if (!item) { if (popFor && !(e.target.closest(PLACES))) hide(); return; }
-    if (popFor && popFor.el === item) return;
+  function point(item) {
+    if (popSel || dialogOpen() || (item.isConnected === false)) return;
     const x = fromItem(item);
     if (!x) return;
     x.el = item;
     const r = item.getBoundingClientRect();
-    show(x, r.right - (button().offsetWidth || 130), r.top - 4, false);
+    if (r.right + 2 + DOT <= window.innerWidth - 8) show(x, r.right + 2, r.top + 1, false);
+    else show(x, r.right - DOT, r.top - DOT - 2, false);              // no room beside it: just above its right end
+  }
+  function onOver(e) {
+    if (dialogOpen()) { stopPointing(); if (popFor) hide(); return; }
+    if (popSel || !e.target || !e.target.closest) return;
+    if (pop && pop.contains(e.target)) { stopPointing(); return; }   // reached it: it stays where it is
+    const item = e.target.closest(ITEMS);
+    if (popFor && popFor.el && popFor.el === item) {                  // still (or back) on the item it is for
+      clearTimeout(leaveTimer); clearTimeout(overTimer); leaveTimer = overTimer = 0; overItem = null; return;
+    }
+    if (item && item === overItem) return;                            // resting on it: the timer runs
+    clearTimeout(overTimer); overTimer = 0; overItem = null;
+    if (popFor && !leaveTimer) leaveTimer = setTimeout(() => { leaveTimer = 0; if (!popSel) hide(); }, LEAVE);
+    if (!item) return;
+    overItem = item;
+    overTimer = setTimeout(() => { overTimer = 0; overItem = null; point(item); }, WAIT);
   }
   if (document.addEventListener) {
-    document.addEventListener("mouseup", () => setTimeout(onSelect, 0));
+    document.addEventListener("mouseup", (e) => setTimeout(() => onSelect(e), 0));
     document.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") onSelect(e); });
     document.addEventListener("mouseover", onOver);
-    document.addEventListener("scroll", hide, true);                 // (it would stay where the words were)
+    document.addEventListener("scroll", () => { stopPointing(); hide(); }, true);    // (it would stay where the words were)
   }
 
   // ---- the dialog: what it reads and what that costs, before anything is sent
   let going = false;
   async function open(x) {
-    hide();
+    stopPointing(); hide();
     if (!x || !x.spec) return;
     const ai = S.system.ai || {};
     if (!ai.available) { toast(t("Set up ChatGPT or Claude in Settings → AI first."), "info"); return; }

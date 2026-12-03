@@ -140,6 +140,45 @@ def test_a_cheatsheet_topic_brings_its_own_sources_and_nothing_cited_brings_the_
     assert none["how"] == "" and "No material was found for it" in none["system"]
 
 
+def test_a_teach_chat_takes_no_files_and_its_panel_says_what_it_reads(env):
+    """Review teach-4: a file added to a Teach me this chat would never be sent (its material is kept with it), so it
+    is refused with why, before it is sent to the app and when it arrives; "What this chat sees" gets what it reads."""
+    from studia import chatinputs
+
+    built = teach.build(env.lib, "c", "Ohm's law $v=iR$ [Week01.pdf p.3] as said in class [L2 P1 06:40]", [DAY1, DAY2])
+    env.lib.create_chat("tc", "c", {"days": built["days"], "focus": "teach",
+                                    "teach": {k: built[k] for k in ("system", "pictures", "sources", "how", "tokens")}},
+                        "haiku")
+    with pytest.raises(RuntimeError, match="can't take files"):
+        chatinputs.upload_check(env.svc, {"chat_id": "tc"}, "notes.pdf", 1000)
+    with pytest.raises(RuntimeError, match="can't take files"):
+        chatinputs.upload(env.svc, {"chat_id": "tc"}, "token", "notes.pdf")
+    got = chatinputs.inputs(env.svc, {"chat_id": "tc"})
+    assert got["focus"] == "teach" and got["uploads"] == [] and got["days"] == []
+    assert got["teach"]["how"] == "refs" and got["teach"]["pictures"] == 1
+    assert [s["label"] for s in got["teach"]["sources"]] == ["Week01.pdf, pages 2–4", "Lecture of Tue 20 Oct, part 1, 06:40"]
+    other = env.svc.create("c", [DAY1], model="haiku")              # any other chat: as before
+    assert chatinputs.upload_check(env.svc, {"chat_id": other["id"]}, "notes.pdf", 1000) == "pdf"
+    assert chatinputs.inputs(env.svc, {"chat_id": other["id"]})["teach"] is None
+
+
+def test_a_topic_selected_with_its_taught_in_line_keeps_its_lecture_minutes(env):
+    """Review teach-5: a selection over a cheatsheet topic that takes in its Taught in line cites the topic's pages
+    (its buttons' data-cite) and a lecture that doesn't resolve; the topic's own sources still go with them."""
+    facts = {"files": [{"ref": "F1", "id": "r1", "name": "Week01.pdf"}],
+             "lectures": [{"ref": "L1", "day_key": DAY1, "date": "2026-10-13"}]}
+    topic = {"id": "t1", "title": "Ohm", "sources": {"files": [{"ref": "F1", "pages": [3, 4]}],
+                                                    "lectures": [{"ref": "L1", "part": 2, "from": 300, "to": 500}]}}
+    quote = "1 Ohm's law\nTaught in [Week01.pdf p.3–4] · [lecture 13 Oct 2026, part 2, 5:00–8:20]\nRule Ohm v = iR"
+    b = teach.build(env.lib, "c", quote, topic=topic, facts=facts)
+    assert b["how"] == "refs" and b["days"] == [DAY1]
+    assert "[06:40] Day part 1 at 400" in b["system"]                    # the topic's lecture passage
+    assert "[Week01.pdf p.3]" in b["system"] and "[Week01.pdf p.4]" in b["system"]
+    assert [s["kind"] for s in b["sources"]] == ["page", "lecture"]
+    alone = teach.build(env.lib, "c", "Ohm's law", topic=topic, facts=facts)   # the topic alone: as before
+    assert alone["how"] == "topic" and "[06:40] Day part 1 at 400" in alone["system"]
+
+
 def test_teach_me_this_starts_its_own_small_chat_and_answers_at_once(env):
     big = env.svc.create("c", [DAY1, DAY2], model="sonnet")
     pre = env.svc.teach_preview({"text": "KVL [L2 P1 06:40] [Week01.pdf p.3]", "chat_id": big["id"]})

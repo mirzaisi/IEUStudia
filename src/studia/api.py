@@ -2792,10 +2792,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
     @safe
     def chat_upload_check(self, spec: Any, name: str, size: int) -> dict[str, Any]:
-        from . import chatfiles, chatinputs
+        from . import chatinputs
 
-        target = chatinputs.spec_of(self._s.chat, spec)["target"]
-        return {"ok": True, "kind": chatfiles.check(target, str(name or ""), int(size or 0))}
+        return {"ok": True, "kind": chatinputs.upload_check(self._s.chat, spec, str(name or ""), int(size or 0))}
 
     @safe
     def chat_upload_remove(self, spec: Any, upload_id: str) -> dict[str, Any]:
