@@ -729,8 +729,10 @@ def _screen_stem(part: int, index: int) -> str:
 
 
 def by_screen(course: Course, day: Day, trans: dict[str, Any], shots: dict[str, list[Any]],
-              names: dict[str, str]) -> str:
-    """What was said while each screen was shown, screen by screen (a screen shown again: each time on its own)."""
+              names: dict[str, str], pages: Optional[dict[tuple[str, int], str]] = None) -> str:
+    """What was said while each screen was shown, screen by screen (a screen shown again: each time on its own).
+    ``pages``: (recording, screen) → the course file's page it shows, "F3 p.18" (taught.py), after its heading."""
+    pages = pages or {}
     recs = sorted(day.recs, key=lambda r: r.start)
     lines = [f"# {course.code or course.name} · {long_date(day.date)} · {kind_label(day.kind)} · what was said on "
              "each screen", "",
@@ -771,8 +773,9 @@ def by_screen(course: Course, day: Day, trans: dict[str, Any], shots: dict[str, 
             again = s.index in seen
             seen.add(s.index)
             name = names.get(s.path, "")
+            page = pages.get((p.rec.delivery_id, s.index), "")
             lines += [f"## Part {p.index}, screen {s.index} ({format_ts(s.t)} to {format_ts(end)})"
-                      + (", shown again" if again else ""),
+                      + (", shown again" if again else "") + (f" (≈ {page})" if page else ""),
                       f"Picture: Screens/{name}" if name else "Picture: (not in this export)", ""]
             lines += (during.get(i) or ["(nothing was said while it was shown)"]) + [""]
     return "\n".join(lines)
@@ -1294,6 +1297,24 @@ class _CourseWriter:
         self.refs, self.pages = refs or {}, pages
         self.cited: dict[str, dict[str, Any]] = {}
 
+    def _taught(self, d: Day) -> dict[tuple[str, int], str]:
+        """The course file's page each screen of a lecture shows (taught.py's map, made before): "F3 p.18" with the
+        exam kit's references, else the file's name."""
+        from .taught import screen_pages
+
+        shown = {m.id: m.shown for w in self.plan.all_weeks for m in w.files}
+        shown.update({m.id: m.shown for _, ms in self.plan.general for m in ms})
+        out: dict[tuple[str, int], str] = {}
+        try:
+            for r in d.recs:
+                for index, (rid, page) in screen_pages(r.delivery_id).items():
+                    name = self.refs.get(rid) or shown.get(rid)
+                    if name:
+                        out[(r.delivery_id, index)] = f"{name} p.{page}"
+        except Exception:  # noqa: BLE001 - the headings without it
+            log.warning("The taught pages of %s couldn't be read", d.key, exc_info=True)
+        return out
+
     def write(self) -> None:
         p, ch, z = self.plan, self.choice, self.z
         code = p.course.code or p.course.name
@@ -1403,7 +1424,7 @@ class _CourseWriter:
                        + cite, t("transcript: {kind}, {date}", kind=kind, date=when))
                 wrote = True
         if names:
-            z.text(folder, "Transcript by screen.md", by_screen(self.course, d, trans, shots, names),
+            z.text(folder, "Transcript by screen.md", by_screen(self.course, d, trans, shots, names, self._taught(d)),
                    t("what was said on each screen: {kind}, {date}", kind=kind, date=when))
         if ref and (wrote or names):                   # (a lecture whose transcript file is gone isn't cited)
             self.cited.setdefault(ref, {"kind": "lecture", "day_key": d.key, "date": d.date.isoformat(),
