@@ -253,12 +253,16 @@ def default_reader() -> Optional[Callable[..., dict[str, Any]]]:
 
 def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], session: Any = None, *,
                    fresh: bool = False, cancel: Optional[threading.Event] = None,
-                   read: Any = "default") -> list[Slide]:
+                   read: Any = "default", reread: bool = False) -> list[Slide]:
     """Make (or make again) a recording's screen timeline from its captured pictures, PowerPoint's events in ``info``
     (its DeliveryInfo; None when Panopto couldn't be asked: then asked again later) and the words read on the other
     screens (``read``: ocr.read_screens; None for none). ``fresh``: the pictures were just captured (numbered again in
     time order with Panopto's pictures among them; otherwise new ones are numbered after the others, so the numbers
-    AI notes and chats used stay). Returns the screens (slides.json's spans, saved when they changed)."""
+    AI notes and chats used stay). ``reread``: the pictures' words are read again even though they were read before
+    (a picture that gives none now keeps its words). Returns the screens (slides.json's spans, saved when they
+    changed)."""
+    from .ocr import MERGE
+
     reader = default_reader() if read == "default" else read
     with lecture_lock(delivery_id):
         slides = store.load_slides(delivery_id)
@@ -292,9 +296,10 @@ def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], s
         todo = [i for i in first if str(i) not in screens]
         # made again with the same pictures (Panopto couldn't be asked last time, or now can): the words read before
         # are kept, not read again at every start. All or none: a picture is cleaned with the others it was read with
-        kept = {i: old_screens.get(str(i)) for i in todo} if not fresh else {}
-        if not all(isinstance(v, dict) and v.get("from") == "ocr" and v.get("pic")
-                   and v["pic"] == _pic_key(first[i].path) for i, v in kept.items()):
+        before = {i: old_screens.get(str(i)) for i in todo} if not fresh else {}
+        kept = before
+        if reread or not all(isinstance(v, dict) and v.get("from") == "ocr" and v.get("pic")
+                             and v["pic"] == _pic_key(first[i].path) for i, v in kept.items()):
             kept = {}
         texts: dict[str, Any] = {}
         if todo and reader is not None and not kept:
@@ -312,10 +317,18 @@ def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], s
             elif got is not None:
                 screens[str(i)] = {"title": got.title[:300], "text": got.text[:TEXT_MAX], "from": "ocr",
                                    "ocr": got.engine, "pic": _pic_key(first[i].path)}
+            elif reread and isinstance(before.get(i), dict):          # nothing read now: the words read before
+                screens[str(i)] = before[i]
             else:
                 screens[str(i)] = {"title": "", "text": "", "from": "none"}
         times = "exact" if (exact_before or (spans and shows)) else "keyframe"
         doc = _doc(times, dict(sorted(screens.items(), key=lambda kv: int(kv[0]))), ppt)
+        # how two engines' readings of a line were weighed (ocr.MERGE): now, when the pictures were read now (or none
+        # was to be read); kept from before with the words kept
+        weighed = (MERGE if texts or not any(v.get("from") == "ocr" for v in screens.values())
+                   else old.get("ocr_merge"))
+        if weighed:
+            doc["ocr_merge"] = weighed
         if [dc.astuple(e) for e in entries] != [dc.astuple(e) for e in slides]:
             store.save_slides(delivery_id, entries)
             for f in {e.path for e in slides} - {e.path for e in entries}:
@@ -335,6 +348,9 @@ def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], s
             log.debug("Indexing the screens of %s failed", delivery_id, exc_info=True)
         log.info("Screen timeline of %s: %d screens (%s times, PowerPoint %s, %d read)", delivery_id, len(screens),
                  times, ppt, len(texts))
+        taught = getattr(svc, "taught", None)          # its screens matched to the course's pages next (taught.py)
+        if taught is not None:
+            taught.poke(delivery_id)
         return entries
 
 
@@ -374,6 +390,25 @@ def _pictures(svc: Any, delivery_id: str, session: Any, slides: list[Slide]) -> 
 
 
 # ----------------------------------------------------------------------------- lectures transcribed before
+def _read_before_merge(doc: dict[str, Any]) -> bool:
+    """Screens two OCR engines read ("windows en-US+tr") before their readings were weighed as now (ocr.MERGE)."""
+    from .ocr import MERGE
+
+    screens = doc.get("screens") if isinstance(doc.get("screens"), dict) else {}
+    return (int(doc.get("ocr_merge") or 1) < MERGE
+            and any(isinstance(v, dict) and v.get("from") == "ocr" and "+" in str(v.get("ocr") or "")
+                    for v in screens.values()))
+
+
+def _pictures_here(delivery_id: str) -> bool:
+    """Every picture of the recording's screens is still on disk (one deleted would lose its words when read again)."""
+    from .slides import load_index
+
+    path = store.slides_path(delivery_id)
+    entries = load_index(path) if path.is_file() else []
+    return bool(entries) and all(e.path and os.path.isfile(e.path) for e in entries)
+
+
 class Unreachable(RuntimeError):
     """Panopto couldn't be asked about a lecture the student asked to capture again (offline, signed out, Panopto
     down): the others asked for would fail the same way."""
@@ -397,6 +432,7 @@ class ScreenWorker:
         self._asked: "collections.OrderedDict[str, None]" = collections.OrderedDict()
         self._asking: set[str] = set()                     # asked, and being captured now
         self._backlog: Optional[list[str]] = None
+        self._rereads: set[str] = set()                    # the backlog's lectures to read again (ocr.MERGE)
         self._tried: set[str] = set()
         self._unread: set[str] = set()                    # the backlog's lectures never read (Settings → Storage says
         self._read_total = self._read_done = 0             # how far their reading is: screens_reading events)
@@ -462,6 +498,12 @@ class ScreenWorker:
 
     # ------------------------------------------------------------------ the loop
     def _run(self, delay: float) -> None:
+        try:
+            from .osutil import calm_thread
+
+            calm_thread()                                  # below normal: the pictures' decoding, their words
+        except Exception:  # noqa: BLE001 - only a priority
+            log.debug("The screens' thread stays at its priority", exc_info=True)
         end = time.monotonic() + delay
         with self._cv:                                     # the app starts first; what the student asks, at once
             while not self._stop.is_set() and not self._asked and time.monotonic() < end:
@@ -547,10 +589,13 @@ class ScreenWorker:
         return None
 
     def _find_backlog(self) -> list[str]:
-        """Transcribed lectures (newest first) with no timeline, or one made while Panopto couldn't be asked."""
+        """Transcribed lectures (newest first) with no timeline, or one made while Panopto couldn't be asked; then
+        those whose screens two OCR engines read before their readings were weighed as now (ocr.MERGE: an English
+        slide's "the" kept as the Turkish engine's "tlıe"), read again once from the pictures on disk."""
         lib = self.svc.lib
         done = lib.transcribed_ids()
-        out, unread = [], set()
+        out, unread, again = [], set(), []
+        can_reread = self._two_readers()
         for rec in sorted((r for r in lib.recordings() if r.delivery_id in done), key=lambda r: r.start,
                           reverse=True):
             did = rec.delivery_id
@@ -560,11 +605,40 @@ class ScreenWorker:
                     unread.add(did)                        # its pictures are read
                 if did in unread or self.svc.settings.capture_slides:
                     out.append(did)
-            elif doc.get("powerpoint") is None and doc.get("screens"):
-                out.append(did)
+            else:
+                if doc.get("powerpoint") is None and doc.get("screens"):
+                    out.append(did)
+                if can_reread and _read_before_merge(doc) and _pictures_here(did):
+                    again.append(did)
         with self._cv:
             self._unread, self._read_total, self._read_done = unread, len(unread), 0
-        return out
+            self._rereads = set(again)
+        return out + [did for did in again if did not in out]
+
+    @staticmethod
+    def _two_readers() -> bool:
+        """This PC reads screens with two OCR engines (English and Turkish), as the screens to read again were."""
+        if default_reader() is None:
+            return False
+        try:
+            from . import ocr
+
+            return ocr.engine_count() >= 2
+        except Exception:  # noqa: BLE001 - no OCR: nothing read again
+            return False
+
+    def _reread(self, did: str, rec: Any) -> None:
+        """A lecture's screens read again from its pictures on disk with today's weighing (no Panopto request:
+        PowerPoint's words, and the pictures, stay as they are); its day's files and the search follow."""
+        before = (store.load_screens(did) or {}).get("screens")
+        log.info("Reading the screens of %s again (two engines' readings weighed as now)", did)
+        build_timeline(self.svc, did, None, None, fresh=False, cancel=self.cancel, reread=True)
+        if (store.load_screens(did) or {}).get("screens") != before:
+            try:
+                self.svc.write_outputs(did, pack=False)
+            except OSError as exc:
+                log.info("The files of %s couldn't be written: %s", did, exc)
+            self._tell(updated=did, day_key=rec.day_key)
 
     # ------------------------------------------------------------------ one lecture
     def _info(self, rec: Any, asked: bool = False) -> tuple[Optional[dict[str, Any]], Any]:
@@ -609,6 +683,14 @@ class ScreenWorker:
         rec = svc.lib.get_recording(did)
         if rec is None or did.startswith("local-"):
             return
+        reread = False
+        if not again and did in self._rereads:
+            with self._cv:
+                self._rereads.discard(did)
+            if (store.load_screens(did) or {}).get("powerpoint") is not None:
+                self._reread(did, rec)
+                return
+            reread = True                                  # (Panopto is asked about its PowerPoint first, as before)
         info, session = self._info(rec, asked=again)
         screens = Panopto(session).screen_sources(info) if info is not None else []
         index = store.slides_path(did)
@@ -631,7 +713,7 @@ class ScreenWorker:
             build_timeline(svc, did, info, session, fresh=False, cancel=self.cancel)
             raise RuntimeError(t("This lecture has no screen recording in Panopto."))
         elif has or info is not None:
-            build_timeline(svc, did, info, session, fresh=False, cancel=self.cancel)
+            build_timeline(svc, did, info, session, fresh=False, cancel=self.cancel, reread=reread)
         after = [dc.astuple(e) for e in store.load_slides(did)]
         doc = store.load_screens(did) or {}
         if after and (after != before or doc.get("screens")):

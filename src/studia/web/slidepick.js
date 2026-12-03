@@ -23,9 +23,10 @@
     if (files && x.slides) return t("{files} + video", { files });
     return files || (x.slides ? t("Slides from the video") : t("Send slides"));
   }
-  // the composer's button (in the tool row above the text box)
+  // the composer's button (in the tool row above the text box); none in a Teach me this chat (it reads only what the
+  // words picked point to: slides chosen there would never go)
   St.slidePickHTML = () => {
-    const x = cur(); if (!x || !x.course_id) return "";
+    const x = cur(); if (!x || !x.course_id || x.focus === "teach") return "";
     const on = sendOf(x).mode !== "none" || !!x.slides;
     return `<button type="button" class="btn ${on ? "" : "ghost"} sm sp-chip ${on ? "on" : ""}" data-act="sp-open" title="${esc(t("Choose which slides go with your questions"))}">${I("presentation", "sm")} ${esc(modeLabel(x))}</button>`;
   };

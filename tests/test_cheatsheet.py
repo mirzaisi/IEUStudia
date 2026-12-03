@@ -306,6 +306,222 @@ def test_the_document():
     assert page.index("katex.min.js") < page.index("StudiaSheetFit") and "body class=\"cs-page\"" in page
 
 
+def _taught_sheet(env, sources):  # noqa: F811
+    """A sheet of the study pack's course (week 1: Week01.pdf as F1, the lecture of 23 Sep as L1) whose topics have
+    these sources."""
+    facts = studypack.gather(env.lib, env.svc.settings, "c", Scope(kind="sheet", weeks=[1], files=["r1"]))
+    topics = [{"id": f"t{i}", "title": f"Topic {i}", "items": ["x"], "sources": s} for i, s in enumerate(sources, 1)]
+    return facts, {"title": "T", "topics": topics}
+
+
+MOMENT = {"id": "s1", "kind": "exam", "text": "This will be on the midterm: the total probability rule.", "day_key": "c|2026-09-23|lecture",
+          "day": "2026-09-23", "date": "2026-09-23T09:10", "part": 1, "t": 610.0, "ts": "10:10", "score": 6.0, "n": 1, "again": []}
+
+
+def test_each_topic_says_where_it_was_taught_with_buttons_in_the_app_and_off_paper(env, monkeypatch):  # noqa: F811
+    """4.3.0, N4: the sources a sheet's topic list keeps (and never showed) under each heading: the file's pages and
+    the lecture passages, buttons in the app that open the page or the moment, text in the file, hidden on paper; a
+    star where the lecturer stressed something in its passages; a sheet made before 4.3 gets it too (no AI)."""
+    monkeypatch.setattr("studia.stressed.course_items", lambda lib, cid: [MOMENT, {**MOMENT, "id": "s2", "t": 3000.0},
+                                                                          {**MOMENT, "id": "s3", "t": 900.0, "score": 0.6}])
+    facts, sheet = _taught_sheet(env, [
+        {"files": [{"ref": "F1", "pages": [1, 2]}], "lectures": [{"ref": "L1", "part": 1, "from": 250.0, "to": 2677.0}]},
+        {"files": [{"ref": "F1", "pages": [2, 2]}], "lectures": [{"ref": "L1", "part": 1, "from": 0, "to": None}]}])
+    taught = cs.taught_in(env.lib, env.svc.settings, facts, sheet)
+    assert [m["t"] for m in taught["t1"]["stressed"]] == [610.0]        # in its passage; the weak cue doesn't count
+    assert len(taught["t2"]["stressed"]) == 2 and taught["t1"]["note"] == ""
+    entries = {"t1": [{"kind": "concept", "name": "Bayes", "tex": "", "text": "a rule", "where": [], "when": "", "covers": []}],
+               "t2": [{"kind": "concept", "name": "Tree", "tex": "", "text": "a diagram", "where": [], "when": "", "covers": []}]}
+    meta = {**cs.meta_of(facts), "taught": taught}
+    app = cs.document_body(sheet, entries, meta, app=True)
+    assert '<section class="cs-topic cs-stressed" id="t1">' in app and app.count('class="cs-star"') == 2
+    line = re.search(r'<div class="cs-src">.*?</div>', app).group(0)
+    assert re.sub(r"<[^>]+>", "", line) == "Taught in Week01 p.1–2 · 23 Sep 4:10–44:37 · ★ stressed in class"
+    assert 'data-act="pr-page" data-cid="c" data-id="r1" data-page="1" data-cite="Week01.pdf p.1–2"' in line
+    assert 'data-act="pr-moment" data-day="c|2026-09-23|lecture" data-part="1" data-t="250"' in line
+    assert 'data-t="610" title="“This will be on the midterm' in line          # the star opens what was said
+    second = re.findall(r'<div class="cs-src">.*?</div>', app)[1]           # a whole part: its day
+    assert re.sub(r"<[^>]+>", "", second) == "Taught in Week01 p.2 · 23 Sep · ★ stressed in class"
+    paper = cs.document_body(sheet, entries, meta)
+    assert "<button" not in paper and '<span class="cs-ref">Week01 p.1–2</span>' in paper and "★ stressed" not in paper
+    assert "@media print { .cs-src { display: none; } }" in cs.CSS_FILE.read_text(encoding="utf-8")
+    env.lib.create_plan("old", "c", {"kind": "sheet", "weeks": [1]})      # a sheet made before 4.3: from its saved data
+    env.lib.update_plan("old", status="done", data={"gather": facts, "topics": sheet, "entries": {"0": entries}})
+    shown = studypack.shown_body(env.svc, env.lib.plan("old"))
+    assert 'data-act="pr-page"' in shown and 'class="cs-star"' in shown
+
+
+def _usual(monkeypatch, usual):
+    """The course's usual class day set to ``usual`` ({kind: seconds}, any weekday; the course page's days stay the
+    real ones)."""
+    real = cs._usual_days
+    monkeypatch.setattr(cs, "_usual_days", lambda lib, settings, cid: (lambda kind, day: usual.get(kind, 0.0),
+                                                                       real(lib, settings, cid)[1]))
+
+
+def test_a_topic_never_heard_in_class_is_said_so_only_when_its_weeks_lectures_are_whole(env, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("studia.stressed.course_items", lambda lib, cid: [])
+    only_pages = {"files": [{"ref": "F1", "pages": [2, 2]}], "lectures": []}
+    facts, sheet = _taught_sheet(env, [only_pages])
+    _usual(monkeypatch, {"lecture": 3600.0})
+    assert cs.taught_in(env.lib, env.svc.settings, facts, sheet)["t1"]["note"] == "unheard"    # 50 of 60 min
+    _usual(monkeypatch, {"lecture": 7560.0})                                                     # 50 of 126 min
+    got = cs.taught_in(env.lib, env.svc.settings, facts, sheet)["t1"]
+    assert got["note"] == "incomplete" and got["day"] == "2026-09-23"
+    _usual(monkeypatch, {})                                                                      # no usual day yet
+    assert cs.taught_in(env.lib, env.svc.settings, facts, sheet)["t1"]["note"] == "incomplete"
+    _usual(monkeypatch, {"lecture": 3600.0})
+    no_lectures = {**facts, "lectures": [], "days_missing": []}                                  # (files only)
+    assert cs.taught_in(env.lib, env.svc.settings, no_lectures, sheet)["t1"]["note"] == ""
+    untranscribed = {**no_lectures, "days_missing": [{"day_key": "c|2026-09-23|lecture", "date": "2026-09-23", "week": 1}]}
+    got = cs.taught_in(env.lib, env.svc.settings, untranscribed, sheet)["t1"]
+    assert (got["note"], got["day"]) == ("unread", "2026-09-23")       # a whole recording the sheet didn't read
+    meta = cs.meta_of(facts)
+    with_note = lambda note, day="": cs.document_body(sheet, {"t1": [{"kind": "concept", "name": "n", "tex": "", "text": "x", "where": [], "when": "", "covers": []}]},  # noqa: E731
+                                                     {**meta, "taught": {"t1": {"files": [], "lectures": [], "stressed": [], "note": note, "day": day}}})
+    assert '<span class="cs-unheard">not heard in the recorded lectures</span>' in with_note("unheard")
+    assert '<span class="cs-gap">the recording of 21 Oct is incomplete</span>' in with_note("incomplete", "2026-10-21")
+    assert '<span class="cs-gap">the lecture of 30 Sep wasn\'t read in full</span>' in with_note("unread", "2026-09-30")
+    tr = cs.document_body(sheet, {"t1": [{"kind": "concept", "name": "n", "tex": "", "text": "x", "where": [], "when": "", "covers": []}]},
+                          {**meta, "language": "Turkish", "taught": {"t1": {"files": [], "lectures": [], "stressed": [], "note": "incomplete", "day": "2026-10-21"}}})
+    assert "Anlatıldığı yer</span> <span class=\"cs-gap\">21 Eki kaydı eksik</span>" in tr
+    tr = cs.document_body(sheet, {"t1": [{"kind": "concept", "name": "n", "tex": "", "text": "x", "where": [], "when": "", "covers": []}]},
+                          {**meta, "language": "Turkish", "taught": {"t1": {"files": [], "lectures": [], "stressed": [], "note": "unread", "day": "2026-09-30"}}})
+    assert "<span class=\"cs-gap\">30 Eyl dersi tam okunmadı</span>" in tr
+
+
+def _second_lecture(env, day=25, transcribed=False):
+    """Another recorded class day of the student's in week 1 (Friday 25 Sep, 50 min), transcribed or not."""
+    import datetime as dt
+
+    from studia import store
+    from studia.domain import Recording, Segment, Transcript
+
+    rec = Recording(delivery_id=f"d{day}", course_id="c", folder_id="f", folder_path="", name="n",
+                    start=dt.datetime(2026, 9, day, 9, 0), duration_s=3000, viewer_url="v")
+    env.lib.merge_recordings("c", [rec], first_sync=False)
+    if transcribed:
+        tr = Transcript(delivery_id=f"d{day}", segments=[Segment(0, 5, "Friday: the total probability rule.", "en", 0.9)],
+                        duration_s=3000, speech_s=5, language_seconds={"en": 5}, model="m", device="cpu",
+                        engine_version="t", created_at=f"2026-09-{day}T12:00:00")
+        env.lib.save_transcript(tr, store.save_transcript(tr))
+        env.lib.set_status(f"d{day}", "done")
+    return f"c|2026-09-{day}|lecture"
+
+
+def test_a_topic_is_not_called_unheard_when_the_sheet_left_out_a_recorded_day_of_its_week(env, monkeypatch):  # noqa: F811
+    """Review teach-1: a sheet made from picked lectures that leaves out a recorded day of the student's own section
+    (here never transcribed, so never picked) didn't read that week's lectures: no "not heard" for a topic of it,
+    but which lecture it didn't read."""
+    monkeypatch.setattr("studia.stressed.course_items", lambda lib, cid: [])
+    _second_lecture(env)
+    _usual(monkeypatch, {"lecture": 3600.0})
+    facts = studypack.gather(env.lib, env.svc.settings, "c", Scope(kind="sheet", weeks=[1], files=["r1"],
+                                                                     days=["c|2026-09-23|lecture"], picked=True))
+    assert [x["date"] for x in facts["lectures"]] == ["2026-09-23"] and facts["days_missing"] == []   # (in neither)
+    sheet = {"title": "T", "topics": [{"id": "t1", "title": "Topic", "items": ["x"],
+                                       "sources": {"files": [{"ref": "F1", "pages": [2, 2]}], "lectures": []}}]}
+    got = cs.taught_in(env.lib, env.svc.settings, facts, sheet)["t1"]
+    assert (got["note"], got["day"]) == ("unread", "2026-09-25")
+    every = studypack.gather(env.lib, env.svc.settings, "c", Scope(kind="sheet", weeks=[1], files=["r1"]))
+    got = cs.taught_in(env.lib, env.svc.settings, every, sheet)["t1"]      # all of them: the Friday isn't transcribed
+    assert (got["note"], got["day"]) == ("unread", "2026-09-25") and every["days_missing"][0]["date"] == "2026-09-25"
+
+
+def test_a_topic_is_not_called_unheard_when_its_weeks_lecture_was_cut_or_left_out(env, monkeypatch):  # noqa: F811
+    """Review teach-1: a lecture the sheet read only as an excerpt (facts["cut"]) or not at all (facts["left_out"])
+    doesn't count as heard; one week read whole doesn't speak for another week of the topic."""
+    monkeypatch.setattr("studia.stressed.course_items", lambda lib, cid: [])
+    _usual(monkeypatch, {"lecture": 3600.0})
+    facts, sheet = _taught_sheet(env, [{"files": [{"ref": "F1", "pages": [2, 2]}], "lectures": []}])
+    assert cs.taught_in(env.lib, env.svc.settings, facts, sheet)["t1"]["note"] == "unheard"
+    for key in ("cut", "left_out"):
+        got = cs.taught_in(env.lib, env.svc.settings, {**facts, key: ["L1"]}, sheet)["t1"]
+        assert (got["note"], got["day"]) == ("unread", "2026-09-23"), key
+    _usual(monkeypatch, {"lecture": 7560.0})          # a cut recording that is short too: reading it whole won't help
+    assert cs.taught_in(env.lib, env.svc.settings, {**facts, "cut": ["L1"]}, sheet)["t1"]["note"] == "incomplete"
+    _usual(monkeypatch, {"lecture": 3600.0})
+    # a topic of weeks 1 and 2: week 1 read whole, week 2's recorded lecture (30 Sep) not in the sheet at all
+    import datetime as dt
+
+    from studia.coursesite import Resource, Unit
+    from studia.domain import Recording
+
+    env.lib.merge_units("c", [Unit("u1", 0, "Hafta 1", dt.date(2026, 9, 21), dt.date(2026, 9, 27), "Ch. 2",
+                                   [Resource("r1", "Week01", "Week01.pdf", "pdf", "pdf", "u", "d"),
+                                    Resource("r2", "Extra", "Extra.pdf", "pdf", "pdf", "u2", "d2")]),
+                              Unit("u2", 1, "Hafta 2", dt.date(2026, 9, 28), dt.date(2026, 10, 4), "Ch. 3")], first_sync=False)
+    env.lib.merge_recordings("c", [Recording(delivery_id="w2", course_id="c", folder_id="f", folder_path="", name="n",
+                                             start=dt.datetime(2026, 9, 30, 9, 0), duration_s=3000, viewer_url="v")],
+                             first_sync=False)
+    weeks = {w["no"]: [x["date"] for x in w["days"]] for w in cs._usual_days(env.lib, env.svc.settings, "c")[1]["weeks"]}
+    assert weeks[1] == ["2026-09-23"] and weeks[2] == ["2026-09-30"]
+    two = {**facts, "files": [*facts["files"], {**facts["files"][0], "ref": "F2", "week": 2}]}
+    both = {"title": "T", "topics": [{"id": "t1", "title": "Topic", "items": ["x"], "sources": {
+        "files": [{"ref": "F1", "pages": [2, 2]}, {"ref": "F2", "pages": [3, 3]}], "lectures": []}}]}
+    got = cs.taught_in(env.lib, env.svc.settings, two, both)["t1"]
+    assert (got["note"], got["day"]) == ("unread", "2026-09-30")
+
+
+def _split_course(monkeypatch):
+    """A course that meets Monday and Wednesday for 110 minutes and Friday for 50, every class recorded whole, 4 weeks
+    (its course page's days); week 3's days as the sheet would read them whole, and a library that knows their
+    recordings."""
+    import datetime as dt
+
+    weeks = []
+    for w in range(4):
+        days = []
+        for off, mins in ((0, 110), (2, 110), (4, 50)):
+            day = (dt.date(2026, 9, 21) + dt.timedelta(days=7 * w + off)).isoformat()
+            days.append({"day_key": f"c|{day}|lecture", "date": day, "mine": None, "live": False,
+                         "duration_s": mins * 60})
+        weeks.append({"no": w + 1, "days": days})
+    monkeypatch.setattr("studia.views.course_detail", lambda lib, settings, cid: {"weeks": weeks})
+    week3 = weeks[2]["days"]
+    length = {f"r{i}": x["duration_s"] for i, x in enumerate(week3)}
+    lib = types.SimpleNamespace(get_recording=lambda i: types.SimpleNamespace(duration_s=length[i]))
+    read = [{"day_key": x["day_key"], "date": x["date"], "ref": f"L{i + 1}", "week": 3,
+             "parts": [{"delivery_id": f"r{i}"}]} for i, x in enumerate(week3)]
+    return lib, read
+
+
+def test_a_short_weekday_of_a_split_schedule_is_no_incomplete_recording(monkeypatch):
+    """Review backend-4: a whole 50-minute Friday of a course whose Mondays and Wednesdays run 110 minutes is judged
+    by the usual Friday, as the Exam room judges it (taught.usual_lengths), not by the course's 110."""
+    lib, read = _split_course(monkeypatch)
+    usual, d = cs._usual_days(None, None, "c")
+    assert (usual("lecture", "2026-10-05"), usual("lecture", "2026-10-09")) == (6600.0, 3000.0)    # Monday, Friday
+    assert usual("lab", "2026-10-09") == 0.0                                                         # no usual lab day
+    assert cs._lecture_note(lib, {"lectures": read}, {3}, usual, d) == ("unheard", "")
+
+
+def test_a_short_weekday_the_sheet_did_not_read_is_unread_not_incomplete(monkeypatch):
+    """Review backend-4: the same course with week 3's Friday not read by the sheet: that Friday wasn't read (it is
+    whole for a Friday), not "the recording of Fri 9 Oct is incomplete"."""
+    lib, read = _split_course(monkeypatch)
+    usual, d = cs._usual_days(None, None, "c")
+    assert cs._lecture_note(lib, {"lectures": read[:2]}, {3}, usual, d) == ("unread", "2026-10-09")
+
+
+def test_a_sheet_whose_sources_cant_be_read_still_shows(env, monkeypatch):  # noqa: F811
+    facts, sheet = _taught_sheet(env, [{"files": [{"ref": "F1", "pages": [1, 1]}], "lectures": []}])
+    monkeypatch.setattr(cs, "taught_in", lambda *a: 1 / 0)
+    env.lib.create_plan("odd", "c", {"kind": "sheet", "weeks": [1]})
+    env.lib.update_plan("odd", status="done", data={"gather": facts, "topics": sheet, "entries": {"0": {
+        "t1": [{"kind": "concept", "name": "Bayes", "tex": "", "text": "a rule", "where": [], "when": "", "covers": []}]}}})
+    shown = studypack.shown_body(env.svc, env.lib.plan("odd"))
+    assert "Bayes" in shown and "cs-src" not in shown
+
+
+def test_a_file_name_on_the_sheet_loses_its_course_code_and_extension():
+    assert cs._short_name("EEE 215 Week 5 v3.pdf", "EEE 215 · Circuits") == "Week 5 v3"
+    assert cs._short_name("MATH_250_Week 1.pdf", "MATH 250 · Linear Algebra") == "Week 1"
+    assert cs._short_name("EEE242_03.pdf", "EEE 242 · Digital") == "EEE242_03"
+    assert cs._short_name("Revision MTv1.pdf", "EEE 215 · Circuits") == "Revision MTv1"
+    assert cs._clock(250) == "4:10" and cs._clock(2677) == "44:37" and cs._clock(3726) == "1:02:06" and cs._clock(5) == "0:05"
+
+
 def test_the_estimate_shows_the_cost_up_front(env):  # noqa: F811
     e = cs.estimate(env.lib, env.svc.settings, "c", Scope(kind="sheet", weeks=[1]))
     assert e["requests"] == 3 and e["main_input"] > 3_000 and e["files"] == 1 and e["lectures"] == 1

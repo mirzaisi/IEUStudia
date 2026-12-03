@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import threading
+import unicodedata
 from collections import defaultdict
 from typing import Any, Iterable, Optional
 
@@ -23,7 +24,8 @@ from .outputs.markdown import part_views
 # (key, label, English cues, Turkish cues — matched on Turkish-lowercased text). Order = priority of the main category.
 CATEGORIES: list[tuple[str, str, str, str]] = [
     ("final", "Final",
-     r"\bfinal exams?\b|\bfinals? week\b|\b(?:in|on|for|before|after|until|till) the final\b(?!\s+(?!exams?\b)[a-z])",
+     r"\bfinal exams?\b|\bfinals? week\b|\b(?:in|on|for|before|after|until|till) the final\b(?!\s+(?!exams?\b)[a-z])|"
+     r"\bthe final (?:includes?|covers?|will (?:include|cover))\b",
      r"\bfinal sınav\w*|\bfinal(?:de|da|e|den|dan|i|ı)\b"),
     ("midterm", "Midterm", r"\bmid-?terms?\b", r"\bara sınav\w*|\bvize\w*"),
     ("quiz", "Quiz", r"\b(?:pop )?quiz(?:zes)?\b", r"\bquiz\w*|\bküçük sınav\w*|\bkısa sınav\w*"),
@@ -59,9 +61,12 @@ MAX_ITEMS = 120
 SAME_POINT_S = 120      # the same category again within two minutes of a lecture = the same point, keep the first
 # Each course's heads-up is kept in the library (meta "alerts:<course id>"), so a start doesn't read and scan every
 # transcript again. Bump this when the matching or the items change (a new release finds them again anyway).
-ALERTS_VERSION = 4          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
+ALERTS_VERSION = 7          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
                             # "I will ask" / "soracağım" is an exam cue only with an exam named; 4: the weeks an
-                            # announcement says an assessment covers ("covers")
+                            # announcement says an assessment covers ("covers"); 5: the scope said in class ("scopes");
+                            # 6: no negated or past-progress scope, vize, "weeks 1 to 6" (a scope's "first");
+                            # 7: a range or "the first N weeks" only with a scope word governing it, a negation in
+                            # the cue's clause only, "işlediğimiz yerler", "the final includes …"
 
 log = logging.getLogger("studia")
 _cache: dict[str, tuple[Any, dict[str, Any]]] = {}
@@ -108,6 +113,245 @@ def _exam_cue(text: str, low: Optional[str], en: re.Pattern, tr: re.Pattern) -> 
 
 def categories(text: str, lang: str = "en") -> list[str]:
     return list(matches(text, lang))
+
+
+# ------------------------------------------------------------------ the scope said in class (4.3)
+# "From the beginning of the term, that means week one, up to today, and also included", "that quiz is going to be on
+# today's topics", "bugüne kadar işlediğimiz konular dahil", "up to and including week 6": a cut-off said in class, with
+# a quiz or an exam named in the passage or the one next to it. It is read on text folded one letter for one (_fold1:
+# "bugüne" → "bugune", "İ"/"I"/"ı" → "i"), so a match's place is its place in the passage. taught.py turns it into
+# weeks (the day said, then the weeks and the page class had reached by then); the Exam room offers them with the quote.
+# Lecture talk that only sounds like one is no scope: past progress ("up to now we have covered circuits"), a negation
+# ("the quiz will not include today's topics", "bu derse kadar olan konular dahil değil"), "no quiz until week 4",
+# "sonuçlar 2 haftaya kadar açıklanır" (within two weeks), a question from today's lecture in the final, when an exam
+# is held or what was done ("the midterm exams are in weeks 8 to 9", "in the first two weeks we studied vectors").
+_NUMBER_WORDS = {w: i for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen "
+                                            "fourteen fifteen sixteen".split(), start=1)}
+_TR_NUMBERS = {w: i for i, w in enumerate("bir iki uc dort bes alti yedi sekiz dokuz on".split(), start=1)}
+_TR_NUMBERS.update({f"on {w}": 10 + i for w, i in list(_TR_NUMBERS.items())[:6]})            # on bir … on altı
+_TR_ORDINALS = {w: i for i, w in enumerate("birinci ikinci ucuncu dorduncu besinci altinci yedinci sekizinci "
+                                           "dokuzuncu onuncu".split(), start=1)}
+_TR_ORDINALS.update({f"on {w}": 10 + i for w, i in list(_TR_ORDINALS.items())[:6]})          # on birinci … on altıncı
+
+
+def _words(table: dict[str, int]) -> str:
+    """A table's words as alternatives, the longest first ("sixteen" before "six", "on bir" before "on")."""
+    return "|".join(w.replace(" ", r"\s+") for w in sorted(table, key=len, reverse=True))
+
+
+_NUM = r"(?:\d{1,2}|" + _words(_NUMBER_WORDS) + r")"
+_TR_NUM = r"(?:\d{1,2}|" + _words(_TR_NUMBERS) + r")"
+# a Turkish ordinal: "6." or "6'ncı" (a bare "6" only before the topics: "2 haftaya kadar" is "within two weeks",
+# "6 haftaya kadar olan konular" is no time span), "altıncı"
+_TR_ORD = r"(?:(?<![\d.])\d{1,2}\s*(?:\.|['’]?[iu]?nc[iu]\b)|\b(?:" + _words(_TR_ORDINALS) + r"))"
+# an explicit last week: "up to (and including) week 6", "until the end of week six", "weeks 1 to 6", "the first six
+# weeks", "6. haftaya kadar", "altıncı haftanın sonuna kadar", "6. hafta dahil", "ilk 6 hafta", "6 haftaya kadar olan
+# konular". A range or the first weeks is a scope only with a scope word governing it (scope_cue: _GOVERN_EN/_TR).
+_SCOPE_WEEK = re.compile(r"\b(?:up\s+(?:to|until)|until|till|through|thru)\s+(?:and\s+includ\w*\s*[.,]?\s*)?"
+                         r"(?:the\s+(?:end\s+of\s+)?)?week\s*(?P<en>" + _NUM + r")\b"
+                         r"|\bweeks?\s+(?P<a>" + _NUM + r")(?:\s+(?:to|through|thru|until|till)\s+|\s*[-–]\s*)"
+                         r"(?:week\s+)?(?P<b>" + _NUM + r")\b"
+                         r"|\bfirst\s+(?P<first>" + _NUM + r")\s+weeks\b|\bilk\s+(?P<ilk>" + _TR_NUM + r")\s+hafta"
+                         r"|(?P<tr>" + _TR_ORD + r")\s*hafta(?:ya|nin\s+sonuna)\s+kadar\b"
+                         r"|(?P<trd>" + _TR_ORD + r")\s*hafta(?:\s+d[ae])?\s+dahil"
+                         r"|(?<![\w.])(?P<trn>" + _TR_NUM + r")\s*haftaya\s+kadar(?=(?:ki|\s+olan)\s+(?:konu|her\s+sey|"
+                         r"yer|kisim|kism|bolum|unite))")
+# what must govern a range or "the first N weeks" for it to be a scope: a scope word right before it in its clause
+# ("covers weeks 1 to 6", "on the first six weeks", "from weeks 1 to 6", "study weeks 3 to 5", "responsible for the
+# first five weeks"; not "is"/"are": "midterm week is week 8 to 9", "the midterm exams are in weeks 8 to 9"), and for
+# "ilk N hafta" kapsa/dahil/sorumlu/var within two words after it ("ilk altı haftayı kapsıyor", "ilk 6 hafta var";
+# not "ilk iki hafta giriş yaptık")
+_GOVERN_EN = re.compile(r"\b(?:cover(?:s|ing)?|includ(?:e|es|ing)|on|from|about|study|studying|responsible\s+for)\s+"
+                        r"(?:all\s+(?:of\s+)?|everything\s+(?:in|from)\s+)?(?:the\s+)?$")
+_GOVERN_TR = re.compile(r"^\w*(?:\s+\w+){0,2}?\s*(?:kaps|dahil|sorumlu|var\b)")
+# the day it is said is the last ("up to today", "bu derse kadar", "today's topics are included"; not "until this week
+# ends")
+_SCOPE_UPTO = re.compile(
+    r"\b(?:up\s+(?:to|until)|until|till|through)\s+(?:and\s+includ\w*\s+)?(?:today|now|this\s+(?:lecture|class|lesson|"
+    r"session|week|point))\b(?!\s+(?:ends?|is\s+over|finishes))"
+    r"|\b(?:including|included|includes|include)\s+(?:today|this\s+(?:lecture|class|lesson|week))\b"
+    r"|\btoday'?s?\s+(?:topics?|lectures?|class|lesson|material|subjects?)\s+(?:(?:is|are|will|be|also|too|as\s+well)\s+)*"
+    r"(?:included|on\s+the\s+(?:exam|quiz|midterm|final))"
+    r"|\beverything\s+(?:that\s+)?we(?:'ve|\s+have)?\s+(?:covered|done|seen|learned|learnt|discussed)\s+(?:so\s+far|until\s+now|"
+    r"up\s+to\s+now|till\s+now)\b"
+    r"|\bbugune\s+kadar(?:ki)?\b|\bbu\s+(?:derse|haftaya|konuya|gune|noktaya)\s+kadar(?:ki)?\b|\bsu\s+ana\s+kadar(?:ki)?\b"
+    r"|\bbu\s+haftanin\s+sonuna\s+kadar(?:ki)?\b"
+    r"|\bbugunku\s+(?:ders|konu)\w*\s+(?:de\s+|da\s+)?dahil|\bbugun\s+(?:isledigimiz|anlattigim|gordugumuz)\s+"
+    r"konu\w*\s+(?:de\s+|da\s+)?dahil")
+# only that day's topics ("the quiz is going to be on today's topics", "quiz bugünkü konulardan", "bugünkü dersten"):
+# a quiz's scope only (_find; "a question from today's lecture in the final" is no cut-off)
+_SCOPE_ONLY = re.compile(r"\b(?:on|about|from|covers?|covering)\s+(?:the\s+)?(?:topics?\s+(?:of|from)\s+)?today'?s?\s+"
+                         r"(?:topics?|lectures?|class|lesson|material|subjects?)\b"
+                         r"|\bbugunku\s+(?:ders|konu)\w*(?:den|dan|ten|tan)\b"
+                         r"|\bbugun\s+(?:isledigimiz|anlattigim|gordugumuz)\s+konu\w*(?:den|dan|ten|tan)\b")
+# from the term's start ("from the beginning of the term, that means week one", "baştan", "ilk haftadan")
+_FROM_START = re.compile(r"\bfrom\s+(?:the\s+)?(?:very\s+)?(?:beginning|start|first\s+week|week\s+(?:one|1))\b"
+                         r"|\bstarting\s+(?:from\s+)?(?:the\s+)?(?:beginning|week\s+(?:one|1))\b|\b(?:en\s+)?bastan\b"
+                         r"|\bilk\s+haftadan\b|(?<![\d.])1\s*\.?\s*haftadan\b|\bdonem(?:in)?\s+basindan\b")
+# a question about the class, not the exam ("any questions so far?", "is it clear up to now?", "anlaşıldı mı?")
+_CHECKING = re.compile(r"\b(?:any|have\s+(?:a|any)|do\s+you\s+have)\s+(?:questions?|problems?|comments?)\b|\bclear\b|"
+                       r"\bunderstand|\banlasild|\bsoru(?:su|nuz)?\s+var\s+mi")
+# a negation is looked for in the cue's own clause: the sentence cut at , ; : and at so/but/because/ama/fakat/çünkü
+# (transcripts join clauses with commas: "Don't forget, the midterm covers everything up to today" and "bu haftaya kadar
+# olan konular sınava dahil, başka konu yok" are scopes)
+_CLAUSE_END = re.compile(r"[,;:]|\b(?:so|but|because|ama|fakat|cunku)\b")
+# English before the cue ("there is no quiz until week 4", "won't cover"; not "No, …" or "not only"), or a negated
+# "is/will" just after it, as its own predicate ("everything up to today is not on the quiz"; not "the quiz covers up
+# to week 4 and I will not give a formula sheet"); Turkish after it ("… dahil değil", "… quiz yok", the -mA- of a
+# verb: "çıkmayacak", "dahil etmeyeceğim", "kapsamaz", "sorulmasın"; not the question tag "değil mi")
+_NEG_EN = re.compile(r"\bnot\b(?!\s+only)|\bnever\b|\bcannot\b|\bno\b(?!\s*,)|n['’]t\b")
+_NEG_EN_AFTER = re.compile(r"\W*(?:(?!(?:and|or|then|i|we|you|they|he|she|it)\b)\w+\W+){0,2}?"
+                           r"(?:(?:is|are|was|were|will|would|do|does|did)\s+not\b|"
+                           r"(?:isn|aren|wasn|weren|won|wouldn|don|doesn|didn)['’]t\b)")
+_NEG_TR = re.compile(r"\bdegil(?!\s+mi\b)\w*|\byok\b|\b\w+m[ae](?:y[ae]c[ae][kg]\w*|z(?:lar|ler)?\b|d[iu]\w*|s[iu]n\b)")
+# an exam word that is about something else: its papers, results, grades, date or room ("vize notları 1. haftaya kadar
+# açıklanacak")
+_NOT_ITS_TOPICS = (r"(?!\s+(?:papers?|results?|grades?|dates?|rooms?|halls?|notlar\w*|sonuc\w*|kagit\w*|"
+                   r"tarih\w*)\b)")
+# words that make it about the exam, in the cue's sentence or the one before ("we have been doing circuits up to now"
+# is not a scope; "please study from the beginning up to now" is). Not progress told in the past ("we have covered",
+# "we studied", "çalıştığımız"), and whole words ("examples" is no exam).
+_SCOPE_SAYS = re.compile(r"\b(?:stud(?:y|ying)|(?:exams?|quiz\w*|midterms?|finals?|sinav\w*|vize\w*|butunleme\w*)\b"
+                         + _NOT_ITS_TOPICS + r"|responsible|cover(?:s|ing)?|(?:be|is|are|been)\s+covered|includ\w*|"
+                         r"ask(?:ed)?|calis(?!tik\b|tigimiz)\w*|sorumlu\w*|dahil\w*|kapsa\w*|sorulacak\w*|"
+                         r"cikacak\w*)\b")
+# "up to today" says what is in it, in its own sentence: everything, the topics, included, covers, study, "the midterm
+# is …", "konular", "her şey", "işlediğimiz yerler", "bölümler", "anlattıklarım" ("bugüne kadar gördüğümüz örnekler
+# kolaydı, vizede daha zor sorular çıkacak" is no scope; not a bare "questions": "a typical exam question")
+_SCOPE_WHAT = re.compile(r"\b(?:everything|all\s+(?:the\s+)?(?:topics?|material|chapters?)|topics?|material|chapters?|"
+                         r"subjects?|includ\w*|cover(?:s|ing)?|(?:be|is|are|been)\s+covered|stud(?:y|ying)|responsible|"
+                         r"(?:for|in|on)\s+the\s+(?:exams?|quiz\w*|midterms?|finals?)|"
+                         r"(?:exams?|quiz\w*|midterms?|finals?)\s+(?:is|are|will\s+be|covers?)|"
+                         r"(?:exams?|quiz\w*|midterms?|finals?)\s+questions?\s+(?:are|will\s+be)|"
+                         r"konu\w*|her\s+sey\w*|hepsi\w*|tum\w*|dahil\w*|kapsa\w*|sorumlu\w*|calisin\w*|"
+                         r"yer(?:ler)?\w*|kisim\w*|kism\w*|bolum\w*|unite\w*|(?:anlatt|isled|gord)\w*(?:ler|lar)\w*)\b")
+# else "up to today" is a scope when an exam is named in its clause or the one before ("we will have the midterm next
+# week, up to today's lecture", "midterm sınavı bugüne kadar"; not "exam question", "exam results") and its clause tells
+# no progress in the past ("bugüne kadar gördüğümüz örnekler kolaydı", "we did")
+_EXAM_HERE = re.compile(r"\b(?:exams?|quiz\w*|midterms?|finals?|sinav\w*|vize\w*)\b"
+                        r"(?!\s+(?:questions?|examples?|papers?|results?|grades?|dates?|rooms?|halls?|notlar\w*|"
+                        r"sonuc\w*|kagit\w*|sorular\w*|tarih\w*))")
+_PAST = re.compile(r"\b(?!simdi\b|kendi\b|haydi\b)\w+(?:y?d|t)[iu](?:k|m|n|niz|nuz)?\b|\b(?:was|were|did|had)\b")
+SCOPE_KINDS = ("final", "midterm", "quiz", "exam")
+SCOPE_RELS = ("week", "only", "upto")
+# a word every cut-off has, looked for first (most passages have none: the heads-up reads every passage of a course)
+_SCOPE_ANY = re.compile(r"up\s+(?:to|until)|until|till|through|thru|includ|today|everything|kadar|dahil|bug[uü]n|"
+                        r"first\s+\w+\s+weeks|weeks?\s+\w+\s*(?:to\b|[-–])|hafta")
+_FOLD1 = str.maketrans({"I": "i", "İ": "i", "ı": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u",
+                        "ö": "o", "Ö": "o", "ç": "c", "Ç": "c", "â": "a", "Â": "a", "î": "i", "Î": "i", "û": "u", "Û": "u"})
+
+
+def _fold1(text: str) -> str:
+    """Lower case without accents, one letter for one (a match's place stays its place in the text)."""
+    low = text.translate(_FOLD1).lower()
+    if low.isascii() and len(low) == len(text):
+        return low
+    out = []
+    for c in text:
+        if c in "Iİı":
+            out.append("i")
+            continue
+        d = unicodedata.normalize("NFKD", c.lower()[:1] or c)
+        out.append(next((x for x in d if not unicodedata.combining(x)), c)[:1] or c)
+    return "".join(out)
+
+
+def _number(said: str, table: dict[str, int]) -> int:
+    """ "6", "six", "altı", "6.", "6'ncı", "on birinci" → the number."""
+    digits = re.match(r"\d+", said)
+    return int(digits.group()) if digits else table.get(" ".join(said.split()), 0)
+
+
+def _weeks_said(m: re.Match) -> tuple[int, int, bool]:
+    """An explicit cue's (first week said or 0, last week, from week 1)."""
+    g = m.groupdict()
+    if g["a"]:
+        first = _number(g["a"], _NUMBER_WORDS)
+        return first, _number(g["b"], _NUMBER_WORDS), first == 1
+    if g["first"] or g["ilk"]:
+        return 1, _number(g["first"], _NUMBER_WORDS) if g["first"] else _number(g["ilk"], _TR_NUMBERS), True
+    if g["en"]:
+        return 0, _number(g["en"], _NUMBER_WORDS), False
+    if g["trn"]:
+        return 0, _number(g["trn"], _TR_NUMBERS), False
+    return 0, _number(g["tr"] or g["trd"], _TR_ORDINALS), False
+
+
+def _clause(low: str, a: int, b: int, start: int, end: int) -> tuple[int, int]:
+    """Where the clause around ``low[start:end]`` starts and ends, within its sentence ``low[a:b]``."""
+    cs = a
+    for m in _CLAUSE_END.finditer(low, a, start):
+        cs = m.end()
+    m = _CLAUSE_END.search(low, end, b)
+    return cs, (m.start() if m else b)
+
+
+def scope_cue(text: str, rels: tuple[str, ...] = SCOPE_RELS) -> Optional[dict[str, Any]]:
+    """A cut-off said in class in this passage: {"rel": "week" (an explicit last week, "week"), "upto" (up to the day
+    it was said) or "only" (that day's topics), "week", "first" (the first week, when one was said: "weeks 3 to 6"),
+    "from_start" (from week 1), "span" (the cue's place)}; None for none, for one in a question about the class ("any
+    questions up to now?") and for one said with a negation in its clause ("there is no quiz until week 4"). Of the
+    explicit weeks said, a last week ("up to week 5") goes before a range ("weeks 3 to 6") and a range before "the first
+    N weeks", whatever their order ("the first two weeks were review, the quiz covers up to week 5"). ``rels``: the
+    kinds looked for."""
+    if not text or not _SCOPE_ANY.search(text.lower()):
+        return None
+    low = _fold1(text)
+    for rel, rx in (("week", _SCOPE_WEEK), ("only", _SCOPE_ONLY), ("upto", _SCOPE_UPTO)):
+        if rel not in rels:
+            continue
+        found: list[tuple[tuple[int, int], dict[str, Any]]] = []
+        for m in rx.finditer(low):
+            a = max([low.rfind(x, 0, m.start()) for x in ".!?\n"]) + 1
+            ends = [i for i in (low.find(x, m.end()) for x in ".!?\n") if i >= 0]
+            b = min(ends) if ends else len(low)
+            sentence = low[a:b + 1]
+            ca, cb = _clause(low, a, b, m.start(), m.end())
+            if (_CHECKING.search(sentence) or _NEG_EN.search(low[ca:m.end()]) or _NEG_EN_AFTER.match(low[m.end():cb])
+                    or _NEG_TR.search(low[m.start():cb])):
+                continue
+            before = max([low.rfind(x, 0, max(0, a - 1)) for x in ".!?\n"]) + 1
+            if not _SCOPE_SAYS.search(low[before:b + 1]):
+                continue
+            if rel == "upto" and not _SCOPE_WHAT.search(sentence):
+                pa = _clause(low, a, b, ca - 1, ca - 1)[0] if ca > a else ca          # (the clause before)
+                if not _EXAM_HERE.search(low[pa:cb]) or _PAST.search(low[ca:cb]):
+                    continue
+            prio = 0
+            if rel == "week":
+                g = m.groupdict()
+                if g["a"] or g["first"]:
+                    if not _GOVERN_EN.search(low[ca:m.start()]):
+                        continue
+                    prio = 1 if g["a"] else 2
+                elif g["ilk"]:
+                    if not _GOVERN_TR.search(low[m.end():cb]):
+                        continue
+                    prio = 2
+            first, week, from_start = _weeks_said(m) if rel == "week" else (0, 0, False)
+            if rel == "week" and not (1 <= week <= 20 and first <= week):
+                continue
+            # from week 1: said in its sentence, or in the one before when that one is about the exam too ("let me
+            # solve it again from the beginning. For the quiz, study everything up to today" is not)
+            prev = low[before:a]
+            from_start = from_start or bool(_FROM_START.search(sentence)) or bool(
+                _SCOPE_SAYS.search(prev) and _FROM_START.search(low[before:b + 1]))
+            found.append(((prio, m.start()), {"rel": rel, "week": week, "first": first, "from_start": from_start,
+                                              "span": [m.start(), m.end()]}))
+        if found:
+            return min(found, key=lambda f: f[0])[1]
+    return None
+
+
+def scope_kind(*texts: str) -> str:
+    """The quiz or exam a passage (or else the ones next to it) names: "final", "midterm", "quiz", "exam" or "". With
+    the Turkish names too, a passage without a Turkish letter included ("Vize 6. hafta dahil.")."""
+    for text in texts:
+        cats = matches(text or "", "tr")
+        kind = next((k for k in SCOPE_KINDS if k in cats), "")
+        if kind:
+            return kind
+    return ""
 
 
 def _excerpt(text: str, span: tuple[int, int], limit: int) -> tuple[str, list[int]]:
@@ -213,13 +457,27 @@ def _find(recs: list[Any], done: set[str], anns: list[dict[str, Any]]) -> dict[s
     for r in recs:
         by_day[r.day_key].append(r)
     items: list[dict[str, Any]] = []
+    scopes: list[dict[str, Any]] = []
     for key, day_recs in by_day.items():
         ids = [r.delivery_id for r in day_recs if r.delivery_id in done]
         if not ids:
             continue
         for p in part_views(day_recs, store.load_transcripts(ids)):
             last: dict[str, float] = {}
-            for para in p.paragraphs:
+            paras = p.paragraphs
+            for i, para in enumerate(paras):
+                cue = scope_cue(para.text)
+                kind = scope_kind(para.text, *(x.text for x in paras[max(0, i - 1):i + 2] if x is not para)) if cue else ""
+                if cue and kind and cue["rel"] == "only" and kind != "quiz":
+                    # (only that day's topics: a quiz's scope; "a question from today's lecture in the final" is none)
+                    cue = scope_cue(para.text, rels=("week", "upto"))
+                if cue and kind:
+                    excerpt, hl = _excerpt(para.text, tuple(cue["span"]), 260)
+                    scopes.append({"kind": kind, "rel": cue["rel"], "week": cue["week"], "first": cue["first"],
+                                   "from_start": cue["from_start"],
+                                   "text": excerpt, "hl": hl, "lang": para.lang, "day_key": key, "part": p.index,
+                                   "t": round(para.start, 1), "ts": format_ts(para.start), "viewer_url": p.rec.viewer_url,
+                                   "date": (p.rec.start + dt.timedelta(seconds=para.start)).isoformat(timespec="minutes")})
                 cats = matches(para.text, para.lang)
                 if not cats:
                     continue
@@ -251,7 +509,9 @@ def _find(recs: list[Any], done: set[str], anns: list[dict[str, Any]]) -> dict[s
     counts: dict[str, int] = defaultdict(int)
     for it in items:
         counts[it["category"]] += 1
-    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": assessment_plan(anns)}
+    scopes.sort(key=lambda x: x["date"], reverse=True)
+    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": assessment_plan(anns),
+            "scopes": scopes[:40]}
 
 
 # ------------------------------------------------------------------ the assessment plan: which week, which LOs

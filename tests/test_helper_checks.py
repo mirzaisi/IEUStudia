@@ -412,6 +412,9 @@ def _course_lib(tmp_path):
     return lib
 
 
+NOW = dt.datetime(2026, 11, 4, 12)      # the course's schedule comes from the five weeks before "now"
+
+
 def _events_through_course_detail(lib, settings, today):
     """assessment_events as 2.5.0 built them, from views.course_detail."""
     from studia import calendar_export, views
@@ -419,7 +422,7 @@ def _events_through_course_detail(lib, settings, today):
     real = calendar_export._course
 
     def detail(lib, settings, course):
-        return views.course_detail(lib, settings, course.id)
+        return views.course_detail(lib, settings, course.id, now=NOW)
 
     calendar_export._course = detail
     try:
@@ -433,6 +436,9 @@ def test_the_reminders_plan_is_the_same_without_reading_the_lectures(tmp_path, m
 
     lib = _course_lib(tmp_path)
     s = Settings(min_duration_s=300)
+    # the class days are read from the lectures of the five weeks before the real date: pinned, or on 25-26 Nov 2026
+    # only the Thursday of 22 Oct was in them and Quiz 2 moved to Thursday 5 Nov
+    monkeypatch.setattr(calendar_export, "istanbul_now", lambda: NOW)
     for today in (dt.date(2026, 10, 1), dt.date(2026, 11, 4), dt.date(2026, 12, 1)):
         want = _events_through_course_detail(lib, s, today)
         with monkeypatch.context() as m:

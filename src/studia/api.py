@@ -1453,6 +1453,36 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         self._push(self._s.jobs.queue_event())
         return {"ok": True, "queued": n}
 
+    # a later speech engine's fix only transcribing again gives (engine_fixes): offered on the course page
+    def _redo(self, course_id: str) -> dict[str, Any]:
+        from .engine_fixes import offer
+
+        return offer(self._s.lib, self._s.settings, str(course_id), self._s.jobs.active_ids(), self._gpu())
+
+    @safe
+    def redo_offer(self, course_id: str) -> dict[str, Any]:
+        """The course's lectures (your section's) transcribed before a fix that can matter in them: how many class
+        days, and about how long transcribing them again takes here (as Sync course estimates it)."""
+        return {"ok": True, **self._redo(course_id)}
+
+    @safe
+    def redo_start(self, course_id: str) -> dict[str, Any]:
+        """Transcribe those lectures again, as "Transcribe again" does (a new try that fails keeps the transcript;
+        marks, chats and plans point at its times), newest first, after what you ask for one by one."""
+        ids = self._redo(course_id)["lectures"]
+        n = self._s.jobs.enqueue(ids, batch=True) if ids else 0
+        self._courses_dirty.set()
+        self._push(self._s.jobs.queue_event())
+        return {"ok": True, "queued": n}
+
+    @safe
+    def redo_dismiss(self, course_id: str) -> dict[str, Any]:
+        """The course's offer isn't shown again (until a newer fix)."""
+        from .engine_fixes import dismiss
+
+        dismiss(self._s.lib, str(course_id))
+        return {"ok": True}
+
     @safe
     def transcribe_day(self, day_key: str, batch: bool = False) -> dict[str, Any]:
         """Queue a class day's lectures. Where several sections publish and you follow yours, only your section's
@@ -2519,6 +2549,40 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             return {"ok": False, "error": t("That isn't a YouTube channel.")}
         return {"ok": True, "prefs": prefs.to_json()}
 
+    # ------------------------------------------------------------------ Quick videos (quickvideos.py): no AI
+    @safe
+    def quick_videos_weeks(self, course_id: str) -> dict[str, Any]:
+        """The weeks Quick videos has topics for: {week: how many}."""
+        from . import quickvideos
+
+        return {"ok": True, **quickvideos.weeks_with_topics(self._s.lib, self._s.settings, str(course_id or ""))}
+
+    @safe
+    def quick_videos_plan(self, course_id: str, weeks: Any = None, chat: Any = None, only: Any = None) -> dict[str, Any]:
+        """What a click searches (its topics), at once, and its videos when they were found in the last 7 days."""
+        from . import quickvideos
+
+        p = quickvideos.plan(self._s.lib, self._s.settings, str(course_id or ""), list(weeks or []), chat=chat or None,
+                             only=list(only or []) or None)
+        p.pop("_topics", None)
+        return {"ok": True, "quick": p}
+
+    @safe
+    def quick_videos(self, course_id: str, weeks: Any = None, chat: Any = None, only: Any = None,
+                     token: str = "") -> dict[str, Any]:
+        """Searches YouTube for a click's topics (about 20 seconds; "quick-videos" events say how far it got)."""
+        from . import quickvideos, videos
+
+        def progress(stage: str, done: int, total: int) -> None:
+            self._push({"type": "quick-videos", "token": str(token or ""), "stage": stage, "done": done, "total": total})
+
+        try:
+            q = quickvideos.find(self._s.lib, self._s.settings, str(course_id or ""), list(weeks or []),
+                                 chat=chat or None, only=list(only or []) or None, progress=progress)
+        except videos.VideoError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "quick": q}
+
     # ------------------------------------------------------------------ study packs (studypack.py; built as plans)
     @safe
     def pack_options(self, course_id: str) -> dict[str, Any]:
@@ -2728,10 +2792,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
     @safe
     def chat_upload_check(self, spec: Any, name: str, size: int) -> dict[str, Any]:
-        from . import chatfiles, chatinputs
+        from . import chatinputs
 
-        target = chatinputs.spec_of(self._s.chat, spec)["target"]
-        return {"ok": True, "kind": chatfiles.check(target, str(name or ""), int(size or 0))}
+        return {"ok": True, "kind": chatinputs.upload_check(self._s.chat, spec, str(name or ""), int(size or 0))}
 
     @safe
     def chat_upload_remove(self, spec: Any, upload_id: str) -> dict[str, Any]:
@@ -2782,6 +2845,15 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     @safe
     def chat_retry(self, chat_id: str, seq: int) -> dict[str, Any]:
         return {"ok": True, **self._s.chat.retry(chat_id, int(seq))}
+
+    # Teach me this (teach.py): ``spec``: the words picked, {"text", "chat_id"} or {"text", "plan_id", "topic"}
+    @safe
+    def teach_preview(self, spec: Any, model: str = "") -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.teach_preview(spec, str(model or ""))}
+
+    @safe
+    def teach_start(self, spec: Any, model: str = "", level: str = "", title: str = "") -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.teach_start(spec, str(model or ""), str(level or ""), str(title or ""))}
 
     @safe
     def log_client_error(self, info: Any) -> dict[str, Any]:

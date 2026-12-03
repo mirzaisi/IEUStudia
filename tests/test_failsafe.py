@@ -143,6 +143,27 @@ def test_an_update_between_closing_and_resume_keeps_the_checkpoint(monkeypatch):
     assert passages(e) == 40
 
 
+def test_an_engine_fix_after_decoding_keeps_the_checkpoint_and_one_to_decoding_does_not(monkeypatch):
+    """2.2 takes out made-up lines in finalize, from the passages the checkpoint holds: a lecture half done before
+    the update goes on. A change to the decoding (DECODE_VERSION) starts it again."""
+    assert tr.DECODE_VERSION == "2.1"          # what 4.2 keyed its checkpoints with (its ENGINE_VERSION): still good
+    e = _engine(monkeypatch)
+    with pytest.raises(Cancelled):
+        _run(e, stop_after=2)
+    done = passages(e)
+    monkeypatch.setattr(tr, "ENGINE_VERSION", "9.9")
+    e = _engine(monkeypatch)
+    _run(e)
+    assert passages(e) == 40 - done
+    e = _engine(monkeypatch)
+    with pytest.raises(Cancelled):
+        _run(e, stop_after=1, did="r2")
+    monkeypatch.setattr(tr, "DECODE_VERSION", "9.9")
+    e = _engine(monkeypatch)
+    _run(e, did="r2")
+    assert passages(e) == 40
+
+
 def test_a_line_cut_short_by_a_power_cut_is_dropped(monkeypatch):
     whole, _ = _run(_engine(monkeypatch), did="other")
     e = _engine(monkeypatch)

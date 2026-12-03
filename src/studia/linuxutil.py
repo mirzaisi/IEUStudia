@@ -498,6 +498,15 @@ def background_work() -> Iterator[None]:
     yield
 
 
+def calm_thread() -> bool:
+    """The calling thread (a background job's) at a lower priority for good: a nice of 10 for this thread alone."""
+    try:
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+        return True
+    except (AttributeError, OSError):
+        return False
+
+
 @contextlib.contextmanager
 def normal_priority() -> Iterator[None]:
     yield

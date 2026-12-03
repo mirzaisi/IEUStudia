@@ -359,7 +359,7 @@
     || (D.opts.assessments || []).find((a) => a.name === D.scope.focus) || {}).key || "";
   const planMissing = (weeks) => [...new Set([...D.opts.weeks.filter((w) => weeks.has(w.no)).flatMap((w) => w.missing),
     ...(St.picks ? St.picks.tiedMissing(D.opts, focusKey()) : [])])];
-  async function newPlanDialog(courseId, parent, kind, focus, weeks, key) {
+  async function newPlanDialog(courseId, parent, kind, focus, weeks, key, topics) {
     const courses = S.courses.filter((c) => c.code);
     D.courseId = courseId || (S.view.name === "course" ? S.view.courseId : null) || (courses[0] || {}).id;
     if (!D.courseId) { toast(t("Sync your courses first."), "error"); return; }       // (no course yet: as the study pack's)
@@ -373,9 +373,10 @@
     // as the quiz dialog's "For …": the first one still ahead (d.assessments, with the weeks it covers)
     // (by its key first: two of one name, "Midterm Exam" in week 8 and in week 13, are two; one asked for that isn't
     // among them, a quiz known only by its day, is not the next one: its weeks, when given, come below)
+    // (weeks asked for with no assessment, a week's Quick videos or the chat's: those weeks, not "for" the next exam)
     const next = (key && r.assessments.find((a) => a.key === key))
       || (focus && (r.assessments.find((a) => a.name === focus && a.ahead !== false) || r.assessments.find((a) => a.name === focus)))
-      || (!key && !focus ? r.assessments.find((a) => a.ahead !== false && !r.weeks.find((w) => w.no === a.week && w.past)) : null);
+      || (!key && !focus && !(weeks && weeks.length) ? r.assessments.find((a) => a.ahead !== false && !r.weeks.find((w) => w.no === a.week && w.past)) : null);
     const base = parent ? { ...parent.scope } : null;
     const tied = (a) => planTied(r, a);                                       // its posted solutions (picks.js)
     D.scope = base || (next ? { weeks: next.weeks, focus: next.name, focus_key: next.key || "", los: next.los, minutes: 180, deadline: weekEnd(r.weeks, next.week), files: tied(next) }
@@ -387,6 +388,7 @@
     if (!["en", "tr", "both"].includes(D.scope.video_lang)) D.scope.video_lang = D.scope.allow_tr ? "both" : St.yt ? St.yt.lang() : "en";
     if (!D.scope.deadline) { const d = new Date(); d.setDate(d.getDate() + 7); D.scope.deadline = isoDay(d); }
     if (weeks && weeks.length && !parent) D.scope.weeks = weeks.filter((n) => r.weeks.some((w) => w.no === n));   // asked from the chat
+    if (topics && !parent) D.scope.topics = topics;            // the chat's video topics (Quick videos' "Full video plan")
     // picks.js: a class list let in ("Include anyway"); a course-wide one is ticked
     if (St.picks) St.picks.live({ open: () => !!$("#overlay #pd-cost"), redraw: () => { readInputs(); drawDialog(); estimate(); },
       state: () => (D.opts ? { opts: D.opts, files: { add: (id) => { if ((D.opts.general || []).some((f) => f.id === id)) D.scope.files = [...new Set([...(D.scope.files || []), id])]; } } } : null) });
@@ -540,7 +542,7 @@
 
   Object.assign(A, {
     "plan-new": (el) => newPlanDialog(el && el.dataset.id, null, el && el.dataset.kind, el && el.dataset.focus,
-      el && el.dataset.weeks ? el.dataset.weeks.split(",").map(Number).filter(Boolean) : null, el && el.dataset.key),
+      el && el.dataset.weeks ? el.dataset.weeks.split(",").map(Number).filter(Boolean) : null, el && el.dataset.key, el && el.dataset.topics),
     "pd-kind": (el) => {
       if (["pack", "sheet"].includes(el.dataset.val)) { A["pack-new"]({ dataset: { id: D.courseId, kind: el.dataset.val } }); return; }    // studypack.js
       readInputs(); D.scope.kind = el.dataset.val; drawDialog(); estimate(); },

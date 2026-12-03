@@ -235,6 +235,7 @@ def start_md(d: dict[str, Any], course: Any, e: dict[str, Any], kit: dict[str, A
                           f"IEUStudia's guess: the weeks since {since}" if since else
                           "IEUStudia's guess: the weeks up to it")}.get(e.get("weeks_from") or "", "")
     lines.append(f"- It covers: {covers}" + (f" ({origin})" if origin else "") + ".")
+    lines += kit.get("taught") or []                # "Taught up to: F3 (Week06_Student) p.15" (taught.py)
     weight = _weight(d, e)
     if weight:
         lines.append(f"- Weight: {weight}.")
@@ -391,6 +392,16 @@ def make(lib: Any, settings: Any, plan: Any, choice: Any, today: dt.date, refs: 
     kit = {"id": kid, "course_id": plan.course.id, "made": today.isoformat(), "weeks": weeks,
            "key": e["key"] if e else "", "focus": e["name"] if e else "", "refs": refs, "stressed": by_ref,
            "stressed_lines": lines, "language": lang["language"]}
+    if e:                 # how far the recorded lectures got before it, and the scope said in class (taught.py)
+        try:
+            from .examroom import when
+            from .taught import exam_part, kit_lines
+
+            files = {x["id"]: r for r, x in refs.items() if x.get("kind") == "file" and x.get("id")}
+            part = exam_part(lib, settings, d, e, e.get("on") or when(d, e, lib, today), today)
+            kit["taught"] = kit_lines(part, files)
+        except Exception:  # noqa: BLE001 - the brief without it
+            log.warning("Exam kit: what was taught before %s couldn't be worked out", e.get("key"), exc_info=True)
     kit["start"] = start_md(d, plan.course, e, kit, today, not_needed) if e else ""
     texts = {"quiz": quiz_prompt(kid, f), "cards": cards_prompt(kid, f), "sheet": sheet_prompt(f)}
     kit["prompts"] = [{"key": k, "file": name, "text": texts[k]} for k, name in PROMPTS]

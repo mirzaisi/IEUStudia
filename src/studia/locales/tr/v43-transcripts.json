@@ -1,0 +1,8 @@
+{
+  "_unit": "4.3.0 transcripts: the course page's offer to transcribe again the lectures made before the speech engine's fix for read-out numbers",
+  "{n} lecture was transcribed before a fix for read-out numbers.": "{n} ders, okunan sayılarla ilgili bir düzeltmeden önce yazıya döküldü.",
+  "Numbers read out in a row, like “0, 0, 0, 1”, could lose their repeats. Your marks, notes and chats stay, and if a new try fails, the old transcript is kept.": "Art arda okunan sayılarda (“0, 0, 0, 1” gibi) tekrarlar düşebiliyordu. İşaretlerin, notların ve sohbetlerin kalır; yeni deneme olmazsa eski ders metni durur.",
+  "Transcribe it again (about {time})": "Yeniden yazıya dök (yaklaşık {time})",
+  "Don't offer this again for this course": "Bu ders için bir daha önerme",
+  "These lectures are in the queue already.": "Bu dersler zaten sırada."
+}

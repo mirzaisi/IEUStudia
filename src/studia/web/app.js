@@ -741,7 +741,7 @@
         <div class="sub">${esc(d.subtitle)}</div>
         <div class="langs" style="margin-top:8px">${(en || tr) ? `<span class="langbar"><i class="en" style="width:${en * 100}%"></i><i class="tr" style="width:${tr * 100}%"></i></span>
           ${t("English {pct}", { pct: pctText(en) })}${tr ? ` · <span style="color:var(--teal)">${t("Turkish {pct}", { pct: t.pct(Math.max(1, Math.round(tr * 100)) / 100) })}</span>` : ""}` : ""}
-          · ${t.n(d.parts.length, "{n} part", "{n} parts")}</div></div>
+          · ${t.n(d.parts.length, "{n} part", "{n} parts")}</div>${taughtChipsHTML(d)}</div>
         <div class="find-box"><input class="input find" type="search" placeholder="${t("Find in transcript  (Ctrl+F)")}" data-act="find" value="${esc(S.dayFind)}" aria-label="${t("Find in transcript")}" autocomplete="off" spellcheck="false">
           <span class="find-count" id="find-count" aria-live="polite">${findCountHTML()}</span>${screensToggleHTML(d)}</div></div>
       <div class="toolbar" id="day-actions">${dayActionsHTML()}</div>`;
@@ -768,6 +768,18 @@
       }
     }
     return h + dayNavHTML() + `<div style="height:45vh"></div></div>`;   // room to centre the last paragraphs on a jump
+  }
+  // ---- the pages of the course files its screens landed on (taught.py, without AI): "Taught from Week06_Student
+  // pp.1–15", opening the file at its first page
+  function taughtChipsHTML(d) {
+    const files = d.taught || [];
+    if (!files.length) return "";
+    const pages = (a, b) => (a === b ? t("p.{n}", { n: a }) : t("pp.{a}–{b}", { a, b }));
+    return `<div class="tx-taught">${files.map((f) => {
+      const tip = [t("Matched from this lecture's screens to the pages of the course file, without AI"),
+        ...f.spans.map((s) => t("Part {n}, {from}–{to}: {pages}", { n: s.part, from: s.from, to: s.to, pages: pages(s.first, s.last) }))].join("\n");
+      return `<button class="pill tx-taught-chip" data-act="pr-page" data-cid="${esc(d.course.id)}" data-id="${esc(f.id)}" data-page="${f.first}" title="${esc(tip)}">${I("file-text", "xs")}${esc(t("Taught from {file} {pages}", { file: f.name, pages: pages(f.first, f.last) }))}</button>`;
+    }).join("")}</div>`;
   }
   // ---- the screens (screens.py's timeline): each picture with its caption, "Slide 12 · 34:10–36:40 · title"
   function slideHTML(p, para) {
@@ -832,6 +844,11 @@
     d.screens_again = { current: e.current, waiting: e.waiting || [] };
     if (ids.includes(e.updated) || ids.includes(e.done)) openDay(S.view.dayKey, true);   // its new pictures
     else if (mine(d.screens_again) !== was) renderView();
+  };
+  // a transcript made before a fix of the speech engine got it in the background (engine_fixes.TextFixes: made-up
+  // "Thank you." lines gone): the class day open shows it as it is now, quietly
+  Studia.onEvents.transcript_fixed = (e) => {
+    if (S.view.name === "day" && S.day && S.day.parts.some((p) => p.id === e.id)) openDay(S.view.dayKey, true);
   };
   function highlightsHTML() {   // what the lecturer stressed; while finding, only those with the words (marked)
     const d = S.day, m = dayFinder();
@@ -989,7 +1006,7 @@
   const CITE_FILLER = /^(?:[\s,;·–-]|and|at|ve|&amp;)*$/;
   function citeBtn(l, p, ts, ts2) {
     const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
-    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
+    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
   }
   function citeGroup(content, hold) {
     let l = "", p = "", last = 0, out = "", n = 0, located = false, m;
@@ -1619,7 +1636,8 @@
       : (c.slides ? `<span class="pill">${I("monitor", "sm")}${t.n(c.images, "{n} slide", "{n} slides")}</span>` : "");
     const rd = x.read || {};
     const focus = (x.focus === "highlights" ? `<span class="pill processing">${I("star", "sm")}${t("Highlights only")}</span>`
-      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>` : "")
+      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>`
+      : x.focus === "teach" ? `<span class="pill processing" title="${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}">${I("ai", "sm")}${t("Teach me this")}</span>` : "")
       + (rd.on && rd.pages ? `<span class="pill" title="${esc(t.n(rd.pages, "{ai} goes through {n} page that doesn't fit whole before it answers (Read everything).", "{ai} goes through the {n} pages that don't fit whole before it answers (Read everything).", { ai: aiName() }))}">${I("list-checks", "sm")}${t("Reads everything")}</span>` : "");
     const tokens = d ? d.tokens : c.context_tokens;
     const title = d || !c.title ? t("New chat") : c.title;

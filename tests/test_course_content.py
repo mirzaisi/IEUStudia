@@ -212,6 +212,7 @@ def test_parse_syllabus():
 @pytest.mark.parametrize("text,lang,expected", [
     ("Next week, we have a quiz.", "en", "quiz"),
     ("This will be on the final.", "en", "final"),
+    ("The final includes everything up to today.", "en", "final"),
     ("The midterm covers chapters one to four.", "en", "midterm"),
     ("Submit your project report by Friday.", "en", "project"),
     ("The homework is due next Monday.", "en", "homework"),

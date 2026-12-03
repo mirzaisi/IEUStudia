@@ -520,6 +520,18 @@ def drive_card(thread_ids: Iterable[int], on: bool = True) -> int:
     return n
 
 
+def calm_thread() -> bool:
+    """The calling thread (a background job's: the transcripts' text fixes, the screens read again) below normal for
+    good, whatever the process's priority: the programs you use, and the app's window, come first."""
+    try:
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GetCurrentThread.restype = wt.HANDLE
+        k32.SetThreadPriority.argtypes = [wt.HANDLE, ctypes.c_int]
+        return bool(k32.SetThreadPriority(k32.GetCurrentThread(), -1))      # THREAD_PRIORITY_BELOW_NORMAL
+    except (AttributeError, OSError):
+        return False
+
+
 def set_low_priority(on: bool) -> None:
     """Below-normal priority while IEUStudia transcribes: the programs you use come first, and with nothing else
     running the transcription still gets the whole processor."""

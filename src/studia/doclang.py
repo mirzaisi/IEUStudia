@@ -110,6 +110,16 @@ WORDS_TR = {
     "lecture {list}": "ders: {list}",
     "lectures {list}": "dersler: {list}",
     "{list} and {n} more": "{list} ve {n} tane daha",
+    # where a cheatsheet's topic was taught, under its heading (cheatsheet.taught_html)
+    "Taught in": "Anlatıldığı yer",
+    "part {n}": "{n}. bölüm",
+    "from {time}": "{time} itibarıyla",
+    "Open {name} at page {page}": "{name} dosyasını {page}. sayfada aç",
+    "Open the lecture at {time}": "Dersi {time} anından aç",
+    "stressed in class": "derste vurgulandı",
+    "not heard in the recorded lectures": "kayıtlı derslerde geçmiyor",
+    "the recording of {day} is incomplete": "{day} kaydı eksik",
+    "the lecture of {day} wasn't read in full": "{day} dersi tam okunmadı",
     # a practice quiz (quizzes.py)
     "{n} questions on {span}": "{span} konularından {n} soru",
     "for {name}": "{name} için",

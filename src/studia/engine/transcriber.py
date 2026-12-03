@@ -21,16 +21,22 @@ from ..domain import Segment, Transcript
 from ..i18n import num, t, tn
 from ..nativeload import LOAD_LOCK, import_onnxruntime
 from ..quality import NoSpeech, analyze_audio, analyze_transcript
-from .core import (SR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_writing, choose, clean_text,
-                   hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai)
+from .core import (SR, UNCLEAR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_writing, choose, clean_text,
+                   hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai,
+                   without_made_up_lines)
 from .models import (MODEL_PRESETS, delete_model, detect_gpu, download_model, drop_damaged, local_model_path,
                      model_is_downloaded, resolve_device, setup_cuda_dlls)
 
 __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "model_is_downloaded",
            "delete_model", "ENGINE_VERSION", "Speech", "find_speech"]
 
-ENGINE_VERSION = "2.1"              # 2.1: numbers read out are kept whole (2.0's cleanup cut "0, 0, 0" to "0")
-UNCLEAR = "[unclear]"
+# 2.1: numbers read out are kept whole (2.0's cleanup cut "0, 0, 0" to "0"). 2.2: made-up stock phrases ("Thank you."
+# over chatter, core.made_up_lines) go. What each fix means for transcripts made before it: engine_fixes.FIXES.
+ENGINE_VERSION = "2.2"
+# What a half-done lecture's checkpoint holds (the decoded passages, before finalize) depends on: up only with a
+# change before finalize (speech units, prompts, decoding), not with one in finalize such as 2.2's. Its value is in
+# the checkpoint's key, so "2.1" keeps the checkpoints of 4.2 (keyed by ENGINE_VERSION "2.1") good after the update.
+DECODE_VERSION = "2.1"
 MIN_CONF = 0.38                     # below this in both languages a passage makes no sense: it becomes [unclear]
 # Silero VAD's speech threshold: a window is speech above it. A recording where it finds under 8 s of speech is "no
 # speech" (quality.analyze_audio). Measured (Nov 2026): a real lecture made as quiet as the owner's 12 "no speech"
@@ -374,6 +380,11 @@ class Engine:
             segments.append(Segment(start=round(u.start / SR, 2), end=round(u.end / SR, 2), text=text,
                                     lang=lang, conf=round(d.conf, 3)))
             lang_secs[lang] += u.dur
+        # the made-up stock phrases of the decodes chosen ("Thank you." over chatter): gone, or [unclear] inside speech
+        segments, gone = without_made_up_lines(segments, dominant)
+        for s in gone:
+            lang_secs[s.lang] -= s.end - s.start
+        lang_secs = Counter({k: v for k, v in lang_secs.items() if v > 0.05})
         post_warnings, post_stats = analyze_transcript(segments, speech_s)
         meta["quality"] = {"warnings": warnings + post_warnings, "stats": {**stats, **post_stats}}
         timings["finalize"] = time.monotonic() - t0
@@ -454,8 +465,9 @@ class Engine:
     def _checkpoint(self, delivery_id: str, audio: np.ndarray, units: list[Unit], gain: float) -> Optional[Any]:
         """The lecture's checkpoint (engine/checkpoint.py), keyed by everything that changes its passages; the
         decoding options join the key in _decode_units. None without a recording to tie it to. Not IEUStudia's
-        version: updating between closing and Resume kept nothing of a lecture half done (ENGINE_VERSION goes up with
-        a change to the passages, and the prompts are in the key)."""
+        version: updating between closing and Resume kept nothing of a lecture half done. Not ENGINE_VERSION either:
+        a fix in finalize (2.2's) runs on the passages the checkpoint holds; DECODE_VERSION goes up with a change to
+        those passages, and the prompts are in the key."""
         if not delivery_id or not units:
             return None
         from . import checkpoint
@@ -466,7 +478,7 @@ class Engine:
             ct2 = sys.modules.get("ctranslate2")
             key = checkpoint.make_key(
                 v=checkpoint.VERSION, id=delivery_id, audio=checkpoint.audio_digest(audio), gain=gain,
-                units=[(u.start, u.end) for u in units], model=self.model_name, engine=ENGINE_VERSION, prompts=PROMPTS,
+                units=[(u.start, u.end) for u in units], model=self.model_name, engine=DECODE_VERSION, prompts=PROMPTS,
                 device=self._device, compute=self._compute, languages=list(self._languages()),
                 card_workers=CARD_REPLICAS if self._device == "cuda" else 1,     # (how the card's batches run)
                 ct2=getattr(ct2, "__version__", ""),       # the processor's threads, or the graphics card itself

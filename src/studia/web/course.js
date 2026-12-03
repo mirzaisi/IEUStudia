@@ -290,9 +290,29 @@
     if (!r.ok) { toast(r.error, "error"); return false; }
     St.setCourses(r.courses); renderSidebar(); renderView();
     reloadSoon(cid);                                   // the weeks' lectures depend on it
+    if (S.view.name === "course" && S.view.courseId === cid) loadRedo(cid);     // (and the lectures offered again)
     return true;
   }
   St.setSection = (cid, sec) => setSection(cid, { my_section: sec, show_mode: "mine" });     // also the sync dialog's
+
+  // lectures transcribed before a fix of the speech engine that only transcribing again gives (engine_fixes.offer):
+  // asked when the course page opens, said once at its top until done or hidden
+  S.redo = {};               // by course: the offer, or null (none, or hidden for this course)
+  async function loadRedo(cid) {
+    const r = await call("redo_offer", cid);
+    if (!r.ok) return;                                 // (only an offer: nothing to say)
+    S.redo[cid] = r.dismissed || !r.lectures.length ? null : r;
+    const v = S.view;
+    if (v.name === "course" && v.courseId === cid) renderView();
+  }
+  function redoAsk(c) {
+    const r = S.redo[c.id];
+    if (!r) return "";
+    return `<div class="card section-ask redo-ask">${I("refresh")}<div class="grow"><b>${t.n(r.days, "{n} lecture was transcribed before a fix for read-out numbers.", "{n} lectures were transcribed before a fix for read-out numbers.")}</b>
+      <div class="dim">${t("Numbers read out in a row, like “0, 0, 0, 1”, could lose their repeats. Your marks, notes and chats stay, and if a new try fails, the old transcript is kept.")}</div></div>
+      <div class="sa-btns"><button class="btn sm" data-act="redo-start" data-id="${esc(c.id)}">${I("refresh", "sm")} ${t.n(r.days, "Transcribe it again (about {time})", "Transcribe them again (about {time})", { time: t.dur(r.work_s) })}</button>
+        <button class="btn sm ghost" data-act="redo-dismiss" data-id="${esc(c.id)}" title="${t("Don't offer this again for this course")}">${t("Hide")}</button></div></div>`;
+  }
 
   // ------------------------------------------------------------------ course page
   // what Home and the course page count as lectures: your section's class days (a 3-hour class is recorded in 3
@@ -326,6 +346,7 @@
       <div class="hero-acts"><button class="btn grad sm" data-act="ask-course" data-id="${c.id}" ${St.aiBtn(ai.available) || St.whyOff((c.counts.done_any ?? c.counts.done) ? "" : t("Transcribe a lecture of this course first: then you can ask {ai} about it.", { ai: St.aiName() }))} title="${ai.available ? ((c.counts.done_any ?? c.counts.done) ? t.html("Chat with {name} about this course", { name: St.aiName() }) : t("Transcribe a lecture first")) : St.aiHint()}">${I("chat", "sm")} ${t.html("Ask {name}", { name: St.aiName() })}</button>
         <button class="btn sm" data-act="course-sync" data-id="${c.id}" title="${t("Sync, then transcribe this course's lectures that aren't transcribed yet (your section) and download its materials")}">${I("zap", "sm")} ${t("Sync course")}</button>
         <button class="btn sm" data-act="plan-new" data-id="${c.id}" ${St.aiBtn(ai.available && ai.can_plans !== false, true)} title="${ai.available ? t("Find YouTube videos that teach this course's weeks, checked through their captions") : St.aiHint()}">${I("youtube", "sm")} ${t("Video plan")}</button>
+        ${St.qv ? St.qv.heroBtn(c) : ""}
         ${St.exportBtn ? St.exportBtn("course", c.id) : ""}
         <button class="btn sm" data-act="open-folder" data-id="${c.id}" title="${t("Open this course's folder")}">${I("folder-open", "sm")} ${t("Folder")}</button></div></div>`;
   }
@@ -356,7 +377,7 @@
     const gone = c.inactive ? `<div class="callout info">${I("info")}<div>${c.past ? t("This course is from an earlier term: IEULearn lists it under Past courses. Its transcripts, files, chats and plans stay here.") : t("This course is no longer on your IEULearn dashboard (dropped, or from an earlier term). Its transcripts, files, chats and plans stay here.")}</div></div>` : "";
     const sq = d && (tab === "weeks" || tab === "overview") ? St.sq.card(c) : "";      // Solvequill, the maker's other app
     const changed = St.svcNote ? St.svcNote(tab, c.id) : "";      // its part on IEULearn or Panopto changed (services.js)
-    return `<div class="view-inner">${courseHero(c, d)}${gone}${sectionAsk(c)}${tab === "alerts" ? "" : headsUpHTML(c, d)}${tabsHTML(c, d, tab)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
+    return `<div class="view-inner">${courseHero(c, d)}${gone}${sectionAsk(c)}${redoAsk(c)}${tab === "alerts" ? "" : headsUpHTML(c, d)}${tabsHTML(c, d, tab)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
   }
 
   // the files attached to the course's announcements (views.course_detail: a unit of their own in "general")
@@ -384,7 +405,8 @@
     return h;
   }
   // a week card's menu: a quiz on the week, its flashcards (practice.js: only when it has some, or before the deck is
-  // read), a chat about its lectures, and getting what it still misses (its files, its lectures transcribed)
+  // read), a chat about its lectures, quick videos for its topics (quickvideos.js: no AI), and getting what it still
+  // misses (its files, its lectures transcribed)
   function weekItems(c, w) {
     const ai = S.system.ai || {}, P = St.practice, no = w.no;
     const done = w.days.filter((x) => x.any_done && (x.mine !== false || !mineOnly(c))).map((x) => x.day_key);
@@ -393,12 +415,14 @@
     const mats = all.filter((m) => !m.downloaded && !m.gone && !(S.mat[m.id] && ["queued", "downloading"].includes(S.mat[m.id].state)));
     const readable = done.length || all.some((m) => m.downloaded && m.text === "done");     // (something to quiz on)
     const cards = P && P.weekCards ? P.weekCards(c.id, no) : null;                          // (null: not known yet)
+    const videos = St.qv ? St.qv.weekItem(c.id, no) : null;                                 // quickvideos.js (no AI)
     return [
       ...(P && ai.available && ai.can_plans !== false && readable ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me on this week"), desc: t("Practice questions from its files and lectures"),
         run: () => P.quizDialog(c.id, { mode: "weeks", weeks: [no] }) }] : []),
       ...(P && cards !== 0 ? [{ id: "cards", icon: "layers", label: t("Study this week's cards"), run: () => P.study(c.id, { weeks: [no] }) }] : []),
       ...(ai.available && done.length ? [{ id: "ask", icon: "chat", label: t("Ask about this week"), desc: t.n(done.length, "{n} transcribed lecture", "{n} transcribed lectures"),
         run: () => St.chatPicker(c.id, { days: done, focus: "full", slides: false, model: (S.settings || {}).ai_model || "sonnet" }) }] : []),
+      ...(videos ? [videos] : []),
       ...(mats.length || todo ? ["-"] : []),
       ...(mats.length ? [{ id: "dl", icon: "download", label: t.n(mats.length, "Download {n} file", "Download {n} files"), run: () => download(mats.map((m) => m.id), false) }] : []),
       ...(todo ? [{ id: "tx", icon: "wave", label: t.n(todo, "Transcribe {n} lecture", "Transcribe {n} lectures"), run: () => St.runAction({ action: "transcribe", weeks: [no] }, c.id) }] : []),
@@ -719,6 +743,7 @@
   St.onGo.course = (v) => {
     if (!v.tab && v.jumpWeek === undefined) { v.jumpWeek = "now"; St.after.course(v); }   // this week, not week 1
     if (!S.cd[v.courseId] || Date.now() - (loadedAt[v.courseId] || 0) > 20000) loadCourse(v.courseId);
+    loadRedo(v.courseId);
   };
   St.onGo.home = () => S.courses.forEach((c) => { if (!S.cd[c.id]) loadCourse(c.id, true); });
   St.after.course = (v) => {
@@ -891,6 +916,19 @@
     "heads-toggle": () => { S.headsOpen = !S.headsOpen; store("studia-heads", S.headsOpen ? "1" : "0"); renderView(); },
     "plan-ann": (el) => A["alert-open"](el),            // an assessment's announcement ("plan-open" opens a study plan)
     "set-section": (el) => setSection(el.dataset.id, { my_section: el.dataset.sec, show_mode: "mine" }),
+    "redo-start": async (el) => {
+      const cid = el.dataset.id;
+      const r = await call("redo_start", cid);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      S.redo[cid] = null; renderView();
+      toast(r.queued ? t.n(r.queued, "{n} recording added to the queue", "{n} recordings added to the queue") : t("These lectures are in the queue already."), "info");
+    },
+    "redo-dismiss": async (el) => {
+      const cid = el.dataset.id;
+      S.redo[cid] = null; renderView();
+      const r = await call("redo_dismiss", cid);
+      if (!r.ok) toast(r.error, "error");
+    },
     "export-calendar": async () => {
       const r = await call("export_calendar");
       if (!r.ok) { toast(r.error, "info"); return; }

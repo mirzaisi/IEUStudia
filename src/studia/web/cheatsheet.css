@@ -54,6 +54,22 @@
 .cs-doc .cs-w, .cs-doc .cs-if, .cs-doc .cs-t { overflow-wrap: anywhere; }
 .cs-if b { color: var(--cs-accent); font-weight: 600; margin-right: .15em; }
 
+/* where a topic was taught, under its heading (the file shows it on screen, not on paper), and the star of a topic
+   the lecturer stressed */
+.cs-star { margin-left: auto; color: #b45309; font-weight: 400; }
+:root[data-theme="dark"] .cs-star { color: #f2b366; }
+.cs-src { color: var(--cs-dim); font-size: .82em; line-height: 1.35; margin: 1px 0 2px 6px; overflow-wrap: anywhere; }
+.cs-src-k { font-weight: 600; margin-right: .2em; }
+.cs-src-k::after { content: ":"; }
+.cs-ref { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+button.cs-ref { color: var(--cs-accent); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+button.cs-ref:hover { text-decoration-style: solid; }
+.cs-said { color: #b45309 !important; }
+:root[data-theme="dark"] .cs-said { color: #f2b366 !important; }
+.cs-unheard { font-style: italic; color: #8a8a8a; }
+.cs-gap { font-style: italic; }
+@media print { .cs-src { display: none; } }
+
 /* the page of its own (the file and the PDF): the PDF's width on screen too */
 body.cs-page { margin: 0; background: #fff; }
 body.cs-page .cs-doc { width: 194mm; margin: 0 auto; font-size: 7.5pt; line-height: 1.3; }
@@ -72,6 +88,8 @@ body.cs-page .cs-doc .katex { font-size: 1.08em; }
   padding: 3px 10px; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; max-width: 100%; }
 .cs-topics button:hover { border-color: var(--border-strong); color: var(--text); }
 .cs-topics button .pk-n { min-width: 0; }
+.cs-topics .cs-sort { font-weight: 600; }
+.cs-topics .cs-sort.on { border-color: #b45309; color: #b45309; background: color-mix(in srgb, #b45309 8%, var(--surface)); }
 .cs-topics button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal.pd .cp-modes:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* four kinds of plan: two by two */
 @media (max-width: 700px) { .cs-paper { padding: 16px 14px 20px; } }

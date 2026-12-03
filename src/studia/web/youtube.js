@@ -161,7 +161,7 @@
   Object.assign(A, {
     "plan-new": async (el) => { if (!S.yt.prefs) await load(); return planNew(el); },
     "yt-lang": async (el) => { const r = await call("yt_set_lang", el.dataset.val); if (r.ok) { S.yt.prefs = r.prefs; renderView(); } else toast(r.error, "error"); },
-    "yt-ch": (el) => { let ch = {}; try { ch = JSON.parse(el.dataset.ch); } catch (e) { return; } setChannel(ch, el.dataset.which || ""); },
+    "yt-ch": (el) => { let ch = {}; try { ch = JSON.parse(el.dataset.ch); } catch (e) { return; } return setChannel(ch, el.dataset.which || ""); },
     "yt-show-hidden": (el) => { S.yt.showHidden[el.dataset.id] = !S.yt.showHidden[el.dataset.id]; renderView(); },
   });
   document.addEventListener("submit", (e) => {

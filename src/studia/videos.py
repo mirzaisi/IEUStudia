@@ -1118,6 +1118,37 @@ def windows(info: VideoInfo, terms: list[str], *, window_s: float = 180, top: in
              "text": _trim(caption_text(info, s, e), WINDOW_TEXT_CHARS)} for s, e, sc in regions[:top]]
 
 
+def best_line(info: VideoInfo, terms: list[str], start: Optional[float] = None, end: Optional[float] = None, *,
+              limit: int = 220) -> Optional[dict[str, Any]]:
+    """The caption line between ``start`` and ``end`` that mentions ``terms`` most (a phrase counts more than a word,
+    as in :func:`windows`), with the line after it when it is short: {"start", "text"}; None when none mentions one."""
+    tl, cues = _terms(terms), info.cues
+    lo = -math.inf if start is None else start
+    hi = math.inf if end is None else end
+    parts = [" ".join(_tokens(c.text)) for c in cues]
+    offsets, pos = [], 0
+    for p in parts:
+        offsets.append(pos)
+        pos += len(p) + 1
+    text = " ".join(parts)                     # as windows(): a phrase may run across two cues (counted at the first)
+    scores, spills = [0.0] * len(cues), [False] * len(cues)
+    for term in tl:
+        for m in term.rx.finditer(text):
+            i = bisect.bisect_right(offsets, m.start()) - 1
+            scores[i] += term.weight
+            spills[i] = spills[i] or (i + 1 < len(cues) and m.end() > offsets[i + 1])
+    best, at = 0.0, -1
+    for i, c in enumerate(cues):
+        if lo - 1 <= c.start < hi and scores[i] > best:
+            best, at = scores[i], i
+    if at < 0:
+        return None
+    text = cues[at].text
+    if (spills[at] or len(text) < limit // 2) and at + 1 < len(cues):
+        text += " " + cues[at + 1].text
+    return {"start": round(info.cues[at].start, 2), "text": _trim(" ".join(text.split()), limit)}
+
+
 def _channel_key(name: str) -> str:
     return re.sub(r"[\W_]+", "", (name or "").casefold())
 

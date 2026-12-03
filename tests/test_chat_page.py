@@ -145,6 +145,40 @@ def test_a_chat_s_panel_is_read_again_when_the_chat_is_opened_again(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_teach_chat_has_no_paperclip_or_slide_choice_and_its_panel_says_what_it_reads(tmp_path):
+    """Review teach-4: a Teach me this chat reads only what the words picked point to. No paperclip, no slide picker,
+    no Read everything; a file dropped on it isn't sent to the app; "What this chat sees" lists what it reads instead
+    of "No transcript", "Send slides" and "Matching passages". Another chat is as before."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  require(web + "/slidepick.js");
+  els["#cf-side"] = { querySelector: () => null };
+  let checks = 0; const check = St.mocks.chat_upload_check; St.mocks.chat_upload_check = (...a) => { checks++; return check(...a); };
+  const r = await St.call("chat_create", "17933", [DAY], "teach", false, "sonnet", "", null, "");
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
+  out.panel = els["#cf-side"].innerHTML;
+  out.clip = St.chatAttachBtn(); out.slides = St.slidePickHTML();
+  drop("notes.txt"); await tick(100);
+  out.checks = checks; out.files = names();
+  const o = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
+  St.go({ name: "chat", chatId: o.chat.id }); await tick(300);
+  out.panel2 = els["#cf-side"].innerHTML;
+  out.clip2 = St.chatAttachBtn(); out.slides2 = St.slidePickHTML();
+""")
+    p = out["panel"]
+    assert "What it reads" in p and "Week04_Student.pdf, pages 11–13" in p and "with its picture" in p
+    assert "Lecture of Wed 14 Oct, part 1, 18:41" in p and "It reads only the pages and lecture minutes" in p
+    for gone in ("No transcript", "Send slides", "Matching passages", "Course slides from IEULearn", "Your files",
+                 "Read everything", "Transcript of"):
+        assert gone not in p, gone
+    assert "Instructions for Claude" in p and "cf-total" in p
+    assert out["clip"] == "" and out["slides"] == ""
+    assert out["checks"] == 0 and out["files"] == []                    # refused before anything is sent
+    assert "Matching passages" in out["panel2"] and "What it reads" not in out["panel2"]
+    assert "cf-attach" in out["clip2"] and "sp-chip" in out["slides2"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_a_new_chat_s_head_counts_everything_and_the_video_slides_that_fit(tmp_path):
     out = run(tmp_path, """
   globalThis.setTimeout = later;

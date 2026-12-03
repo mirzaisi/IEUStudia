@@ -279,6 +279,49 @@ def test_a_turkish_line_keeps_the_turkish_reading_and_an_english_one_the_longer(
     assert tag == "windows en-US+tr"
 
 
+def _read_both(monkeypatch, en, tr):
+    """A picture both engines read, line by line (one box per line)."""
+    box = lambda i: dict(x=10.0, y=10.0 + 60 * i, w=400.0, h=40.0)          # noqa: E731
+    readings = {"en": [Line(s, **box(i)) for i, s in enumerate(en)], "tr": [Line(s, **box(i)) for i, s in enumerate(tr)]}
+    monkeypatch.setattr(ocr, "_engines", lambda: [("en-US", "en"), ("tr", "tr")])
+    monkeypatch.setattr(ocr, "_recognize", lambda eng, gray: readings[eng])
+    return [ln.text for ln in ocr.read_lines(np.zeros((4, 4), dtype=np.uint8))[0]]
+
+
+def test_an_english_slide_keeps_the_english_readings_not_the_turkish_engines_misreadings(monkeypatch):
+    """The Turkish engine reads an English "the" as "tlıe" and "Engineering" as "Engineeriııg", as long or longer:
+    weighed by the Turkish letters on every line, its reading was kept (2.2 % of the words of 493 stored slide
+    pictures, 4.6 % in a course of English slides). A reading with more English or Turkish function words wins first;
+    then, on a line (and a picture) without Turkish, the letters only Turkish has count against a reading."""
+    got = _read_both(monkeypatch,
+                     ["Mechatronics Engineering", "The binomial distribution has four features", "Initial Value Problems"],
+                     ["Meclıatronics Engineeriııg", "Tlıe binomial distributioıı lıas foıır features",
+                      "Initial Value Problems"])
+    assert got == ["Mechatronics Engineering", "The binomial distribution has four features", "Initial Value Problems"]
+
+
+def test_a_turkish_slide_keeps_the_turkish_readings_also_of_lines_without_a_sign_of_turkish(monkeypatch):
+    """"Kısmi türevler" has neither ğ, ş nor a Turkish function word, but the slide's other lines show Turkish: its
+    Turkish reading stays. A Turkish function word ("için", read "icin" by the English engine) wins first."""
+    got = _read_both(monkeypatch,
+                     ["Kismi türevler", "Dogrusal bagimsizlik", "Laplace dönüsümü icin tablo", "Ozdegerler ve ozvektorler"],
+                     ["Kısmi türevler", "Doğrusal bağımsızlık", "Laplace dönüşümü için tablo",
+                      "Özdeğerler ve özvektörler"])
+    assert got == ["Kısmi türevler", "Doğrusal bağımsızlık", "Laplace dönüşümü için tablo", "Özdeğerler ve özvektörler"]
+
+
+def test_an_english_slide_with_one_turkish_line_keeps_each_lines_own_language(monkeypatch):
+    """One Turkish line on an English slide (a course name in a corner) shows Turkish itself: its Turkish reading
+    stays, the English lines keep their English ones."""
+    got = _read_both(monkeypatch,
+                     ["Week 5: Hypothesis testing", "Then we multiply both sides", "Olasilik ve Istatistik Dersi",
+                      "Use the fundamental theorem", "Each trial has two outcomes"],
+                     ["Week 5: Hypotlıesis testiııg", "Tlıeıı we multiply botlı sides", "Olasılık ve İstatistik Dersi",
+                      "Use tlıe fundameııtal tlıeorem", "Eaclı trial lıas two outcomes"])
+    assert got == ["Week 5: Hypothesis testing", "Then we multiply both sides", "Olasılık ve İstatistik Dersi",
+                   "Use the fundamental theorem", "Each trial has two outcomes"]
+
+
 
 @pytest.mark.parametrize("own, have, want", [
     ("en-US", ["en-US", "tr"], ["en-US", "tr"]),                 # an English Windows with Turkish added (as before)
