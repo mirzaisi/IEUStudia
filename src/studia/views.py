@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -436,9 +437,12 @@ def _label_other_sections(alerts: dict[str, Any], days: list[dict[str, Any]]) ->
                                           else (t("Other section"), "Other section"))
     if not other:
         return alerts
-    items = [dict(it, other_section=other[it["viewer_url"]][0], other_section_en=other[it["viewer_url"]][1])
-             if it.get("viewer_url") in other else it for it in alerts.get("items", [])]
-    return {**alerts, "items": items}
+
+    def label(xs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [dict(it, other_section=other[it["viewer_url"]][0], other_section_en=other[it["viewer_url"]][1])
+                if it.get("viewer_url") in other else it for it in xs]
+
+    return {**alerts, "items": label(alerts.get("items", [])), "scopes": label(alerts.get("scopes") or [])}
 
 
 def day_detail(lib: Any, settings: Settings, day_key: str, files: dict[str, str]) -> Optional[dict[str, Any]]:
@@ -497,10 +501,17 @@ def day_detail(lib: Any, settings: Settings, day_key: str, files: dict[str, str]
             "replaced": p.rec.delivery_id in replaced,      # (until Panopto's new copy is transcribed)
         })
     d = dt.date.fromisoformat(date_s)
+    try:                                       # "Taught from Week06_Student pp.1–15" (taught.py's maps, made before)
+        from .taught import day_chips
+
+        taught = day_chips(lib, course_id, [(p.index, p.rec.delivery_id) for p in parts])
+    except Exception:  # noqa: BLE001 - the page without it
+        logging.getLogger("studia").warning("The taught pages of %s couldn't be read", day_key, exc_info=True)
+        taught = []
     return {
         "day_key": day_key, "title": f"{course.code} · {t(kind_label(kind))}", "date_label": date_long(d),
         "subtitle": " · ".join(x for x in (course.name, course.instructor) if x),
         "course": {"id": course.id, "code": course.code, "name": course.name, "instructor": course.instructor},
         "kind": kind, "languages": {k: round(v, 3) for k, v in shares.items()},
-        "highlights": highlights, "parts": out_parts, "files": files, "marks": my_marks,
+        "highlights": highlights, "parts": out_parts, "files": files, "marks": my_marks, "taught": taught,
     }

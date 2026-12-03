@@ -16,6 +16,11 @@
 .er-line .dim { min-width: 0; }
 .er-line .link { font-size: 12.5px; }
 .er-rel { font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border-radius: 6px; padding: 1px 7px; font-size: 12.5px; }
+/* what was taught before it (taught.py): how far class got, and the scope said in class with "Use these weeks" */
+.er-taught .btn { margin-left: 2px; }
+.er-taught-gap { padding: 1px 0; }
+.er-said-scope { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.er-said-scope .er-item { flex: 1; min-width: 0; padding-left: 0; }
 .er-los { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .er-lo { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--text-2); }
 .er-lo .lo-chip { flex: none; }

@@ -93,7 +93,43 @@
       <div class="er-line">${I("calendar", "sm")}${day}</div>
       <div class="er-line">${I("layers", "sm")}<b>${esc(t("Covers {weeks}", { weeks: span(a.weeks) }))}</b><span class="dim">· ${originHTML(c, a)}</span>
         <button class="link noprint" data-act="er-weeks">${t("Change the weeks")}</button></div>
-      ${los ? `<div class="er-los">${los}</div>` : ""}</div>`;
+      ${taughtHTML(c, r)}${los ? `<div class="er-los">${los}</div>` : ""}</div>`;
+  }
+  // what was taught before it (taught.py, without AI): how far class got by the last class before it, the files of its
+  // weeks no recorded lecture showed, the class days recorded only in part, and the scope the lecturer said in class,
+  // each with one click to use those weeks. Never "not examinable": a page may have been taught on the board, in a part
+  // that wasn't recorded or in another section.
+  const withHTML = (text, key, html) => esc(text).split(`{${key}}`).join(html);   // (t() leaves {key} for markup)
+  function taughtHTML(c, r) {
+    const k = r.taught; if (!k) return "";
+    const a = r.assessment, out = [];
+    const page = (x) => `<button class="link" data-act="pr-page" data-cid="${esc(c.id)}" data-id="${esc(x.id)}" data-page="${x.page}">${esc(t("{file} p.{page}", { file: x.name, page: x.page }))}</button>`;
+    const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. Change the weeks undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
+    const why = t("Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.");
+    if (k.reached) {
+      const x = k.reached, last = k.last || {};
+      const line = k.left ? withHTML(t.n(k.left, "So far class has reached {page} ({day}), with {n} more class before it.", "So far class has reached {page} ({day}), with {n} more classes before it.", { day: dmw(x.date) }), "page", page(x))
+        : last.date && last.date !== x.date ? withHTML(t("By {day} class had reached {page}. No page of the course files was recognised in the classes after it.", { day: dmw(x.date) }), "page", page(x))
+          : withHTML(t("The last class before it ({day}) reached {page}.", { day: dmw(x.date) }), "page", page(x));
+      const later = k.not_shown.length ? `<span class="dim">· ${esc(t("{files}: not seen in the recorded part", { files: t.list(k.not_shown.map((f) => f.name).concat(k.more ? [t.n(k.more, "{n} more", "{n} more")] : [])) }))}</span>` : "";
+      out.push(`<div class="er-line er-taught" title="${esc(why)}">${I("video", "sm")}<span>${line}</span>${later}${k.suggest ? use(k.suggest, t("Use {weeks}", { weeks: span(k.suggest) })) : ""}</div>`);
+    }
+    if (k.short.length) {
+      const days = k.short.map((x) => t("{day} ({minutes} of the usual {usual} min)", { day: dmw(x.date), minutes: x.minutes, usual: x.usual }));
+      out.push(`<div class="er-line er-taught-gap dim sm">${I("info", "xs")}<span>${esc(t("Recorded only in part: {days}", { days: t.list(days) }))}</span></div>`);
+    }
+    if (k.unmapped.length) {
+      out.push(`<div class="er-line er-taught-gap dim sm">${I("info", "xs")}<span>${esc(t("No page of the course files recognised on {days}", { days: t.list(k.unmapped.map((x) => dmw(x.date))) }))}</span></div>`);
+    }
+    for (const s of k.spoken || []) {
+      const by = s.reached ? ` ${esc(t("(class had reached {file} p.{page} by then)", { file: s.reached.name, page: s.reached.page }))}` : "";
+      const other = s.other_section ? ` <span class="pill other-sec" title="${esc(t("Heard in another section's lecture: dates and details may differ for your section"))}">${esc(s.other_section)}</span>` : "";
+      out.push(`<div class="er-said-scope"><button class="er-item" data-act="alert-open" data-day="${esc(s.day_key)}" data-part="${s.part}" data-t="${s.t}" title="${esc(t("Read it in the transcript"))}">
+          <span class="er-text">“${markHL(s.text || "", s.hl)}”</span>
+          <span class="er-meta">${I("megaphone", "xs")} ${esc(t("Said in class on {day}: that is {weeks}", { day: dmw(s.date), weeks: span(s.weeks) }))}${by}${other}</span></button>
+        ${s.use ? use(s.weeks, t("Use these weeks")) : ""}</div>`);
+    }
+    return out.join("");
   }
   // readiness as three counts: material, practised, condensed (never one percentage)
   function countsHTML(r) {
@@ -375,6 +411,7 @@
     "er-wk": (el) => { const no = +el.dataset.no; if (ER.pick.has(no)) ER.pick.delete(no); else ER.pick.add(no); weeksDialog(); },
     "er-weeks-save": async () => saved(await call("exam_set_weeks", ER.cid, ER.key, [...ER.pick].sort((a, b) => a - b))),
     "er-weeks-reset": async () => saved(await call("exam_set_weeks", ER.cid, ER.key, [])),
+    "er-use-weeks": async (el) => saved(await call("exam_set_weeks", ER.cid, ER.key, String(el.dataset.weeks || "").split(",").map(Number).filter(Boolean))),
     "er-day": dayDialog,
     "er-day-save": async () => { const v = ($("#er-day-in") || {}).value || ""; if (!v) { toast(t("Pick a day first."), "info"); return; } saved(await call("exam_set_day", ER.cid, ER.key, v)); },
     "er-day-clear": async () => saved(await call("exam_set_day", ER.cid, ER.key, "")),
@@ -396,7 +433,9 @@
       material: { days: [day(9, a.weeks[0], true, true), day(11, a.weeks[0], true, false), day(16, a.weeks[a.weeks.length - 1], false, false)], files: [{ id: "m1", title: "Week08", name: "Week08.pdf", ext: "pdf", downloaded: true, week: a.weeks[0], tied: false }, { id: "m2", title: "Week09", name: "Week09.pdf", ext: "pdf", downloaded: false, week: a.weeks[a.weeks.length - 1], tied: false }],
         lectures: 3, silent: 0, transcribed: 2, busy: 0, readable: 2, read: 1, downloaded: 1, todo: [`${cid}|2026-11-16|lecture`], missing: ["m2"] },
       said: [], stressed: [], practice: { quizzes: [], answers: 0, tried: 0, cards: { total: 12, due: 3, new: 9, learnt: 0, reviews: 0 }, mastery: { los: [], topics: [] }, mistakes: [], missed: 0 },
-      condensed: [], counts: { material: { have: 3, of: 5 }, practised: { answers: 0, quizzes: 0, reviews: 0 }, condensed: { done: 0, of: 0 } }, others: [] } };
+      condensed: [], counts: { material: { have: 3, of: 5 }, practised: { answers: 0, quizzes: 0, reviews: 0 }, condensed: { done: 0, of: 0 } }, others: [],
+      taught: { reached: { id: "m1", name: "Week08", page: 12, pages: 20, week: a.weeks[0], date: "2026-11-11" }, last: { date: "2026-11-11", day_key: `${cid}|2026-11-11|lecture`, mapped: true }, left: 0,
+        not_shown: [{ id: "m2", name: "Week09", week: a.weeks[a.weeks.length - 1] }], more: 0, short: [], unmapped: [], suggest: null, spoken: [] } } };
   };
   St.mocks.exam_set_weeks = (cid, key) => St.mocks.exam_room(cid, key);
   St.mocks.exam_set_day = (cid, key) => St.mocks.exam_room(cid, key);

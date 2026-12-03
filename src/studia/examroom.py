@@ -470,6 +470,13 @@ def room(svc: Any, course_id: str, key: str, jobs: Iterable[dict[str, Any]] = ()
     every = quizzes.of(d)
     made = condensed(lib, course_id, e, every)
     heard = said(d, e)
+    try:                  # how far class got before it, and the scope said in class (taught.py; maps made before)
+        from .taught import exam_part
+
+        taught = exam_part(lib, svc.settings, d, e, on, now.date())
+    except Exception:  # noqa: BLE001 - the room without it
+        log.warning("What was taught before %s couldn't be worked out", key, exc_info=True)
+        taught = None
     return {
         "course": {"id": d["id"], "code": d.get("code") or "", "name": d.get("display_name") or d.get("name") or ""},
         "assessment": {k: e.get(k) for k in ("key", "kind", "no", "name", "week", "weeks", "weeks_from", "guessed",
@@ -489,6 +496,7 @@ def room(svc: Any, course_id: str, key: str, jobs: Iterable[dict[str, Any]] = ()
         "stressed": stressed_moments(lib, course_id, d, e, heard),       # (one said there isn't said twice)
         "practice": prac,
         "condensed": made,
+        "taught": taught,
         "counts": {"material": {"have": mat["transcribed"] + mat["downloaded"],
                                 "of": mat["lectures"] + len(mat["files"])},
                    "practised": {"answers": prac["answers"], "quizzes": prac["tried"],
