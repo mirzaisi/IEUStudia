@@ -292,6 +292,31 @@ def test_the_exam_room_says_how_far_class_got_and_what_it_did_not_show(lib):
     assert taught.exam_part(lib, Settings(), d, quiz, {"date": "2026-10-14"}, now.date())["suggest"] is None
 
 
+def test_one_stray_screen_of_a_later_week_does_not_move_how_far_class_got(lib):
+    # week 2's class shows one slide of week 3's file (its own words: kept as a one-screen run)
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 110, _shown("w1", 1, 2, 3, 4))
+    _lecture(lib, "r2", dt.datetime(2026, 9, 30, 9, 0), 110,
+             _shown("w2", 1, 2, 3) + [("", PAGES["w3"][2], 900.0, 1000.0)])
+    for did in ("r1", "r2"):
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    assert [(r["file"], r["first"], len(r["shown"])) for r in taught.load("r2")["runs"]] == [("w2", 1, 3), ("w3", 3, 1)]
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert (part["reached"]["id"], part["reached"]["page"], part["reached"]["week"]) == ("w2", 3, 2)
+    assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]
+    assert part["suggest"] == [1, 2]
+    # the lecture page and the export still name its page
+    assert taught.screen_pages("r2")[4] == ("w3", 3)
+    # "only today's topics" said that day: its week, not the stray slide's too
+    d["alerts"] = {**d["alerts"], "scopes": [{"rel": "only", "week": 0, "from_start": False, "kind": "midterm",
+                                              "text": "The midterm is on today's topics.", "hl": [18, 32],
+                                              "day_key": "c|2026-09-30|lecture", "part": 1, "t": 600.0, "ts": "10:00",
+                                              "date": "2026-09-30T09:10"}]}
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["spoken"][0]["weeks"] == [2]
+
+
 def test_before_the_exam_it_counts_from_the_classes_so_far(lib):
     _three_lectures(lib)
     now = dt.datetime(2026, 9, 30, 18, 0)                          # the evening of the second class

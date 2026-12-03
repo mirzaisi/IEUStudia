@@ -519,16 +519,23 @@ def _file_weeks(d: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _several(run: dict[str, Any]) -> bool:
+    """A run of RUN_MIN screens or more. One screen alone (kept with its page's own words, SURE) shows on the lecture
+    page and in the export, but never says how far class got: a lecturer shows one slide of a later week's file (an
+    outline, a slide two files share) long before class gets there."""
+    return len({i for i, _ in run.get("shown") or []}) >= RUN_MIN
+
+
 def _reached(days: list[dict[str, Any]], weekly: dict[str, dict[str, Any]], upto: str) -> Optional[dict[str, Any]]:
     """How far class got by the end of ``upto`` (a day): the furthest page of a weekly file, by its week then its
-    page, that a lecture's screens landed on."""
+    page, that a run of a lecture's screens landed on."""
     best: Optional[dict[str, Any]] = None
     for x in days:
         if x["date"] > upto or x["kind"] == "lab":
             continue
         for r in x["runs"]:
             f = weekly.get(r["file"])
-            if f is None:
+            if f is None or not _several(r):
                 continue
             if best is None or (f["week"], r["last"]) > (best["week"], best["page"]):
                 best = {"id": f["id"], "name": f["name"], "page": int(r["last"]), "pages": f["pages"],
@@ -543,7 +550,8 @@ def _scope_weeks(d: dict[str, Any], e: dict[str, Any], s: dict[str, Any], days: 
     said_in = _week_of(d, day)
     page = None
     if s.get("rel") == "only":
-        that = [weekly[r["file"]]["week"] for x in days if x["date"] == day for r in x["runs"] if r["file"] in weekly]
+        that = [weekly[r["file"]]["week"] for x in days if x["date"] == day for r in x["runs"]
+                if r["file"] in weekly and _several(r)]
         return (sorted(set(that)) or ([said_in] if said_in else [])), None
     if s.get("rel") == "week":
         last = int(s.get("week") or 0) or None
@@ -559,7 +567,8 @@ def _scope_weeks(d: dict[str, Any], e: dict[str, Any], s: dict[str, Any], days: 
 def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on: dict[str, Any],
               today: dt.date) -> Optional[dict[str, Any]]:
     """What the Exam room says of what was taught before an assessment (None: nothing to say):
-      reached   - how far class got by the last class before it ({"id", "name", "page", "pages", "week", "date"}),
+      reached   - how far class got by the last class before it ({"id", "name", "page", "pages", "week", "date"}; runs
+                  of RUN_MIN screens or more only, as for not_shown and the weeks of "only today's topics"),
       last      - that last class ({"date", "day_key", "mapped"}) and ``left``: classes still to come before it,
       not_shown - the files of its weeks after that week that no recorded lecture showed (``more``: how many else),
       short     - its weeks' class days recorded only in part ({"date", "day_key", "minutes", "usual"}),
@@ -599,7 +608,7 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
             unmapped.append({"date": x["date"], "day_key": x["day_key"]})
     from .materials import text_lists_students
 
-    seen = {r["file"] for x in before for r in x["runs"]}
+    seen = {r["file"] for x in before for r in x["runs"] if _several(r)}     # (one stray slide: not seen as taught)
     later = []
     if reached:
         later = sorted((f for f in weekly.values() if f["week"] in nos and f["week"] > reached["week"] and f["text"]
@@ -611,8 +620,8 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
             if last_day else None)
     suggest = None
     # (not for a quiz: it is in a class, and what is taught that day before it may be in it)
-    if (reached and last and last["mapped"] and not left and e.get("weeks_from") != "announced"
-            and e.get("kind") in ("midterm", "final")):
+    if (reached and last and last["mapped"] and any(_several(r) for r in last_day["runs"]) and not left
+            and e.get("weeks_from") != "announced" and e.get("kind") in ("midterm", "final")):
         first = min(nos) if nos else 1
         weeks = list(range(first, reached["week"] + 1))
         if weeks and weeks != sorted(nos):

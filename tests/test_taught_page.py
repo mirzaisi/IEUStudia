@@ -62,6 +62,19 @@ def test_before_the_last_class_it_says_so_far_and_offers_no_button(tmp_path):
 
 
 @node
+def test_a_last_class_that_went_back_over_earlier_pages_is_not_called_unrecognised(tmp_path):
+    # the furthest page was on 4 Nov; the last class (11 Nov) reviewed week 2 before the exam: its pages were matched
+    out = run(tmp_path, TAUGHT + """
+  St.mocks.exam_room = () => roomWith({ ...TAUGHT, last: { date: "2026-11-11", mapped: true }, spoken: [] });
+  A["ready-open"]({ dataset: { cid: "c", key: "midterm:1" } }); await tick();
+  out.text = text(view());
+""")
+    t = out["text"]
+    assert "Class got furthest on Wed 4 Nov: Week06_Notes p.15 . The last class (Wed 11 Nov) went over earlier pages or other files." in t
+    assert "No page of the course files was recognised" not in t
+
+
+@node
 def test_the_lecture_page_has_taught_from_chips_that_open_the_file(tmp_path):
     out = run(tmp_path, """
   S.dayFind = ""; S.view = { name: "day", dayKey: DAY };
