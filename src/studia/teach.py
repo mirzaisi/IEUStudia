@@ -256,12 +256,13 @@ def gather(lib: Any, course_id: str, quote: str, days: list[str] = (), topic: Op
     """What a Teach me this request reads: {"pages": [{"id", "name", "page", "text", "pdf", "cited"}], "passages":
     [{"day_key", "part", "from", "to", "text"}], "how": "refs" (its citations), "topic" (a cheatsheet topic's sources),
     "search" or "" (nothing found), "l_map": {its L number: the day}}. ``days``: the chat's class days in order (its
-    L1, L2, …); ``topic`` and ``facts``: a cheatsheet topic and what the sheet was made from (its F1, L1 references)."""
+    L1, L2, …); ``topic`` and ``facts``: a cheatsheet topic and what the sheet was made from (its F1, L1 references):
+    its sources go too when the words cite something (a selection with its Taught in line keeps its lecture minutes)."""
     files = _course_files(lib, course_id)
     by_id = {m["resource_id"]: m for m in files}
     lectures = _Lectures(lib, course_id)
     days = list(days or [])
-    want_pages: list[tuple[dict[str, Any], int, bool]] = []      # (file, page, cited)
+    want_pages: list[tuple[dict[str, Any], int, bool, int]] = []      # (file, page, cited, its neighbours each side)
     want_spans: list[tuple[str, int, float, Optional[float]]] = []
     l_map: dict[int, str] = {}
     how = ""
@@ -271,7 +272,7 @@ def gather(lib: Any, course_id: str, quote: str, days: list[str] = (), topic: Op
         if f is None:
             continue
         for p in r["pages"]:
-            want_pages.append((f, p, True))
+            want_pages.append((f, p, True, AROUND_PAGES))
     for r in lect_refs:
         day = days[r["l"] - 1] if r["l"] and 0 < r["l"] <= len(days) else days[0] if not r["l"] and len(days) == 1 else None
         if day is None:
@@ -282,21 +283,21 @@ def gather(lib: Any, course_id: str, quote: str, days: list[str] = (), topic: Op
         want_spans.append((day, r["part"], max(0.0, r["t"] - AROUND_S), b + AROUND_S))
     if want_pages or want_spans:
         how = "refs"
-    elif topic and facts:                              # a cheatsheet's topic: the sources its topic list keeps
-        fs = {f["ref"]: f for f in facts.get("files") or []}
+    if topic and facts:          # a cheatsheet's topic: the sources its topic list keeps (also when the words picked
+        fs = {f["ref"]: f for f in facts.get("files") or []}       # cite pages: its Taught in line, say)
         ls = {x["ref"]: x for x in facts.get("lectures") or []}
         src = topic.get("sources") or {}
         for s in src.get("files") or []:
             f = by_id.get((fs.get(s.get("ref")) or {}).get("id", ""))
             if f is not None and s.get("pages"):
                 a, b = int(s["pages"][0]), int(s["pages"][-1])
-                want_pages += [(f, p, True) for p in range(a, min(b, a + RANGE_PAGES - 1) + 1)]
+                want_pages += [(f, p, True, 0) for p in range(a, min(b, a + RANGE_PAGES - 1) + 1)]
         for s in src.get("lectures") or []:
             x = ls.get(s.get("ref"))
             if x:
                 want_spans.append((x["day_key"], int(s.get("part") or 0), float(s.get("from") or 0),
                                    None if s.get("to") is None else float(s["to"])))
-        how = "topic" if want_pages or want_spans else ""
+        how = how or ("topic" if want_pages or want_spans else "")
     if not want_pages and not want_spans and _plain(quote):        # nothing cited: what the search finds best
         from .search import passages as found
 
@@ -308,7 +309,7 @@ def gather(lib: Any, course_id: str, quote: str, days: list[str] = (), topic: Op
         pages = [h for h, _, _ in hits if h.kind == "file" and h.field == "body" and h.ref in by_id][:2]
         talks = [h for h, _, _ in hits if h.kind == "lecture"][:FOUND - len(pages)]
         for h in pages:
-            want_pages.append((by_id[h.ref], int(h.sub), True))
+            want_pages.append((by_id[h.ref], int(h.sub), True, 0))
         for h in talks:
             rec = lib.get_recording(h.ref)
             part = lectures.part_of(rec) if rec is not None else 0
@@ -320,8 +321,7 @@ def gather(lib: Any, course_id: str, quote: str, days: list[str] = (), topic: Op
     # the pages: the cited ones with their neighbours (a search's page alone), the cited first when there are many
     texts: dict[str, list[str]] = {}
     picked: dict[tuple[str, int], tuple[dict[str, Any], int, bool]] = {}
-    for f, p, cited in want_pages:
-        around = AROUND_PAGES if how == "refs" else 0
+    for f, p, cited, around in want_pages:
         for q in range(p - around, p + around + 1):
             key = (f["resource_id"], q)
             if q >= 1:                      # (a page cited and next to another cited one: cited)
