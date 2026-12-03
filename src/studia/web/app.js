@@ -833,6 +833,11 @@
     if (ids.includes(e.updated) || ids.includes(e.done)) openDay(S.view.dayKey, true);   // its new pictures
     else if (mine(d.screens_again) !== was) renderView();
   };
+  // a transcript made before a fix of the speech engine got it in the background (engine_fixes.TextFixes: made-up
+  // "Thank you." lines gone): the class day open shows it as it is now, quietly
+  Studia.onEvents.transcript_fixed = (e) => {
+    if (S.view.name === "day" && S.day && S.day.parts.some((p) => p.id === e.id)) openDay(S.view.dayKey, true);
+  };
   function highlightsHTML() {   // what the lecturer stressed; while finding, only those with the words (marked)
     const d = S.day, m = dayFinder();
     const shown = (d.highlights || []).map((x) => [x, m && m.match(x.text)]).filter(([, hit]) => !m || findShows(hit));
