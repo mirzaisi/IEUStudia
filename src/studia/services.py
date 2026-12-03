@@ -426,11 +426,15 @@ class Services:
         from .screens import ScreenWorker, _under_test
 
         self.screens = ScreenWorker(self)          # screen timelines of lectures transcribed before; captures asked for
+        from .taught import TaughtWorker
+
+        self.taught = TaughtWorker(self)           # each lecture's screens matched to the course files' pages (4.3)
         if self.beside_app:
             self.log.info("The app is open: its queue, plans and files are left to it")
             return
         if migrate_output and not _under_test():  # the app's own (never a command-line run, never a test)
             self.screens.start()
+            self.taught.start()
         self._relink_transcripts()
         self._write_unwritten()
         _sweep_export_leftovers(Path(self.settings.output_dir))
@@ -553,6 +557,7 @@ class Services:
         self.plans.shutdown()
         self.chat.shutdown()
         self.screens.shutdown()
+        self.taught.shutdown()
 
     def capture_screens_again(self, day_key: str = "", course_id: str = "") -> int:
         """Capture the screens of a class day's (or a whole course's) transcribed lectures again, in the background

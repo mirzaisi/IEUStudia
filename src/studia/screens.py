@@ -335,6 +335,9 @@ def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], s
             log.debug("Indexing the screens of %s failed", delivery_id, exc_info=True)
         log.info("Screen timeline of %s: %d screens (%s times, PowerPoint %s, %d read)", delivery_id, len(screens),
                  times, ppt, len(texts))
+        taught = getattr(svc, "taught", None)          # its screens matched to the course's pages next (taught.py)
+        if taught is not None:
+            taught.poke(delivery_id)
         return entries
 
 
