@@ -73,7 +73,7 @@ NOT_TOPICS = frozenset("""introduction intro midterm midterms mid-term final fin
 review reviews revision recap summary overview semester term week weeks meeting meetings team supervisor supervisors
 presentation presentations project projects analysis elaboration holiday break close course general information
 discussion session sessions plan plans preparation examples applications basics basic part continued
-ara sınav sınavı sınavlar vize final bütünleme kısa tekrar genel gözden geçirilmesi dönem dönemin tatil bayram
+ara sınav sınavı sınavlar vize bütünleme kısa tekrar genel gözden geçirilmesi dönem dönemin tatil bayram
 bayramı hafta haftası sunum sunumları proje projesi ders derse dersin giriş tanıtım tanıtımı
 """.split())                   # (the Turkish ones for a syllabus in Turkish only: "Ara Sınav", "Dönemin gözden geçirilmesi")
 
@@ -416,15 +416,23 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
     looked: dict[int, int] = {i: 0 for i in order}
     cards: dict[int, list[dict[str, Any]]] = {i: [] for i in order}
 
+    def refused() -> bool:
+        # YouTube asked for a bot check or rate-limited a search or an inspection: as in videos._run_many, it is not
+        # asked again in this click (only the videos inspected before, kept by videos.py, are read)
+        return any(isinstance(r, videos.VideoError) and r.kind in videos.BLOCKING_KINDS
+                   for r in [*found.values(), *infos.values()])
+
     def look(per: dict[int, int]) -> None:
         want: list[str] = []
+        cached_only = refused()
         for i, n in per.items():
             while n > 0 and looked[i] < len(order[i]) and len(infos) + len(want) < MAX_INSPECT:
                 vid = order[i][looked[i]]
                 looked[i] += 1
-                if vid not in infos and vid not in want:
-                    want.append(vid)
-                    n -= 1
+                if vid in infos or vid in want or (cached_only and videos._cached_info(vid, langs) is None):
+                    continue
+                want.append(vid)
+                n -= 1
         if want:
             infos.update(videos.inspect_many(want, workers=4, langs=langs, cancel=cancel, progress=step("inspect")))
 
@@ -447,8 +455,11 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
     blocked = next((r for r in [*found.values(), *infos.values()]
                     if isinstance(r, videos.VideoError) and r.kind in videos.BLOCKING_KINDS), None)
     # kept for 7 days only when nothing failed for now (no connection, a timeout, a bot check): a private or
-    # removed video stays so, a search that didn't answer may answer the next time
-    complete = not failed and all(r.kind in LASTING for r in infos.values() if isinstance(r, videos.VideoError))
+    # removed video stays so, a search that didn't answer may answer the next time. A topic left with no card
+    # because its search came back empty isn't kept either: videos.py doesn't keep an empty page (it may be a
+    # hiccup), so the next click asks that search alone again
+    complete = (not failed and all(r.kind in LASTING for r in infos.values() if isinstance(r, videos.VideoError))
+                and all(cards[i] or all(isinstance(found.get(q), list) and found[q] for q in qs[i]) for i in order))
     out_topics = []
     for i, tp in enumerate(topics):
         q = qs[i][0] if qs[i] else tp["title"]
@@ -484,12 +495,23 @@ def _cached(key: str) -> Optional[dict[str, Any]]:
 def _not_blocked(result: dict[str, Any]) -> dict[str, Any]:
     """A kept result as the student's channel lists say now (a channel blocked since is left out)."""
     prefs = ytprefs.load()
-    return {**result, "topics": [{**x, "cards": [c for c in x["cards"] if not prefs.is_blocked(c.get("channel_id", ""),
-                                                                                                 c.get("channel", ""))]}
-                                 for x in result.get("topics") or []]}
+    topics = [{**x, "cards": [c for c in x["cards"]
+                              if not prefs.is_blocked(c.get("channel_id", ""), c.get("channel", ""))]}
+              for x in result.get("topics") or []]
+    ids = [c["video"] for x in topics for c in x["cards"]]           # Play all: what is still shown
+    return {**result, "topics": topics, "playlist": videos.playlist_url(ids) if len(ids) > 1 else ""}
 
 
-_running: dict[str, threading.Event] = {}
+class _Click:
+    """A click being searched: the same click made meanwhile waits for it and gets what it ended with."""
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.result: Optional[dict[str, Any]] = None
+        self.error: Optional[videos.VideoError] = None
+
+
+_running: dict[str, _Click] = {}
 _running_lock = threading.Lock()
 
 
@@ -521,19 +543,25 @@ def find(lib: Any, settings: Any, course_id: str, weeks: Iterable[int] = (), *, 
          only: Optional[list[str]] = None, progress: Optional[Progress] = None,
          cancel: Optional[threading.Event] = None) -> dict[str, Any]:
     """The videos for a click (:func:`plan`'s, with ``result`` filled in), from the last 7 days' result when there is
-    one. The same click made again while it runs waits for it instead of asking YouTube twice. Raises
-    videos.VideoError when YouTube refused every search."""
+    one. The same click made again while it runs waits for it instead of asking YouTube twice, and gets what it
+    ended with (also a result that isn't kept, or YouTube's refusal). Raises videos.VideoError when YouTube refused
+    every search."""
     p = plan(lib, settings, course_id, weeks, chat=chat, only=only)
     topics, key = p.pop("_topics"), p["key"]
     if p["result"] is not None or not topics:
         return p
     with _running_lock:
         running = _running.get(key)
+        mine = running is None
         if running is None:
-            _running[key] = threading.Event()
-    if running is not None:
-        running.wait(180)
-        cached = _cached(key)
+            running = _running[key] = _Click()
+    if not mine:
+        if running.done.wait(180):
+            if running.error is not None and running.error.kind != "cancelled":
+                raise videos.VideoError(str(running.error), running.error.kind)
+            if running.result is not None:
+                return {**p, "result": _not_blocked(running.result)}
+        cached = _cached(key)        # (still running after 3 minutes, or it was cancelled: this click searches)
         if cached is not None:
             return {**p, "result": _not_blocked(cached)}
     try:
@@ -541,8 +569,15 @@ def find(lib: Any, settings: Any, course_id: str, weeks: Iterable[int] = (), *, 
         result.update(key=key, made_at=dt.datetime.now().isoformat(timespec="seconds"))
         if result["complete"] and any(x["cards"] for x in result["topics"]):
             videos._write_json(_cache_path(key), result)
+        if mine:
+            running.result = result
         return {**p, "result": _not_blocked(result)}
+    except videos.VideoError as exc:
+        if mine:
+            running.error = exc
+        raise
     finally:
-        if running is None:
+        if mine:
             with _running_lock:
-                _running.pop(key, None).set()
+                _running.pop(key, None)
+            running.done.set()

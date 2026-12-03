@@ -6,6 +6,7 @@ part about the topic, and each topic gets two cards that open where the captions
 kept for 7 days. No AI, and no YouTube in these tests (search and inspection are stand-ins)."""
 
 import dataclasses as dc
+import threading
 import types
 
 import pytest
@@ -362,6 +363,119 @@ def test_a_search_that_didn_t_answer_is_said_and_the_click_is_not_kept(youtube):
     r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
     assert r["complete"] and [c["video"] for c in r["topics"][0]["cards"]] == ["fine0000001"]
     assert qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is not None
+
+
+def test_a_topic_whose_search_came_back_empty_is_asked_again(youtube):
+    # videos.py doesn't keep an empty results page (it may be a hiccup): the click isn't kept either
+    youtube.results["Switched RL circuits"] = []
+    youtube.results["Second-order RLC circuits"] = [info("rlc00000001", "Second order RLC circuits",
+                                                         words="second-order RLC circuit")]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert r["topics"][0]["cards"] == [] and r["topics"][1]["cards"]
+    assert not r["complete"] and qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is None
+    # every topic with its cards: kept, though one of its searches (the Turkish one here) found nothing
+    ytprefs.set_lang("both")
+    youtube.results["Switched RL circuits"] = [info("fine0000001", "Switched RL circuits", words="switched RL circuit")]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert "Switched RL circuits konu anlatımı" in youtube.searched and all(x["cards"] for x in r["topics"])
+    assert r["complete"] and qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is not None
+
+
+BOT = "YouTube asked to confirm you're not a bot. Try again later."
+
+
+def test_after_a_bot_check_youtube_is_not_asked_again_in_the_click(youtube, monkeypatch):
+    youtube.results["Switched RL circuits"] = VideoError(BOT, "bot")
+    youtube.results["Second-order RLC circuits"] = [info(f"rlc{i:08d}", "Second-order RLC circuits",
+                                                         words="second-order RLC circuit") for i in range(4)]
+    seen = youtube.results["Second-order RLC circuits"][2]            # inspected before: kept by videos.py
+    monkeypatch.setattr(videos, "_cached_info", lambda vid, langs: seen if vid == seen.id else None)
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert youtube.inspected == [seen.id]
+    assert [c["video"] for c in r["topics"][1]["cards"]] == [seen.id]
+    assert r["blocked"] == BOT and not r["complete"]
+
+
+def test_after_a_bot_check_in_an_inspection_there_is_no_second_look(youtube):
+    youtube.results["Switched RL circuits"] = [info(f"german{i:05d}", "Switched RL circuits", words="switched RL circuit",
+                                                    lang="de") for i in range(3)] + [
+        info("english0001", "Switched RL circuits", words="switched RL circuit")]
+    youtube.results["Second-order RLC circuits"] = [info(f"rlc{i:08d}", "Second-order RLC circuits",
+                                                         words="second-order RLC circuit") for i in range(4)]
+    youtube.broken["rlc00000001"] = VideoError(BOT, "bot")
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    # (without the bot check: german00002 and english0001 next, see the test above)
+    assert youtube.inspected == ["german00000", "german00001", "rlc00000000", "rlc00000001"]
+    assert r["blocked"] == BOT and not r["complete"]
+
+
+def test_the_same_click_made_while_it_runs_gets_its_outcome(youtube, monkeypatch):
+    stub, gate, entered, waiting = videos.search_many, threading.Event(), threading.Event(), threading.Event()
+
+    def slow(queries, limit=8, **kw):
+        entered.set()
+        gate.wait(10)
+        return stub(queries, limit, **kw)
+
+    class Watched(threading.Event):
+        def wait(self, timeout=None):
+            waiting.set()
+            return super().wait(timeout)
+
+    class Click(qv._Click):
+        def __init__(self):
+            super().__init__()
+            self.done = Watched()
+
+    monkeypatch.setattr(videos, "search_many", slow)
+    monkeypatch.setattr(qv, "_Click", Click)
+
+    def two_clicks():
+        out, asked = [], len(youtube.searched)
+        gate.clear(), entered.clear(), waiting.clear()
+
+        def click():
+            try:
+                out.append(qv.find(FakeLib([SHEET]), None, "c", [7]))
+            except VideoError as exc:
+                out.append(exc)
+
+        first, second = threading.Thread(target=click), threading.Thread(target=click)
+        first.start()
+        assert entered.wait(10)
+        second.start()
+        assert waiting.wait(10)                        # the second is waiting for the first
+        gate.set()
+        first.join(10), second.join(10)
+        return out, youtube.searched[asked:]
+
+    # YouTube refused every search: the second click says so too, without asking again
+    for q in ("Switched RL circuits", "Second-order RLC circuits"):
+        youtube.results[q] = VideoError(BOT, "bot")
+    out, searched = two_clicks()
+    assert [str(x) for x in out] == [BOT, BOT] and all(isinstance(x, VideoError) for x in out)
+    assert searched == ["Switched RL circuits", "Second-order RLC circuits"]               # one click's searches
+    # a result that isn't kept (a search didn't answer): the second click gets it too
+    youtube.results["Switched RL circuits"] = VideoError("Couldn't reach YouTube.", "network")
+    youtube.results["Second-order RLC circuits"] = [info("rlc00000001", "Second order RLC circuits",
+                                                         words="second-order RLC circuit")]
+    out, searched = two_clicks()
+    assert searched == ["Switched RL circuits", "Second-order RLC circuits"]
+    assert [[c["video"] for c in x["result"]["topics"][1]["cards"]] for x in out] == [["rlc00000001"]] * 2
+    assert not qv._running
+
+
+def test_play_all_leaves_out_a_channel_blocked_since(youtube):
+    bad = "UC" + "b" * 22
+    youtube.results["Switched RL circuits"] = [info("fine0000001", "Switched RL circuits", words="switched RL circuit"),
+                                               info("later000001", "Switched RL circuits", words="switched RL circuit",
+                                                    channel="Clickbait Tutors", cid=bad)]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7], only=["Switched RL circuits"])["result"]
+    assert sorted(r["playlist"].split("=")[1].split(",")) == ["fine0000001", "later000001"]
+    ytprefs.set_channel({"id": bad, "name": "Clickbait Tutors"}, "block")
+    kept = qv.plan(FakeLib([SHEET]), None, "c", [7], only=["Switched RL circuits"])["result"]
+    assert [c["video"] for c in kept["topics"][0]["cards"]] == ["fine0000001"]
+    assert kept["playlist"] == ""                    # one video left: nothing to play one after another
 
 
 def test_a_week_with_nothing_to_search_has_no_topics(youtube):
