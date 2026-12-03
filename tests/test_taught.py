@@ -6,6 +6,8 @@ recorded only in part, the scope said in class) and in Export for AI chat. Every
 up."""
 
 import datetime as dt
+import sys
+import threading
 import types
 
 import pytest
@@ -156,7 +158,9 @@ def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(l
     svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: busy["now"]))
     w = taught.TaughtWorker(svc)
     calm, waited = [], []
-    monkeypatch.setattr(taught, "_calm_thread", lambda: calm.append(1))
+    from studia import osutil
+
+    monkeypatch.setattr(osutil.impl(), "calm_thread", lambda: calm.append(1) or True)
 
     def wait(s):
         waited.append(s)
@@ -170,6 +174,69 @@ def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(l
     assert calm == [1]                                               # below normal priority, first thing
     assert waited == [0.0, w.BUSY_S, w.BUSY_S, w.PACE_S]             # nothing done while busy
     assert taught.load("r1") is not None
+
+
+def test_a_lecture_that_cannot_be_mapped_waits_for_a_change(lib, monkeypatch):
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 100, _shown("w1", 1, 2, 3))
+    _lecture(lib, "r2", dt.datetime(2026, 9, 30, 9, 0), 100, _shown("w2", 2, 3, 4))
+    good = store.load_screens("r1")
+    store.screens_path("r1").write_text('{"v": 1, "screens": {"1": {"title": "x"', encoding="utf-8")   # cut short
+    real_save = taught.save
+
+    def boom(did, doc):
+        if did == "r2":
+            raise OSError("disk full")
+        real_save(did, doc)
+    monkeypatch.setattr(taught, "save", boom)
+    svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: False))
+    w = taught.TaughtWorker(svc)
+    made, waited, again = [], [], []
+    real_make = w.make
+    monkeypatch.setattr(w, "make", lambda did, cid: made.append(did) or real_make(did, cid))
+
+    def wait(s):
+        waited.append(s)
+        if len(waited) > 20:                                         # (it would go round for good)
+            w._stop.set()
+        return w._stop.is_set()
+
+    def cv_wait(s):
+        again.append(s)
+        w._stop.set()
+    monkeypatch.setattr(w._stop, "wait", wait)
+    monkeypatch.setattr(w._cv, "wait", cv_wait)
+    w._run(0.0)
+    # each tried once, then the look-round finds nothing to do and waits AGAIN_S, not PACE_S on and on
+    assert made == ["r2", "r1"] and waited == [0.0, w.PACE_S, w.PACE_S] and again == [w.AGAIN_S]
+    assert w.todo() == [] and taught.load("r1") is None and taught.load("r2") is None
+    # poked, or its screens read again: tried again
+    w.poke("r2")
+    assert w.todo() == [("r2", "c")]
+    store.save_screens("r1", {**good, "made": "2026-12-01T10:00:00"})
+    assert w.todo() == [("r1", "c")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows thread priorities")
+def test_the_worker_thread_really_runs_below_normal(lib):
+    # (the real call, in a real thread: a bare windll call passes GetCurrentThread's handle cut to 32 bits and fails)
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentThread.restype = wintypes.HANDLE
+    k32.GetThreadPriority.argtypes = [wintypes.HANDLE]
+    w = taught.TaughtWorker(types.SimpleNamespace(lib=lib, jobs=None))
+    seen = {}
+
+    def wait(s):                                                     # (its first wait, in its own thread)
+        seen["priority"] = k32.GetThreadPriority(k32.GetCurrentThread())
+        w._stop.set()
+        return True
+    w._stop.wait = wait
+    t = threading.Thread(target=w._run, args=(0.0,))
+    t.start()
+    t.join(10)
+    assert seen["priority"] == -1                                    # THREAD_PRIORITY_BELOW_NORMAL
 
 
 # ----------------------------------------------------------------------------- the lecture page
@@ -217,12 +284,86 @@ def test_the_exam_room_says_how_far_class_got_and_what_it_did_not_show(lib):
     assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]    # (never "not examinable")
     # 40 minutes on a course whose class days are usually 105-110: recorded only in part
     assert part["short"] == [{"date": "2026-10-02", "day_key": "c|2026-10-02|lecture", "minutes": 40, "usual": 105}]
-    assert part["suggest"] == [1, 2]
+    # ... and that was the last class: the rest of it may have started week 3's file, so no "Use weeks 1–2"
+    assert part["suggest"] is None
+
+
+def test_use_weeks_is_offered_for_a_midterm_whose_last_class_was_recorded_whole(lib):
+    _three_lectures(lib)
+    _lecture(lib, "r4", dt.datetime(2026, 10, 7, 9, 0), 110, _shown("w2", 4, 5))   # (week 3: still on week 2's file)
+    taught.save("r4", taught.map_recording(lib, "r4", "c"))
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["last"]["date"] == "2026-10-07" and part["reached"]["page"] == 5 and part["suggest"] == [1, 2]
     # announced weeks are the lecturer's: no button; a quiz is held in a class: no button either
     assert taught.exam_part(lib, Settings(), d, {**MIDTERM, "weeks_from": "announced"}, {"date": "2026-10-14"},
                             now.date())["suggest"] is None
     quiz = {**MIDTERM, "key": "quiz:1", "kind": "quiz", "name": "Quiz 1"}
     assert taught.exam_part(lib, Settings(), d, quiz, {"date": "2026-10-14"}, now.date())["suggest"] is None
+
+
+def test_a_course_with_long_and_short_class_days_is_judged_by_each_weekday(lib):
+    # Mondays 110 minutes, Thursdays 50 (the third Thursday a holiday), all recorded whole
+    for did, day, minutes, rid in (("m1", "2026-09-21", 110, "w1"), ("t1", "2026-09-24", 50, "w1"),
+                                   ("m2", "2026-09-28", 110, "w2"), ("t2", "2026-10-01", 50, "w2"),
+                                   ("m3", "2026-10-05", 110, "w3")):
+        _lecture(lib, did, dt.datetime.fromisoformat(day + "T09:00"), minutes, _shown(rid, 1, 2))
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    now = dt.datetime(2026, 10, 11, 12, 0)
+    d = _course(lib, now)
+    assert taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-12"}, now.date())["short"] == []
+    # a weekday seen once (a make-up Saturday) goes by the course's usual day (the median of all: 80 here)
+    _lecture(lib, "s1", dt.datetime(2026, 10, 10, 9, 0), 20, _shown("w3", 1, 2))
+    part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-12"}, now.date())
+    assert [(x["date"], x["minutes"], x["usual"]) for x in part["short"]] == [("2026-10-10", 20, 80)]
+    # a Thursday cut short is still named, against the usual Thursday
+    _lecture(lib, "t3", dt.datetime(2026, 10, 8, 9, 0), 20, _shown("w3", 2, 3))
+    part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-12"}, now.date())
+    assert ("2026-10-08", 20, 50) in [(x["date"], x["minutes"], x["usual"]) for x in part["short"]]
+
+
+def test_a_class_being_recorded_now_is_one_still_to_come(lib):
+    from studia.domain import Recording
+
+    for did, day, rid in (("r1", "2026-09-24", "w1"), ("r2", "2026-10-01", "w2")):
+        _lecture(lib, did, dt.datetime.fromisoformat(day + "T09:00"), 110, _shown(rid, 1, 2, 3))
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    now = dt.datetime(2026, 10, 8, 9, 40)                          # during class, the day before the midterm
+    for did, minutes in (("live0", 0), ("live30", 30)):              # (Panopto's length grows while it records)
+        rec = Recording(delivery_id=did, course_id="c", folder_id="f", folder_path="", name="Lecture live",
+                        start=dt.datetime(2026, 10, 8, 9, 0), duration_s=minutes * 60, viewer_url="https://v/l", live=True)
+        lib.merge_recordings("c", [rec], first_sync=True)
+        part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-09"}, now.date())
+        assert part["short"] == [] and part["unmapped"] == []        # not "recorded only in part (0 of 110 min)"
+        assert part["left"] == 1 and part["suggest"] is None           # "so far …, with 1 more class before it"
+        assert part["reached"]["date"] == "2026-10-01"
+        lib.set_hidden(did, True)
+
+
+def test_one_stray_screen_of_a_later_week_does_not_move_how_far_class_got(lib):
+    # week 2's class shows one slide of week 3's file (its own words: kept as a one-screen run)
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 110, _shown("w1", 1, 2, 3, 4))
+    _lecture(lib, "r2", dt.datetime(2026, 9, 30, 9, 0), 110,
+             _shown("w2", 1, 2, 3) + [("", PAGES["w3"][2], 900.0, 1000.0)])
+    for did in ("r1", "r2"):
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    assert [(r["file"], r["first"], len(r["shown"])) for r in taught.load("r2")["runs"]] == [("w2", 1, 3), ("w3", 3, 1)]
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert (part["reached"]["id"], part["reached"]["page"], part["reached"]["week"]) == ("w2", 3, 2)
+    assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]
+    assert part["suggest"] == [1, 2]
+    # the lecture page and the export still name its page
+    assert taught.screen_pages("r2")[4] == ("w3", 3)
+    # "only today's topics" said that day: its week, not the stray slide's too
+    d["alerts"] = {**d["alerts"], "scopes": [{"rel": "only", "week": 0, "from_start": False, "kind": "midterm",
+                                              "text": "The midterm is on today's topics.", "hl": [18, 32],
+                                              "day_key": "c|2026-09-30|lecture", "part": 1, "t": 600.0, "ts": "10:00",
+                                              "date": "2026-09-30T09:10"}]}
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["spoken"][0]["weeks"] == [2]
 
 
 def test_before_the_exam_it_counts_from_the_classes_so_far(lib):
@@ -273,6 +414,23 @@ def test_export_marks_each_screen_with_its_page_and_the_kit_says_taught_up_to(li
     assert taught.kit_lines(None, {}) == []
 
 
+def test_the_kit_names_the_weeks_said_in_class_as_they_are_in_english():
+    from studia import i18n
+
+    # "only today's topics" gives the weeks of that day's files, which can skip one (week 8: the midterm week)
+    part = {"reached": None, "spoken": [{"date": "2026-11-18T09:40", "text": "The next quiz will be on today's topics.",
+                                         "weeks": [7, 9]}]}
+    want = ["- Said in class on Wed 18 Nov: \"The next quiz will be on today's topics.\" (that is weeks 7 and 9)."]
+    assert taught.kit_lines(part, {}) == want
+    i18n.set_language("tr")
+    try:
+        assert taught.kit_lines(part, {}) == want                     # (the zip's files are English)
+    finally:
+        i18n.set_language("en")
+    assert [taught._en_weeks(w) for w in ([4], [1, 2, 3, 4, 5, 6], [7, 9], [1, 2, 3, 5], [1, 3, 5, 6])] == [
+        "week 4", "weeks 1 to 6", "weeks 7 and 9", "weeks 1 to 3 and 5", "weeks 1, 3 and 5 to 6"]
+
+
 def test_transcript_by_screen_names_the_page_each_screen_shows(lib):
     from studia.course_export import Day, by_screen
 
@@ -311,6 +469,24 @@ SCOPES = [
     ("Final 7. haftaya kadar olan konuları kapsar.", "week", 7, False),
     ("Ara sınav ilk haftadan 6. haftanın sonuna kadar.", "week", 6, True),
     ("Sınav baştan bugüne kadar olan konulardan.", "upto", 0, True),
+    # the midterm called "vize", "-ten/-tan", ordinals, "ilk 6 hafta"
+    ("Vize bugüne kadar olan konulardan olacak.", "upto", 0, False),
+    ("Vizede bugüne kadar işlediğimiz her şey var.", "upto", 0, False),
+    ("Quiz bugünkü dersten olacak.", "only", 0, False),
+    ("Kısa sınav bugün anlattığım konulardan.", "only", 0, False),
+    ("Vize 6. hafta dahil.", "week", 6, False),
+    ("Vize altıncı haftaya kadar.", "week", 6, False),
+    ("Vizeye ilk 6 haftanın konuları dahil.", "week", 6, True),
+    ("Sınav bu haftanın sonuna kadar olan konulardan.", "upto", 0, False),
+    # "the first six weeks", "weeks 1 to 6"; a negation after the cue in English is no negation of it
+    ("The midterm covers the first six weeks.", "week", 6, True),
+    ("The midterm will cover weeks 1 to 6.", "week", 6, True),
+    ("For the midterm, from week one to week six.", "week", 6, True),
+    ("The quiz covers weeks 3 to 5.", "week", 5, False),
+    ("We will cover up to week 6 in the midterm, maybe not all of week 6.", "week", 6, False),
+    ("You are responsible for everything up to today in the midterm.", "upto", 0, False),
+    # "from the beginning" in the sentence before, about something else: not from week 1
+    ("Let me solve this again from the beginning. For the quiz, study everything up to today.", "upto", 0, False),
 ]
 
 
@@ -330,9 +506,56 @@ def test_a_scope_said_in_class_is_heard_in_english_and_turkish(text, rel, week, 
     "Bugüne kadar çok konu işledik.",
     "Today's lecture is about friction.",
     "Read week 6 before the lab.",
+    # progress told in the past, with the exam named only after it
+    "Up to now we have covered first order circuits. The quiz is next week.",
+    "Until now we have studied Fourier series. This will be important in the final.",
+    "Up to now we studied resistors only.",
+    "Bugüne kadar gördüğümüz örnekler kolaydı, vizede daha zor sorular çıkacak.",
+    "Bugüne kadar çalıştığımız örnekler çok basitti. Vizede daha zor sorular olacak.",
+    # said with a negation
+    "The quiz will not include today's topics.",
+    "Bu derse kadar olan konular sınava dahil değil.",
+    "There is no quiz until week 4.",
+    "We will not have the midterm until week eight.",
+    "The midterm does not include this week.",
+    "Bugünkü konular dahil değil, vizede sorumlu değilsiniz.",
+    "The quiz won't cover anything until week 5.",
+    # "2 haftaya kadar" is "within two weeks"; other things done "until today"
+    "Sınav sonuçları 2 haftaya kadar açıklanır.",
+    "Sınav kağıtlarını 2 haftaya kadar okurum.",
+    "Bugüne kadar ödevlerinizi teslim edin, sınav haftası yoğun olacak.",
+    "I will be in my office until today evening, ask me about the exam.",
+    "Through today's example we will see a typical exam question.",
+    "I will post the homework solutions until this week ends; the quiz is on Friday.",
 ])
 def test_talk_about_the_class_itself_is_no_scope(text):
     assert alerts.scope_cue(text) is None
+
+
+def test_only_todays_topics_is_a_quizs_scope_never_a_midterms_or_the_finals(lib):
+    rec = _lecture(lib, "r1", dt.datetime(2026, 10, 7, 9, 0), 100, _shown("w3", 1, 2))
+    t = Transcript(delivery_id="r1", segments=[
+        Segment(0, 8, "You will see a question from today's lecture in the final exam.", "en", 0.9),
+        Segment(600, 610, "One of the midterm questions will be on today's topic.", "en", 0.9),
+        Segment(1200, 1210, "The quiz next week will be on today's topics.", "en", 0.9),
+    ], duration_s=6000, speech_s=30, language_seconds={"en": 30}, model="m", device="cpu", engine_version="t",
+        created_at="2026-10-07T12:00:00")
+    lib.save_transcript(t, store.save_transcript(t))
+    found = alerts._find([rec], {"r1"}, [])
+    assert [(s["kind"], s["rel"], s["ts"]) for s in found["scopes"]] == [("quiz", "only", "20:00")]
+
+
+def test_weeks_said_from_one_to_another_start_at_the_first_said(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    cue = alerts.scope_cue("The midterm covers weeks 2 to 3.")
+    assert (cue["rel"], cue["first"], cue["week"], cue["from_start"]) == ("week", 2, 3, False)
+    d["alerts"] = {**d["alerts"], "scopes": [{**cue, "kind": "midterm", "text": "The midterm covers weeks 2 to 3.",
+                                              "hl": cue["span"], "day_key": "c|2026-09-30|lecture", "part": 1,
+                                              "t": 600.0, "ts": "10:00", "date": "2026-09-30T09:10"}]}
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["spoken"][0]["weeks"] == [2, 3]
 
 
 def test_the_heads_up_keeps_the_scopes_with_their_moment(lib):

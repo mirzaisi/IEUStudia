@@ -104,12 +104,16 @@
     const k = r.taught; if (!k) return "";
     const a = r.assessment, out = [];
     const page = (x) => `<button class="link" data-act="pr-page" data-cid="${esc(c.id)}" data-id="${esc(x.id)}" data-page="${x.page}">${esc(t("{file} p.{page}", { file: x.name, page: x.page }))}</button>`;
-    const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. Change the weeks undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
+    const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. “Change the weeks” undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
     const why = t("Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.");
     if (k.reached) {
       const x = k.reached, last = k.last || {};
+      // (the furthest page is often an older class's: the last one went back over earlier weeks before the exam, or
+      // showed a formula sheet or another file of the same week; only a last class with no page recognised is "none")
       const line = k.left ? withHTML(t.n(k.left, "So far class has reached {page} ({day}), with {n} more class before it.", "So far class has reached {page} ({day}), with {n} more classes before it.", { day: dmw(x.date) }), "page", page(x))
-        : last.date && last.date !== x.date ? withHTML(t("By {day} class had reached {page}. No page of the course files was recognised in the classes after it.", { day: dmw(x.date) }), "page", page(x))
+        : last.date && last.date !== x.date ? (last.mapped
+          ? withHTML(t("Class got furthest on {day}: {page}. The last class ({last}) went over earlier pages or other files.", { day: dmw(x.date), last: dmw(last.date) }), "page", page(x))
+          : withHTML(t("By {day} class had reached {page}. No page of the course files was recognised in the classes after it.", { day: dmw(x.date) }), "page", page(x)))
           : withHTML(t("The last class before it ({day}) reached {page}.", { day: dmw(x.date) }), "page", page(x));
       const later = k.not_shown.length ? `<span class="dim">· ${esc(t("{files}: not seen in the recorded part", { files: t.list(k.not_shown.map((f) => f.name).concat(k.more ? [t.n(k.more, "{n} more", "{n} more")] : [])) }))}</span>` : "";
       out.push(`<div class="er-line er-taught" title="${esc(why)}">${I("video", "sm")}<span>${line}</span>${later}${k.suggest ? use(k.suggest, t("Use {weeks}", { weeks: span(k.suggest) })) : ""}</div>`);
