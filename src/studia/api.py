@@ -2519,6 +2519,40 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             return {"ok": False, "error": t("That isn't a YouTube channel.")}
         return {"ok": True, "prefs": prefs.to_json()}
 
+    # ------------------------------------------------------------------ Quick videos (quickvideos.py): no AI
+    @safe
+    def quick_videos_weeks(self, course_id: str) -> dict[str, Any]:
+        """The weeks Quick videos has topics for: {week: how many}."""
+        from . import quickvideos
+
+        return {"ok": True, **quickvideos.weeks_with_topics(self._s.lib, self._s.settings, str(course_id or ""))}
+
+    @safe
+    def quick_videos_plan(self, course_id: str, weeks: Any = None, chat: Any = None, only: Any = None) -> dict[str, Any]:
+        """What a click searches (its topics), at once, and its videos when they were found in the last 7 days."""
+        from . import quickvideos
+
+        p = quickvideos.plan(self._s.lib, self._s.settings, str(course_id or ""), list(weeks or []), chat=chat or None,
+                             only=list(only or []) or None)
+        p.pop("_topics", None)
+        return {"ok": True, "quick": p}
+
+    @safe
+    def quick_videos(self, course_id: str, weeks: Any = None, chat: Any = None, only: Any = None,
+                     token: str = "") -> dict[str, Any]:
+        """Searches YouTube for a click's topics (about 20 seconds; "quick-videos" events say how far it got)."""
+        from . import quickvideos, videos
+
+        def progress(stage: str, done: int, total: int) -> None:
+            self._push({"type": "quick-videos", "token": str(token or ""), "stage": stage, "done": done, "total": total})
+
+        try:
+            q = quickvideos.find(self._s.lib, self._s.settings, str(course_id or ""), list(weeks or []),
+                                 chat=chat or None, only=list(only or []) or None, progress=progress)
+        except videos.VideoError as exc:
+            return {"ok": False, "error": str(exc)}
+        return {"ok": True, "quick": q}
+
     # ------------------------------------------------------------------ study packs (studypack.py; built as plans)
     @safe
     def pack_options(self, course_id: str) -> dict[str, Any]:

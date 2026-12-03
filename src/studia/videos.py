@@ -1118,6 +1118,29 @@ def windows(info: VideoInfo, terms: list[str], *, window_s: float = 180, top: in
              "text": _trim(caption_text(info, s, e), WINDOW_TEXT_CHARS)} for s, e, sc in regions[:top]]
 
 
+def best_line(info: VideoInfo, terms: list[str], start: Optional[float] = None, end: Optional[float] = None, *,
+              limit: int = 220) -> Optional[dict[str, Any]]:
+    """The caption line between ``start`` and ``end`` that mentions ``terms`` most (a phrase counts more than a word,
+    as in :func:`windows`), with the line after it when it is short: {"start", "text"}; None when none mentions one."""
+    tl = _terms(terms)
+    lo = -math.inf if start is None else start
+    hi = math.inf if end is None else end
+    best, at = 0.0, -1
+    for i, c in enumerate(info.cues):
+        if not (lo - 1 <= c.start < hi):
+            continue
+        text = " ".join(_tokens(c.text))
+        score = sum(term.weight * len(term.rx.findall(text)) for term in tl)
+        if score > best:
+            best, at = score, i
+    if at < 0:
+        return None
+    text = info.cues[at].text
+    if len(text) < limit // 2 and at + 1 < len(info.cues):
+        text += " " + info.cues[at + 1].text
+    return {"start": round(info.cues[at].start, 2), "text": _trim(" ".join(text.split()), limit)}
+
+
 def _channel_key(name: str) -> str:
     return re.sub(r"[\W_]+", "", (name or "").casefold())
 
