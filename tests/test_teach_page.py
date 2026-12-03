@@ -4,6 +4,7 @@ reads and what that costs before anything is sent, and Teach me starts the chat 
 opens it; the stressed topics move first and keep their order."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,13 +21,21 @@ const web = %(web)s;
 const stub = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => "" : k === "length" ? 0 : stub(),
   apply: () => stub(), construct: () => stub() });
 globalThis.window = globalThis;
-const el = () => ({ innerHTML: "", style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, scrollTo() {},
-  querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, remove() {}, focus() {}, contains: () => false });
+const el = () => { const cls = new Set(); return { innerHTML: "", style: {}, dataset: {}, hidden: false, offsetWidth: 0,
+  classList: { toggle(c, on) { (on === undefined ? !cls.has(c) : on) ? cls.add(c) : cls.delete(c); }, add(c) { cls.add(c); }, remove(c) { cls.delete(c); }, contains: () => false, has: (c) => cls.has(c) },
+  scrollTo() {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, remove() {}, focus() {}, contains(x) { return x === this; },
+  closest: () => null }; };
 const els = { "#top": el(), "#view": el(), "#overlay": el(), "#toasts": { appendChild() {} } };
+// the document's listeners (teach.js: mouseup, mouseover…), the elements made (its button), the selection
+const listeners = {}, created = [];
+let selection = null;
 globalThis.document = new Proxy({}, { get: (t, k) => k === "compatMode" ? "CSS1Compat" : k === "hidden" ? false
-  : k === "createElement" ? () => el() : k === "querySelector" ? (s) => (s in els ? els[s] : stub())
+  : k === "createElement" ? () => { const e = el(); created.push(e); return e; }
+  : k === "querySelector" ? (s) => (s === ".backdrop" ? (els["#overlay"].innerHTML ? {} : null) : s in els ? els[s] : stub())
   : k === "getElementById" ? (id) => els["#" + id] || null : k === "querySelectorAll" ? () => []
-  : k === "addEventListener" ? () => {} : stub() });
+  : k === "addEventListener" ? (type, f) => { (listeners[type] = listeners[type] || []).push(f); }
+  : k === "getSelection" ? () => selection : stub() });
+globalThis.innerWidth = 1200;
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.navigator = { userAgent: "node", platform: "Win32" };
 globalThis.location = { search: "", hash: "", href: "" };
@@ -140,6 +149,98 @@ def test_the_dialog_says_what_it_reads_and_costs_and_sends_nothing_until_teach_m
     assert out["opened"] == ["tc1"]
     assert "Nothing in your course material matched it" in out["nothing"]
     assert out["off"] == 2                                             # AI off: not even a preview
+
+
+EVENTS = r"""
+  // timers run when the test says (the mouseup's onSelect after the click, the pointer's rest on an item)
+  const timers = []; let seq = 0;
+  globalThis.setTimeout = (f, ms) => { const id = ++seq; timers.push({ id, f }); return id; };
+  globalThis.clearTimeout = (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0) timers.splice(i, 1); };
+  const runTimers = () => { while (timers.length) timers.shift().f(); };
+  const fire = (type, e) => (listeners[type] || []).forEach((f) => f(e));
+  const popNow = () => created.find((e) => e.className === "teach-pop");
+  const box = (b) => ({ left: parseFloat(b.style.left), top: parseFloat(b.style.top), right: parseFloat(b.style.left) + (b.classList.has("dot") ? 22 : 130),
+    bottom: parseFloat(b.style.top) + (b.classList.has("dot") ? 22 : 26) });
+  S.view = { name: "chat" }; S.chat.id = "c1"; S.chat.draft = null;
+"""
+
+
+@node
+def test_the_button_does_not_come_back_over_the_dialog_it_opened(tmp_path):
+    """Review teach-2: pressing the button under a selection opens the dialog; the mouseup's late onSelect (with the
+    words still selected) must not show the button again over it, nor any later mouseup or pointer while it is open."""
+    out = run(tmp_path, EVENTS + r"""
+  St.mocks.teach_preview = () => ({ ok: true, how: "refs", tokens: 2400, output: 2500, pictures: 0, days: 1, sources: [] });
+  const holder = { nodeType: 1, closest: (s) => (s.includes(".msg.ai") ? {} : null), parentNode: null };
+  const txt = { nodeType: 3, nodeValue: "Ohm's law links voltage and current", parentNode: holder, parentElement: holder };
+  const frag = { nodeType: 11, nodeName: "#document-fragment", childNodes: [txt] };
+  selection = { isCollapsed: false, rangeCount: 1, toString: () => txt.nodeValue,
+    getRangeAt: () => ({ commonAncestorContainer: txt, startContainer: txt, endContainer: txt, cloneContents: () => frag,
+      getBoundingClientRect: () => ({ left: 100, bottom: 200 }) }) };
+  fire("mouseup", { target: holder }); runTimers();
+  const pop = popNow();
+  out.shown = !!pop && !pop.hidden; out.pill = !pop.classList.has("dot"); out.at = [pop.style.left, pop.style.top];
+  fire("mouseup", { target: pop });                          // pressing it: its mouseup, then the click…
+  const opening = A["teach-pop"]();
+  runTimers();                                                // …then the mouseup's onSelect, the words still selected
+  await opening; await tick(); runTimers();
+  out.dialog = /Teach me/.test(els["#overlay"].innerHTML);
+  out.hidden = pop.hidden;
+  fire("mouseup", { target: holder }); runTimers();           // a click in the dialog
+  fire("keyup", { target: holder, shiftKey: true, key: "ArrowRight" });
+  fire("mouseover", { target: holder }); runTimers();
+  out.still = pop.hidden;
+  els["#overlay"].innerHTML = "";                              // closed: the words still selected show it again
+  fire("mouseup", { target: holder }); runTimers();
+  out.after = !pop.hidden;
+""")
+    assert out["shown"] and out["pill"] and out["at"] == ["100px", "206px"]   # under the selection, with its words
+    assert out["dialog"] and out["hidden"] and out["still"]
+    assert out["after"]
+
+
+def test_the_button_is_drawn_under_a_dialogs_backdrop():
+    """Review teach-2: even if it showed, a dialog's backdrop (and the dialog) would be over it."""
+    z = lambda css, sel: int(re.search(re.escape(sel) + r"\s*\{[^}]*?z-index:\s*(\d+)", css).group(1))  # noqa: E731
+    assert z((WEB / "teach.css").read_text(encoding="utf-8"), ".teach-pop") < z((WEB / "styles.css").read_text(encoding="utf-8"), ".backdrop")
+
+
+@node
+def test_the_pointing_button_waits_and_sits_beside_the_item_not_over_its_words(tmp_path):
+    """Review teach-6: the button for the item the pointer is on shows only once the pointer rests there, small and
+    outside the item (beside its first line; above its right end when the window has no room beside it), stays while
+    the pointer goes to it, goes when the pointer leaves, and never shows while a dialog is open."""
+    out = run(tmp_path, EVENTS + r"""
+  const answer = parse(LSRender.md("- Ohm's law $v=iR$ links them [L2 P1 06:40]\n- KVL: the voltages round a loop add up to zero", { cites: true }));
+  const [li1, li2] = answer.querySelectorAll("li");
+  const item = (li, rect) => { li.closest = (s) => (s.includes(".msg.ai .md li") ? li : s.includes(".msg.ai") ? {} : null); li.getBoundingClientRect = () => rect; return li; };
+  out.r1 = { left: 300, right: 820, top: 300, bottom: 340 }; out.r2 = { left: 300, right: 1185, top: 400, bottom: 440 };
+  item(li1, out.r1); item(li2, out.r2);
+  const away = { closest: () => null };
+  fire("mouseover", { target: li1 });
+  out.atOnce = !!popNow() && !popNow().hidden;                  // not while the pointer passes over it
+  runTimers();
+  const pop = popNow();
+  out.dot = pop.classList.has("dot"); out.b1 = box(pop); out.label = pop.dataset.tip;
+  fire("mouseover", { target: away });                         // on its way to the button…
+  out.waits = !pop.hidden;
+  fire("mouseover", { target: pop }); runTimers();             // …reached: it stays
+  out.stays = !pop.hidden;
+  fire("mouseover", { target: li2 }); runTimers();             // an item at the window's right edge
+  out.b2 = box(pop); out.moved = !pop.hidden;
+  fire("mouseover", { target: away }); runTimers();
+  out.gone = pop.hidden;
+  els["#overlay"].innerHTML = '<div class="backdrop"></div>';  // a dialog is open
+  fire("mouseover", { target: li1 }); runTimers();
+  out.underDialog = pop.hidden;
+""")
+    assert out["atOnce"] is False and out["dot"] and out["label"] == "Teach me this"
+    overlaps = lambda a, b: a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]  # noqa: E731
+    assert not overlaps(out["b1"], out["r1"]) and out["b1"]["left"] > out["r1"]["right"] and out["b1"]["top"] >= out["r1"]["top"]
+    assert out["waits"] and out["stays"]
+    assert out["moved"] and not overlaps(out["b2"], out["r2"]) and out["b2"]["bottom"] <= out["r2"]["top"]
+    assert out["b2"]["right"] <= 1200 - 8
+    assert out["gone"] and out["underDialog"]
 
 
 @node
