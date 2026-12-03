@@ -176,6 +176,46 @@ def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(l
     assert taught.load("r1") is not None
 
 
+def test_a_lecture_that_cannot_be_mapped_waits_for_a_change(lib, monkeypatch):
+    _lecture(lib, "r1", dt.datetime(2026, 9, 23, 9, 0), 100, _shown("w1", 1, 2, 3))
+    _lecture(lib, "r2", dt.datetime(2026, 9, 30, 9, 0), 100, _shown("w2", 2, 3, 4))
+    good = store.load_screens("r1")
+    store.screens_path("r1").write_text('{"v": 1, "screens": {"1": {"title": "x"', encoding="utf-8")   # cut short
+    real_save = taught.save
+
+    def boom(did, doc):
+        if did == "r2":
+            raise OSError("disk full")
+        real_save(did, doc)
+    monkeypatch.setattr(taught, "save", boom)
+    svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: False))
+    w = taught.TaughtWorker(svc)
+    made, waited, again = [], [], []
+    real_make = w.make
+    monkeypatch.setattr(w, "make", lambda did, cid: made.append(did) or real_make(did, cid))
+
+    def wait(s):
+        waited.append(s)
+        if len(waited) > 20:                                         # (it would go round for good)
+            w._stop.set()
+        return w._stop.is_set()
+
+    def cv_wait(s):
+        again.append(s)
+        w._stop.set()
+    monkeypatch.setattr(w._stop, "wait", wait)
+    monkeypatch.setattr(w._cv, "wait", cv_wait)
+    w._run(0.0)
+    # each tried once, then the look-round finds nothing to do and waits AGAIN_S, not PACE_S on and on
+    assert made == ["r2", "r1"] and waited == [0.0, w.PACE_S, w.PACE_S] and again == [w.AGAIN_S]
+    assert w.todo() == [] and taught.load("r1") is None and taught.load("r2") is None
+    # poked, or its screens read again: tried again
+    w.poke("r2")
+    assert w.todo() == [("r2", "c")]
+    store.save_screens("r1", {**good, "made": "2026-12-01T10:00:00"})
+    assert w.todo() == [("r1", "c")]
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows thread priorities")
 def test_the_worker_thread_really_runs_below_normal(lib):
     # (the real call, in a real thread: a bare windll call passes GetCurrentThread's handle cut to 32 bits and fails)

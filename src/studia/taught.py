@@ -403,13 +403,18 @@ class TaughtWorker:
         return out
 
     def make(self, delivery_id: str, course_id: str) -> Optional[dict[str, Any]]:
-        """Map one lecture now and keep it (None when its screens were never read, or it failed)."""
+        """Map one lecture now and keep it (None when its screens were never read, or it failed). One that can't be
+        mapped (its screens' file unreadable, its map not saved) is tried again only when its screens or the course's
+        files change, it is poked or the app starts again: not on every look-round, twice a second."""
         lib = self.svc.lib
+        sig: Optional[str] = None
+        stamp = 0
         try:
             sig = files_sig(lib, course_id)
             stamp = _stamp(delivery_id)
             doc = map_recording(lib, delivery_id, course_id, course_pages(lib, course_id, sig))
             if doc is None:
+                self._seen[delivery_id] = (sig, stamp)
                 return None
             save(delivery_id, doc)
             self._seen[delivery_id] = (sig, stamp)
@@ -417,6 +422,8 @@ class TaughtWorker:
             return doc
         except Exception:  # noqa: BLE001 - one lecture never stops the others
             log.warning("Mapping the screens of %s to the course's pages failed", delivery_id, exc_info=True)
+            if sig is not None:
+                self._seen[delivery_id] = (sig, stamp)
             return None
 
 
