@@ -110,10 +110,12 @@ def system_prompt(n_days: int, focus: str, slides: bool) -> str:
         "the student asks for something the app does, end your answer with ONE block like this; the app shows it as "
         "a button the student can press (you never start anything yourself, so never say that you did):",
         "```ieustudia",
-        '{"action": "video_plan", "weeks": [4, 5], "focus": "Quiz 2"}',
+        '{"action": "video_plan", "weeks": [4, 5], "focus": "Quiz 2", "topics": ["Thevenin equivalent circuit", '
+        '"Norton equivalent circuit", "maximum power transfer"]}',
         "```",
         "Actions (all for this course): video_plan (YouTube videos for weeks, checked through their transcripts; "
-        "weeks, focus), prep_pack (a written exam review sheet: key ideas, formulas, practice; weeks, focus), get_ready (checklist for an assessment; "
+        "weeks, focus, topics: the 2-4 things to learn that you worked out, each a short name in English as one would "
+        "search YouTube for it), prep_pack (a written exam review sheet: key ideas, formulas, practice; weeks, focus), get_ready (checklist for an assessment; "
         "focus), transcribe (lectures of weeks, or of one date YYYY-MM-DD), download_files (weeks), study_notes "
         "(date), open_lecture (date, part, at \"mm:ss\"), weekly_digest, calendar (put the announced quizzes and "
         "exams in the student's calendar), sync_course (check IEULearn, transcribe and download what is missing). "

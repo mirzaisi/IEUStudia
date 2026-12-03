@@ -51,7 +51,33 @@
 .yt-menu-it:hover:not(:disabled) { background: var(--surface-2); }
 .yt-menu-it:disabled { color: var(--text-3); cursor: default; }
 
+/* Quick videos (quickvideos.js): two videos per topic, each opening at the part about it, with the line that matched */
+.modal:has(.qv) { width: min(760px, calc(100vw - 32px)); }
+.qv h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qv-for { font-size: 13px; font-weight: 500; }
+.qv-list { display: flex; flex-direction: column; gap: 14px; max-height: min(62vh, 640px); overflow-y: auto; padding-right: 4px; }
+.qv-topic { display: flex; flex-direction: column; gap: 8px; }
+.qv-t { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.qv-card { display: flex; gap: 12px; align-items: flex-start; }
+.qv-card .pl-thumb { flex: none; }
+.qv-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.qv-title { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+.qv-title .link { text-align: left; overflow-wrap: anywhere; }
+.qv-title .yt-menu { margin-left: auto; flex: none; position: relative; }
+.qv-line { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.qv-line .i { align-self: center; flex: none; color: var(--text-3); }
+.qv-line .pl-seg { flex: none; }
+.qv-line span { overflow-wrap: anywhere; }
+.qv-todo { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.qv-todo li { display: flex; align-items: center; gap: 8px; }
+.qv-busy { display: flex; align-items: center; gap: 6px; }
+.qv-more { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.qv-chip { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.qv-how { margin-top: 12px; }
+.qv-err { color: var(--red); }
+
 @media (max-width: 700px) {
+  .qv-card { flex-direction: column; }
   .yt-found-row { flex-wrap: wrap; }
   .yt-found-acts { width: 100%; justify-content: flex-end; }
   .yt-head { flex-wrap: wrap; }

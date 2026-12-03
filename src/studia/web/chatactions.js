@@ -14,13 +14,17 @@
   const course = (cid) => St.findCourse(cid) || {};
   const weeksText = (w) => (!w || !w.length ? "" : w.length === 1 ? t("week {n}", { n: w[0] }) : t("weeks {a}–{b}", { a: Math.min(...w), b: Math.max(...w) }));
   const dayOf = (cid, date) => ((course(cid).days || []).find((d) => d.date === date && d.mine !== false) || (course(cid).days || []).find((d) => d.date === date) || {}).day_key;
+  // a video button's topics (2-4 short names the chat wrote to be searched on YouTube); older answers have none
+  const chatTopics = (a) => (Array.isArray(a.topics) ? a.topics : []).map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4);
 
   function describe(a, cid) {   // [title, what, button] of an action card
     const code = course(cid).code || t("this course");
     const w = weeksText(a.weeks);
     const focus = a.focus ? t("for {focus}", { focus: a.focus }) : "";
+    const topics = chatTopics(a);       // the chat named them: Quick videos for them (quickvideos.js), the full plan a click on
     return ({
-      video_plan: [t("Video study plan"), [code, w, focus].filter(Boolean).join(" · "), t("Set it up…")],
+      video_plan: topics.length && St.qv ? [t("YouTube videos"), [code, topics.join(" · ")].filter(Boolean).join(" · "), t("Quick videos")]
+        : [t("Video study plan"), [code, w, focus].filter(Boolean).join(" · "), t("Set it up…")],
       prep_pack: [t("Exam review sheet"), [code, w, focus].filter(Boolean).join(" · "), t("Set it up…")],
       get_ready: [t("Exam room"), `${code} · ${a.focus || t("the next quiz or exam")}`, t("Open the Exam room")],
       transcribe: [t("Transcribe lectures"), `${code} · ${a.date || w || t("missing lectures")}`, t("Transcribe…")],
@@ -107,7 +111,10 @@
     const d = ["transcribe", "download_files", "get_ready", "video_plan", "prep_pack"].includes(a.action) ? await detail(cid) : null;
     const assess = d && a.focus ? ((d.alerts || {}).plan || []).find((x) => x.name.toLowerCase() === String(a.focus).toLowerCase()) : null;
     switch (a.action) {
-      case "video_plan": case "prep_pack":
+      case "video_plan":
+        if (chatTopics(a).length && St.qv) return St.qv.open(cid, { weeks: a.weeks || [], chat: chatTopics(a), focus: assess ? assess.name : "" });
+        // falls through: no topics, the plan's dialog
+      case "prep_pack":
         return A["plan-new"]({ dataset: { id: cid, kind: a.action === "prep_pack" ? "prep" : "videos", focus: assess ? assess.name : "", weeks: (a.weeks || []).join(",") } });
       case "get_ready": {            // its Exam room (examroom.js): the syllabus's exams have one too
         const all = (d || {}).assessments || [], named = a.focus ? all.filter((x) => x.name.toLowerCase() === String(a.focus).toLowerCase()) : [];

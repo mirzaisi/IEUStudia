@@ -346,6 +346,7 @@
       <div class="hero-acts"><button class="btn grad sm" data-act="ask-course" data-id="${c.id}" ${St.aiBtn(ai.available) || St.whyOff((c.counts.done_any ?? c.counts.done) ? "" : t("Transcribe a lecture of this course first: then you can ask {ai} about it.", { ai: St.aiName() }))} title="${ai.available ? ((c.counts.done_any ?? c.counts.done) ? t.html("Chat with {name} about this course", { name: St.aiName() }) : t("Transcribe a lecture first")) : St.aiHint()}">${I("chat", "sm")} ${t.html("Ask {name}", { name: St.aiName() })}</button>
         <button class="btn sm" data-act="course-sync" data-id="${c.id}" title="${t("Sync, then transcribe this course's lectures that aren't transcribed yet (your section) and download its materials")}">${I("zap", "sm")} ${t("Sync course")}</button>
         <button class="btn sm" data-act="plan-new" data-id="${c.id}" ${St.aiBtn(ai.available && ai.can_plans !== false, true)} title="${ai.available ? t("Find YouTube videos that teach this course's weeks, checked through their captions") : St.aiHint()}">${I("youtube", "sm")} ${t("Video plan")}</button>
+        ${St.qv ? St.qv.heroBtn(c) : ""}
         ${St.exportBtn ? St.exportBtn("course", c.id) : ""}
         <button class="btn sm" data-act="open-folder" data-id="${c.id}" title="${t("Open this course's folder")}">${I("folder-open", "sm")} ${t("Folder")}</button></div></div>`;
   }
@@ -404,7 +405,8 @@
     return h;
   }
   // a week card's menu: a quiz on the week, its flashcards (practice.js: only when it has some, or before the deck is
-  // read), a chat about its lectures, and getting what it still misses (its files, its lectures transcribed)
+  // read), a chat about its lectures, quick videos for its topics (quickvideos.js: no AI), and getting what it still
+  // misses (its files, its lectures transcribed)
   function weekItems(c, w) {
     const ai = S.system.ai || {}, P = St.practice, no = w.no;
     const done = w.days.filter((x) => x.any_done && (x.mine !== false || !mineOnly(c))).map((x) => x.day_key);
@@ -413,12 +415,14 @@
     const mats = all.filter((m) => !m.downloaded && !m.gone && !(S.mat[m.id] && ["queued", "downloading"].includes(S.mat[m.id].state)));
     const readable = done.length || all.some((m) => m.downloaded && m.text === "done");     // (something to quiz on)
     const cards = P && P.weekCards ? P.weekCards(c.id, no) : null;                          // (null: not known yet)
+    const videos = St.qv ? St.qv.weekItem(c.id, no) : null;                                 // quickvideos.js (no AI)
     return [
       ...(P && ai.available && ai.can_plans !== false && readable ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me on this week"), desc: t("Practice questions from its files and lectures"),
         run: () => P.quizDialog(c.id, { mode: "weeks", weeks: [no] }) }] : []),
       ...(P && cards !== 0 ? [{ id: "cards", icon: "layers", label: t("Study this week's cards"), run: () => P.study(c.id, { weeks: [no] }) }] : []),
       ...(ai.available && done.length ? [{ id: "ask", icon: "chat", label: t("Ask about this week"), desc: t.n(done.length, "{n} transcribed lecture", "{n} transcribed lectures"),
         run: () => St.chatPicker(c.id, { days: done, focus: "full", slides: false, model: (S.settings || {}).ai_model || "sonnet" }) }] : []),
+      ...(videos ? [videos] : []),
       ...(mats.length || todo ? ["-"] : []),
       ...(mats.length ? [{ id: "dl", icon: "download", label: t.n(mats.length, "Download {n} file", "Download {n} files"), run: () => download(mats.map((m) => m.id), false) }] : []),
       ...(todo ? [{ id: "tx", icon: "wave", label: t.n(todo, "Transcribe {n} lecture", "Transcribe {n} lectures"), run: () => St.runAction({ action: "transcribe", weeks: [no] }, c.id) }] : []),
