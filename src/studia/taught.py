@@ -545,17 +545,40 @@ def _reached(days: list[dict[str, Any]], weekly: dict[str, dict[str, Any]], upto
     return best
 
 
+def usual_lengths(rows: Iterable[tuple[str, float, str]], least: int = 1) -> Callable[[str, str], float]:
+    """A class day's usual length in seconds, to tell a day recorded only in part, from the class days ``rows``
+    ((date, duration_s, kind)): of its kind, the median of its weekday's days when that weekday has two or more (a
+    course that meets 2 hours on Monday and Wednesday and 1 on Friday), else the median of all the kind's days; 0 for
+    a kind with fewer than ``least`` days (no usual day yet). Used as ``usual(kind, date)`` by the Exam room
+    (_usual_lengths) and the cheatsheet's Taught in line (cheatsheet._usual_days)."""
+    by_kind: dict[str, list[tuple[int, float]]] = collections.defaultdict(list)
+    for day, s, kind in rows:
+        by_kind[kind].append((dt.date.fromisoformat(day).weekday(), float(s)))
+    whole: dict[str, float] = {}
+    each: dict[tuple[str, int], float] = {}
+    for kind, held in by_kind.items():
+        if len(held) < max(1, least):
+            continue
+        whole[kind] = statistics.median([s for _, s in held])
+        by_day: dict[int, list[float]] = collections.defaultdict(list)
+        for wd, s in held:
+            by_day[wd].append(s)
+        each.update({(kind, wd): statistics.median(v) for wd, v in by_day.items() if len(v) >= 2})
+
+    def usual(kind: str, day: str) -> float:
+        if kind not in whole:
+            return 0.0
+        return each.get((kind, dt.date.fromisoformat(day).weekday()), whole[kind])
+
+    return usual
+
+
 def _usual_lengths(days: list[dict[str, Any]]) -> Callable[[str], float]:
-    """A class day's usual length (seconds), to tell a day recorded only in part: the median of its weekday's days
-    when that weekday has two or more (a course that meets 2 hours on Monday and 1 on Thursday), else the course's."""
-    held = [(dt.date.fromisoformat(x["date"]).weekday(), x["duration_s"]) for x in days
-            if x["kind"] != "lab" and x["duration_s"] > 0 and not x.get("live")]
-    course = statistics.median([s for _, s in held] or [0])
-    by_day: dict[int, list[float]] = collections.defaultdict(list)
-    for wd, s in held:
-        by_day[wd].append(s)
-    each = {wd: statistics.median(v) for wd, v in by_day.items() if len(v) >= 2}
-    return lambda day: each.get(dt.date.fromisoformat(day).weekday(), course)
+    """A class day's usual length (seconds) by its date, of the course's class days other than labs (usual_lengths;
+    0 with none held yet)."""
+    usual = usual_lengths((x["date"], x["duration_s"], "class") for x in days
+                          if x["kind"] != "lab" and x["duration_s"] > 0 and not x.get("live"))
+    return lambda day: usual("class", day)
 
 
 def _scope_weeks(d: dict[str, Any], e: dict[str, Any], s: dict[str, Any], days: list[dict[str, Any]],

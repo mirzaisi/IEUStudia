@@ -352,9 +352,11 @@ def test_each_topic_says_where_it_was_taught_with_buttons_in_the_app_and_off_pap
 
 
 def _usual(monkeypatch, usual):
-    """The course's usual class day set to ``usual`` (the course page's days stay the real ones)."""
+    """The course's usual class day set to ``usual`` ({kind: seconds}, any weekday; the course page's days stay the
+    real ones)."""
     real = cs._usual_days
-    monkeypatch.setattr(cs, "_usual_days", lambda lib, settings, cid: (usual, real(lib, settings, cid)[1]))
+    monkeypatch.setattr(cs, "_usual_days", lambda lib, settings, cid: (lambda kind, day: usual.get(kind, 0.0),
+                                                                       real(lib, settings, cid)[1]))
 
 
 def test_a_topic_never_heard_in_class_is_said_so_only_when_its_weeks_lectures_are_whole(env, monkeypatch):  # noqa: F811
@@ -459,6 +461,47 @@ def test_a_topic_is_not_called_unheard_when_its_weeks_lecture_was_cut_or_left_ou
         "files": [{"ref": "F1", "pages": [2, 2]}, {"ref": "F2", "pages": [3, 3]}], "lectures": []}}]}
     got = cs.taught_in(env.lib, env.svc.settings, two, both)["t1"]
     assert (got["note"], got["day"]) == ("unread", "2026-09-30")
+
+
+def _split_course(monkeypatch):
+    """A course that meets Monday and Wednesday for 110 minutes and Friday for 50, every class recorded whole, 4 weeks
+    (its course page's days); week 3's days as the sheet would read them whole, and a library that knows their
+    recordings."""
+    import datetime as dt
+
+    weeks = []
+    for w in range(4):
+        days = []
+        for off, mins in ((0, 110), (2, 110), (4, 50)):
+            day = (dt.date(2026, 9, 21) + dt.timedelta(days=7 * w + off)).isoformat()
+            days.append({"day_key": f"c|{day}|lecture", "date": day, "mine": None, "live": False,
+                         "duration_s": mins * 60})
+        weeks.append({"no": w + 1, "days": days})
+    monkeypatch.setattr("studia.views.course_detail", lambda lib, settings, cid: {"weeks": weeks})
+    week3 = weeks[2]["days"]
+    length = {f"r{i}": x["duration_s"] for i, x in enumerate(week3)}
+    lib = types.SimpleNamespace(get_recording=lambda i: types.SimpleNamespace(duration_s=length[i]))
+    read = [{"day_key": x["day_key"], "date": x["date"], "ref": f"L{i + 1}", "week": 3,
+             "parts": [{"delivery_id": f"r{i}"}]} for i, x in enumerate(week3)]
+    return lib, read
+
+
+def test_a_short_weekday_of_a_split_schedule_is_no_incomplete_recording(monkeypatch):
+    """Review backend-4: a whole 50-minute Friday of a course whose Mondays and Wednesdays run 110 minutes is judged
+    by the usual Friday, as the Exam room judges it (taught.usual_lengths), not by the course's 110."""
+    lib, read = _split_course(monkeypatch)
+    usual, d = cs._usual_days(None, None, "c")
+    assert (usual("lecture", "2026-10-05"), usual("lecture", "2026-10-09")) == (6600.0, 3000.0)    # Monday, Friday
+    assert usual("lab", "2026-10-09") == 0.0                                                         # no usual lab day
+    assert cs._lecture_note(lib, {"lectures": read}, {3}, usual, d) == ("unheard", "")
+
+
+def test_a_short_weekday_the_sheet_did_not_read_is_unread_not_incomplete(monkeypatch):
+    """Review backend-4: the same course with week 3's Friday not read by the sheet: that Friday wasn't read (it is
+    whole for a Friday), not "the recording of Fri 9 Oct is incomplete"."""
+    lib, read = _split_course(monkeypatch)
+    usual, d = cs._usual_days(None, None, "c")
+    assert cs._lecture_note(lib, {"lectures": read[:2]}, {3}, usual, d) == ("unread", "2026-10-09")
 
 
 def test_a_sheet_whose_sources_cant_be_read_still_shows(env, monkeypatch):  # noqa: F811

@@ -29,7 +29,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import aiwait
 from .cancel import Cancelled
@@ -599,23 +599,22 @@ def _own_days(d: Optional[dict[str, Any]]) -> dict[Any, list[dict[str, Any]]]:
     return out
 
 
-def _usual_days(lib: Any, settings: Any, course_id: str) -> tuple[dict[str, float], dict[str, Any]]:
-    """The course's usual class day in seconds, by kind ("lecture", …): the median length of the student's own
-    section's days, when there are USUAL_DAYS of them or more; and the course_detail it was worked out from ({} when
-    it can't be read: nothing is said about the topic's lectures then)."""
-    import statistics
-
+def _usual_days(lib: Any, settings: Any, course_id: str) -> tuple[Callable[[str, str], float], dict[str, Any]]:
+    """The course's usual class day in seconds, as ``usual(kind, date)`` ("lecture", …; 0 for none): from the
+    lengths of the student's own section's days of that kind, when there are USUAL_DAYS of them or more, the median of
+    that weekday's days when it has two or more (2 hours on Monday and Wednesday, 1 on Friday: a Friday is whole at
+    1 hour), else of all of them (taught.usual_lengths, as the Exam room judges a day); and the course_detail it was
+    worked out from ({} when it can't be read: nothing is said about the topic's lectures then)."""
+    from .taught import usual_lengths
     from .views import course_detail
 
     try:
         d = course_detail(lib, settings, course_id) or {}
     except Exception:  # noqa: BLE001 - nothing is said about incomplete days then
-        return {}, {}
-    lens: dict[str, list[float]] = {}
-    for days in _own_days(d).values():
-        for day in days:
-            lens.setdefault(str(day["day_key"]).rsplit("|", 1)[-1], []).append(float(day["duration_s"]))
-    return {k: statistics.median(v) for k, v in lens.items() if len(v) >= USUAL_DAYS}, d
+        return (lambda kind, day: 0.0), {}
+    rows = [(str(day["date"]), float(day["duration_s"]), str(day["day_key"]).rsplit("|", 1)[-1])
+            for days in _own_days(d).values() for day in days]
+    return usual_lengths(rows, least=USUAL_DAYS), d
 
 
 def _heard_s(lib: Any, x: dict[str, Any]) -> float:
@@ -627,12 +626,13 @@ def _heard_s(lib: Any, x: dict[str, Any]) -> float:
     return total
 
 
-def _lecture_note(lib: Any, facts: dict[str, Any], weeks: set, usual: dict[str, float],
+def _lecture_note(lib: Any, facts: dict[str, Any], weeks: set, usual: Callable[[str, str], float],
                   d: dict[str, Any]) -> tuple[str, str]:
     """What a topic with no lecture passage says about its weeks' lectures (week by week: one week the sheet read
     whole doesn't speak for another): ("unheard", "") when every own-section class day recorded in each of its weeks
     was read whole by the sheet (in its lectures, not cut to an excerpt, not left out) and is at least SHORT_DAY of the
-    course's usual day; else the first day that keeps it from saying so: ("incomplete", day) for a recording too short
+    course's usual day for its kind and weekday (_usual_days); else the first day that keeps it from saying so:
+    ("incomplete", day) for a recording too short
     (what was transcribed of a day it read, the whole recording of one it didn't; or a course with no usual day yet),
     ("unread", day) for one the sheet didn't read whole (not transcribed, not picked, cut or left out); ("", "") when a
     week had no recorded class day of the student's section (nothing is claimed about it) or the course can't be
@@ -650,11 +650,12 @@ def _lecture_note(lib: Any, facts: dict[str, Any], weeks: set, usual: dict[str, 
             x = read.get(day["day_key"])
             kind = str(day["day_key"]).rsplit("|", 1)[-1]
             heard = _heard_s(lib, x) if x else float(day["duration_s"])
-            if kind in usual and heard < SHORT_DAY * usual[kind]:
+            length = usual(kind, day["date"])
+            if length and heard < SHORT_DAY * length:
                 gaps.append((day["date"], "incomplete"))    # (reading it whole wouldn't make it whole)
             elif x is None or x.get("ref") in partly:
                 gaps.append((day["date"], "unread"))
-            elif kind not in usual:
+            elif not length:
                 gaps.append((day["date"], "incomplete"))    # (a course without a usual day yet: "unheard" isn't claimed)
     if gaps:
         day, note = min(gaps)
@@ -690,7 +691,7 @@ def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, A
                    and float(m.get("score") or 1) >= TOP_SCORE] if cid else []
     except Exception:  # noqa: BLE001 - a sheet without stars is still a sheet
         moments = []
-    usual: Optional[dict[str, float]] = None
+    usual: Optional[Callable[[str, str], float]] = None
     detail: dict[str, Any] = {}
     out: dict[str, dict[str, Any]] = {}
     for tp in sheet.get("topics") or []:
