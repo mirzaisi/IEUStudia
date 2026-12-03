@@ -1619,7 +1619,8 @@
       : (c.slides ? `<span class="pill">${I("monitor", "sm")}${t.n(c.images, "{n} slide", "{n} slides")}</span>` : "");
     const rd = x.read || {};
     const focus = (x.focus === "highlights" ? `<span class="pill processing">${I("star", "sm")}${t("Highlights only")}</span>`
-      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>` : "")
+      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>`
+      : x.focus === "teach" ? `<span class="pill processing" title="${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}">${I("ai", "sm")}${t("Teach me this")}</span>` : "")
       + (rd.on && rd.pages ? `<span class="pill" title="${esc(t.n(rd.pages, "{ai} goes through {n} page that doesn't fit whole before it answers (Read everything).", "{ai} goes through the {n} pages that don't fit whole before it answers (Read everything).", { ai: aiName() }))}">${I("list-checks", "sm")}${t("Reads everything")}</span>` : "");
     const tokens = d ? d.tokens : c.context_tokens;
     const title = d || !c.title ? t("New chat") : c.title;

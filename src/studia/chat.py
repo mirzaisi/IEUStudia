@@ -362,7 +362,11 @@ class ChatService:
         ``parts``: what each piece adds, for "What this chat sees".
 
         Built once and kept while what it is built from stays the same (_stamp): opening the chat again, "What this
-        chat sees" and its next question reuse it (a whole course took seconds to build each time)."""
+        chat sees" and its next question reuse it (a whole course took seconds to build each time).
+
+        A Teach me this chat (focus "teach", ``uploads``: its id) has its own small material, kept with it (teach.py)."""
+        if focus == "teach":
+            return self._teach_ctx(((self.lib.get_chat(uploads) or {}).get("scope") or {}).get("teach") or {}, model)
         send_n = chatslides.normalize(send)
         key = json.dumps([course_id, list(day_keys), focus, bool(slides), send_n, uploads, model, read_all],
                          sort_keys=True, default=str)
@@ -647,6 +651,79 @@ class ChatService:
                 "upload_text": chatfiles.local_text(up) if up and up["local"] else "",
                 "upload_passages": up["passages"] if up and up["local"] else []}, (leftover, dirs, seen)
 
+    def _teach_ctx(self, teach: dict[str, Any], model: str) -> dict[str, Any]:
+        """A Teach me this chat's material as context() gives it: its instructions with the pages and passages it
+        reads (teach.build, kept with the chat), and the cited pages as pictures when the AI takes them."""
+        p = ai.provider()
+        lim = chatlimits.of(p, model or self._s.settings.ai_model)
+        per = ai.chars_per_token()
+        system = str(teach.get("system") or "")
+        pics = [(str(label), chatslides.PagePicture(str(pdf), int(page)))
+                for label, pdf, page in (teach.get("pictures") or [])[:lim.pictures]] if lim.pictures > 0 else []
+        tokens = ai.text_tokens(system, per) + ai.PROMPT_OVERHEAD + len(pics) * ai.IMAGE_TOKENS
+        limit = min(MAX_CONTEXT_TOKENS, lim.context)
+        return {"system": system, "images": pics, "slides_total": 0, "n_days": 1, "full_days": [], "video_images": 0,
+                "video": [], "files": None, "said": "", "tokens": tokens,
+                "parts": {"days": [], "focus": "teach", "brief_tokens": 0, "instructions_tokens": tokens, "video": [],
+                          "uploads": None, "provider": p, "notes_tokens": 0},
+                "limit": limit, "lim": lim,
+                "read": {"on": False, "auto": False, "pages": 0, "total": 0, "lectures": 0, "lecture_days": 0,
+                         "local": p == "local"},
+                "read_pages": [], "base_tokens": tokens, "picture_pages": {}, "room": max(0, limit - tokens),
+                "first_bytes": max(0, lim.request_bytes - chatlimits.CONVERSATION_BYTES) if lim.request_bytes else 0,
+                "notices": [], "upload_text": "", "upload_passages": []}
+
+    def _teach_input(self, spec: Any) -> tuple[str, dict[str, Any]]:
+        """Where the words a student picked come from ({"text", "chat_id"} or {"text", "plan_id", "topic"}): the
+        course, and what their citations are read against (a chat's class days, a cheatsheet's topic)."""
+        spec = spec if isinstance(spec, dict) else {}
+        text = str(spec.get("text") or "").strip()
+        if not text:
+            raise ValueError(t("Select some text first."))
+        if spec.get("chat_id"):
+            chat = self.lib.get_chat(str(spec["chat_id"]))
+            if chat is None:
+                raise RuntimeError(t("This chat no longer exists."))
+            return chat["course_id"], {"quote": text, "days": self._scope_days(chat)}
+        plan = self.lib.plan(str(spec.get("plan_id") or "")) if spec.get("plan_id") else None
+        if plan is None:
+            raise RuntimeError(t("This plan no longer exists."))
+        data = plan.get("data") or {}
+        topic = next((x for x in ((data.get("topics") or {}).get("topics") or []) if x.get("id") == spec.get("topic")),
+                     None) if spec.get("topic") else None
+        return plan["course_id"], {"quote": text, "topic": topic, "facts": data.get("gather") if topic else None,
+                                   "days": []}
+
+    def _teach_build(self, spec: Any, model: str = "") -> tuple[str, dict[str, Any]]:
+        from . import teach
+
+        course_id, inp = self._teach_input(spec)
+        lim = chatlimits.of(ai.provider(), model or self._s.settings.ai_model)
+        return course_id, teach.build(self.lib, course_id, inp["quote"], inp.get("days") or [], inp.get("topic"),
+                                      inp.get("facts"), can_pictures=lim.pictures > 0)
+
+    def teach_preview(self, spec: Any, model: str = "") -> dict[str, Any]:
+        """What a Teach me this chat would read, before anything is sent: its sources and its size."""
+        _, built = self._teach_build(spec, model)
+        return {"sources": built["sources"], "how": built["how"], "tokens": built["tokens"], "output": built["output"],
+                "pictures": len(built["pictures"]), "days": len(built["days"])}
+
+    def teach_start(self, spec: Any, model: str = "", level: str = "", title: str = "") -> dict[str, Any]:
+        """A new chat that teaches the words picked from zero, from only what they point to (teach.py), and its first
+        question sent at once. Its estimate is kept with it, next to what the answer really took."""
+        model = model if model in MODELS else (self._s.settings.ai_model if self._s.settings.ai_model in MODELS else "sonnet")
+        course_id, built = self._teach_build(spec, model)
+        chat_id = uuid.uuid4().hex[:12]
+        scope = {"days": built["days"], "focus": "teach", "effort": level if level in LEVEL_NAMES else "",
+                 "teach": {k: built[k] for k in ("system", "pictures", "sources", "how", "tokens")}}
+        self.lib.create_chat(chat_id, course_id, scope, model)
+        name = " ".join(str(title or "").split()) or " ".join(str((spec or {}).get("text") or "").split())
+        self.lib.update_chat(chat_id, title=name if len(name) <= 80 else name[:77].rstrip() + "…")
+        log.info("Teach me this: chat %s, %s, about %d tokens to read (%d pages as pictures)", chat_id,
+                 built["how"] or "nothing found", built["tokens"], len(built["pictures"]))
+        sent = self.send(chat_id, built["question"])
+        return {"chat": self.view(chat_id), **sent}
+
     @staticmethod
     def _lecture_forms(loaded: list[tuple], focus: str, room: int, reading: bool, per: float) -> dict[str, str]:
         """How each class day goes: "full" (its whole transcript); for the whole course, when the full transcripts
@@ -923,6 +1000,8 @@ class ChatService:
             label = tn(0, "{n} class day", "{n} class days")
         if (chat.get("scope") or {}).get("focus") == "course":
             return tn(len(days), "Whole course · {n} lecture + course files", "Whole course · {n} lectures + course files")
+        if (chat.get("scope") or {}).get("focus") == "teach":            # (teach.py: only what the words point to)
+            return t("Teach me this")
         if (chat.get("scope") or {}).get("focus") == "highlights":
             label = t("{label} · highlights only", label=label)
         return label
@@ -1246,7 +1325,11 @@ class ChatService:
 
                 start = len(content)            # where the pictures begin (ChatGPT/Codex resend from here to the last)
                 if images:
-                    if not chatfiles.is_upload(images[0][1]):
+                    if (chat.get("scope") or {}).get("focus") == "teach":
+                        from .teach import PICTURES_HEADER
+
+                        header(PICTURES_HEADER)
+                    elif not chatfiles.is_upload(images[0][1]):
                         header("The slide images of these lectures, in order:")
                     for label, path in images:
                         if stop.is_set():
@@ -1308,8 +1391,8 @@ class ChatService:
             found, sources = "", []
             # course files and other lectures that match the question; none for "/quiz" ("/quiz 5 Bayes" too): a quiz
             # is on the chat's own material, and its sources must be ones the app can open (chatquiz.facts)
-            try:
-                if not quiz:
+            try:            # (a Teach me this chat: only what the words picked point to, kept small)
+                if not quiz and scope.get("focus") != "teach":
                     found, sources = retrieve(self.lib, chat["course_id"], question,
                                               skip_days=self._skip_days(chat, session))
             except Exception:  # noqa: BLE001 - the answer works without it

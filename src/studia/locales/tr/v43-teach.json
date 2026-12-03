@@ -1,5 +1,18 @@
 {
-  "_unit": "4.3.0: where each topic of a cheatsheet was taught (cheatsheet.js: the stressed topics first; the sheet's own words are in doclang.py)",
+  "_unit": "4.3.0: where each topic of a cheatsheet was taught (cheatsheet.js: the stressed topics first; the sheet's own words are in doclang.py), and Teach me this (teach.py, teach.js): a small chat that teaches what the student picked from zero, from only what it points to",
   "Show the topics the lecturer stressed in class first": "Hocanın derste vurguladığı konuları önce göster",
-  "Stressed first": "Önce vurgulananlar"
+  "Stressed first": "Önce vurgulananlar",
+  "Teach me this": "Bunu bana öğret",
+  "Teach me": "Öğret",
+  "Select some text first.": "Önce biraz metin seç.",
+  "{file}, pages {first}–{last}": "{file}, sayfa {first}–{last}",
+  "Teach me this from zero, step by step: {quote}": "Bunu bana sıfırdan, adım adım öğret: {quote}",
+  "A small chat teaches this from zero, from only the pages and lecture minutes it points to": "Küçük bir sohbet bunu sıfırdan öğretir; yalnızca işaret ettiği sayfaları ve ders dakikalarını okur",
+  "Finding what it points to…": "İşaret ettiği yerler bulunuyor…",
+  "What it reads": "Okuyacakları",
+  "with its picture": "resmiyle birlikte",
+  "It cites nothing, so the app picked the pages and lecture minutes that match its words best.": "Hiçbir kaynak göstermiyor, bu yüzden uygulama kelimelerine en çok uyan sayfaları ve ders dakikalarını seçti.",
+  "Nothing in your course material matched it, so the AI teaches it from general knowledge and says so.": "Ders materyallerinde buna uyan bir şey bulunamadı, bu yüzden yapay zeka genel bilgisinden öğretir ve bunu belirtir.",
+  "A new chat teaches it from zero, step by step, with the lecture's own example. It reads only what is listed here, so it uses little of {plan}. Nothing is sent until you press Teach me.": "Yeni bir sohbet bunu sıfırdan, adım adım ve dersteki örnekle öğretir. Yalnızca burada listelenenleri okur, bu yüzden {plan} çok az kullanılır. Öğret'e basana kadar hiçbir şey gönderilmez.",
+  "It reads only the pages and lecture minutes the words you picked point to": "Yalnızca seçtiğin kelimelerin işaret ettiği sayfaları ve ders dakikalarını okur"
 }
