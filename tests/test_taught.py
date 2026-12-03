@@ -414,6 +414,23 @@ def test_export_marks_each_screen_with_its_page_and_the_kit_says_taught_up_to(li
     assert taught.kit_lines(None, {}) == []
 
 
+def test_the_kit_names_the_weeks_said_in_class_as_they_are_in_english():
+    from studia import i18n
+
+    # "only today's topics" gives the weeks of that day's files, which can skip one (week 8: the midterm week)
+    part = {"reached": None, "spoken": [{"date": "2026-11-18T09:40", "text": "The next quiz will be on today's topics.",
+                                         "weeks": [7, 9]}]}
+    want = ["- Said in class on Wed 18 Nov: \"The next quiz will be on today's topics.\" (that is weeks 7 and 9)."]
+    assert taught.kit_lines(part, {}) == want
+    i18n.set_language("tr")
+    try:
+        assert taught.kit_lines(part, {}) == want                     # (the zip's files are English)
+    finally:
+        i18n.set_language("en")
+    assert [taught._en_weeks(w) for w in ([4], [1, 2, 3, 4, 5, 6], [7, 9], [1, 2, 3, 5], [1, 3, 5, 6])] == [
+        "week 4", "weeks 1 to 6", "weeks 7 and 9", "weeks 1 to 3 and 5", "weeks 1, 3 and 5 to 6"]
+
+
 def test_transcript_by_screen_names_the_page_each_screen_shows(lib):
     from studia.course_export import Day, by_screen
 

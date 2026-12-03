@@ -690,6 +690,23 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
 
 
 # ----------------------------------------------------------------------------- Export for AI chat
+def _en_weeks(nos: Iterable[int]) -> str:
+    """[1..6] → "weeks 1 to 6", [7, 9] → "weeks 7 and 9", [1, 2, 3, 5] → "weeks 1 to 3 and 5" (English like the zip's
+    other files, whatever the app's language: examroom.weeks_label's runs, without t())."""
+    runs: list[list[int]] = []
+    for n in sorted(set(nos)):
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    if not runs:
+        return ""
+    if len(runs) == 1 and runs[0][0] == runs[0][1]:
+        return f"week {runs[0][0]}"
+    bits = [str(a) if a == b else f"{a} to {b}" for a, b in runs]
+    return "weeks " + (bits[0] if len(bits) == 1 else ", ".join(bits[:-1]) + " and " + bits[-1])
+
+
 def kit_lines(part: Optional[dict[str, Any]], refs: dict[str, str]) -> list[str]:
     """The exam kit's "Taught up to" lines (English, like the zip's other files): how far the recorded lectures got
     before it, and the scope the lecturer said in class. ``refs``: a file's "F3"."""
@@ -710,7 +727,7 @@ def kit_lines(part: Optional[dict[str, Any]], refs: dict[str, str]) -> list[str]
                 (f"{refs[f['id']]} ({f['name']})" if f["id"] in refs else f["name"]) for f in part["not_shown"]) + ".")
     for s in part.get("spoken") or []:
         when = _en_day(dt.date.fromisoformat(str(s["date"])[:10]), year=False)
-        span = f"weeks {s['weeks'][0]} to {s['weeks'][-1]}" if len(s["weeks"]) > 1 else f"week {s['weeks'][0]}"
+        span = _en_weeks(s["weeks"])                  # ("only today's topics" can skip a week: 7 and 9, not 7 to 9)
         other = f", in {s['other_section_en']}'s lecture" if s.get("other_section_en") else ""
         out.append(f"- Said in class on {when}{other}: \"{' '.join(str(s['text']).split())}\" (that is {span}).")
     return out
