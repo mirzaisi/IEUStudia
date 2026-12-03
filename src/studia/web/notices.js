@@ -128,13 +128,15 @@
   // ---------------------------------------------------------------- plans, review sheets, study packs, cheatsheets
   // a failed or stopped run: what happened and that Resume keeps the finished steps (the Resume button itself is in
   // the page's header, and a stopped run's own message under its steps)
+  // A video plan's: videos for its weeks meanwhile, found with no AI (quickvideos.js)
   St.planStateNotice = (p) => {
     const kept = t("Resume goes on from where it stopped: what's done is kept.");
+    const quick = St.qv ? St.qv.planAction(p) : null;
     if (p.status === "error") {
       const n = explain(p.error || "", null);
-      return listHTML([{ ...n, text: [n.text, kept].filter(Boolean).join(" ") }]);
+      return listHTML([{ ...n, text: [n.text, kept].filter(Boolean).join(" "), actions: [...(n.actions || []), quick] }]);
     }
-    if (p.status === "paused") return listHTML([{ kind: "info", title: kept }]);
+    if (p.status === "paused") return listHTML([{ kind: "info", title: kept, actions: [quick] }]);
     return "";
   };
   // a finished one's own warnings (material it couldn't use, concepts no video covers, videos dropped), at the top
