@@ -14,5 +14,7 @@
   "It cites nothing, so the app picked the pages and lecture minutes that match its words best.": "Hiçbir kaynak göstermiyor, bu yüzden uygulama kelimelerine en çok uyan sayfaları ve ders dakikalarını seçti.",
   "Nothing in your course material matched it, so the AI teaches it from general knowledge and says so.": "Ders materyallerinde buna uyan bir şey bulunamadı, bu yüzden yapay zeka genel bilgisinden öğretir ve bunu belirtir.",
   "A new chat teaches it from zero, step by step, with the lecture's own example. It reads only what is listed here, so it uses little of {plan}. Nothing is sent until you press Teach me.": "Yeni bir sohbet bunu sıfırdan, adım adım ve dersteki örnekle öğretir. Yalnızca burada listelenenleri okur, bu yüzden {plan} çok az kullanılır. Öğret'e basana kadar hiçbir şey gönderilmez.",
-  "It reads only the pages and lecture minutes the words you picked point to": "Yalnızca seçtiğin kelimelerin işaret ettiği sayfaları ve ders dakikalarını okur"
+  "It reads only the pages and lecture minutes the words you picked point to": "Yalnızca seçtiğin kelimelerin işaret ettiği sayfaları ve ders dakikalarını okur",
+  "A Teach me this chat reads only the pages and lecture minutes the words you picked point to, so it can't take files. Add them in a chat of the course instead.": "Bunu bana öğret sohbeti yalnızca seçtiğin kelimelerin işaret ettiği sayfaları ve ders dakikalarını okur, bu yüzden dosya alamaz. Dosyalarını bunun yerine dersin bir sohbetine ekle.",
+  "How to teach it: from zero, step by step, with the lecture's own example": "Nasıl öğreteceği: sıfırdan, adım adım, dersteki örnekle"
 }

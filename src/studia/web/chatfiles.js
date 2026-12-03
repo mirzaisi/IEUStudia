@@ -120,6 +120,7 @@
       <div class="cf-bar ${wk}"><i style="width:${pct}%"></i></div>
       <div class="cf-s">${t.html("Everything below goes to {ai} with your questions. A chat holds up to {max} tokens.", { ai, max: fmtK(r.max_tokens) })}</div></div>`);
     if (big) out.push(note("warning", big));
+    if (r.teach) { out.push(...teachGroups(r, ai), cacheFoot(r, ai)); paint(side, head, out); return; }
     if (local) out.push(note("info", t("The offline model has room for only a few pages: for each question it reads the passages of these that match it best, and no pictures.")));
     // the lectures: each one whole, read in parts first (the whole course's that don't fit whole), or its highlights
     const as = (d) => (d.as === "notes" ? t("read in parts first: its notes go with each question")
@@ -170,11 +171,30 @@
     rest.push(row({ icon: "search", title: esc(t("Matching passages")), sub: esc(t("From your other lectures and the course's files, only when they match a question")), tokens: null,
       extra: `<span class="cf-tok cf-upto">${t("up to ≈{k}", { k: fmtK(r.passages_tokens) })}</span>` }));
     out.push(group(t("Also sent"), rest.join("")));
-    if (!S.chat.draft && S.chat.data && S.chat.data.messages.length && r.provider === "claude")
-      out.push(`<div class="cf-foot dim sm">${I("info", "xs")} ${t.html("After the first question {ai} reads all this from its cache, which costs much less. A change here makes it read everything again once.", { ai })}</div>`);
+    out.push(cacheFoot(r, ai));
+    paint(side, head, out);
+  }
+  function cacheFoot(r, ai) {
+    return !S.chat.draft && S.chat.data && S.chat.data.messages.length && r.provider === "claude"
+      ? `<div class="cf-foot dim sm">${I("info", "xs")} ${t.html("After the first question {ai} reads all this from its cache, which costs much less. A change here makes it read everything again once.", { ai })}</div>` : "";
+  }
+  function paint(side, head, out) {
     const keep = side.querySelector(".cf-body"), top = keep ? keep.scrollTop : 0;
     side.innerHTML = head + `<div class="cf-body">${out.join("")}</div>`;
     const body = side.querySelector(".cf-body"); if (body) body.scrollTop = top;
+  }
+  // a Teach me this chat (teach.py): what it reads, kept with it, in place of the lectures, the slide files, the
+  // student's files and the searched passages a chat sends (it takes none of them: chatinputs.no_files_in_teach)
+  function teachGroups(r, ai) {
+    const x = r.teach;
+    const src = (x.sources || []).map((s) => row({ icon: s.kind === "page" ? "file-text" : "video", title: esc(s.label),
+      sub: s.kind === "page" ? esc(s.picture && x.pictures ? t("with its picture") : t("as text")) : "", tokens: null }));
+    const how = x.how === "search" ? note("info", esc(t("It cites nothing, so the app picked the pages and lecture minutes that match its words best.")))
+      : !x.how ? note("warning", esc(t("Nothing in your course material matched it, so the AI teaches it from general knowledge and says so."))) : "";
+    const reads = group(t("What it reads"), `<div class="cf-empty">${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}</div>` + src.join("") + how);
+    const rest = [row({ icon: "ai", title: esc(t("Instructions for {ai}", { ai })), sub: esc(t("How to teach it: from zero, step by step, with the lecture's own example")), tokens: null })];
+    if (r.conversation.turns) rest.push(row({ icon: "chat", title: esc(t("The conversation so far")), sub: esc(t.n(r.conversation.turns, "{n} question and its answer", "{n} questions and their answers")), tokens: r.conversation.tokens }));
+    return [reads, group(t("Also sent"), rest.join(""))];
   }
 
   // ---------------------------------------------------------------- "Read everything" (chatread.py)
@@ -297,7 +317,10 @@
   setInterval(tickReading, 1000);
 
   // ---------------------------------------------------------------- the composer: the paperclip and the files row
-  St.chatAttachBtn = () => (spec() || S.chat.draft ? `<button type="button" class="btn ghost icon sm cf-attach" data-act="cf-attach" title="${esc(t("Add files or photos (or drop them here, or paste a screenshot)"))}" aria-label="${esc(t("Add files or photos"))}">${ic("clip")}</button>` : "");
+  // a Teach me this chat takes no files (it reads only what the words picked point to): no paperclip, and a file
+  // dropped or pasted on it is refused with why (the app refuses it too: chatinputs.no_files_in_teach)
+  const teachChat = () => !S.chat.draft && !!S.chat.data && S.chat.data.id === S.chat.id && S.chat.data.focus === "teach";
+  St.chatAttachBtn = () => (teachChat() ? "" : spec() || S.chat.draft ? `<button type="button" class="btn ghost icon sm cf-attach" data-act="cf-attach" title="${esc(t("Add files or photos (or drop them here, or paste a screenshot)"))}" aria-label="${esc(t("Add files or photos"))}">${ic("clip")}</button>` : "");
   function rowHTML() {
     const c = S.chat.data, ups = (F.data && !F.data.error ? F.data.uploads : c && !S.chat.draft ? c.uploads : null) || [];
     if (!ups.length && !F.busy.length) return "";
@@ -327,6 +350,10 @@
     const d = S.chat.draft;
     if (d && S.chat.sending) {                          // the chat is being made: a file added now would miss it
       toast(t("Your first question is on its way. Add your files once it has gone."), "info");
+      return;
+    }
+    if (teachChat()) {
+      toast(t("A Teach me this chat reads only the pages and lecture minutes the words you picked point to, so it can't take files. Add them in a chat of the course instead."), "info");
       return;
     }
     if (d && !d.uploads) d.uploads = hex(16);          // a new chat: its files wait under this until its first question
@@ -382,7 +409,7 @@
   const inChat = () => S.view.name === "chat" && !!spec() || (S.view.name === "chat" && !!S.chat.draft);
   const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
   let dragDepth = 0;
-  document.addEventListener("dragenter", (e) => { if (!hasFiles(e) || !inChat()) return; e.preventDefault(); dragDepth++; const m = $("#chat-main"); if (m) m.classList.add("cf-dropping"); });
+  document.addEventListener("dragenter", (e) => { if (!hasFiles(e) || !inChat()) return; e.preventDefault(); dragDepth++; const m = $("#chat-main"); if (m && !teachChat()) m.classList.add("cf-dropping"); });
   document.addEventListener("dragover", (e) => { if (!hasFiles(e) || !inChat()) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
   document.addEventListener("dragleave", (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) { const m = $("#chat-main"); if (m) m.classList.remove("cf-dropping"); } });
   document.addEventListener("drop", (e) => {
@@ -595,7 +622,10 @@
       const conv = msgs.reduce((n, m) => n + Math.round(m.text.length / 3.1), 0);
       const notes = rd.on ? rd.output : 0;
       const material = days.reduce((n, y) => n + y.tokens, 0) + 900 + 2100 + 15700 + video * 800 + ups.reduce((n, u) => n + u.tokens, 0) + notes;
-      return { ok: true, provider: (St.S.system.ai || {}).provider || "claude", ai: St.aiName(), focus: (c || d || {}).focus || "full", days, brief_tokens: 900, instructions_tokens: 2100, files,
+      // a Teach me this chat: what it reads (chatinputs.inputs)
+      const teach = x.focus === "teach" ? { how: "refs", pictures: 1, sources: [{ kind: "page", label: "Week04_Student.pdf, pages 11–13", picture: true },
+        { kind: "lecture", label: "Lecture of Wed 14 Oct, part 1, 18:41" }] } : null;
+      return { ok: true, teach, provider: (St.S.system.ai || {}).provider || "claude", ai: St.aiName(), focus: (c || d || {}).focus || "full", days, brief_tokens: 900, instructions_tokens: 2100, files,
         video: { count: video, tokens: video * 800 }, uploads: ups.map(({ data, text, ...u }) => u), upload_pictures_left_out: 0, conversation: { turns: msgs.filter((m) => m.role === "user").length, tokens: conv },
         passages_tokens: 1800, material_tokens: material, total: material + conv, max_tokens: 850000, can_images: true, limits: { files: 100, pictures: 500, bytes: { image: 15728640, pdf: 41943040, doc: 41943040, text: 5242880 }, kinds: null }, target: key,
         read: rd, read_all: readAll == null ? null : readAll, notes_tokens: notes, window: 1000000 };

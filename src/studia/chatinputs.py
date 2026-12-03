@@ -47,13 +47,29 @@ def _ctx(svc: Any, sp: dict[str, Any]) -> dict[str, Any]:
                        sp["read_all"])
 
 
+def no_files_in_teach(sp: dict[str, Any]) -> None:
+    """A Teach me this chat reads only what the words picked point to (its material is kept with it: chat._teach_ctx):
+    a file added to it would never be sent, so it is refused, and said why (the paperclip, a drop, a paste)."""
+    if sp.get("focus") == "teach":
+        raise RuntimeError(t("A Teach me this chat reads only the pages and lecture minutes the words you picked "
+                             "point to, so it can't take files. Add them in a chat of the course instead."))
+
+
+def upload_check(svc: Any, spec: Any, name: str, size: int) -> str:
+    """Can this file be added to the chat (before it is sent to the app)? Its kind; else why not, as an error."""
+    sp = spec_of(svc, spec)
+    no_files_in_teach(sp)
+    return chatfiles.check(sp["target"], name, size)
+
+
 def upload(svc: Any, spec: Any, token: str, name: str) -> dict[str, Any]:
     """A file the page sent (chatfiles.receive) becomes one of the chat's; refused when the chat can't hold it (the
     lectures alone fill the window: a file's own text and pictures never are, as what doesn't fit is read in batches
-    or cut, and said so)."""
+    or cut, and said so) or is a Teach me this chat (no_files_in_teach)."""
     sp = spec_of(svc, spec)
     if not sp["target"]:
         raise RuntimeError(t("This chat no longer exists."))
+    no_files_in_teach(sp)
     item = chatfiles.finish(sp["target"], token, name)
     ctx = _ctx(svc, sp)
     if ctx["tokens"] > ctx["limit"]:
@@ -91,7 +107,12 @@ def inputs(svc: Any, spec: Any, ctx: Optional[dict[str, Any]] = None) -> dict[st
         conv_tokens = sum(ai.text_tokens((m.get("text") or "")[-800:] if p == "local" else m.get("text") or "", per)
                           for m in msgs)
     up = parts["uploads"]
+    # a Teach me this chat: what it reads (the pages and lecture minutes the words picked point to, kept with it), in
+    # place of the lectures, slide files and searched passages a chat sends
+    teach = ((sp["chat"] or {}).get("scope") or {}).get("teach") if sp["focus"] == "teach" else None
     return {
+        "teach": {"sources": list(teach.get("sources") or []), "how": teach.get("how") or "",
+                  "pictures": len(ctx["images"])} if teach is not None else None,
         "provider": p, "ai": ai.ai_name(), "focus": parts["focus"], "days": parts["days"],
         "brief_tokens": parts["brief_tokens"], "instructions_tokens": parts["instructions_tokens"],
         "files": ctx["files"], "video": {"count": len(parts["video"]), "tokens": len(parts["video"]) * ai.IMAGE_TOKENS},

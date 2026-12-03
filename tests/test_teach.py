@@ -140,6 +140,28 @@ def test_a_cheatsheet_topic_brings_its_own_sources_and_nothing_cited_brings_the_
     assert none["how"] == "" and "No material was found for it" in none["system"]
 
 
+def test_a_teach_chat_takes_no_files_and_its_panel_says_what_it_reads(env):
+    """Review teach-4: a file added to a Teach me this chat would never be sent (its material is kept with it), so it
+    is refused with why, before it is sent to the app and when it arrives; "What this chat sees" gets what it reads."""
+    from studia import chatinputs
+
+    built = teach.build(env.lib, "c", "Ohm's law $v=iR$ [Week01.pdf p.3] as said in class [L2 P1 06:40]", [DAY1, DAY2])
+    env.lib.create_chat("tc", "c", {"days": built["days"], "focus": "teach",
+                                    "teach": {k: built[k] for k in ("system", "pictures", "sources", "how", "tokens")}},
+                        "haiku")
+    with pytest.raises(RuntimeError, match="can't take files"):
+        chatinputs.upload_check(env.svc, {"chat_id": "tc"}, "notes.pdf", 1000)
+    with pytest.raises(RuntimeError, match="can't take files"):
+        chatinputs.upload(env.svc, {"chat_id": "tc"}, "token", "notes.pdf")
+    got = chatinputs.inputs(env.svc, {"chat_id": "tc"})
+    assert got["focus"] == "teach" and got["uploads"] == [] and got["days"] == []
+    assert got["teach"]["how"] == "refs" and got["teach"]["pictures"] == 1
+    assert [s["label"] for s in got["teach"]["sources"]] == ["Week01.pdf, pages 2–4", "Lecture of Tue 20 Oct, part 1, 06:40"]
+    other = env.svc.create("c", [DAY1], model="haiku")              # any other chat: as before
+    assert chatinputs.upload_check(env.svc, {"chat_id": other["id"]}, "notes.pdf", 1000) == "pdf"
+    assert chatinputs.inputs(env.svc, {"chat_id": other["id"]})["teach"] is None
+
+
 def test_a_topic_selected_with_its_taught_in_line_keeps_its_lecture_minutes(env):
     """Review teach-5: a selection over a cheatsheet topic that takes in its Taught in line cites the topic's pages
     (its buttons' data-cite) and a lecture that doesn't resolve; the topic's own sources still go with them."""
