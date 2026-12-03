@@ -43,7 +43,7 @@ import statistics
 import threading
 import time
 import unicodedata
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from . import store
 
@@ -59,7 +59,7 @@ NEAR = 4                # a run of screens in one file goes back this many pages
 JUMP = 10               # ... and forward this many (worked examples a few pages each, pages the reader missed)
 RUN_MIN = 2             # screens a run needs to be kept
 SURE = 0.9              # ... unless its screen has the page's own words (PowerPoint's text, a clean reading)
-SHORT = 0.6             # a class day recorded under this share of the course's usual day is "recorded only in part"
+SHORT = 0.6             # a class day recorded under this share of its usual length is "recorded only in part"
 
 
 # ----------------------------------------------------------------------------- words as trigrams
@@ -470,8 +470,9 @@ def screen_pages(delivery_id: str) -> dict[int, tuple[str, int]]:
 # ----------------------------------------------------------------------------- the Exam room
 def own_days(lib: Any, settings: Any, course_id: str) -> list[dict[str, Any]]:
     """The student's class days, oldest first: {"day_key", "date", "kind", "ids" (the parts of their own section,
-    in time order), "duration_s"}. As the course page counts them: no duplicate, hidden or too short part; another
-    section's own day left out; a day two sections share, only your section's parts when you follow yours."""
+    in time order), "duration_s", "live" (a part still being recorded)}. As the course page counts them: no
+    duplicate, hidden or too short part; another section's own day left out; a day two sections share, only your
+    section's parts when you follow yours."""
     from .sections import available_sections, classify, guess_my_section
 
     course = lib.get_course(course_id)
@@ -496,7 +497,8 @@ def own_days(lib: Any, settings: Any, course_id: str) -> list[dict[str, Any]]:
         own = sorted([r for r in rs if mine.get(r.delivery_id) is not False] if follow else rs, key=lambda r: r.start)
         bits = (key.split("|") + ["", ""])[:3]
         out.append({"day_key": key, "date": bits[1], "kind": (bits[2] or "lecture").lower(),
-                    "ids": [r.delivery_id for r in own], "duration_s": float(sum(r.duration_s for r in own))})
+                    "ids": [r.delivery_id for r in own], "duration_s": float(sum(r.duration_s for r in own)),
+                    "live": any(r.live for r in own)})
     return sorted(out, key=lambda x: (x["date"], x["day_key"]))
 
 
@@ -543,6 +545,19 @@ def _reached(days: list[dict[str, Any]], weekly: dict[str, dict[str, Any]], upto
     return best
 
 
+def _usual_lengths(days: list[dict[str, Any]]) -> Callable[[str], float]:
+    """A class day's usual length (seconds), to tell a day recorded only in part: the median of its weekday's days
+    when that weekday has two or more (a course that meets 2 hours on Monday and 1 on Thursday), else the course's."""
+    held = [(dt.date.fromisoformat(x["date"]).weekday(), x["duration_s"]) for x in days
+            if x["kind"] != "lab" and x["duration_s"] > 0 and not x.get("live")]
+    course = statistics.median([s for _, s in held] or [0])
+    by_day: dict[int, list[float]] = collections.defaultdict(list)
+    for wd, s in held:
+        by_day[wd].append(s)
+    each = {wd: statistics.median(v) for wd, v in by_day.items() if len(v) >= 2}
+    return lambda day: each.get(dt.date.fromisoformat(day).weekday(), course)
+
+
 def _scope_weeks(d: dict[str, Any], e: dict[str, Any], s: dict[str, Any], days: list[dict[str, Any]],
                  weekly: dict[str, dict[str, Any]]) -> tuple[list[int], Optional[dict[str, Any]]]:
     """The weeks a scope said in class gives (and the page class had reached by then, for "up to today")."""
@@ -569,12 +584,15 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
     """What the Exam room says of what was taught before an assessment (None: nothing to say):
       reached   - how far class got by the last class before it ({"id", "name", "page", "pages", "week", "date"}; runs
                   of RUN_MIN screens or more only, as for not_shown and the weeks of "only today's topics"),
-      last      - that last class ({"date", "day_key", "mapped"}) and ``left``: classes still to come before it,
+      last      - that last class ({"date", "day_key", "mapped"}) and ``left``: classes still to come before it
+                  (today's, while it is being recorded, too),
       not_shown - the files of its weeks after that week that no recorded lecture showed (``more``: how many else),
-      short     - its weeks' class days recorded only in part ({"date", "day_key", "minutes", "usual"}),
+      short     - its weeks' class days recorded only in part ({"date", "day_key", "minutes", "usual"}: against the
+                  usual length of that weekday's classes, _usual_lengths),
       unmapped  - its weeks' transcribed class days whose screens landed on no page,
       suggest   - the weeks up to the one reached, to use with one click (a midterm or the final only, when its
-                  weeks were not announced, class is over before it and the last class's screens were matched),
+                  weeks were not announced, class is over before it and the last class was recorded whole and its
+                  screens were matched),
       spoken    - what the lecturer said in class about its scope, with the weeks that gives."""
     from .examroom import _about, _every
 
@@ -596,14 +614,22 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
     last_day = lectures[-1] if lectures else None
     reached = _reached(before, weekly, "9999-12-31")
     nos = set(e.get("weeks") or [])
-    usual = statistics.median([x["duration_s"] for x in days if x["kind"] != "lab" and x["duration_s"] > 0] or [0])
+    usual_of = _usual_lengths(days)
+
+    def pending(x: dict[str, Any]) -> bool:          # still being recorded (or not started): no length to judge yet
+        return bool(x.get("live")) or x["duration_s"] <= 0
+
+    def in_part(x: dict[str, Any]) -> bool:          # recorded only in part
+        usual = usual_of(x["date"])
+        return bool(usual) and not pending(x) and x["duration_s"] < SHORT * usual
+
     short, unmapped = [], []
     for x in lectures:
-        if _week_of(d, x["date"]) not in nos:
+        if _week_of(d, x["date"]) not in nos or pending(x):
             continue
-        if usual and x["duration_s"] < SHORT * usual:
+        if in_part(x):
             short.append({"date": x["date"], "day_key": x["day_key"], "minutes": round(x["duration_s"] / 60),
-                          "usual": round(usual / 60)})
+                          "usual": round(usual_of(x["date"]) / 60)})
         elif x["done"] and x["mapped"] and not x["runs"]:
             unmapped.append({"date": x["date"], "day_key": x["day_key"]})
     from .materials import text_lists_students
@@ -616,12 +642,15 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
         later = [f for f in later if not text_lists_students(lib.material_pages(f["id"]))]   # (a class's marks)
     left = sum(1 for w in d.get("weeks") or [] for c in w.get("classes") or []
                if today.isoformat() < c["date"] < exam_day)
+    # (today's class, still being recorded: one more to come, not a class "recorded only in part" or with no page)
+    left += sum(1 for x in lectures if pending(x) and x["date"] >= today.isoformat())
     last = ({"date": last_day["date"], "day_key": last_day["day_key"], "mapped": bool(last_day["runs"])}
             if last_day else None)
     suggest = None
-    # (not for a quiz: it is in a class, and what is taught that day before it may be in it)
-    if (reached and last and last["mapped"] and any(_several(r) for r in last_day["runs"]) and not left
-            and e.get("weeks_from") != "announced" and e.get("kind") in ("midterm", "final")):
+    # (not for a quiz: it is in a class, and what is taught that day before it may be in it; not when the last class
+    # was recorded only in part: the rest of it may have started the next week's file)
+    if (reached and last and last["mapped"] and any(_several(r) for r in last_day["runs"]) and not in_part(last_day)
+            and not left and e.get("weeks_from") != "announced" and e.get("kind") in ("midterm", "final")):
         first = min(nos) if nos else 1
         weeks = list(range(first, reached["week"] + 1))
         if weeks and weeks != sorted(nos):

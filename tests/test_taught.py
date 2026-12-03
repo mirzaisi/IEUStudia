@@ -284,12 +284,61 @@ def test_the_exam_room_says_how_far_class_got_and_what_it_did_not_show(lib):
     assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]    # (never "not examinable")
     # 40 minutes on a course whose class days are usually 105-110: recorded only in part
     assert part["short"] == [{"date": "2026-10-02", "day_key": "c|2026-10-02|lecture", "minutes": 40, "usual": 105}]
-    assert part["suggest"] == [1, 2]
+    # ... and that was the last class: the rest of it may have started week 3's file, so no "Use weeks 1–2"
+    assert part["suggest"] is None
+
+
+def test_use_weeks_is_offered_for_a_midterm_whose_last_class_was_recorded_whole(lib):
+    _three_lectures(lib)
+    _lecture(lib, "r4", dt.datetime(2026, 10, 7, 9, 0), 110, _shown("w2", 4, 5))   # (week 3: still on week 2's file)
+    taught.save("r4", taught.map_recording(lib, "r4", "c"))
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["last"]["date"] == "2026-10-07" and part["reached"]["page"] == 5 and part["suggest"] == [1, 2]
     # announced weeks are the lecturer's: no button; a quiz is held in a class: no button either
     assert taught.exam_part(lib, Settings(), d, {**MIDTERM, "weeks_from": "announced"}, {"date": "2026-10-14"},
                             now.date())["suggest"] is None
     quiz = {**MIDTERM, "key": "quiz:1", "kind": "quiz", "name": "Quiz 1"}
     assert taught.exam_part(lib, Settings(), d, quiz, {"date": "2026-10-14"}, now.date())["suggest"] is None
+
+
+def test_a_course_with_long_and_short_class_days_is_judged_by_each_weekday(lib):
+    # Mondays 110 minutes, Thursdays 50 (the third Thursday a holiday), all recorded whole
+    for did, day, minutes, rid in (("m1", "2026-09-21", 110, "w1"), ("t1", "2026-09-24", 50, "w1"),
+                                   ("m2", "2026-09-28", 110, "w2"), ("t2", "2026-10-01", 50, "w2"),
+                                   ("m3", "2026-10-05", 110, "w3")):
+        _lecture(lib, did, dt.datetime.fromisoformat(day + "T09:00"), minutes, _shown(rid, 1, 2))
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    now = dt.datetime(2026, 10, 11, 12, 0)
+    d = _course(lib, now)
+    assert taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-12"}, now.date())["short"] == []
+    # a weekday seen once (a make-up Saturday) goes by the course's usual day (the median of all: 80 here)
+    _lecture(lib, "s1", dt.datetime(2026, 10, 10, 9, 0), 20, _shown("w3", 1, 2))
+    part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-12"}, now.date())
+    assert [(x["date"], x["minutes"], x["usual"]) for x in part["short"]] == [("2026-10-10", 20, 80)]
+    # a Thursday cut short is still named, against the usual Thursday
+    _lecture(lib, "t3", dt.datetime(2026, 10, 8, 9, 0), 20, _shown("w3", 2, 3))
+    part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-12"}, now.date())
+    assert ("2026-10-08", 20, 50) in [(x["date"], x["minutes"], x["usual"]) for x in part["short"]]
+
+
+def test_a_class_being_recorded_now_is_one_still_to_come(lib):
+    from studia.domain import Recording
+
+    for did, day, rid in (("r1", "2026-09-24", "w1"), ("r2", "2026-10-01", "w2")):
+        _lecture(lib, did, dt.datetime.fromisoformat(day + "T09:00"), 110, _shown(rid, 1, 2, 3))
+        taught.save(did, taught.map_recording(lib, did, "c"))
+    now = dt.datetime(2026, 10, 8, 9, 40)                          # during class, the day before the midterm
+    for did, minutes in (("live0", 0), ("live30", 30)):              # (Panopto's length grows while it records)
+        rec = Recording(delivery_id=did, course_id="c", folder_id="f", folder_path="", name="Lecture live",
+                        start=dt.datetime(2026, 10, 8, 9, 0), duration_s=minutes * 60, viewer_url="https://v/l", live=True)
+        lib.merge_recordings("c", [rec], first_sync=True)
+        part = taught.exam_part(lib, Settings(), _course(lib, now), MIDTERM, {"date": "2026-10-09"}, now.date())
+        assert part["short"] == [] and part["unmapped"] == []        # not "recorded only in part (0 of 110 min)"
+        assert part["left"] == 1 and part["suggest"] is None           # "so far …, with 1 more class before it"
+        assert part["reached"]["date"] == "2026-10-01"
+        lib.set_hidden(did, True)
 
 
 def test_one_stray_screen_of_a_later_week_does_not_move_how_far_class_got(lib):
