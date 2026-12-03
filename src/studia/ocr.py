@@ -179,6 +179,14 @@ def available() -> bool:
     return bool(_state["available"])
 
 
+def engine_count() -> int:
+    """How many engines read a picture here (0 without OCR)."""
+    if not available():
+        return 0
+    with _lock:
+        return len(_engines())
+
+
 def _recognize(engine: Any, gray: np.ndarray) -> list[Line]:
     import numpy as np
     from System import IntPtr
@@ -258,30 +266,85 @@ def max_side() -> int:
 
 def read_lines(gray: np.ndarray) -> tuple[list[Line], str]:
     """A grey picture's lines (pixel boxes), read by each engine; where two engines read the same line, the better
-    reading is kept (:func:`_score`; on a tie, the first engine's). And the engines' label ("windows en-US",
+    reading is kept (:func:`_better`; on a tie, the first engine's). And the engines' label ("windows en-US",
     "windows en-US+tr-TR")."""
     with _lock:
         engines = _engines()
         readings = [(tag, _recognize(eng, gray)) for tag, eng in engines]
+    turkish = _turkish_picture(readings)
     lines: list[Line] = []
     for _, got in readings:
         for ln in got:
             same = next((i for i, o in enumerate(lines) if _overlap(o, ln) > 0.5), None)
             if same is None:
                 lines.append(ln)
-            elif _score(ln.text) > _score(lines[same].text):
+            elif _better(ln.text, lines[same].text, turkish):
                 lines[same] = ln
     return lines, "windows " + "+".join(tag for tag, _ in engines)
 
 
-# letters only a Turkish reading has: the English engine reads "Olasılık" as "Olaslllk", about as long, so a line's
-# readings are weighed by them too, not by length alone (measured on Turkish slides: 81 % of words read with length
-# alone, the engines' English reading of a Turkish line was often kept)
+# Where the English and the Turkish engine both read a line, its two readings are weighed by, in this order:
+# 1. the English and Turkish function words in them: the Turkish engine reads an English "the" as "tlıe" and "four" as
+#    "foıır", the English one a Turkish "için" as "icin";
+# 2. the letters only Turkish has (ı İ ğ Ğ ş Ş), on a line that shows Turkish (a Turkish function word, ğ or ş) or on
+#    a picture whose lines do (a quarter of them: "Kısmi türevler" and "Olasılık" have neither, but the slide's other
+#    lines do): there they count for a reading (the English engine reads "Olasılık Dağılımları" as "Olaslllk
+#    Dajlllmlar", about as long); on any other line they count against it (ı and İ are what the Turkish engine writes
+#    for an English h, u, n or i);
+# 3. length.
+# Before 4.3 only 2 and 3, the letters counting for a reading on every line. On 493 stored slide pictures of 24 real
+# lectures (Dec 2026, Windows en-US + tr), 2.2 % of the words were the Turkish engine's misreadings of English words
+# (472: "tlıe", "Engineeriııg"; 4.6 % in a course of English slides); weighed this way 2, and the words known from the
+# course files and transcripts went from 75.6 to 82.2 %, their known Turkish words from 78 to 87. On drawn test slides
+# the Turkish words stay right as before (99.6 %; 89-90 % weighing by the line alone), the English ones 99.2 -> 100 %.
+MERGE = 2            # this way of weighing (screens read with an older one are read again once: screens.py)
 _TR_ONLY = frozenset("ıİğĞşŞ")
+_TR_SURE = frozenset("ğĞşŞ")
+_EN_FW = frozenset("the and is of to in that it we this for on are with be as by from at an or if can not which these "
+                   "those then there where when what has have was were will its their our your all each any no than "
+                   "how you they".split())
+_TR_FW = frozenset("ve bir bu şu için ile değil olarak gibi daha kadar sonra veya ise olan ama çok göre nedir örnek "
+                   "nasıl şekilde ayrıca eğer yani ancak tüm aynı".split())
 
 
-def _score(text: str) -> int:
-    return len(text) + 5 * sum(c in _TR_ONLY for c in text)
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+", text.replace("İ", "i").lower())
+
+
+def _function_words(text: str) -> int:
+    return sum(w in _EN_FW or w in _TR_FW for w in _words(text))
+
+
+def _shows_turkish(text: str) -> bool:
+    return any(c in _TR_SURE for c in text) or any(w in _TR_FW for w in _words(text))
+
+
+def _score(text: str, turkish: bool) -> int:
+    return len(text) + (5 if turkish else -5) * sum(c in _TR_ONLY for c in text)
+
+
+def _turkish_picture(readings: list[tuple[str, list[Line]]]) -> bool:
+    """The picture's lines show Turkish: a quarter of them or more, a line counted once whichever engine's reading
+    shows it (a Turkish slide, not an English one with a Turkish course name in a corner)."""
+    lines: list[tuple[Line, bool]] = []
+    for _, got in readings:
+        for ln in got:
+            same = next((i for i, (o, _) in enumerate(lines) if _overlap(o, ln) > 0.5), None)
+            if same is None:
+                lines.append((ln, _shows_turkish(ln.text)))
+            elif not lines[same][1] and _shows_turkish(ln.text):
+                lines[same] = (lines[same][0], True)
+    return sum(shows for _, shows in lines) >= max(1.0, 0.25 * len(lines))
+
+
+def _better(new: str, kept: str, turkish: bool = False) -> bool:
+    """Whether a line's reading ``new`` is better than the one ``kept`` so far (see above). ``turkish``: the
+    picture's lines show Turkish."""
+    a, b = _function_words(new), _function_words(kept)
+    if a != b:
+        return a > b
+    turkish = turkish or _shows_turkish(new) or _shows_turkish(kept)
+    return _score(new, turkish) > _score(kept, turkish)
 
 
 def _overlap(a: Line, b: Line) -> float:
