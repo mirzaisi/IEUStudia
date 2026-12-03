@@ -265,13 +265,15 @@ def syllabus_topics(week: dict[str, Any], context_en: str, context_tr: str) -> l
 
 
 def chat_topics(names: Any, weeks: Iterable[int]) -> list[dict[str, Any]]:
-    """The topics the chat put in its video button (2-4 short names, written to be searched on YouTube)."""
+    """The topics the chat put in its video button (2-4 short names, written to be searched on YouTube): searched as
+    written whatever the language setting ("Schrödinger equation" looks Turkish to looks_turkish, and a Turkish name
+    is the Turkish search too)."""
     out: list[dict[str, Any]] = []
     for x in names if isinstance(names, list) else []:
         name = " ".join(strip_tex(str(x or "")).split())[:80].strip(" .")
         if name and content_words(name) and not any(_similar(name, o["title"]) for o in out):
             tr = videos.looks_turkish(name)
-            out.append(_topic(name, "" if tr else name, "chat", list(weeks), query_tr=name if tr else ""))
+            out.append(_topic(name, name, "chat", list(weeks), query_tr=name if tr else ""))
     return out[:MAX_CHAT_TOPICS]
 
 
@@ -318,7 +320,8 @@ def candidates(lib: Any, settings: Any, course_id: str, lang: str = "en",
 def choose(by_week: dict[int, list[dict[str, Any]]], weeks: Iterable[int], most: int = MAX_TOPICS,
            only: Optional[list[str]] = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The topics to search for these weeks (taken in turn from each week, so a few weeks all get some) and the ones
-    left for later; ``only``: just the topics of these titles."""
+    left for later; ``only``: just the topics of these titles (one picked from those left: the others are still left,
+    and the first ones come back with the weeks' own click)."""
     lists = [by_week.get(int(n), []) for n in sorted({int(n) for n in weeks})]
     ordered: list[dict[str, Any]] = []
     for i in range(max((len(x) for x in lists), default=0)):
@@ -327,7 +330,8 @@ def choose(by_week: dict[int, list[dict[str, Any]]], weeks: Iterable[int], most:
                 ordered.append(x[i])
     if only:
         wanted = {" ".join(str(o).split()).casefold() for o in only}
-        return [tp for tp in ordered if tp["title"].casefold() in wanted][:most], []
+        picked = [tp for tp in ordered if tp["title"].casefold() in wanted][:most]
+        return picked, [tp for tp in ordered[most:] if not any(tp is x for x in picked)]
     return ordered[:most], ordered[most:]
 
 

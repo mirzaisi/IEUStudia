@@ -187,8 +187,12 @@ def test_a_click_takes_topics_from_each_week_in_turn_and_offers_the_rest(course)
     picked, more = qv.choose(found, [3, 7])
     assert [tp["title"] for tp in picked] == ["Independence", "Switched RL circuits", "Reliability"]
     assert [tp["title"] for tp in more] == ["Second-order RLC circuits", "Bayes"]
+    # one of the rest picked ("Other topics of these weeks"): the others are still offered
     picked, more = qv.choose(found, [3, 7], only=["Bayes"])
-    assert [tp["title"] for tp in picked] == ["Bayes"] and more == []
+    assert [tp["title"] for tp in picked] == ["Bayes"] and [tp["title"] for tp in more] == ["Second-order RLC circuits"]
+    p = qv.plan(FakeLib([SHEET]), None, "c", [3, 7], only=["Second-order RLC circuits"])
+    assert [x["title"] for x in p["topics"]] == ["Second-order RLC circuits"] and [x["title"] for x in p["more"]] == [
+        "Bayes"]
 
 
 def test_the_chat_s_topics_are_cleaned():
@@ -198,8 +202,11 @@ def test_the_chat_s_topics_are_cleaned():
     assert [tp["title"] for tp in got] == ["Thevenin equivalent", "Norton equivalent", "maximum power transfer",
                                            "superposition"]
     assert all(tp["source"] == "chat" and tp["weeks"] == [4, 5] and tp["query"] == tp["title"] for tp in got)
+    # a name that looks Turkish is searched as written too, whatever the language setting
     tr = qv.chat_topics(["Thevenin teoremi ve örnek soru"], [])[0]
-    assert tr["query"] == "" and tr["query_tr"] == "Thevenin teoremi ve örnek soru"
+    assert tr["query"] == tr["query_tr"] == "Thevenin teoremi ve örnek soru"
+    assert all(qv.usable(tr, lang) for lang in ("en", "tr", "both"))
+    assert qv._queries(tr, "both") == ["Thevenin teoremi ve örnek soru"]                # (once)
 
 
 @pytest.mark.parametrize("lang, queries", [
@@ -490,6 +497,14 @@ def test_chat_topics_are_searched_as_they_are(youtube):
     p = qv.find(FakeLib([SHEET]), None, "c", [4], chat=["Thevenin equivalent circuit"])
     assert youtube.searched == ["Thevenin equivalent circuit"] and p["chat"]
     assert [x["source"] for x in p["result"]["topics"]] == ["chat"]
+
+
+def test_chat_topics_that_look_turkish_are_searched_as_written(youtube):
+    # English videos wanted: "Schrödinger equation" (an "ö") and a Turkish name are still the chat's topics
+    p = qv.find(FakeLib([SHEET]), None, "c", [3], chat=["Schrödinger equation", "Bağımsızlık"])
+    assert p["chat"] and [(x["title"], x["source"]) for x in p["topics"]] == [("Schrödinger equation", "chat"),
+                                                                             ("Bağımsızlık", "chat")]
+    assert youtube.searched == ["Schrödinger equation", "Bağımsızlık"]
 
 
 def test_best_line_is_the_caption_line_that_names_the_terms_most():
