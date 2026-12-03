@@ -270,6 +270,9 @@ select.input { padding-right: 28px; }
 .tx-head { display: flex; align-items: flex-start; gap: 12px; }
 .tx-head h1 { margin: 0; font: 600 22px/1.25 var(--font-display); letter-spacing: -.015em; }
 .tx-head .sub { color: var(--text-2); margin-top: 3px; }
+.tx-taught { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }   /* "Taught from Week06_Student pp.1–15" */
+.tx-taught-chip { border: 0; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tx-taught-chip:hover { background: var(--accent-soft); color: var(--accent-text); }
 .langbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-3); width: 180px; }
 .langbar i { display: block; height: 100%; } .langbar .en { background: var(--text); } .langbar .tr { background: var(--teal); }
 .langs { display: inline-flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 12.5px; }

@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import threading
+import unicodedata
 from collections import defaultdict
 from typing import Any, Iterable, Optional
 
@@ -59,9 +60,9 @@ MAX_ITEMS = 120
 SAME_POINT_S = 120      # the same category again within two minutes of a lecture = the same point, keep the first
 # Each course's heads-up is kept in the library (meta "alerts:<course id>"), so a start doesn't read and scan every
 # transcript again. Bump this when the matching or the items change (a new release finds them again anyway).
-ALERTS_VERSION = 4          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
+ALERTS_VERSION = 5          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
                             # "I will ask" / "soracağım" is an exam cue only with an exam named; 4: the weeks an
-                            # announcement says an assessment covers ("covers")
+                            # announcement says an assessment covers ("covers"); 5: the scope said in class ("scopes")
 
 log = logging.getLogger("studia")
 _cache: dict[str, tuple[Any, dict[str, Any]]] = {}
@@ -108,6 +109,107 @@ def _exam_cue(text: str, low: Optional[str], en: re.Pattern, tr: re.Pattern) -> 
 
 def categories(text: str, lang: str = "en") -> list[str]:
     return list(matches(text, lang))
+
+
+# ------------------------------------------------------------------ the scope said in class (4.3)
+# "From the beginning of the term, that means week one, up to today, and also included", "that quiz is going to be on
+# today's topics", "bugüne kadar işlediğimiz konular dahil", "up to and including week 6": a cut-off said in class, with
+# a quiz or an exam named in the passage or the one next to it. It is read on text folded one letter for one (_fold1:
+# "bugüne" → "bugune", "İ"/"I"/"ı" → "i"), so a match's place is its place in the passage. taught.py turns it into
+# weeks (the day said, then the weeks and the page class had reached by then); the Exam room offers them with the quote.
+_NUMBER_WORDS = {w: i for i, w in enumerate("one two three four five six seven eight nine ten eleven twelve thirteen "
+                                            "fourteen fifteen sixteen".split(), start=1)}
+_NUMW = r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")"
+# an explicit last week: "up to (and including) week 6", "until the end of week six", "6. haftaya kadar"
+_SCOPE_WEEK = re.compile(r"\b(?:up\s+(?:to|until)|until|till|through|thru)\s+(?:and\s+includ\w*\s*[.,]?\s*)?"
+                         r"(?:the\s+(?:end\s+of\s+)?)?week\s*" + _NUMW + r"\b"
+                         r"|(?<![\d.])(\d{1,2})\s*\.?\s*hafta(?:ya|nin\s+sonuna)\s+kadar\b")
+# the day it is said is the last ("up to today", "bu derse kadar", "today's topics are included")
+_SCOPE_UPTO = re.compile(
+    r"\b(?:up\s+(?:to|until)|until|till|through)\s+(?:and\s+includ\w*\s+)?(?:today|now|this\s+(?:lecture|class|lesson|"
+    r"session|week|point))\b"
+    r"|\b(?:including|included|includes|include)\s+(?:today|this\s+(?:lecture|class|lesson|week))\b"
+    r"|\btoday'?s?\s+(?:topics?|lectures?|class|lesson|material|subjects?)\s+(?:(?:is|are|will|be|also|too|as\s+well)\s+)*"
+    r"(?:included|on\s+the\s+(?:exam|quiz|midterm|final))"
+    r"|\beverything\s+(?:that\s+)?we(?:'ve|\s+have)?\s+(?:covered|done|seen|learned|learnt|discussed)\s+(?:so\s+far|until\s+now|"
+    r"up\s+to\s+now|till\s+now)\b"
+    r"|\bbugune\s+kadar(?:ki)?\b|\bbu\s+(?:derse|haftaya|konuya|gune|noktaya)\s+kadar(?:ki)?\b|\bsu\s+ana\s+kadar(?:ki)?\b"
+    r"|\bbugunku\s+(?:ders|konu)\w*\s+(?:de\s+|da\s+)?dahil|\bbugun\s+(?:isledigimiz|anlattigim|gordugumuz)\s+"
+    r"konu\w*\s+(?:de\s+|da\s+)?dahil")
+# only that day's topics ("the quiz is going to be on today's topics", "quiz bugünkü konulardan")
+_SCOPE_ONLY = re.compile(r"\b(?:on|about|from|covers?|covering)\s+(?:the\s+)?(?:topics?\s+(?:of|from)\s+)?today'?s?\s+"
+                         r"(?:topics?|lectures?|class|lesson|material|subjects?)\b"
+                         r"|\bbugunku\s+(?:ders|konu)\w*(?:den|dan)\b")
+# from the term's start ("from the beginning of the term, that means week one", "baştan", "ilk haftadan")
+_FROM_START = re.compile(r"\bfrom\s+(?:the\s+)?(?:very\s+)?(?:beginning|start|first\s+week|week\s+(?:one|1))\b"
+                         r"|\bstarting\s+(?:from\s+)?(?:the\s+)?(?:beginning|week\s+(?:one|1))\b|\b(?:en\s+)?bastan\b"
+                         r"|\bilk\s+haftadan\b|(?<![\d.])1\s*\.?\s*haftadan\b|\bdonem(?:in)?\s+basindan\b")
+# a question about the class, not the exam ("any questions so far?", "is it clear up to now?", "anlaşıldı mı?")
+_CHECKING = re.compile(r"\b(?:any|have\s+(?:a|any)|do\s+you\s+have)\s+(?:questions?|problems?|comments?)\b|\bclear\b|"
+                       r"\bunderstand|\banlasild|\bsoru(?:su|nuz)?\s+var\s+mi")
+# words that make it about the exam, in the cue's sentence or the one before ("we have been doing circuits up to now"
+# is not a scope; "please study from the beginning up to now" is)
+_SCOPE_SAYS = re.compile(r"\b(?:stud(?:y|ying|ied)|exams?|quiz\w*|midterms?|finals?|responsible|cover\w*|includ\w*|"
+                         r"ask(?:ed)?\b|sinav\w*|calis\w*|sorumlu\w*|dahil|kapsa\w*|sorulacak|cikacak)")
+SCOPE_KINDS = ("final", "midterm", "quiz", "exam")
+# a word every cut-off has, looked for first (most passages have none: the heads-up reads every passage of a course)
+_SCOPE_ANY = re.compile(r"up\s+(?:to|until)|until|till|through|thru|includ|today|everything|kadar|dahil|bug[uü]n")
+_FOLD1 = str.maketrans({"I": "i", "İ": "i", "ı": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u",
+                        "ö": "o", "Ö": "o", "ç": "c", "Ç": "c", "â": "a", "Â": "a", "î": "i", "Î": "i", "û": "u", "Û": "u"})
+
+
+def _fold1(text: str) -> str:
+    """Lower case without accents, one letter for one (a match's place stays its place in the text)."""
+    low = text.translate(_FOLD1).lower()
+    if low.isascii() and len(low) == len(text):
+        return low
+    out = []
+    for c in text:
+        if c in "Iİı":
+            out.append("i")
+            continue
+        d = unicodedata.normalize("NFKD", c.lower()[:1] or c)
+        out.append(next((x for x in d if not unicodedata.combining(x)), c)[:1] or c)
+    return "".join(out)
+
+
+def scope_cue(text: str) -> Optional[dict[str, Any]]:
+    """A cut-off said in class in this passage: {"rel": "week" (an explicit last week, "week"), "upto" (up to the day
+    it was said) or "only" (that day's topics), "week", "from_start" (from week 1), "span" (the cue's place)}; None
+    for none, or for one in a question about the class ("any questions up to now?")."""
+    if not text or not _SCOPE_ANY.search(text.lower()):
+        return None
+    low = _fold1(text)
+    for rel, rx in (("week", _SCOPE_WEEK), ("only", _SCOPE_ONLY), ("upto", _SCOPE_UPTO)):
+        for m in rx.finditer(low):
+            a = max([low.rfind(x, 0, m.start()) for x in ".!?\n"]) + 1
+            ends = [i for i in (low.find(x, m.end()) for x in ".!?\n") if i >= 0]
+            b = min(ends) if ends else len(low)
+            sentence = low[a:b + 1]
+            if _CHECKING.search(sentence):
+                continue
+            before = max([low.rfind(x, 0, max(0, a - 1)) for x in ".!?\n"]) + 1
+            if not _SCOPE_SAYS.search(low[before:b + 1]):
+                continue
+            week = 0
+            if rel == "week":
+                n = m.group(1) or m.group(2)
+                week = int(n) if n.isdigit() else _NUMBER_WORDS[n]
+                if not 1 <= week <= 20:
+                    continue
+            around = low[max(0, a - 160):b + 1]
+            return {"rel": rel, "week": week, "from_start": bool(_FROM_START.search(around)), "span": [m.start(), m.end()]}
+    return None
+
+
+def scope_kind(*texts: str) -> str:
+    """The quiz or exam a passage (or else the ones next to it) names: "final", "midterm", "quiz", "exam" or ""."""
+    for text in texts:
+        cats = matches(text or "", "tr" if _turkish(text or "", "") else "en")
+        kind = next((k for k in SCOPE_KINDS if k in cats), "")
+        if kind:
+            return kind
+    return ""
 
 
 def _excerpt(text: str, span: tuple[int, int], limit: int) -> tuple[str, list[int]]:
@@ -213,13 +315,23 @@ def _find(recs: list[Any], done: set[str], anns: list[dict[str, Any]]) -> dict[s
     for r in recs:
         by_day[r.day_key].append(r)
     items: list[dict[str, Any]] = []
+    scopes: list[dict[str, Any]] = []
     for key, day_recs in by_day.items():
         ids = [r.delivery_id for r in day_recs if r.delivery_id in done]
         if not ids:
             continue
         for p in part_views(day_recs, store.load_transcripts(ids)):
             last: dict[str, float] = {}
-            for para in p.paragraphs:
+            paras = p.paragraphs
+            for i, para in enumerate(paras):
+                cue = scope_cue(para.text)
+                kind = scope_kind(para.text, *(x.text for x in paras[max(0, i - 1):i + 2] if x is not para)) if cue else ""
+                if cue and kind:
+                    excerpt, hl = _excerpt(para.text, tuple(cue["span"]), 260)
+                    scopes.append({"kind": kind, "rel": cue["rel"], "week": cue["week"], "from_start": cue["from_start"],
+                                   "text": excerpt, "hl": hl, "lang": para.lang, "day_key": key, "part": p.index,
+                                   "t": round(para.start, 1), "ts": format_ts(para.start), "viewer_url": p.rec.viewer_url,
+                                   "date": (p.rec.start + dt.timedelta(seconds=para.start)).isoformat(timespec="minutes")})
                 cats = matches(para.text, para.lang)
                 if not cats:
                     continue
@@ -251,7 +363,9 @@ def _find(recs: list[Any], done: set[str], anns: list[dict[str, Any]]) -> dict[s
     counts: dict[str, int] = defaultdict(int)
     for it in items:
         counts[it["category"]] += 1
-    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": assessment_plan(anns)}
+    scopes.sort(key=lambda x: x["date"], reverse=True)
+    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": assessment_plan(anns),
+            "scopes": scopes[:40]}
 
 
 # ------------------------------------------------------------------ the assessment plan: which week, which LOs

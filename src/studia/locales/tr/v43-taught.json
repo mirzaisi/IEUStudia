@@ -1,0 +1,23 @@
+{
+  "_unit": "4.3.0 what was taught (taught.py): the lecture page's \"Taught from\" chips, the Exam room's line on how far class got before it, the class days recorded only in part, and the scope said in class with \"Use these weeks\"",
+  "p.{n}": "s.{n}",
+  "pp.{a}–{b}": "s.{a}–{b}",
+  "Matched from this lecture's screens to the pages of the course file, without AI": "Bu dersin ekranları, ders dosyasının sayfalarıyla yapay zeka olmadan eşleştirildi",
+  "Part {n}, {from}–{to}: {pages}": "Bölüm {n}, {from}–{to}: {pages}",
+  "Taught from {file} {pages}": "Derste işlenen: {file} {pages}",
+  "{file} p.{page}": "{file} s.{page}",
+  "{name} then covers {weeks}: every tool here uses them. Change the weeks undoes it.": "{name} o zaman şunları kapsar: {weeks}. Buradaki her araç bunları kullanır. Haftaları değiştir ile geri alabilirsin.",
+  "Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.": "Bu bilgisayarda, derslerin ekranları ders dosyalarının sayfalarıyla yapay zeka olmadan eşleştirildi. Kayıtlı bir derste görünmeyen bir sayfa yine de işlenmiş olabilir: tahtada, kaydedilmeyen bir kısımda ya da başka bir şubede.",
+  "So far class has reached {page} ({day}), with {n} more class before it.": "Şimdiye kadar derste {page} kısmına gelindi ({day}); ondan önce {n} ders daha var.",
+  "By {day} class had reached {page}. No page of the course files was recognised in the classes after it.": "{day} itibarıyla derste {page} kısmına gelinmişti. Sonraki derslerde ders dosyalarından bir sayfa tanınmadı.",
+  "The last class before it ({day}) reached {page}.": "Ondan önceki son derste ({day}) {page} kısmına gelindi.",
+  "{files}: not seen in the recorded part": "{files}: kayıtlı kısımda görünmedi",
+  "{n} more": "{n} tane daha",
+  "Use {weeks}": "Şunu kullan: {weeks}",
+  "{day} ({minutes} of the usual {usual} min)": "{day} (her zamanki {usual} dk yerine {minutes} dk)",
+  "Recorded only in part: {days}": "Yalnızca bir kısmı kaydedildi: {days}",
+  "No page of the course files recognised on {days}": "Ders dosyalarından bir sayfa tanınmayan günler: {days}",
+  "(class had reached {file} p.{page} by then)": "(o güne kadar derste {file} s.{page} kısmına gelinmişti)",
+  "Said in class on {day}: that is {weeks}": "{day} günü derste söylendi, yani: {weeks}",
+  "Use these weeks": "Bu haftaları kullan"
+}
