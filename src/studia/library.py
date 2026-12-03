@@ -648,6 +648,18 @@ class Library:
             self.index.lecture(t.delivery_id, t)
             self.db.commit()
 
+    def update_transcript_text(self, t: Transcript) -> None:
+        """A transcript whose text changed without transcribing it again (engine_fixes): its words for the search and
+        its seconds per language; the rest of its row (when and with what it was made, its slides) stays."""
+        with self._lock:
+            self.db.execute("UPDATE transcripts SET language_seconds=? WHERE delivery_id=?",
+                            (json.dumps(t.language_seconds), t.delivery_id))
+            self.db.execute("DELETE FROM transcript_fts WHERE delivery_id=?", (t.delivery_id,))
+            self.db.executemany("INSERT INTO transcript_fts(delivery_id, t, text) VALUES(?,?,?)",
+                                [(t.delivery_id, s.start, s.text) for s in t.segments])
+            self.index.lecture(t.delivery_id, t)
+            self.db.commit()
+
     def set_slides(self, delivery_id: str, count: int) -> None:
         with self._lock:
             self.db.execute("UPDATE transcripts SET slides=? WHERE delivery_id=?", (count, delivery_id))

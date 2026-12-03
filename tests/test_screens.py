@@ -483,3 +483,110 @@ def test_the_page_hears_how_far_the_earlier_lectures_screens_are_read(tmp_path, 
     assert [(e["done"], e["total"]) for e in told if e["type"] == "screens_reading"] == [(0, 2), (1, 2), (2, 2)]
     assert w.reading() == {"done": 2, "total": 2}
     w.shutdown()
+
+
+# ----------------------------------------------------------------------------- read again with today's weighing
+class ReadBoth(Read):
+    """Both OCR engines' reading, weighed as now (ocr.MERGE)."""
+
+    def __call__(self, order, wanted, cancel=None):
+        got = super().__call__(order, wanted, cancel)
+        return {p: types.SimpleNamespace(title=r.title, text=r.text, engine="windows en-US+tr") for p, r in got.items()}
+
+
+def _key(p):
+    return f"{p.name}|{p.stat().st_size}|{p.stat().st_mtime_ns}"
+
+
+def _read_by_42(pics, ppt=True):
+    """A timeline as 4.2 left it: slide 1 PowerPoint's (when it had one), the others read by both engines, the
+    Turkish engine's "tlıe" kept on an English slide."""
+    first = ({"title": "Kirchhoff", "text": "Sum of currents", "from": "powerpoint", "slide": 1, "lang": "en"} if ppt
+             else {"title": "Kirchhoff", "text": "Sum of currents", "from": "ocr", "ocr": "windows en-US+tr",
+                   "pic": _key(pics[0])})
+    return {"v": 1, "made": "2026-11-20T10:00:00", "times": "exact" if ppt else "keyframe",
+            "powerpoint": True if ppt else None, "screens": {
+                "1": first,
+                "2": {"title": "Tlıe node metlıod", "text": "Write KCL at eaclı node", "from": "ocr",
+                      "ocr": "windows en-US+tr", "pic": _key(pics[1])},
+                "3": {"title": "Mesh currents", "text": "One per loop", "from": "ocr", "ocr": "windows en-US+tr",
+                      "pic": _key(pics[2])}}}
+
+
+def _three(tmp_path):
+    pics = _pictures(tmp_path, 3)
+    store.save_slides("r1", [Slide(i + 1, 100.0 * i, 100.0 * (i + 1), f"slides/day/{p.name}", str(p))
+                             for i, p in enumerate(pics)])
+    return pics
+
+
+def test_screens_two_engines_read_before_43_are_read_again_once_keeping_powerpoints_words(tmp_path, monkeypatch):
+    """An English slide's words two engines read before 4.3 kept the Turkish engine's misreadings ("tlıe"): read
+    again once, in the background, from the pictures on disk (Panopto isn't asked: PowerPoint's words stay). A
+    picture that gives no words now keeps those read before."""
+    w, svc, calls, written = _worker(tmp_path, monkeypatch, None)
+    pics = _three(tmp_path)
+    store.save_screens("r1", _read_by_42(pics))
+    svc.lib.transcribed_ids = lambda: {"r1"}
+    monkeypatch.setattr(screens.ScreenWorker, "_two_readers", staticmethod(lambda: True))
+    read = ReadBoth({"1100-r1-02.jpg": ("The node method", "Write KCL at each node")})
+    monkeypatch.setattr(screens, "default_reader", lambda: read)
+    assert w._find_backlog() == ["r1"]
+    w.work("r1")
+    assert svc.sync.asked == 0 and not calls                   # neither Panopto nor a capture
+    assert read.asked == [([str(p) for p in pics], {str(pics[1]), str(pics[2])})]    # not PowerPoint's slide
+    doc = store.load_screens("r1")
+    assert doc["powerpoint"] is True and doc["times"] == "exact" and doc["ocr_merge"] == 2
+    assert doc["screens"]["1"]["from"] == "powerpoint"
+    assert doc["screens"]["2"] == {"title": "The node method", "text": "Write KCL at each node", "from": "ocr",
+                                   "ocr": "windows en-US+tr", "pic": _key(pics[1])}
+    assert doc["screens"]["3"]["title"] == "Mesh currents"     # nothing read now: the words read before
+    assert written == ["r1"]                                   # the day's files (and the search) follow
+    # once: not again at the next start, and a timeline made again keeps the words and how they were weighed
+    assert w._find_backlog() == []
+    screens.build_timeline(svc, "r1", None, read=read)
+    assert len(read.asked) == 1 and store.load_screens("r1")["ocr_merge"] == 2
+    w.shutdown()
+
+
+def test_a_lecture_panopto_wasnt_asked_about_yet_is_asked_first_then_read_again(tmp_path, monkeypatch):
+    w, svc, calls, written = _worker(tmp_path, monkeypatch, None, fail=True)
+    pics = _three(tmp_path)
+    store.save_screens("r1", _read_by_42(pics, ppt=False))
+    svc.lib.transcribed_ids = lambda: {"r1"}
+    monkeypatch.setattr(screens.ScreenWorker, "_two_readers", staticmethod(lambda: True))
+    read = ReadBoth({"1100-r1-01.jpg": ("Kirchhoff", "Sum of currents"),
+                     "1100-r1-02.jpg": ("The node method", "Write KCL at each node")})
+    monkeypatch.setattr(screens, "default_reader", lambda: read)
+    assert w._find_backlog() == ["r1"]                         # (once, though both reasons hold)
+    w.work("r1")
+    assert svc.sync.asked == 1 and len(read.asked) == 1 and read.asked[0][1] == {str(p) for p in pics}
+    doc = store.load_screens("r1")
+    assert doc["ocr_merge"] == 2 and doc["screens"]["2"]["title"] == "The node method"
+    assert written == ["r1"]
+    w.shutdown()
+
+
+def test_only_screens_two_engines_read_with_their_pictures_here_are_read_again(tmp_path, monkeypatch):
+    w, svc, _, _ = _worker(tmp_path, monkeypatch, None)
+    pics = _three(tmp_path)
+    old = _read_by_42(pics)
+    store.save_screens("r1", old)
+    svc.lib.transcribed_ids = lambda: {"r1"}
+    two = [False]
+    monkeypatch.setattr(screens.ScreenWorker, "_two_readers", staticmethod(lambda: two[0]))
+    assert w._find_backlog() == []                             # one engine on this PC: read as before
+    two[0] = True
+    assert w._find_backlog() == ["r1"] and w._rereads == {"r1"}
+    one = json.loads(json.dumps(old))
+    for v in one["screens"].values():
+        if v["from"] == "ocr":
+            v["ocr"] = "windows en-US"
+    store.save_screens("r1", one)
+    assert w._find_backlog() == []                             # read by one engine: nothing was weighed
+    store.save_screens("r1", {**old, "ocr_merge": 2})
+    assert w._find_backlog() == []                             # read as now
+    store.save_screens("r1", old)
+    pics[2].unlink()
+    assert w._find_backlog() == [] and w._rereads == set()     # a picture gone: its words would go with it
+    w.shutdown()

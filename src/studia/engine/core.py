@@ -16,6 +16,7 @@ cheap with large-v3-turbo because its decoder is tiny compared to the encoder.
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import dataclasses as dc
 import math
@@ -339,6 +340,93 @@ def hallucination_score(d: Decoded, unit_dur: float) -> float:
     if d.compression_ratio > 2.4:
         return 0.5
     return 0.0
+
+
+# --------------------------------------------------------------------------- made-up stock phrases
+# Whisper writes a stock phrase ("Thank you.", "Okay.", "Evet.") for long stretches of chatter, the noise before class,
+# a quiz being handed out or a break, at a confidence of 0.7-0.9 that hallucination_score lets through. Measured on 97
+# real lectures (Dec 2026): 434 "Thank you." lines in 90 of them, up to 18 in a row, and 56 opened with such lines. A
+# stock phrase said at under 0.8 words a second over a passage of 2.5 s or more, or the same one three times or more in
+# a row, is made up: a real "thank you" is short (121 of them stay). This looks at the decode already chosen (choose
+# is left as it is: the other language's hypothesis never takes the place of the dropped one), and needs only the
+# passages' text and times, so the transcripts made before it get it too (engine_fixes).
+UNCLEAR = "[unclear]"
+STOCK_MIN_S = 2.5
+STOCK_MAX_WPS = 0.8
+STOCK_RUN = 3
+STOCK_UNCLEAR_S = 4.0      # a made-up line this long with real words within STOCK_NEAR_S on one side: something was
+STOCK_NEAR_S = 1.0         # said there (a 12 s passage between two sentences of the lecture), so it says [unclear]
+
+
+def stock_phrase(text: str) -> str:
+    """The text normalised when it is a stock phrase or filler words only ("thank you", "okay okay"), else ""."""
+    n = _norm(text)
+    return n if n and (n in WEAK_HALLUCINATIONS or _only_filler(n)) else ""
+
+
+def made_up_lines(segments: Sequence) -> dict[int, bool]:
+    """The made-up stock-phrase lines of a transcript's passages (``start``, ``end``, ``text`` each, in time order):
+    their index, and whether it becomes [unclear] (True) or goes (False). One at the start or end of the lecture (no
+    real words before or after it) or between pauses goes."""
+    shown = [i for i, s in enumerate(segments) if (s.text or "").strip() and s.text != UNCLEAR]
+    stock = {i: n for i in shown if (n := stock_phrase(segments[i].text))}
+    hit: set[int] = set()
+    for i, n in stock.items():
+        dur = segments[i].end - segments[i].start
+        if dur >= STOCK_MIN_S and len(n.split()) / dur < STOCK_MAX_WPS:
+            hit.add(i)
+    run: list[int] = []
+    for i in shown + [-1]:
+        if i in stock and run and stock[run[-1]] == stock[i]:
+            run.append(i)
+            continue
+        if len(run) >= STOCK_RUN:
+            hit.update(run)
+        run = [i] if i in stock else []
+    if not hit:
+        return {}
+    real = [i for i in shown if i not in hit]
+    out: dict[int, bool] = {}
+    for i in sorted(hit):
+        s = segments[i]
+        k = bisect.bisect_left(real, i)
+        before = segments[real[k - 1]] if k > 0 else None
+        after = segments[real[k]] if k < len(real) else None
+        near = ((before is not None and s.start - before.end < STOCK_NEAR_S)
+                or (after is not None and after.start - s.end < STOCK_NEAR_S))
+        out[i] = before is not None and after is not None and near and s.end - s.start >= STOCK_UNCLEAR_S
+    return out
+
+
+def without_made_up_lines(segments: Sequence, lang: str = "") -> tuple[list, list]:
+    """The passages without their made-up stock-phrase lines (made_up_lines), and those taken out. One that says
+    [unclear] instead (``lang``: its language tag; "" keeps its own) joins an [unclear] less than 3 s before or after
+    it, as the engine joins them. Nothing else changes: with none, the same list comes back."""
+    verdicts = made_up_lines(segments)
+    if not verdicts:
+        return list(segments), []
+    out: list = []
+    made: list[bool] = []              # per passage kept: an [unclear] made (or grown) here; only those join others
+    removed: list = []
+    gone_since = False                 # a line went since the last one kept
+    for i, s in enumerate(segments):
+        if i in verdicts and not verdicts[i]:
+            removed.append(s)
+            gone_since = True
+            continue
+        new = i in verdicts
+        if new:
+            removed.append(s)
+            s = dc.replace(s, text=UNCLEAR, conf=0.0, lang=lang or s.lang)
+        if (s.text == UNCLEAR and out and out[-1].text == UNCLEAR and s.start - out[-1].end < 3.0
+                and (new or gone_since or made[-1])):
+            out[-1] = dc.replace(out[-1], end=max(out[-1].end, s.end))
+            made[-1] = True
+        else:
+            out.append(s)
+            made.append(new)
+        gone_since = False
+    return out, removed
 
 
 def choose(cands: Sequence[Decoded], unit_dur: float, dominant: str, prior: Optional[dict[str, float]] = None

@@ -1453,6 +1453,36 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         self._push(self._s.jobs.queue_event())
         return {"ok": True, "queued": n}
 
+    # a later speech engine's fix only transcribing again gives (engine_fixes): offered on the course page
+    def _redo(self, course_id: str) -> dict[str, Any]:
+        from .engine_fixes import offer
+
+        return offer(self._s.lib, self._s.settings, str(course_id), self._s.jobs.active_ids(), self._gpu())
+
+    @safe
+    def redo_offer(self, course_id: str) -> dict[str, Any]:
+        """The course's lectures (your section's) transcribed before a fix that can matter in them: how many class
+        days, and about how long transcribing them again takes here (as Sync course estimates it)."""
+        return {"ok": True, **self._redo(course_id)}
+
+    @safe
+    def redo_start(self, course_id: str) -> dict[str, Any]:
+        """Transcribe those lectures again, as "Transcribe again" does (a new try that fails keeps the transcript;
+        marks, chats and plans point at its times), newest first, after what you ask for one by one."""
+        ids = self._redo(course_id)["lectures"]
+        n = self._s.jobs.enqueue(ids, batch=True) if ids else 0
+        self._courses_dirty.set()
+        self._push(self._s.jobs.queue_event())
+        return {"ok": True, "queued": n}
+
+    @safe
+    def redo_dismiss(self, course_id: str) -> dict[str, Any]:
+        """The course's offer isn't shown again (until a newer fix)."""
+        from .engine_fixes import dismiss
+
+        dismiss(self._s.lib, str(course_id))
+        return {"ok": True}
+
     @safe
     def transcribe_day(self, day_key: str, batch: bool = False) -> dict[str, Any]:
         """Queue a class day's lectures. Where several sections publish and you follow yours, only your section's
