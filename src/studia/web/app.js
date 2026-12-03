@@ -1006,7 +1006,7 @@
   const CITE_FILLER = /^(?:[\s,;·–-]|and|at|ve|&amp;)*$/;
   function citeBtn(l, p, ts, ts2) {
     const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
-    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
+    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
   }
   function citeGroup(content, hold) {
     let l = "", p = "", last = 0, out = "", n = 0, located = false, m;
@@ -1636,7 +1636,8 @@
       : (c.slides ? `<span class="pill">${I("monitor", "sm")}${t.n(c.images, "{n} slide", "{n} slides")}</span>` : "");
     const rd = x.read || {};
     const focus = (x.focus === "highlights" ? `<span class="pill processing">${I("star", "sm")}${t("Highlights only")}</span>`
-      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>` : "")
+      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>`
+      : x.focus === "teach" ? `<span class="pill processing" title="${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}">${I("ai", "sm")}${t("Teach me this")}</span>` : "")
       + (rd.on && rd.pages ? `<span class="pill" title="${esc(t.n(rd.pages, "{ai} goes through {n} page that doesn't fit whole before it answers (Read everything).", "{ai} goes through the {n} pages that don't fit whole before it answers (Read everything).", { ai: aiName() }))}">${I("list-checks", "sm")}${t("Reads everything")}</span>` : "");
     const tokens = d ? d.tokens : c.context_tokens;
     const title = d || !c.title ? t("New chat") : c.title;

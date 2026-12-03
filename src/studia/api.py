@@ -2813,6 +2813,15 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def chat_retry(self, chat_id: str, seq: int) -> dict[str, Any]:
         return {"ok": True, **self._s.chat.retry(chat_id, int(seq))}
 
+    # Teach me this (teach.py): ``spec``: the words picked, {"text", "chat_id"} or {"text", "plan_id", "topic"}
+    @safe
+    def teach_preview(self, spec: Any, model: str = "") -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.teach_preview(spec, str(model or ""))}
+
+    @safe
+    def teach_start(self, spec: Any, model: str = "", level: str = "", title: str = "") -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.teach_start(spec, str(model or ""), str(level or ""), str(title or ""))}
+
     @safe
     def log_client_error(self, info: Any) -> dict[str, Any]:
         """A script error in the UI: written to the log so problems can be traced (works before services start)."""

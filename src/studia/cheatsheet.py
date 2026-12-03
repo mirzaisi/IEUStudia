@@ -500,10 +500,12 @@ FIT_JS = ("(function(){function fit(){document.querySelectorAll('.cs-doc .cs-tex
 # How a sheet is drawn: raised when the code draws it differently (entry_html, document_body), as changes of the
 # stylesheet and of FIT_JS are seen by themselves. A finished sheet laid out with another is laid out again from its
 # saved data, no AI, before its PDF is opened or saved (studypack.make_pdf).
-LAYOUT = 4           # 2 (4.0): conditions keep their names, wide formulas are broken over lines instead of cut;
+LAYOUT = 5           # 2 (4.0): conditions keep their names, wide formulas are broken over lines instead of cut;
                      # 3 (4.0): a formula keeps the punctuation after it on its line;
                      # 4 (4.1.2): the words IEUStudia writes and the dates in the sheet's language, <html lang>
-                     # (doclang.writing_in)
+                     # (doclang.writing_in);
+                     # 5 (4.3): where each topic was taught under its heading (not on paper), a star on the topics
+                     # the lecturer stressed, and math.js's copying of formulas as TeX in the file
 
 
 def layout() -> str:
@@ -581,27 +583,206 @@ def material_line(meta: dict[str, Any]) -> str:
     return " · ".join(parts)
 
 
-def document_body(sheet: dict[str, Any], entries: dict[str, list], meta: dict[str, Any]) -> str:
+# ------------------------------------------------------------------ where each topic was taught (no AI)
+SHORT_DAY = 0.6               # a class day whose transcribed recording is under this share of the course's usual day
+                              # is incomplete: a topic not heard in it may still have been taught
+USUAL_DAYS = 5                # class days of a kind needed for "the course's usual day"
+
+
+def _usual_days(lib: Any, settings: Any, course_id: str) -> dict[str, float]:
+    """The course's usual class day in seconds, by kind ("lecture", …): the median length of the student's own
+    section's days, when there are USUAL_DAYS of them or more."""
+    import statistics
+
+    from .views import course_detail
+
+    try:
+        d = course_detail(lib, settings, course_id)
+    except Exception:  # noqa: BLE001 - nothing is said about incomplete days then
+        return {}
+    lens: dict[str, list[float]] = {}
+    for w in (d or {}).get("weeks") or []:
+        for day in w.get("days") or []:
+            if day.get("mine") is not False and not day.get("live") and (day.get("duration_s") or 0) > 0:
+                lens.setdefault(str(day["day_key"]).rsplit("|", 1)[-1], []).append(float(day["duration_s"]))
+    return {k: statistics.median(v) for k, v in lens.items() if len(v) >= USUAL_DAYS}
+
+
+def _heard_s(lib: Any, x: dict[str, Any]) -> float:
+    """How much of a gathered lecture was transcribed, in seconds (its parts' recordings)."""
+    total = 0.0
+    for p in x.get("parts") or []:
+        rec = lib.get_recording(p.get("delivery_id") or "")
+        total += float(getattr(rec, "duration_s", 0) or 0)
+    return total
+
+
+def _passage_has(m: dict[str, Any], x: dict[str, Any], s: dict[str, Any]) -> bool:
+    """Is the stressed moment ``m`` said in the lecture passage ``s`` (of the gathered lecture ``x``)?"""
+    if m.get("day_key") != x["day_key"] or (s.get("part") and s["part"] != m.get("part")):
+        return False
+    t0 = float(s.get("from") or 0)
+    t1 = s.get("to")
+    return t0 - 30 <= float(m.get("t") or 0) <= (float(t1) + 30 if t1 is not None else 1e12)
+
+
+def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Where each topic of a sheet was taught, from the sources its topic list keeps (no AI; sheets made before
+    4.3 too): {topic id: {"files": [{"id", "name", "pages"}], "lectures": [{"day_key", "date", "part", "parts",
+    "from", "to"}], "stressed": [the stressed.py moments said in those passages that stand out (TOP_SCORE), best
+    first], "note", "day"}}. A topic with no
+    lecture passage: "unheard" when the sheet read its weeks' lectures and they were recorded whole, "incomplete" (and
+    the first such ``day``) when one of them is under SHORT_DAY of the course's usual day or wasn't transcribed; no
+    note when the sheet read no lecture of its weeks (nothing to say about them)."""
+    from .stressed import TOP_SCORE, course_items
+
+    cid = (facts.get("course") or {}).get("id") or ""
+    files = {f["ref"]: f for f in facts.get("files") or []}
+    lectures = {x["ref"]: x for x in facts.get("lectures") or []}
+    try:                    # (a weak cue this lecturer says all the time doesn't stand out: no star for it)
+        moments = [m for m in course_items(lib, cid) if m.get("kind") != "not_needed"
+                   and float(m.get("score") or 1) >= TOP_SCORE] if cid else []
+    except Exception:  # noqa: BLE001 - a sheet without stars is still a sheet
+        moments = []
+    usual: Optional[dict[str, float]] = None
+    out: dict[str, dict[str, Any]] = {}
+    for tp in sheet.get("topics") or []:
+        src = tp.get("sources") or {}
+        fs = [{"id": files[s["ref"]].get("id", ""), "name": files[s["ref"]].get("name", ""), "pages": list(s["pages"])}
+              for s in src.get("files") or [] if s.get("ref") in files and s.get("pages")]
+        ls, said = [], []
+        for s in src.get("lectures") or []:
+            x = lectures.get(s.get("ref"))
+            if not x:
+                continue
+            ls.append({"day_key": x["day_key"], "date": x["date"], "part": s.get("part") or 0,
+                       "parts": len(x.get("parts") or []), "from": s.get("from") or 0, "to": s.get("to")})
+            said += [m for m in moments if _passage_has(m, x, s) and m not in said]
+        note, day = "", ""
+        if not ls:
+            weeks = {files[s["ref"]].get("week") for s in src.get("files") or [] if s.get("ref") in files} - {None}
+            heard = [x for x in facts.get("lectures") or [] if x.get("week") in weeks]
+            gaps = [x["date"] for x in facts.get("days_missing") or [] if x.get("week") in weeks]
+            if heard or gaps:
+                if usual is None:
+                    usual = _usual_days(lib, settings, cid)
+                for x in heard:
+                    kind = str(x["day_key"]).rsplit("|", 1)[-1]
+                    if kind not in usual or _heard_s(lib, x) < SHORT_DAY * usual[kind]:
+                        gaps.append(x["date"])         # (a course without a usual day yet: nothing is claimed)
+                note, day = ("incomplete", min(gaps)) if gaps else ("unheard", "")
+        said.sort(key=lambda m: -float(m.get("score") or 1))
+        out[tp["id"]] = {"files": fs, "lectures": ls, "note": note, "day": day,
+                         "stressed": [{k: m.get(k) for k in ("day_key", "part", "t", "ts", "text", "kind", "score")}
+                                      for m in said]}
+    return out
+
+
+def _taught(s: Any, facts: dict[str, Any], sheet: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """taught_in, or nothing when a sheet's saved data can't be read for it (the sheet shows without those lines)."""
+    try:
+        return taught_in(s.lib, s.settings, facts, sheet)
+    except Exception:  # noqa: BLE001 - a sheet without its Taught in lines is still a sheet
+        import logging
+
+        logging.getLogger("studia").warning("Where the cheatsheet's topics were taught could not be worked out",
+                                            exc_info=True)
+        return {}
+
+
+def _short_name(name: str, course: str) -> str:
+    """A course file's name as the sheet shows it: without its extension and its course code ("EEE 215 Week 5
+    v3.pdf" → "Week 5 v3")."""
+    stem = re.sub(r"\.(?:pdf|pptx?|docx?|txt|md)$", "", name or "", flags=re.I).strip()
+    chunks = re.findall(r"[^\W\d_]+|\d+", (course or "").split(" · ")[0])
+    short = re.sub(r"^" + r"[\s_-]*".join(map(re.escape, chunks)) + r"[\s_-]+", "", stem, flags=re.I) if chunks else stem
+    # (what is left must still name the file: "EEE242_03" stays itself, not "03")
+    return short if len(re.sub(r"[\W\d_]", "", short)) >= 3 else stem or name
+
+
+def _clock(s: Any) -> str:
+    """A time in a lecture part, short: "4:10", "44:37", "1:02:05"."""
+    from .outputs.common import format_ts
+
+    ts = format_ts(float(s or 0))
+    return ts[1:] if len(ts) == 5 and ts[0] == "0" else ts
+
+
+def taught_html(info: dict[str, Any], meta: dict[str, Any], app: bool = False) -> str:
+    """A topic's "Taught in" line under its heading: its pages and lecture passages (in the app buttons that open
+    the page or the moment; in the file text, left out on paper), what the lecturer stressed in them, or that it was
+    not heard in the recorded lectures / that a recording of its week is incomplete."""
+    cid = meta.get("course_id") or ""
+    parts: list[str] = []
+
+    def ref(label: str, cite: str, act: str, title: str, data: dict[str, Any]) -> str:
+        if not app:
+            return f'<span class="cs-ref">{_esc(label)}</span>'
+        attrs = "".join(f' data-{k}="{html.escape(str(v))}"' for k, v in data.items())
+        return (f'<button type="button" class="cs-ref" data-act="{act}"{attrs} data-cite="{html.escape(cite)}" '
+                f'title="{html.escape(title)}">{_esc(label)}</button>')
+    for f in info.get("files") or []:
+        a, b = f["pages"][0], f["pages"][-1]
+        pages = f"p.{a}" if a == b else f"p.{a}–{b}"
+        parts.append(ref(f"{_short_name(f['name'], meta.get('course', ''))} {pages}", f"{f['name']} {pages}", "pr-page",
+                         word("Open {name} at page {page}", name=f["name"], page=a),
+                         {"cid": cid, "id": f["id"], "page": a}))
+    for x in info.get("lectures") or []:
+        label = day_text(x["date"])
+        if x["part"] and x.get("parts", 1) > 1:
+            label += ", " + word("part {n}", n=x["part"])
+        span = ""
+        if x.get("to") is not None:
+            span = f"{_clock(x['from'])}–{_clock(x['to'])}"
+        elif x.get("from"):
+            span = word("from {time}", time=_clock(x["from"]))
+        cite = f"{word('lecture {list}', list=date_text(x['date']))}, {word('part {n}', n=x['part'] or 1)}" + (f", {span}" if span else "")
+        parts.append(ref(f"{label} {span}".strip(), cite, "pr-moment",
+                         word("Open the lecture at {time}", time=_clock(x["from"])),
+                         {"day": x["day_key"], "part": x["part"] or 1, "t": round(float(x["from"] or 0))}))
+    said = info.get("stressed") or []
+    if said and app:
+        m = said[0]
+        parts.append(f'<button type="button" class="cs-ref cs-said" data-act="pr-moment" data-day="{html.escape(str(m["day_key"]))}" '
+                     f'data-part="{m["part"]}" data-t="{round(float(m["t"] or 0))}" title="{html.escape(chr(8220) + str(m["text"])[:300] + chr(8221))}">'
+                     f'★ {word("stressed in class")}</button>')
+    if info.get("note") == "unheard":
+        parts.append(f'<span class="cs-unheard">{word("not heard in the recorded lectures")}</span>')
+    elif info.get("note") == "incomplete":
+        parts.append(f'<span class="cs-gap">{word("the recording of {day} is incomplete", day=day_text(info["day"]))}</span>')
+    if not parts:
+        return ""
+    return f'<div class="cs-src"><span class="cs-src-k">{word("Taught in")}</span> {" · ".join(parts)}</div>'
+
+
+def document_body(sheet: dict[str, Any], entries: dict[str, list], meta: dict[str, Any], app: bool = False) -> str:
     """The sheet: a title line (course, title, material, date), then its topics in order, each a heading and its
     entries (a heading is kept with its first entry: never alone at the foot of a column). The words IEUStudia writes
-    in it are in the sheet's language (``meta["language"]``, doclang.writing_in)."""
+    in it are in the sheet's language (``meta["language"]``, doclang.writing_in). ``meta["taught"]``: where each
+    topic was taught (taught_in): a line under its heading (``app``: buttons that open the page or the moment) and a
+    star when the lecturer stressed it."""
     with writing_in(meta.get("language", "")):
-        return _document_body(sheet, entries, meta)
+        return _document_body(sheet, entries, meta, app)
 
 
-def _document_body(sheet: dict[str, Any], entries: dict[str, list], meta: dict[str, Any]) -> str:
+def _document_body(sheet: dict[str, Any], entries: dict[str, list], meta: dict[str, Any], app: bool = False) -> str:
     out = [f'<header class="cs-head"><div class="cs-title"><span class="cs-course">{_esc(meta["course"])}</span>'
            f'<span class="cs-kind">{word("Cheatsheet")}</span><b>{_esc(sheet["title"])}</b></div>'
            f'<div class="cs-meta">{_esc(material_line(meta))} · {_esc(meta["date"])}</div></header><div class="cs-cols">']
     n = 0
+    taught = meta.get("taught") or {}
     for tp in sheet["topics"]:
         es = entries.get(tp["id"]) or []
         if not es:
             continue
         n += 1
         explained: set[str] = set()                       # symbols are explained once per topic
-        out.append(f'<section class="cs-topic" id="{tp["id"]}"><div class="cs-keep"><h2><span class="n">{n}</span>'
-                   f'{_esc(tp["title"])}</h2>{entry_html(es[0], explained)}</div>'
+        info = taught.get(tp["id"]) or {}
+        said = info.get("stressed") or []
+        star = (f'<span class="cs-star" title="{html.escape(word("stressed in class"))}">★</span>' if said else "")
+        out.append(f'<section class="cs-topic{" cs-stressed" if said else ""}" id="{tp["id"]}"><div class="cs-keep">'
+                   f'<h2><span class="n">{n}</span>{_esc(tp["title"])}{star}</h2>{taught_html(info, meta, app) if info else ""}'
+                   f'{entry_html(es[0], explained)}</div>'
                    f'{"".join(entry_html(e, explained) for e in es[1:])}</section>')
     return "".join(out) + "</div>"
 
@@ -623,7 +804,8 @@ def meta_of(facts: dict[str, Any], made: Optional[dt.date] = None) -> dict[str, 
     c = facts["course"]
     language = language_of(facts)
     with writing_in(language):
-        return {"course": " · ".join(x for x in (c.get("code"), c.get("name")) if x), "span": span_title(facts),
+        return {"course": " · ".join(x for x in (c.get("code"), c.get("name")) if x), "course_id": c.get("id") or "",
+                "span": span_title(facts),
                 "files": facts["files"], "lectures": facts["lectures"], "date": date_text(made or dt.date.today()),
                 "language": language}
 
@@ -666,6 +848,7 @@ def assemble(s: Any, plan: dict[str, Any], sheet: dict[str, Any], facts: dict[st
     html_path, pdf_path = files_for(s, plan, sheet["title"], data)
     html_path.parent.mkdir(parents=True, exist_ok=True)
     meta = meta_of(facts, made)
+    meta["taught"] = _taught(s, facts, sheet)
     _write(html_path, document_html(document_body(sheet, entries, meta), sheet["title"], html_path.parent,
                                     meta["language"]))
     pdf_ok = False
@@ -688,14 +871,17 @@ def assemble(s: Any, plan: dict[str, Any], sheet: dict[str, Any], facts: dict[st
 
 
 def shown_body(s: Any, plan: dict[str, Any]) -> str:
-    """The sheet's body for the app's page (the same HTML as its file)."""
+    """The sheet's body for the app's page (the same HTML as its file; where each topic was taught as buttons that
+    open the page or the moment)."""
     from .studypack import made_on
 
     data = plan.get("data") or {}
     sheet, facts = data.get("topics"), data.get("gather")
     if not sheet or not facts:
         return ""
-    return document_body(sheet, _all_entries(data), meta_of(facts, made_on(plan)))
+    meta = meta_of(facts, made_on(plan))
+    meta["taught"] = _taught(s, facts, sheet)
+    return document_body(sheet, _all_entries(data), meta, app=True)
 
 
 def _all_entries(data: dict[str, Any]) -> dict[str, list]:

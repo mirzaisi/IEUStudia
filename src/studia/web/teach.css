@@ -1,0 +1,15 @@
+/* IEUStudia — Teach me this (teach.js): the button under a selection or on an item, and its dialog */
+.teach-pop { position: fixed; z-index: 60; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit;
+  font-size: 12.5px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow); white-space: nowrap; }
+.teach-pop:hover { border-color: var(--blue); color: var(--blue); }
+.teach-pop[hidden] { display: none; }
+@media print { .teach-pop { display: none !important; } }
+.teach-quote { max-height: 180px; overflow: auto; margin: 4px 0 12px; padding: 6px 12px; border-left: 3px solid var(--blue);
+  background: var(--blue-soft); border-radius: 0 8px 8px 0; font-size: 13.5px; }
+.teach-quote > :first-child { margin-top: 0; }
+.teach-quote > :last-child { margin-bottom: 0; }
+.teach-wait { display: flex; align-items: center; gap: 8px; color: var(--text-2); padding: 8px 0 4px; }
+.teach-src { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 4px; }
+.teach-src li { display: flex; gap: 7px; align-items: baseline; font-size: 13px; color: var(--text-2); }
+.teach-src li > svg, .teach-src li > .i { flex: none; color: var(--blue); }
