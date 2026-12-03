@@ -73,7 +73,17 @@ NOT_TOPICS = frozenset("""introduction intro midterm midterms mid-term final fin
 review reviews revision recap summary overview semester term week weeks meeting meetings team supervisor supervisors
 presentation presentations project projects analysis elaboration holiday break close course general information
 discussion session sessions plan plans preparation examples applications basics basic part continued
-""".split())
+ara sınav sınavı sınavlar vize bütünleme kısa tekrar genel gözden geçirilmesi dönem dönemin tatil bayram
+bayramı hafta haftası sunum sunumları proje projesi ders derse dersin giriş tanıtım tanıtımı
+""".split())                   # (the Turkish ones for a syllabus in Turkish only: "Ara Sınav", "Dönemin gözden geçirilmesi")
+
+
+def _fold(word: str) -> str:
+    """A word to compare with NOT_TOPICS: "SINAVI", "Sınavı" and "sınavı" alike (casefold alone makes "I" an "i")."""
+    return word.replace("İ", "i").casefold().replace("ı", "i")
+
+
+_NOT_TOPICS = frozenset(_fold(w) for w in NOT_TOPICS)
 _NOISE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\b(?:team\s+)?meetings?\s+with\s+(?:the\s+|your\s+)?supervisors?\b", re.I)
 _LEAD = re.compile(r"^(?:(?:and|or|the|a|an|ve|ile)\s+|introduction\s+(?:to|of)\s+|intro\s+to\s+)+", re.I)
 
@@ -125,8 +135,8 @@ def _clean_fragment(text: str) -> str:
     s = " ".join(str(text or "").split()).strip(" .:;,-–—")
     for _ in range(3):
         s = _LEAD.sub("", s).strip(" .:;,-–—")
-    words = [w.casefold().strip(".-'’") for w in content_words(s)]
-    if not words or all(w in NOT_TOPICS for w in words) or not re.search(r"[^\W\d_]{2}", s):
+    words = [_fold(w).strip(".-'’") for w in content_words(s)]
+    if not words or all(w in _NOT_TOPICS for w in words) or not re.search(r"[^\W\d_]{2}", s):
         return ""
     return " ".join(s.split()[:10])
 
@@ -230,13 +240,18 @@ def sheet_topics(lib: Any, course_id: str) -> list[dict[str, Any]]:
 
 
 def syllabus_topics(week: dict[str, Any], context_en: str, context_tr: str) -> list[dict[str, Any]]:
-    """A week's topics from its syllabus subject (English; the Turkish one alone when there is no English)."""
+    """A week's topics from its syllabus subject (English; the Turkish one alone when there is no English line: an
+    English line left with no topic, "Midterm Exam" or "Semester review", leaves the week with none)."""
     en, tr = str(week.get("topic_en") or ""), str(week.get("topic_tr") or "")
     no = int(week.get("no") or 0)
+    if ":" not in en and ":" in tr and not videos.looks_turkish(tr) and _similar(en, tr):
+        en = tr          # the Turkish field holds the same English line with its header's colon (split at it)
     frs_tr = split_subject(tr, "ve") if tr and tr != en and videos.looks_turkish(tr) else []
     frs_en = split_subject(en)
     out = []
     if not frs_en:
+        if content_words(en):
+            return []    # the English line was left out on purpose: its Turkish one ("Ara Sınav") is the same
         for f in frs_tr[:SYLLABUS_TOPICS]:
             out.append(_topic(f, "", "syllabus", [no], query_tr=with_context(f, context_tr)))
         return out
@@ -250,13 +265,15 @@ def syllabus_topics(week: dict[str, Any], context_en: str, context_tr: str) -> l
 
 
 def chat_topics(names: Any, weeks: Iterable[int]) -> list[dict[str, Any]]:
-    """The topics the chat put in its video button (2-4 short names, written to be searched on YouTube)."""
+    """The topics the chat put in its video button (2-4 short names, written to be searched on YouTube): searched as
+    written whatever the language setting ("Schrödinger equation" looks Turkish to looks_turkish, and a Turkish name
+    is the Turkish search too)."""
     out: list[dict[str, Any]] = []
     for x in names if isinstance(names, list) else []:
         name = " ".join(strip_tex(str(x or "")).split())[:80].strip(" .")
         if name and content_words(name) and not any(_similar(name, o["title"]) for o in out):
             tr = videos.looks_turkish(name)
-            out.append(_topic(name, "" if tr else name, "chat", list(weeks), query_tr=name if tr else ""))
+            out.append(_topic(name, name, "chat", list(weeks), query_tr=name if tr else ""))
     return out[:MAX_CHAT_TOPICS]
 
 
@@ -303,7 +320,8 @@ def candidates(lib: Any, settings: Any, course_id: str, lang: str = "en",
 def choose(by_week: dict[int, list[dict[str, Any]]], weeks: Iterable[int], most: int = MAX_TOPICS,
            only: Optional[list[str]] = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The topics to search for these weeks (taken in turn from each week, so a few weeks all get some) and the ones
-    left for later; ``only``: just the topics of these titles."""
+    left for later; ``only``: just the topics of these titles (one picked from those left: the others are still left,
+    and the first ones come back with the weeks' own click)."""
     lists = [by_week.get(int(n), []) for n in sorted({int(n) for n in weeks})]
     ordered: list[dict[str, Any]] = []
     for i in range(max((len(x) for x in lists), default=0)):
@@ -312,7 +330,8 @@ def choose(by_week: dict[int, list[dict[str, Any]]], weeks: Iterable[int], most:
                 ordered.append(x[i])
     if only:
         wanted = {" ".join(str(o).split()).casefold() for o in only}
-        return [tp for tp in ordered if tp["title"].casefold() in wanted][:most], []
+        picked = [tp for tp in ordered if tp["title"].casefold() in wanted][:most]
+        return picked, [tp for tp in ordered[most:] if not any(tp is x for x in picked)]
     return ordered[:most], ordered[most:]
 
 
@@ -401,15 +420,23 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
     looked: dict[int, int] = {i: 0 for i in order}
     cards: dict[int, list[dict[str, Any]]] = {i: [] for i in order}
 
+    def refused() -> bool:
+        # YouTube asked for a bot check or rate-limited a search or an inspection: as in videos._run_many, it is not
+        # asked again in this click (only the videos inspected before, kept by videos.py, are read)
+        return any(isinstance(r, videos.VideoError) and r.kind in videos.BLOCKING_KINDS
+                   for r in [*found.values(), *infos.values()])
+
     def look(per: dict[int, int]) -> None:
         want: list[str] = []
+        cached_only = refused()
         for i, n in per.items():
             while n > 0 and looked[i] < len(order[i]) and len(infos) + len(want) < MAX_INSPECT:
                 vid = order[i][looked[i]]
                 looked[i] += 1
-                if vid not in infos and vid not in want:
-                    want.append(vid)
-                    n -= 1
+                if vid in infos or vid in want or (cached_only and videos._cached_info(vid, langs) is None):
+                    continue
+                want.append(vid)
+                n -= 1
         if want:
             infos.update(videos.inspect_many(want, workers=4, langs=langs, cancel=cancel, progress=step("inspect")))
 
@@ -432,8 +459,11 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
     blocked = next((r for r in [*found.values(), *infos.values()]
                     if isinstance(r, videos.VideoError) and r.kind in videos.BLOCKING_KINDS), None)
     # kept for 7 days only when nothing failed for now (no connection, a timeout, a bot check): a private or
-    # removed video stays so, a search that didn't answer may answer the next time
-    complete = not failed and all(r.kind in LASTING for r in infos.values() if isinstance(r, videos.VideoError))
+    # removed video stays so, a search that didn't answer may answer the next time. A topic left with no card
+    # because its search came back empty isn't kept either: videos.py doesn't keep an empty page (it may be a
+    # hiccup), so the next click asks that search alone again
+    complete = (not failed and all(r.kind in LASTING for r in infos.values() if isinstance(r, videos.VideoError))
+                and all(cards[i] or all(isinstance(found.get(q), list) and found[q] for q in qs[i]) for i in order))
     out_topics = []
     for i, tp in enumerate(topics):
         q = qs[i][0] if qs[i] else tp["title"]
@@ -469,12 +499,23 @@ def _cached(key: str) -> Optional[dict[str, Any]]:
 def _not_blocked(result: dict[str, Any]) -> dict[str, Any]:
     """A kept result as the student's channel lists say now (a channel blocked since is left out)."""
     prefs = ytprefs.load()
-    return {**result, "topics": [{**x, "cards": [c for c in x["cards"] if not prefs.is_blocked(c.get("channel_id", ""),
-                                                                                                 c.get("channel", ""))]}
-                                 for x in result.get("topics") or []]}
+    topics = [{**x, "cards": [c for c in x["cards"]
+                              if not prefs.is_blocked(c.get("channel_id", ""), c.get("channel", ""))]}
+              for x in result.get("topics") or []]
+    ids = [c["video"] for x in topics for c in x["cards"]]           # Play all: what is still shown
+    return {**result, "topics": topics, "playlist": videos.playlist_url(ids) if len(ids) > 1 else ""}
 
 
-_running: dict[str, threading.Event] = {}
+class _Click:
+    """A click being searched: the same click made meanwhile waits for it and gets what it ended with."""
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.result: Optional[dict[str, Any]] = None
+        self.error: Optional[videos.VideoError] = None
+
+
+_running: dict[str, _Click] = {}
 _running_lock = threading.Lock()
 
 
@@ -506,19 +547,25 @@ def find(lib: Any, settings: Any, course_id: str, weeks: Iterable[int] = (), *, 
          only: Optional[list[str]] = None, progress: Optional[Progress] = None,
          cancel: Optional[threading.Event] = None) -> dict[str, Any]:
     """The videos for a click (:func:`plan`'s, with ``result`` filled in), from the last 7 days' result when there is
-    one. The same click made again while it runs waits for it instead of asking YouTube twice. Raises
-    videos.VideoError when YouTube refused every search."""
+    one. The same click made again while it runs waits for it instead of asking YouTube twice, and gets what it
+    ended with (also a result that isn't kept, or YouTube's refusal). Raises videos.VideoError when YouTube refused
+    every search."""
     p = plan(lib, settings, course_id, weeks, chat=chat, only=only)
     topics, key = p.pop("_topics"), p["key"]
     if p["result"] is not None or not topics:
         return p
     with _running_lock:
         running = _running.get(key)
+        mine = running is None
         if running is None:
-            _running[key] = threading.Event()
-    if running is not None:
-        running.wait(180)
-        cached = _cached(key)
+            running = _running[key] = _Click()
+    if not mine:
+        if running.done.wait(180):
+            if running.error is not None and running.error.kind != "cancelled":
+                raise videos.VideoError(str(running.error), running.error.kind)
+            if running.result is not None:
+                return {**p, "result": _not_blocked(running.result)}
+        cached = _cached(key)        # (still running after 3 minutes, or it was cancelled: this click searches)
         if cached is not None:
             return {**p, "result": _not_blocked(cached)}
     try:
@@ -526,8 +573,15 @@ def find(lib: Any, settings: Any, course_id: str, weeks: Iterable[int] = (), *, 
         result.update(key=key, made_at=dt.datetime.now().isoformat(timespec="seconds"))
         if result["complete"] and any(x["cards"] for x in result["topics"]):
             videos._write_json(_cache_path(key), result)
+        if mine:
+            running.result = result
         return {**p, "result": _not_blocked(result)}
+    except videos.VideoError as exc:
+        if mine:
+            running.error = exc
+        raise
     finally:
-        if running is None:
+        if mine:
             with _running_lock:
-                _running.pop(key, None).set()
+                _running.pop(key, None)
+            running.done.set()

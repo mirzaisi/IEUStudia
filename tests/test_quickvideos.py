@@ -6,6 +6,7 @@ part about the topic, and each topic gets two cards that open where the captions
 kept for 7 days. No AI, and no YouTube in these tests (search and inspection are stand-ins)."""
 
 import dataclasses as dc
+import threading
 import types
 
 import pytest
@@ -42,6 +43,17 @@ def test_a_turkish_subject_splits_at_ve():
     assert qv.split_subject("Özdeğerler ve özvektörler", "ve") == ["Özdeğerler ve özvektörler"]   # one topic
     # "ve" ("and") is no word to find in captions ("we've" reads as "we ve")
     assert qv.content_words("Özdeğerler ve özvektörler") == ["Özdeğerler", "özvektörler"]
+
+
+@pytest.mark.parametrize("subject, topics", [
+    ("Ara Sınav", []), ("Final sınavı", []), ("Vize", []), ("BÜTÜNLEME SINAVI", []), ("Kısa sınav", []),
+    ("Dönemin gözden geçirilmesi", []), ("Genel tekrar", []), ("Ara sınav haftası", []), ("Derse giriş", []),
+    ("Ders tanıtımı", []), ("Proje sunumları", []),
+    ("Kısa devre analizi", ["Kısa devre analizi"]),             # a word of the list with a topic stays one
+    ("Determinantlara giriş", ["Determinantlara giriş"]),
+])
+def test_a_turkish_exam_review_or_intro_week_is_no_topic(subject, topics):
+    assert qv.split_subject(subject, "ve") == topics
 
 
 @pytest.mark.parametrize("name, context", [
@@ -140,13 +152,47 @@ def test_cheatsheet_topics_come_first_with_their_own_weeks_and_the_syllabus_fill
     assert [tp["query"] for tp in found[7]] == ["Analysis RLC circuits probability"]
 
 
+@pytest.mark.parametrize("lang", ["en", "tr", "both"])
+def test_an_exam_week_has_no_topics_in_any_language(course, lang):
+    # week 8 is "Midterm" / "Ara Sınav": the English line left out on purpose leaves out its Turkish one too
+    course["weeks"] = [*WEEKS,
+                       {"no": 10, "topic_en": "", "topic_tr": "Bağımsızlık, güvenilirlik ve Bayes teoremi"},
+                       {"no": 11, "topic_en": "", "topic_tr": "Ara Sınav"},
+                       {"no": 12, "topic_en": "Semester review", "topic_tr": "Dönemin gözden geçirilmesi"}]
+    found = qv.candidates(FakeLib(), None, "c", lang)
+    assert 8 not in found and 11 not in found and 12 not in found
+    assert sorted(found) == ([3, 6, 7] if lang == "en" else [3, 6, 7, 10])
+    if lang != "en":           # a syllabus in Turkish only still gives its topics, searched in Turkish
+        assert [(tp["title"], tp["query"], tp["query_tr"]) for tp in found[10]] == [
+            ("Bağımsızlık", "", "Bağımsızlık olasılık"), ("güvenilirlik", "", "güvenilirlik olasılık"),
+            ("Bayes teoremi", "", "Bayes teoremi olasılık")]
+    ytprefs.set_lang(lang)              # the week menu and the course top's week picker offer the same weeks
+    assert set(qv.weeks_with_topics(FakeLib(), None, "c")["weeks"]) == {str(n) for n in found}
+
+
+def test_an_english_line_whose_colon_is_only_in_the_turkish_field_splits_at_it():
+    week = {"no": 5, "topic_en": "Combinational logic circuits Boolean algebra identities, Duals and complements.",
+            "topic_tr": "Combinational logic circuits: Boolean algebra identities, Duals and complements"}
+    assert [tp["title"] for tp in qv.syllabus_topics(week, "digital design", "")] == [
+        "Boolean algebra identities", "Duals and complements"]
+    # only when it is the same line: an exam week's longer one is not taken
+    week = {"no": 8, "topic_en": "Midterm Exam", "topic_tr": "Midterm Exam: Chapters 1-5"}
+    assert qv.syllabus_topics(week, "digital design", "") == []
+    week = {"no": 9, "topic_en": "Sayı sistemleri", "topic_tr": "Sayı sistemleri: ikili sayılar"}    # Turkish: as is
+    assert [tp["title"] for tp in qv.syllabus_topics(week, "", "")] == ["Sayı sistemleri"]
+
+
 def test_a_click_takes_topics_from_each_week_in_turn_and_offers_the_rest(course):
     found = qv.candidates(FakeLib([SHEET]), None, "c")
     picked, more = qv.choose(found, [3, 7])
     assert [tp["title"] for tp in picked] == ["Independence", "Switched RL circuits", "Reliability"]
     assert [tp["title"] for tp in more] == ["Second-order RLC circuits", "Bayes"]
+    # one of the rest picked ("Other topics of these weeks"): the others are still offered
     picked, more = qv.choose(found, [3, 7], only=["Bayes"])
-    assert [tp["title"] for tp in picked] == ["Bayes"] and more == []
+    assert [tp["title"] for tp in picked] == ["Bayes"] and [tp["title"] for tp in more] == ["Second-order RLC circuits"]
+    p = qv.plan(FakeLib([SHEET]), None, "c", [3, 7], only=["Second-order RLC circuits"])
+    assert [x["title"] for x in p["topics"]] == ["Second-order RLC circuits"] and [x["title"] for x in p["more"]] == [
+        "Bayes"]
 
 
 def test_the_chat_s_topics_are_cleaned():
@@ -156,8 +202,11 @@ def test_the_chat_s_topics_are_cleaned():
     assert [tp["title"] for tp in got] == ["Thevenin equivalent", "Norton equivalent", "maximum power transfer",
                                            "superposition"]
     assert all(tp["source"] == "chat" and tp["weeks"] == [4, 5] and tp["query"] == tp["title"] for tp in got)
+    # a name that looks Turkish is searched as written too, whatever the language setting
     tr = qv.chat_topics(["Thevenin teoremi ve örnek soru"], [])[0]
-    assert tr["query"] == "" and tr["query_tr"] == "Thevenin teoremi ve örnek soru"
+    assert tr["query"] == tr["query_tr"] == "Thevenin teoremi ve örnek soru"
+    assert all(qv.usable(tr, lang) for lang in ("en", "tr", "both"))
+    assert qv._queries(tr, "both") == ["Thevenin teoremi ve örnek soru"]                # (once)
 
 
 @pytest.mark.parametrize("lang, queries", [
@@ -323,6 +372,119 @@ def test_a_search_that_didn_t_answer_is_said_and_the_click_is_not_kept(youtube):
     assert qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is not None
 
 
+def test_a_topic_whose_search_came_back_empty_is_asked_again(youtube):
+    # videos.py doesn't keep an empty results page (it may be a hiccup): the click isn't kept either
+    youtube.results["Switched RL circuits"] = []
+    youtube.results["Second-order RLC circuits"] = [info("rlc00000001", "Second order RLC circuits",
+                                                         words="second-order RLC circuit")]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert r["topics"][0]["cards"] == [] and r["topics"][1]["cards"]
+    assert not r["complete"] and qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is None
+    # every topic with its cards: kept, though one of its searches (the Turkish one here) found nothing
+    ytprefs.set_lang("both")
+    youtube.results["Switched RL circuits"] = [info("fine0000001", "Switched RL circuits", words="switched RL circuit")]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert "Switched RL circuits konu anlatımı" in youtube.searched and all(x["cards"] for x in r["topics"])
+    assert r["complete"] and qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is not None
+
+
+BOT = "YouTube asked to confirm you're not a bot. Try again later."
+
+
+def test_after_a_bot_check_youtube_is_not_asked_again_in_the_click(youtube, monkeypatch):
+    youtube.results["Switched RL circuits"] = VideoError(BOT, "bot")
+    youtube.results["Second-order RLC circuits"] = [info(f"rlc{i:08d}", "Second-order RLC circuits",
+                                                         words="second-order RLC circuit") for i in range(4)]
+    seen = youtube.results["Second-order RLC circuits"][2]            # inspected before: kept by videos.py
+    monkeypatch.setattr(videos, "_cached_info", lambda vid, langs: seen if vid == seen.id else None)
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert youtube.inspected == [seen.id]
+    assert [c["video"] for c in r["topics"][1]["cards"]] == [seen.id]
+    assert r["blocked"] == BOT and not r["complete"]
+
+
+def test_after_a_bot_check_in_an_inspection_there_is_no_second_look(youtube):
+    youtube.results["Switched RL circuits"] = [info(f"german{i:05d}", "Switched RL circuits", words="switched RL circuit",
+                                                    lang="de") for i in range(3)] + [
+        info("english0001", "Switched RL circuits", words="switched RL circuit")]
+    youtube.results["Second-order RLC circuits"] = [info(f"rlc{i:08d}", "Second-order RLC circuits",
+                                                         words="second-order RLC circuit") for i in range(4)]
+    youtube.broken["rlc00000001"] = VideoError(BOT, "bot")
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    # (without the bot check: german00002 and english0001 next, see the test above)
+    assert youtube.inspected == ["german00000", "german00001", "rlc00000000", "rlc00000001"]
+    assert r["blocked"] == BOT and not r["complete"]
+
+
+def test_the_same_click_made_while_it_runs_gets_its_outcome(youtube, monkeypatch):
+    stub, gate, entered, waiting = videos.search_many, threading.Event(), threading.Event(), threading.Event()
+
+    def slow(queries, limit=8, **kw):
+        entered.set()
+        gate.wait(10)
+        return stub(queries, limit, **kw)
+
+    class Watched(threading.Event):
+        def wait(self, timeout=None):
+            waiting.set()
+            return super().wait(timeout)
+
+    class Click(qv._Click):
+        def __init__(self):
+            super().__init__()
+            self.done = Watched()
+
+    monkeypatch.setattr(videos, "search_many", slow)
+    monkeypatch.setattr(qv, "_Click", Click)
+
+    def two_clicks():
+        out, asked = [], len(youtube.searched)
+        gate.clear(), entered.clear(), waiting.clear()
+
+        def click():
+            try:
+                out.append(qv.find(FakeLib([SHEET]), None, "c", [7]))
+            except VideoError as exc:
+                out.append(exc)
+
+        first, second = threading.Thread(target=click), threading.Thread(target=click)
+        first.start()
+        assert entered.wait(10)
+        second.start()
+        assert waiting.wait(10)                        # the second is waiting for the first
+        gate.set()
+        first.join(10), second.join(10)
+        return out, youtube.searched[asked:]
+
+    # YouTube refused every search: the second click says so too, without asking again
+    for q in ("Switched RL circuits", "Second-order RLC circuits"):
+        youtube.results[q] = VideoError(BOT, "bot")
+    out, searched = two_clicks()
+    assert [str(x) for x in out] == [BOT, BOT] and all(isinstance(x, VideoError) for x in out)
+    assert searched == ["Switched RL circuits", "Second-order RLC circuits"]               # one click's searches
+    # a result that isn't kept (a search didn't answer): the second click gets it too
+    youtube.results["Switched RL circuits"] = VideoError("Couldn't reach YouTube.", "network")
+    youtube.results["Second-order RLC circuits"] = [info("rlc00000001", "Second order RLC circuits",
+                                                         words="second-order RLC circuit")]
+    out, searched = two_clicks()
+    assert searched == ["Switched RL circuits", "Second-order RLC circuits"]
+    assert [[c["video"] for c in x["result"]["topics"][1]["cards"]] for x in out] == [["rlc00000001"]] * 2
+    assert not qv._running
+
+
+def test_play_all_leaves_out_a_channel_blocked_since(youtube):
+    bad = "UC" + "b" * 22
+    youtube.results["Switched RL circuits"] = [info("fine0000001", "Switched RL circuits", words="switched RL circuit"),
+                                               info("later000001", "Switched RL circuits", words="switched RL circuit",
+                                                    channel="Clickbait Tutors", cid=bad)]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7], only=["Switched RL circuits"])["result"]
+    assert sorted(r["playlist"].split("=")[1].split(",")) == ["fine0000001", "later000001"]
+    ytprefs.set_channel({"id": bad, "name": "Clickbait Tutors"}, "block")
+    kept = qv.plan(FakeLib([SHEET]), None, "c", [7], only=["Switched RL circuits"])["result"]
+    assert [c["video"] for c in kept["topics"][0]["cards"]] == ["fine0000001"]
+    assert kept["playlist"] == ""                    # one video left: nothing to play one after another
+
+
 def test_a_week_with_nothing_to_search_has_no_topics(youtube):
     p = qv.find(FakeLib(), None, "c", [8])
     assert p["topics"] == [] and p["result"] is None and youtube.searched == []
@@ -335,6 +497,14 @@ def test_chat_topics_are_searched_as_they_are(youtube):
     p = qv.find(FakeLib([SHEET]), None, "c", [4], chat=["Thevenin equivalent circuit"])
     assert youtube.searched == ["Thevenin equivalent circuit"] and p["chat"]
     assert [x["source"] for x in p["result"]["topics"]] == ["chat"]
+
+
+def test_chat_topics_that_look_turkish_are_searched_as_written(youtube):
+    # English videos wanted: "Schrödinger equation" (an "ö") and a Turkish name are still the chat's topics
+    p = qv.find(FakeLib([SHEET]), None, "c", [3], chat=["Schrödinger equation", "Bağımsızlık"])
+    assert p["chat"] and [(x["title"], x["source"]) for x in p["topics"]] == [("Schrödinger equation", "chat"),
+                                                                             ("Bağımsızlık", "chat")]
+    assert youtube.searched == ["Schrödinger equation", "Bağımsızlık"]
 
 
 def test_best_line_is_the_caption_line_that_names_the_terms_most():
