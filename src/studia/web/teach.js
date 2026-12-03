@@ -75,6 +75,10 @@
     const b = button();
     popFor = x; popSel = !!sel; b.hidden = false;
     b.classList.toggle("dot", !sel);
+    // the round one shows its short label on hover (data-tip) and no native tooltip on top of it: its long sentence
+    // is for a screen reader only (as .odd-mark does); under a selection the long sentence is the button's tooltip
+    if (!sel) { b.setAttribute("aria-description", b.title); b.removeAttribute("title"); }
+    else b.removeAttribute("aria-description");
     const w = b.offsetWidth || (sel ? 130 : DOT);
     b.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, left)) + "px";
     b.style.top = Math.max(8, top) + "px";

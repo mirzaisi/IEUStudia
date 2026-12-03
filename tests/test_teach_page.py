@@ -21,8 +21,12 @@ const web = %(web)s;
 const stub = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => "" : k === "length" ? 0 : stub(),
   apply: () => stub(), construct: () => stub() });
 globalThis.window = globalThis;
-const el = () => { const cls = new Set(); return { innerHTML: "", style: {}, dataset: {}, hidden: false, offsetWidth: 0,
+const el = () => { const cls = new Set(), attrs = {}; return { innerHTML: "", style: {}, dataset: {}, hidden: false, offsetWidth: 0,
   classList: { toggle(c, on) { (on === undefined ? !cls.has(c) : on) ? cls.add(c) : cls.delete(c); }, add(c) { cls.add(c); }, remove(c) { cls.delete(c); }, contains: () => false, has: (c) => cls.has(c) },
+  // (attributes; "title" is the property, as in a real element)
+  setAttribute(k, v) { if (k === "title") this.title = String(v); else attrs[k] = String(v); },
+  removeAttribute(k) { if (k === "title") delete this.title; else delete attrs[k]; },
+  getAttribute(k) { return k === "title" ? (this.title === undefined ? null : this.title) : (k in attrs ? attrs[k] : null); },
   scrollTo() {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, remove() {}, focus() {}, contains(x) { return x === this; },
   closest: () => null }; };
 const els = { "#top": el(), "#view": el(), "#overlay": el(), "#toasts": { appendChild() {} } };
@@ -151,6 +155,7 @@ def test_the_dialog_says_what_it_reads_and_costs_and_sends_nothing_until_teach_m
     assert out["off"] == 2                                             # AI off: not even a preview
 
 
+LONG_TIP = "A small chat teaches this from zero, from only the pages and lecture minutes it points to"
 EVENTS = r"""
   // timers run when the test says (the mouseup's onSelect after the click, the pointer's rest on an item)
   const timers = []; let seq = 0;
@@ -180,6 +185,7 @@ def test_the_button_does_not_come_back_over_the_dialog_it_opened(tmp_path):
   fire("mouseup", { target: holder }); runTimers();
   const pop = popNow();
   out.shown = !!pop && !pop.hidden; out.pill = !pop.classList.has("dot"); out.at = [pop.style.left, pop.style.top];
+  out.tips = [pop.getAttribute("title"), pop.getAttribute("aria-description")];
   fire("mouseup", { target: pop });                          // pressing it: its mouseup, then the click…
   const opening = A["teach-pop"]();
   runTimers();                                                // …then the mouseup's onSelect, the words still selected
@@ -195,6 +201,7 @@ def test_the_button_does_not_come_back_over_the_dialog_it_opened(tmp_path):
   out.after = !pop.hidden;
 """)
     assert out["shown"] and out["pill"] and out["at"] == ["100px", "206px"]   # under the selection, with its words
+    assert out["tips"] == [LONG_TIP, None]                                  # its tooltip: the long sentence
     assert out["dialog"] and out["hidden"] and out["still"]
     assert out["after"]
 
@@ -222,6 +229,7 @@ def test_the_pointing_button_waits_and_sits_beside_the_item_not_over_its_words(t
   runTimers();
   const pop = popNow();
   out.dot = pop.classList.has("dot"); out.b1 = box(pop); out.label = pop.dataset.tip;
+  out.tips = [pop.getAttribute("title"), pop.getAttribute("aria-description")];
   fire("mouseover", { target: away });                         // on its way to the button…
   out.waits = !pop.hidden;
   fire("mouseover", { target: pop }); runTimers();             // …reached: it stays
@@ -235,6 +243,8 @@ def test_the_pointing_button_waits_and_sits_beside_the_item_not_over_its_words(t
   out.underDialog = pop.hidden;
 """)
     assert out["atOnce"] is False and out["dot"] and out["label"] == "Teach me this"
+    # review frontend-1: only its own label on hover, no native tooltip with another text; the long sentence is read out
+    assert out["tips"] == [None, LONG_TIP]
     overlaps = lambda a, b: a["left"] < b["right"] and b["left"] < a["right"] and a["top"] < b["bottom"] and b["top"] < a["bottom"]  # noqa: E731
     assert not overlaps(out["b1"], out["r1"]) and out["b1"]["left"] > out["r1"]["right"] and out["b1"]["top"] >= out["r1"]["top"]
     assert out["waits"] and out["stays"]
