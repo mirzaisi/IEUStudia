@@ -232,3 +232,25 @@ def test_a_dismissed_offer_stays_dismissed_for_that_course_only(tmp_path):
     assert not offer(lib, s, "b")["dismissed"]
     lib.set_meta(engine_fixes.DISMISSED_KEY, "not json")
     assert not offer(lib, s, "a")["dismissed"]
+
+
+def test_the_offer_is_queued_through_the_usual_queue_and_hidden_per_course(isolated_home):
+    from studia.api import Api
+    from studia.services import Services
+
+    api = Api(Services())
+    lib = api._s.lib
+    lib.upsert_courses([Course(id="a", title="2026-1 MATH 240 P 1", code="MATH 240", name="Probability", section="1")])
+    lib.merge_recordings("a", [_rec("a5", "a", 5), _rec("a12", "a", 12), _rec("a19", "a", 19)], first_sync=True)
+    for did in ("a5", "a12", "a19"):
+        _keep(lib, _transcript(did, READ_OUT))
+    asked = []
+    api._s.jobs.enqueue = lambda ids, batch=False: asked.append((list(ids), batch)) or len(ids)
+    api._s.jobs.active_ids = lambda: {"a19"}                   # in the queue already
+    api._push = lambda evt: None
+    api._s.jobs.queue_event = lambda: {}
+    got = api.redo_offer("a")
+    assert got["ok"] and got["lectures"] == ["a12", "a5"] and got["days"] == 2 and not got["dismissed"]
+    # as "Transcribe again" (the same queue: a failed new try keeps the transcript), after what is asked one by one
+    assert api.redo_start("a") == {"ok": True, "queued": 2} and asked == [(["a12", "a5"], True)]
+    assert api.redo_dismiss("a") == {"ok": True} and api.redo_offer("a")["dismissed"]

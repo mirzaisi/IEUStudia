@@ -134,8 +134,7 @@ def offer(lib: Any, settings: Any, course_id: str, busy: Any = (), gpu: bool = F
         verdict = mine.get(r.delivery_id)
         if verdict is False or (several and verdict is None):
             continue
-        t = store.load_transcript(r.delivery_id)
-        if t is None or not _matters(fix, t):
+        if not _matters(fix, r.delivery_id):
             continue
         picked.append(r)
     picked.sort(key=lambda r: r.start, reverse=True)
@@ -148,15 +147,25 @@ def offer(lib: Any, settings: Any, course_id: str, busy: Any = (), gpu: bool = F
             "audio_s": round(audio), "work_s": round(audio / speed(gpu, settings.model)), "dismissed": dismissed}
 
 
-_matter_cache: dict[tuple[str, str, str], bool] = {}      # (id, made at, fix) -> it matters there (a file read once)
+_matter_cache: dict[tuple[str, int, str], bool] = {}      # (file, its mtime, fix) -> it matters there (read once)
 _matter_lock = threading.Lock()
 
 
-def _matters(fix: Fix, t: Transcript) -> bool:
-    key = (t.delivery_id, t.created_at, fix.key)
+def _matters(fix: Fix, delivery_id: str) -> bool:
+    """The transcript is here and the fix can matter in it. Its file is read once per change, by itself (not kept
+    with the transcripts the app holds: a course page would push the day open out of them)."""
+    path = store.transcript_path(delivery_id)
+    try:
+        key = (str(path), path.stat().st_mtime_ns, fix.key)
+    except OSError:
+        return False                                  # no transcript here: nothing to keep, transcribe it instead
     with _matter_lock:
         if key in _matter_cache:
             return _matter_cache[key]
+    try:
+        t = Transcript.from_json(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return False
     got = bool(fix.matters(t))
     with _matter_lock:
         _matter_cache[key] = got

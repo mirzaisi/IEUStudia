@@ -290,9 +290,29 @@
     if (!r.ok) { toast(r.error, "error"); return false; }
     St.setCourses(r.courses); renderSidebar(); renderView();
     reloadSoon(cid);                                   // the weeks' lectures depend on it
+    if (S.view.name === "course" && S.view.courseId === cid) loadRedo(cid);     // (and the lectures offered again)
     return true;
   }
   St.setSection = (cid, sec) => setSection(cid, { my_section: sec, show_mode: "mine" });     // also the sync dialog's
+
+  // lectures transcribed before a fix of the speech engine that only transcribing again gives (engine_fixes.offer):
+  // asked when the course page opens, said once at its top until done or hidden
+  S.redo = {};               // by course: the offer, or null (none, or hidden for this course)
+  async function loadRedo(cid) {
+    const r = await call("redo_offer", cid);
+    if (!r.ok) return;                                 // (only an offer: nothing to say)
+    S.redo[cid] = r.dismissed || !r.lectures.length ? null : r;
+    const v = S.view;
+    if (v.name === "course" && v.courseId === cid) renderView();
+  }
+  function redoAsk(c) {
+    const r = S.redo[c.id];
+    if (!r) return "";
+    return `<div class="card section-ask redo-ask">${I("refresh")}<div class="grow"><b>${t.n(r.days, "{n} lecture was transcribed before a fix for read-out numbers.", "{n} lectures were transcribed before a fix for read-out numbers.")}</b>
+      <div class="dim">${t("Numbers read out in a row, like “0, 0, 0, 1”, could lose their repeats. Your marks, notes and chats stay, and if a new try fails, the old transcript is kept.")}</div></div>
+      <div class="sa-btns"><button class="btn sm" data-act="redo-start" data-id="${esc(c.id)}">${I("refresh", "sm")} ${t.n(r.days, "Transcribe it again (about {time})", "Transcribe them again (about {time})", { time: t.dur(r.work_s) })}</button>
+        <button class="btn sm ghost" data-act="redo-dismiss" data-id="${esc(c.id)}" title="${t("Don't offer this again for this course")}">${t("Hide")}</button></div></div>`;
+  }
 
   // ------------------------------------------------------------------ course page
   // what Home and the course page count as lectures: your section's class days (a 3-hour class is recorded in 3
@@ -356,7 +376,7 @@
     const gone = c.inactive ? `<div class="callout info">${I("info")}<div>${c.past ? t("This course is from an earlier term: IEULearn lists it under Past courses. Its transcripts, files, chats and plans stay here.") : t("This course is no longer on your IEULearn dashboard (dropped, or from an earlier term). Its transcripts, files, chats and plans stay here.")}</div></div>` : "";
     const sq = d && (tab === "weeks" || tab === "overview") ? St.sq.card(c) : "";      // Solvequill, the maker's other app
     const changed = St.svcNote ? St.svcNote(tab, c.id) : "";      // its part on IEULearn or Panopto changed (services.js)
-    return `<div class="view-inner">${courseHero(c, d)}${gone}${sectionAsk(c)}${tab === "alerts" ? "" : headsUpHTML(c, d)}${tabsHTML(c, d, tab)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
+    return `<div class="view-inner">${courseHero(c, d)}${gone}${sectionAsk(c)}${redoAsk(c)}${tab === "alerts" ? "" : headsUpHTML(c, d)}${tabsHTML(c, d, tab)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
   }
 
   // the files attached to the course's announcements (views.course_detail: a unit of their own in "general")
@@ -719,6 +739,7 @@
   St.onGo.course = (v) => {
     if (!v.tab && v.jumpWeek === undefined) { v.jumpWeek = "now"; St.after.course(v); }   // this week, not week 1
     if (!S.cd[v.courseId] || Date.now() - (loadedAt[v.courseId] || 0) > 20000) loadCourse(v.courseId);
+    loadRedo(v.courseId);
   };
   St.onGo.home = () => S.courses.forEach((c) => { if (!S.cd[c.id]) loadCourse(c.id, true); });
   St.after.course = (v) => {
@@ -891,6 +912,19 @@
     "heads-toggle": () => { S.headsOpen = !S.headsOpen; store("studia-heads", S.headsOpen ? "1" : "0"); renderView(); },
     "plan-ann": (el) => A["alert-open"](el),            // an assessment's announcement ("plan-open" opens a study plan)
     "set-section": (el) => setSection(el.dataset.id, { my_section: el.dataset.sec, show_mode: "mine" }),
+    "redo-start": async (el) => {
+      const cid = el.dataset.id;
+      const r = await call("redo_start", cid);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      S.redo[cid] = null; renderView();
+      toast(r.queued ? t.n(r.queued, "{n} recording added to the queue", "{n} recordings added to the queue") : t("These lectures are in the queue already."), "info");
+    },
+    "redo-dismiss": async (el) => {
+      const cid = el.dataset.id;
+      S.redo[cid] = null; renderView();
+      const r = await call("redo_dismiss", cid);
+      if (!r.ok) toast(r.error, "error");
+    },
     "export-calendar": async () => {
       const r = await call("export_calendar");
       if (!r.ok) { toast(r.error, "info"); return; }
