@@ -359,9 +359,13 @@ STOCK_NEAR_S = 1.0         # said there (a 12 s passage between two sentences of
 
 
 def stock_phrase(text: str) -> str:
-    """The text normalised when it is a stock phrase or filler words only ("thank you", "okay okay"), else ""."""
+    """The text normalised when it is a stock phrase or filler words only ("thank you", "okay okay"), else "". Numbers
+    are not ("One, two." in a read-out, "Two." as an answer): _WEAK_VOCAB has one to four only for the mic check, and
+    hallucination_score spares a passage that says numbers too. (No Turkish number word is in _WEAK_VOCAB.)"""
     n = _norm(text)
-    return n if n and (n in WEAK_HALLUCINATIONS or _only_filler(n)) else ""
+    if not n or _says_numbers(n.split(), "en"):
+        return ""
+    return n if (n in WEAK_HALLUCINATIONS or _only_filler(n)) else ""
 
 
 def made_up_lines(segments: Sequence) -> dict[int, bool]:

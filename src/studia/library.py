@@ -10,7 +10,7 @@ import re
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from .domain import Course, Recording, Transcript
 from .search import Index
@@ -648,15 +648,20 @@ class Library:
             self.index.lecture(t.delivery_id, t)
             self.db.commit()
 
-    def update_transcript_text(self, t: Transcript) -> None:
+    def update_transcript_text(self, t: Transcript, moved_marks: Optional[Mapping[float, float]] = None) -> None:
         """A transcript whose text changed without transcribing it again (engine_fixes): its words for the search and
-        its seconds per language; the rest of its row (when and with what it was made, its slides) stays."""
+        its seconds per language; the rest of its row (when and with what it was made, its slides) stays.
+        ``moved_marks``: {a paragraph's old start: its new one}; the student's marks there move with it (a mark sits
+        at its paragraph's start), unless one is there already (two paragraphs that became one: the other stays)."""
         with self._lock:
             self.db.execute("UPDATE transcripts SET language_seconds=? WHERE delivery_id=?",
                             (json.dumps(t.language_seconds), t.delivery_id))
             self.db.execute("DELETE FROM transcript_fts WHERE delivery_id=?", (t.delivery_id,))
             self.db.executemany("INSERT INTO transcript_fts(delivery_id, t, text) VALUES(?,?,?)",
                                 [(t.delivery_id, s.start, s.text) for s in t.segments])
+            for old, new in (moved_marks or {}).items():
+                self.db.execute("UPDATE OR IGNORE marks SET t=? WHERE delivery_id=? AND t=?",
+                                (round(float(new), 1), t.delivery_id, round(float(old), 1)))
             self.index.lecture(t.delivery_id, t)
             self.db.commit()
 

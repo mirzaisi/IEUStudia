@@ -14,6 +14,7 @@ Each fix (FIXES) says what it changed and how a transcript made before it gets i
 
 from __future__ import annotations
 
+import bisect
 import dataclasses as dc
 import json
 import logging
@@ -187,6 +188,25 @@ def dismiss(lib: Any, course_id: str) -> None:
 # ----------------------------------------------------------------------------------------------- "text": in the background
 DONE_KEY = "text_fixes"                # library meta: the newest "text" fix every transcript here has been given
 MARK = "text_fixes"                    # a transcript's meta: the newest "text" fix given to it (once is enough)
+PACKS_KEY = "text_fixes_packs"         # library meta: [course ids] whose study pack a text fix still has to write
+_packs_lock = threading.Lock()
+
+
+def packs_to_write(lib: Any) -> list[str]:
+    """The courses a lecture of which a text fix changed, whose study pack isn't written since (PACKS_KEY)."""
+    try:
+        got = json.loads(lib.get_meta(PACKS_KEY) or "[]")
+    except ValueError:
+        return []
+    return [str(c) for c in got] if isinstance(got, list) else []
+
+
+def _note_pack(lib: Any, course_id: str, pending: bool) -> None:
+    with _packs_lock:
+        ids = set(packs_to_write(lib))
+        new = ids | {course_id} if pending else ids - {course_id}
+        if new != ids:
+            lib.set_meta(PACKS_KEY, json.dumps(sorted(new)))
 
 
 def _text_fixes() -> list[Fix]:
@@ -211,10 +231,39 @@ def fix_text(t: Transcript) -> tuple[Optional[Transcript], list[Fix]]:
     return dc.replace(cur, meta={**(cur.meta or {}), MARK: _text_fixes()[-1].engine}), used
 
 
+def moved_starts(old: Any, new: Any) -> dict[float, float]:
+    """The paragraphs (the day page's, outputs.paragraphs) of passages ``old`` that start elsewhere in passages
+    ``new``: {old start: new start}, to 0.1 s as a mark keeps them (a mark shows on the paragraph starting at its
+    time). The new one is the paragraph that holds the old one's first passage still there: the one that covers the
+    old start's time, or, when the line that opened it went, the one its next words are in. A paragraph made only of
+    lines taken out has none."""
+    from .outputs.paragraphs import build_paragraphs
+
+    after = build_paragraphs(new)
+    now = {round(q.start, 1) for q in after}
+    kept = sorted(s.start for s in new if (s.text or "").strip())
+    out: dict[float, float] = {}
+    for p in build_paragraphs(old):
+        at = round(p.start, 1)
+        if at in now:
+            continue
+        k = bisect.bisect_left(kept, p.start - 1e-6)
+        if k == len(kept) or kept[k] > p.end + 1e-6:
+            continue                                  # none of its passages is left
+        first = kept[k]
+        to = next((q for q in after if q.start - 1e-6 <= first <= q.end + 1e-6), None)
+        if to is not None:
+            out[at] = round(to.start, 1)
+    return out
+
+
 def clean_saved(lib: Any, delivery_id: str) -> bool:
     """One saved transcript gets the "text" fixes it doesn't have: the old file kept first (in the newest fix's
-    backup folder, once), the new one written whole or not at all, then its words for the search and its seconds per
-    language in the library. True when it changed."""
+    backup folder, once), its course noted for a new study pack (PACKS_KEY), its words for the search, its seconds
+    per language and the student's marks on a paragraph that now starts elsewhere (moved_starts) in the library, then
+    the new file, written whole or not at all and marked as fixed. In that order: cut off anywhere (the app ends, the
+    library is locked), the file isn't marked yet and the next start does it all again (each step gives the same
+    result twice). True when it changed."""
     path = store.transcript_path(delivery_id)
     if not path.is_file():
         return False
@@ -231,8 +280,11 @@ def clean_saved(lib: Any, delivery_id: str) -> bool:
         tmp = keep.with_name(keep.name + ".tmp")
         shutil.copyfile(path, tmp)
         tmp.replace(keep)
+    rec = lib.get_recording(delivery_id)
+    if rec is not None:
+        _note_pack(lib, rec.course_id, True)
+    lib.update_transcript_text(fixed, moved_marks=moved_starts(t.segments, fixed.segments))
     store.save_transcript(fixed)
-    lib.update_transcript_text(fixed)
     log.info("Transcript %s fixed (%s): %d passages, %d before", delivery_id, ", ".join(f.key for f in used),
              len(fixed.segments), len(t.segments))
     return True
@@ -241,8 +293,10 @@ def clean_saved(lib: Any, delivery_id: str) -> bool:
 class TextFixes:
     """Gives the transcripts made before a "text" fix that fix, one after the other, in the background: after the
     app has started, in a thread below normal priority, waiting while a lecture is transcribed. Each changed lecture's
-    files (its day's Markdown and subtitles, its course's study pack) are written again. Once every transcript has
-    them, the library says so (DONE_KEY) and later starts look no further."""
+    files (its day's Markdown and subtitles, its course's study pack) are written again: its day's at once, its
+    course's pack once, at the end of the run, also one the app's closing cut short (PACKS_KEY keeps the courses
+    left for the next start). Once every transcript has them, the library says so (DONE_KEY) and later starts look no
+    further."""
 
     START_S = 120.0            # after the app starts
     PACE_S = 0.5               # between two lectures
@@ -256,7 +310,7 @@ class TextFixes:
 
     def needed(self) -> bool:
         last = _text_fixes()[-1].engine if _text_fixes() else ""
-        return bool(last) and self.svc.lib.get_meta(DONE_KEY) != last
+        return bool(last) and (self.svc.lib.get_meta(DONE_KEY) != last or bool(packs_to_write(self.svc.lib)))
 
     def start(self, delay: Optional[float] = None) -> None:
         if self._thread is not None or not self.needed():
@@ -301,32 +355,46 @@ class TextFixes:
 
     def run(self) -> int:
         """Every transcript that needs it (the thread's work; also called directly). How many changed."""
-        courses: set[str] = set()
         failed = 0
-        for did in self.todo():
-            if not self._wait_quiet():
-                return len(self.changed)
-            try:
-                if not clean_saved(self.svc.lib, did):
+        try:
+            for did in self.todo():
+                if not self._wait_quiet():
+                    return len(self.changed)
+                try:
+                    if not clean_saved(self.svc.lib, did):
+                        continue
+                except Exception:  # noqa: BLE001 - one transcript never stops the others (tried again next start)
+                    log.warning("Fixing the text of %s failed", did, exc_info=True)
+                    failed += 1
                     continue
-            except Exception:  # noqa: BLE001 - one transcript never stops the others (tried again next start)
-                log.warning("Fixing the text of %s failed", did, exc_info=True)
-                failed += 1
-                continue
-            self.changed.append(did)
-            rec = self.svc.lib.get_recording(did)
-            if rec is not None:
-                courses.add(rec.course_id)
-                self._write(lambda: self.svc.write_outputs(did, pack=False))
-                self._tell(did, rec.day_key)
-            self._stop.wait(self.PACE_S)
-        for cid in sorted(courses):
-            self._write(lambda: self.svc.write_course_pack(cid))
+                self.changed.append(did)
+                rec = self.svc.lib.get_recording(did)
+                if rec is not None:
+                    self._write(lambda: self.svc.write_outputs(did, pack=False))
+                    self._tell(did, rec.day_key)
+                self._stop.wait(self.PACE_S)
+        finally:
+            self._write_packs()
         if not failed and not self._stop.is_set():
             self.svc.lib.set_meta(DONE_KEY, _text_fixes()[-1].engine)
         log.info("Text fixes: %d earlier transcripts changed%s", len(self.changed),
                  f", {failed} failed" if failed else "")
         return len(self.changed)
+
+    def _write_packs(self) -> None:
+        """The study pack of each course noted (PACKS_KEY): this run's, and those an earlier run cut short left. Each
+        is taken off the list once written (or once its writing failed: written with the next change, as a day's)."""
+        try:
+            cids = packs_to_write(self.svc.lib)
+        except Exception:  # noqa: BLE001 - the next start
+            log.warning("The study packs to write after a text fix are unknown", exc_info=True)
+            return
+        for cid in cids:
+            self._write(lambda: self.svc.write_course_pack(cid))
+            try:
+                _note_pack(self.svc.lib, cid, False)
+            except Exception:  # noqa: BLE001 - written again at the next start: no harm
+                log.warning("Noting the study pack of %s as written failed", cid, exc_info=True)
 
     @staticmethod
     def _write(fn: Callable[[], Any]) -> None:

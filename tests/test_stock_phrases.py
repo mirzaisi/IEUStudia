@@ -7,7 +7,8 @@ import numpy as np
 
 from studia.domain import Segment
 from studia.engine import transcriber as tr
-from studia.engine.core import SR, UNCLEAR, Decoded, Unit, compression_ratio, made_up_lines, without_made_up_lines
+from studia.engine.core import (SR, UNCLEAR, Decoded, Unit, compression_ratio, made_up_lines, stock_phrase,
+                                without_made_up_lines)
 
 from test_engine_pipeline import FakeDecoder
 
@@ -72,6 +73,21 @@ def test_turkish_evet_runs_go_and_a_single_evet_stays():
     assert texts(out) == texts(tr_lecture + tail) and len(gone) == 3
     two = tr_lecture + run[:2] + tail                                                   # two in a row: kept
     assert without_made_up_lines(two, "tr")[0] == two
+
+
+def test_numbers_said_are_never_a_stock_phrase():
+    """"one two three (four)" is a mic check, so its words are filler words; said as an answer or in a read-out they
+    are numbers, and stay as they were said, however long."""
+    answer = [seg(0.0, 5.0, "How many solutions does it have?"), seg(5.5, 8.5, "Two."),       # 3 s: an answer
+              seg(8.9, 14.0, "Right, two solutions.")]
+    assert without_made_up_lines(answer, "en") == (answer, [])
+    read_out = [seg(0.0, 5.0, "So the vector is 3, 4, 5, 6"), seg(5.9, 10.8, "One, two."),       # 4.9 s, inside
+                seg(11.5, 16.0, "and then 7, 8 and 9.")]
+    assert without_made_up_lines(read_out, "en") == (read_out, [])
+    counted = [seg(0.0, 6.0, "One, two, three, four."), seg(6.5, 9.0, "One."), seg(10.0, 16.0, "Let's count again.")]
+    assert made_up_lines(counted) == {}
+    assert stock_phrase("One, two, three.") == stock_phrase("Okay, one.") == ""
+    assert stock_phrase("Thank you.") == "thank you"                  # (a stock phrase still is one)
 
 
 def test_a_long_evet_over_noise_goes():
