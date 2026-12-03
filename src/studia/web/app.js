@@ -989,7 +989,7 @@
   const CITE_FILLER = /^(?:[\s,;·–-]|and|at|ve|&amp;)*$/;
   function citeBtn(l, p, ts, ts2) {
     const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
-    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
+    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
   }
   function citeGroup(content, hold) {
     let l = "", p = "", last = 0, out = "", n = 0, located = false, m;

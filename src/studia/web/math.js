@@ -7,7 +7,10 @@
  * StudiaMath.renderMath(el) (also Studia.renderMath in the app) draws the formulas in an element's text, not inside
  * code, pre, inputs or formulas already drawn. A page of its own, such as a document to print, loads
  * vendor/katex/katex.min.css, vendor/katex/katex.min.js (and contrib/mhchem.min.js for \ce) and this file, then calls
- * StudiaMath.renderMath(document.body). */
+ * StudiaMath.renderMath(document.body).
+ *
+ * Copying text with formulas in it (here and in such a page) gives each formula as its TeX in dollars and each
+ * reference button as the reference it was written as ([L1 P4 09:36]): pasted into a chat, it is read as meant. */
 (function (root) {
   "use strict";
   // common commands of LaTeX packages KaTeX doesn't have (amssymb's \C, siunitx's units, \eqref): close enough
@@ -154,7 +157,85 @@
     return count;
   }
 
-  const api = { renderMath, tex, html, text, split, settled };
+  // ---- copying: each formula as its TeX ($…$, $$…$$ for a displayed one) from KaTeX's annotation, a reference button
+  // (a lecture moment, a page) as the reference it was written as ("[L1 P4 09:36]", its data-cite), the rest as text
+  // with its lines; the HTML is kept. (The idea of KaTeX's copy-tex, MIT; it copied a formula's MathML and HTML text
+  // both, so "b=n+l-1" came out as "b\nb, nodes \nn\nn: b=n+l−1".)
+  const BLOCK = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE",
+    "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "DETAILS", "SUMMARY", "DT", "DD", "FIGURE", "FIGCAPTION"]);
+  const has = (n, c) => !!(n && n.classList && n.classList.contains(c));
+  /** The text of a copied piece (a selection's fragment, an element): formulas as $TeX$, references as [ref]. */
+  function copyText(node) {
+    const out = [];
+    const walk = (n, display, pre) => {
+      if (n.nodeType === 3) { out.push(pre ? n.nodeValue : n.nodeValue.replace(/\s+/g, " ")); return; }
+      if (n.nodeType !== 1 && n.nodeType !== 11) return;
+      const name = String(n.nodeName || "").toUpperCase();
+      if (n.nodeType === 1) {
+        if (name === "BR") { out.push("\n"); return; }
+        if (name === "SCRIPT" || name === "STYLE" || name === "SVG") return;
+        const ref = n.getAttribute && n.getAttribute("data-cite");
+        if (ref) { out.push(`[${ref}]`); return; }
+        if (has(n, "katex")) {
+          const a = n.querySelector && n.querySelector("annotation");
+          if (a) {
+            const src = String(a.textContent || "").trim(), m = n.querySelector("math");
+            const shown = display || has(n.parentNode, "katex-display") || !!(m && m.getAttribute && m.getAttribute("display") === "block");
+            out.push(shown ? `$$${src}$$` : `$${src}$`);
+            return;
+          }
+        }
+        if (has(n, "katex-display")) display = true;
+      }
+      // a block starts and ends a line (a paragraph or a heading: with an empty line, as the browser copies them)
+      const gap = n.nodeType !== 1 || !BLOCK.has(name) ? 0 : /^(P|H\d)$/.test(name) ? 2 : 1;
+      if (gap) out.push(gap);
+      for (const c of Array.from(n.childNodes || [])) walk(c, display, pre || name === "PRE");
+      if (gap) out.push(gap);
+      else if (name === "TD" || name === "TH") out.push("\t");
+    };
+    walk(node, false, false);
+    let s = "", gap = 0;                 // breaks next to each other: the biggest of them, none at either end
+    for (const x of out) {
+      if (typeof x === "number") { gap = Math.max(gap, x); continue; }
+      if (gap && !x.trim()) continue;                       // (the spaces between two blocks)
+      if (gap && s) s += "\n".repeat(gap);
+      gap = 0; s += x;
+    }
+    return s.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/ {2,}/g, " ").trim();
+  }
+  const outer = (n, c) => { for (let e = n && (n.nodeType === 1 ? n : n.parentNode); e; e = e.parentNode) if (has(e, c)) return e; return null; };
+  /** The selection as copied (``copyText``): a formula it starts or ends in, whole. "" when nothing is selected. */
+  function selectionText(doc) {
+    const d = doc || root.document;
+    const sel = d && (d.getSelection ? d.getSelection() : root.getSelection && root.getSelection());
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+    return copyText(whole(sel.getRangeAt(0)).cloneContents());
+  }
+  function whole(range) {
+    const r = range.cloneRange ? range.cloneRange() : range;
+    const a = outer(r.startContainer, "katex"), b = outer(r.endContainer, "katex");
+    if (a && r.setStartBefore) r.setStartBefore(a);
+    if (b && r.setEndAfter) r.setEndAfter(b);
+    return r;
+  }
+  function onCopy(e) {
+    const d = (e && e.target && e.target.ownerDocument) || root.document;
+    const sel = d.getSelection ? d.getSelection() : root.getSelection && root.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
+    const frag = whole(sel.getRangeAt(0)).cloneContents();
+    if (!frag.querySelector || !frag.querySelector(".katex, [data-cite]")) return;      // nothing to change: as usual
+    const html = Array.from(frag.childNodes || []).map((n) => (n.nodeType === 3 ? esc(n.nodeValue) : n.outerHTML || "")).join("");
+    e.clipboardData.setData("text/html", html);
+    e.clipboardData.setData("text/plain", copyText(frag));
+    e.preventDefault();
+  }
+  if (root.document && typeof root.document.addEventListener === "function" && !root.__studiaCopy) {
+    root.__studiaCopy = true;
+    root.document.addEventListener("copy", onCopy);
+  }
+
+  const api = { renderMath, tex, html, text, split, settled, copyText, selectionText, onCopy };
   root.StudiaMath = api;
   if (root.Studia) root.Studia.renderMath = renderMath;
   if (typeof module === "object" && module.exports) module.exports = api;
