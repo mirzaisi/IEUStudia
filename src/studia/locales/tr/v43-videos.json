@@ -22,6 +22,8 @@
   "from {time}": "{time} anından",
   "Open on YouTube": "YouTube'da aç",
   "Open on YouTube at this line": "YouTube'da bu satırdan aç",
+  "Open on YouTube at this chapter": "YouTube'da bu bölümden aç",
+  "Its chapter “{title}”": "Videonun “{title}” bölümü",
   "Its captions don't name the topic: it opens at the start.": "Altyazılarında konunun adı geçmiyor: baştan açılır.",
   "No good video found for this topic.": "Bu konu için iyi bir video bulunamadı.",
   "Search on YouTube": "YouTube'da ara",

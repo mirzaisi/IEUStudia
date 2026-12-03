@@ -66,7 +66,8 @@ Progress = Callable[[str, int, int], None]      # (stage "search" | "inspect", d
 _MATH = re.compile(r"\\\((.*?)\\\)|\\\[(.*?)\\\]|\$\$(.*?)\$\$|\$(.*?)\$", re.S)
 _FORMULA = re.compile(r"[=<>≤≥≈∑Σ∫√±×÷→↔∞∂∆Δ/^_|]|\d")
 _STOPWORDS = frozenset("a an the of and or to in on for with via by from as at its their into using use vs versus "
-                       "how what why when is are be".split())
+                       "how what why when is are be "
+                       "ve veya ile için bir bu da de ki ya ne nasıl gibi göre".split())    # (Turkish ones too)
 # a syllabus fragment made only of these is not a topic to learn (an exam, a review week, a meeting…)
 NOT_TOPICS = frozenset("""introduction intro midterm midterms mid-term final finals exam exams examination quiz quizzes
 review reviews revision recap summary overview semester term week weeks meeting meetings team supervisor supervisors
@@ -356,6 +357,11 @@ def judge(info: videos.VideoInfo, tp: dict[str, Any], lang: str, langs: tuple[st
         score -= LOW_VIEWS_PENALTY
     found, end = (wins[0]["start"], wins[0]["end"]) if wins else (0.0, 0.0)
     line = videos.best_line(info, tp["terms"], found, end) if wins else None
+    chapter = ""
+    if wins and not line:      # the part is a chapter named after the topic, its captions not saying the words
+        ch = max((c for c in info.chapters if c.start <= found + 1), key=lambda c: c.start, default=None)
+        if ch is not None:
+            line, chapter = {"start": ch.start, "text": ch.title}, ch.title
     start = found if wins and info.duration_s > SHORT_S else 0.0      # a short video is watched from its start
     return {"video": info.id, "title": info.title, "channel": info.channel, "channel_id": info.channel_id,
             "duration_s": info.duration_s, "view_count": info.view_count, "like_count": info.like_count,
@@ -363,7 +369,7 @@ def judge(info: videos.VideoInfo, tp: dict[str, Any], lang: str, langs: tuple[st
             "start": round(start, 1), "end": round(end, 1) if start else 0.0,
             "url": videos.watch_url(info.id, max(0.0, start - LEAD_S) if start else None),
             "line": line["text"] if line else "", "line_at": line["start"] if line else None,
-            "line_url": videos.watch_url(info.id, max(0.0, line["start"] - 1)) if line else "",
+            "line_url": videos.watch_url(info.id, max(0.0, line["start"] - 1)) if line else "", "chapter": chapter,
             "score": round(score, 3), "long": info.duration_s > LONG_S}
 
 

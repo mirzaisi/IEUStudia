@@ -40,6 +40,8 @@ def test_a_turkish_subject_splits_at_ve():
     assert qv.split_subject("Bağımsızlık, güvenilirlik ve Bayes teoremi", "ve") == ["Bağımsızlık", "güvenilirlik",
                                                                                      "Bayes teoremi"]
     assert qv.split_subject("Özdeğerler ve özvektörler", "ve") == ["Özdeğerler ve özvektörler"]   # one topic
+    # "ve" ("and") is no word to find in captions ("we've" reads as "we ve")
+    assert qv.content_words("Özdeğerler ve özvektörler") == ["Özdeğerler", "özvektörler"]
 
 
 @pytest.mark.parametrize("name, context", [
@@ -254,6 +256,15 @@ def test_a_long_lecture_needs_a_part_about_the_topic(youtube):
     assert qv.judge(info("short000001", "Circuits", minutes=8), tp, "en", ("en",))["line"] == ""
 
 
+def test_a_part_found_by_its_chapter_s_title_shows_the_chapter(youtube):
+    tp = qv._topic("Switched RL circuits", "Switched RL circuits", "sheet", [7])
+    v = info("chapter0001", "Circuits", minutes=20)                       # the captions never say the words
+    v.chapters = [videos.Chapter(0.0, 300.0, "Intro"), videos.Chapter(300.0, 900.0, "Switched RL circuits")]
+    card = qv.judge(v, tp, "en", ("en",))
+    assert card["start"] == 300.0 and card["url"].endswith("&t=297s")
+    assert card["chapter"] == "Switched RL circuits" and card["line_at"] == 300.0
+
+
 def test_a_blocked_channel_never_gets_a_card(youtube):
     bad = "UC" + "b" * 22
     ytprefs.set_channel({"id": bad, "name": "Clickbait Tutors"}, "block")
@@ -333,6 +344,11 @@ def test_best_line_is_the_caption_line_that_names_the_terms_most():
     assert line["text"].endswith(v.cues[13].text)
     assert videos.best_line(v, ["eigenvalue"]) is None
     assert videos.best_line(v, ["Bayes"], 100, 200) is None
+    # a phrase split over two lines is found as windows() finds it, and both lines are shown
+    v.cues[30], v.cues[31] = Cue(150.0, 155.0, "and now the characteristic"), Cue(155.0, 160.0, "equation of the matrix")
+    line = videos.best_line(v, ["characteristic equation"], 100, 200, limit=50)   # (a long line alone gets no next one)
+    assert line == {"start": 150.0, "text": "and now the characteristic equation of the matrix"}
+    assert videos.windows(v, ["characteristic equation"])[0]["start"] == 150.0
 
 
 def test_the_chat_is_told_to_put_topics_in_its_video_button():

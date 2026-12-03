@@ -85,7 +85,8 @@
       <button class="pl-thumb" data-act="url" data-url="${esc(it.url)}" title="${esc(it.start > 0 ? t("Open on YouTube at {time}", { time: clock(Math.max(0, it.start - 3)) }) : t("Open on YouTube"))}"><img src="https://i.ytimg.com/vi/${encodeURIComponent(it.video)}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="len">${esc(at)}</span></button>
       <div class="qv-info"><div class="qv-title"><button class="link" data-act="url" data-url="${esc(it.url)}">${esc(it.title)}</button>${St.yt ? St.yt.menu(it) : ""}</div>
         <div class="pl-it-meta">${St.yt ? St.yt.channel(it) : esc(it.channel)}${stats ? ` · <span class="yt-stats">${stats}</span>` : ""}</div>
-        ${it.line ? `<div class="qv-line">${I("play", "xs")}<button class="pl-seg" data-act="url" data-url="${esc(it.line_url || it.url)}" title="${esc(t("Open on YouTube at this line"))}">${clock(it.line_at)}</button><span>“${esc(it.line)}”</span></div>`
+        ${it.chapter ? `<div class="qv-line">${I("play", "xs")}<button class="pl-seg" data-act="url" data-url="${esc(it.line_url || it.url)}" title="${esc(t("Open on YouTube at this chapter"))}">${clock(it.line_at)}</button><span>${t.html("Its chapter “{title}”", { title: it.chapter })}</span></div>`
+          : it.line ? `<div class="qv-line">${I("play", "xs")}<button class="pl-seg" data-act="url" data-url="${esc(it.line_url || it.url)}" title="${esc(t("Open on YouTube at this line"))}">${clock(it.line_at)}</button><span>“${esc(it.line)}”</span></div>`
           : `<div class="qv-line dim">${I("info", "xs")}<span>${t("Its captions don't name the topic: it opens at the start.")}</span></div>`}</div></div>`;
   }
   function resultHTML(q) {

@@ -215,3 +215,18 @@ def test_the_course_top_button_picks_weeks(tmp_path):
     assert 'data-no="8"' not in pick                                 # the midterm week: nothing to search
     assert 'class="pk-wk on now" data-act="qv-wk" data-no="7"' in pick      # this week, picked
     assert out["asked"] == [["c1", [6, 7], None, None]]
+
+
+@node
+def test_a_part_found_by_its_chapter_s_title_says_so(tmp_path):
+    out = run(tmp_path, """
+  const card = { ...CARD("Chap0000001", "3 x 3 eigenvalues and eigenvectors", 45.5, "Finding eigenvalues"), line_at: 41,
+    line_url: "https://www.youtube.com/watch?v=Chap0000001&t=40s", chapter: "Finding eigenvalues" };
+  const result = { ...RESULT, topics: [{ ...RESULT.topics[0], cards: [card] }] };
+  spy("quick_videos_plan", { ok: true, quick: PLAN({ result }) });
+  await St.qv.open("c1", { weeks: [7] });
+  out.html = overlay(); out.text = text(overlay());
+""")
+    assert "Its chapter “Finding eigenvalues”" in out["text"] and "0:41" in out["text"]
+    assert 'data-url="https://www.youtube.com/watch?v=Chap0000001&amp;t=40s"' in out["html"]
+    assert "opens at the start" not in out["text"]
