@@ -164,11 +164,12 @@
   const BLOCK = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE",
     "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "DETAILS", "SUMMARY", "DT", "DD", "FIGURE", "FIGCAPTION"]);
   const has = (n, c) => !!(n && n.classList && n.classList.contains(c));
-  /** The text of a copied piece (a selection's fragment, an element): formulas as $TeX$, references as [ref]. */
+  /** The text of a copied piece (a selection's fragment, an element): formulas as $TeX$, references as [ref]; a code
+   * block's text (<pre>) exactly as it is, its indentation and spaces kept. */
   function copyText(node) {
     const out = [];
     const walk = (n, display, pre) => {
-      if (n.nodeType === 3) { out.push(pre ? n.nodeValue : n.nodeValue.replace(/\s+/g, " ")); return; }
+      if (n.nodeType === 3) { out.push(pre ? { pre: n.nodeValue } : n.nodeValue.replace(/\s+/g, " ")); return; }
       if (n.nodeType !== 1 && n.nodeType !== 11) return;
       const name = String(n.nodeName || "").toUpperCase();
       if (n.nodeType === 1) {
@@ -191,18 +192,29 @@
       const gap = n.nodeType !== 1 || !BLOCK.has(name) ? 0 : /^(P|H\d)$/.test(name) ? 2 : 1;
       if (gap) out.push(gap);
       for (const c of Array.from(n.childNodes || [])) walk(c, display, pre || name === "PRE");
+      if (name === "PRE" && !pre) {        // (a code block's own last line break: the block's break stands for it)
+        for (let k = out.length - 1; k >= 0 && typeof out[k] === "object"; k--) {
+          out[k].pre = out[k].pre.replace(/\n+$/, "");
+          if (out[k].pre) break;
+        }
+      }
       if (gap) out.push(gap);
       else if (name === "TD" || name === "TH") out.push("\t");
     };
     walk(node, false, false);
-    let s = "", gap = 0;                 // breaks next to each other: the biggest of them, none at either end
+    // breaks next to each other: the biggest of them, none at either end. A code block's text goes in as a mark the
+    // tidying of spaces and line ends doesn't touch, and comes back as it was after it
+    let s = "", gap = 0;
+    const kept = [];
     for (const x of out) {
       if (typeof x === "number") { gap = Math.max(gap, x); continue; }
-      if (gap && !x.trim()) continue;                       // (the spaces between two blocks)
+      const code = typeof x === "object";
+      if (code ? !x.pre : gap && !x.trim()) continue;       // (the spaces between two blocks)
       if (gap && s) s += "\n".repeat(gap);
-      gap = 0; s += x;
+      gap = 0;
+      if (code) { s += `${kept.length}`; kept.push(x.pre); } else s += x;
     }
-    return s.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/ {2,}/g, " ").trim();
+    return s.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/ {2,}/g, " ").trim().replace(/(\d+)/g, (m, i) => kept[+i]);
   }
   const outer = (n, c) => { for (let e = n && (n.nodeType === 1 ? n : n.parentNode); e; e = e.parentNode) if (has(e, c)) return e; return null; };
   /** The selection as copied (``copyText``): a formula it starts or ends in, whole. "" when nothing is selected. */
