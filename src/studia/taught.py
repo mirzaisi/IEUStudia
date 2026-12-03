@@ -575,7 +575,7 @@ def _scope_weeks(d: dict[str, Any], e: dict[str, Any], s: dict[str, Any], days: 
         last = page["week"] if page else said_in
     if not last:
         return [], None
-    first = 1 if s.get("from_start") else min(e.get("weeks") or [last])
+    first = 1 if s.get("from_start") else int(s.get("first") or 0) or min(e.get("weeks") or [last])   # ("weeks 3 to 6")
     return (list(range(first, last + 1)) if first <= last else []), page
 
 

@@ -469,6 +469,24 @@ SCOPES = [
     ("Final 7. haftaya kadar olan konuları kapsar.", "week", 7, False),
     ("Ara sınav ilk haftadan 6. haftanın sonuna kadar.", "week", 6, True),
     ("Sınav baştan bugüne kadar olan konulardan.", "upto", 0, True),
+    # the midterm called "vize", "-ten/-tan", ordinals, "ilk 6 hafta"
+    ("Vize bugüne kadar olan konulardan olacak.", "upto", 0, False),
+    ("Vizede bugüne kadar işlediğimiz her şey var.", "upto", 0, False),
+    ("Quiz bugünkü dersten olacak.", "only", 0, False),
+    ("Kısa sınav bugün anlattığım konulardan.", "only", 0, False),
+    ("Vize 6. hafta dahil.", "week", 6, False),
+    ("Vize altıncı haftaya kadar.", "week", 6, False),
+    ("Vizeye ilk 6 haftanın konuları dahil.", "week", 6, True),
+    ("Sınav bu haftanın sonuna kadar olan konulardan.", "upto", 0, False),
+    # "the first six weeks", "weeks 1 to 6"; a negation after the cue in English is no negation of it
+    ("The midterm covers the first six weeks.", "week", 6, True),
+    ("The midterm will cover weeks 1 to 6.", "week", 6, True),
+    ("For the midterm, from week one to week six.", "week", 6, True),
+    ("The quiz covers weeks 3 to 5.", "week", 5, False),
+    ("We will cover up to week 6 in the midterm, maybe not all of week 6.", "week", 6, False),
+    ("You are responsible for everything up to today in the midterm.", "upto", 0, False),
+    # "from the beginning" in the sentence before, about something else: not from week 1
+    ("Let me solve this again from the beginning. For the quiz, study everything up to today.", "upto", 0, False),
 ]
 
 
@@ -488,9 +506,56 @@ def test_a_scope_said_in_class_is_heard_in_english_and_turkish(text, rel, week, 
     "Bugüne kadar çok konu işledik.",
     "Today's lecture is about friction.",
     "Read week 6 before the lab.",
+    # progress told in the past, with the exam named only after it
+    "Up to now we have covered first order circuits. The quiz is next week.",
+    "Until now we have studied Fourier series. This will be important in the final.",
+    "Up to now we studied resistors only.",
+    "Bugüne kadar gördüğümüz örnekler kolaydı, vizede daha zor sorular çıkacak.",
+    "Bugüne kadar çalıştığımız örnekler çok basitti. Vizede daha zor sorular olacak.",
+    # said with a negation
+    "The quiz will not include today's topics.",
+    "Bu derse kadar olan konular sınava dahil değil.",
+    "There is no quiz until week 4.",
+    "We will not have the midterm until week eight.",
+    "The midterm does not include this week.",
+    "Bugünkü konular dahil değil, vizede sorumlu değilsiniz.",
+    "The quiz won't cover anything until week 5.",
+    # "2 haftaya kadar" is "within two weeks"; other things done "until today"
+    "Sınav sonuçları 2 haftaya kadar açıklanır.",
+    "Sınav kağıtlarını 2 haftaya kadar okurum.",
+    "Bugüne kadar ödevlerinizi teslim edin, sınav haftası yoğun olacak.",
+    "I will be in my office until today evening, ask me about the exam.",
+    "Through today's example we will see a typical exam question.",
+    "I will post the homework solutions until this week ends; the quiz is on Friday.",
 ])
 def test_talk_about_the_class_itself_is_no_scope(text):
     assert alerts.scope_cue(text) is None
+
+
+def test_only_todays_topics_is_a_quizs_scope_never_a_midterms_or_the_finals(lib):
+    rec = _lecture(lib, "r1", dt.datetime(2026, 10, 7, 9, 0), 100, _shown("w3", 1, 2))
+    t = Transcript(delivery_id="r1", segments=[
+        Segment(0, 8, "You will see a question from today's lecture in the final exam.", "en", 0.9),
+        Segment(600, 610, "One of the midterm questions will be on today's topic.", "en", 0.9),
+        Segment(1200, 1210, "The quiz next week will be on today's topics.", "en", 0.9),
+    ], duration_s=6000, speech_s=30, language_seconds={"en": 30}, model="m", device="cpu", engine_version="t",
+        created_at="2026-10-07T12:00:00")
+    lib.save_transcript(t, store.save_transcript(t))
+    found = alerts._find([rec], {"r1"}, [])
+    assert [(s["kind"], s["rel"], s["ts"]) for s in found["scopes"]] == [("quiz", "only", "20:00")]
+
+
+def test_weeks_said_from_one_to_another_start_at_the_first_said(lib):
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    cue = alerts.scope_cue("The midterm covers weeks 2 to 3.")
+    assert (cue["rel"], cue["first"], cue["week"], cue["from_start"]) == ("week", 2, 3, False)
+    d["alerts"] = {**d["alerts"], "scopes": [{**cue, "kind": "midterm", "text": "The midterm covers weeks 2 to 3.",
+                                              "hl": cue["span"], "day_key": "c|2026-09-30|lecture", "part": 1,
+                                              "t": 600.0, "ts": "10:00", "date": "2026-09-30T09:10"}]}
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["spoken"][0]["weeks"] == [2, 3]
 
 
 def test_the_heads_up_keeps_the_scopes_with_their_moment(lib):
