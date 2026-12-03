@@ -73,7 +73,17 @@ NOT_TOPICS = frozenset("""introduction intro midterm midterms mid-term final fin
 review reviews revision recap summary overview semester term week weeks meeting meetings team supervisor supervisors
 presentation presentations project projects analysis elaboration holiday break close course general information
 discussion session sessions plan plans preparation examples applications basics basic part continued
-""".split())
+ara sınav sınavı sınavlar vize final bütünleme kısa tekrar genel gözden geçirilmesi dönem dönemin tatil bayram
+bayramı hafta haftası sunum sunumları proje projesi ders derse dersin giriş tanıtım tanıtımı
+""".split())                   # (the Turkish ones for a syllabus in Turkish only: "Ara Sınav", "Dönemin gözden geçirilmesi")
+
+
+def _fold(word: str) -> str:
+    """A word to compare with NOT_TOPICS: "SINAVI", "Sınavı" and "sınavı" alike (casefold alone makes "I" an "i")."""
+    return word.replace("İ", "i").casefold().replace("ı", "i")
+
+
+_NOT_TOPICS = frozenset(_fold(w) for w in NOT_TOPICS)
 _NOISE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\b(?:team\s+)?meetings?\s+with\s+(?:the\s+|your\s+)?supervisors?\b", re.I)
 _LEAD = re.compile(r"^(?:(?:and|or|the|a|an|ve|ile)\s+|introduction\s+(?:to|of)\s+|intro\s+to\s+)+", re.I)
 
@@ -125,8 +135,8 @@ def _clean_fragment(text: str) -> str:
     s = " ".join(str(text or "").split()).strip(" .:;,-–—")
     for _ in range(3):
         s = _LEAD.sub("", s).strip(" .:;,-–—")
-    words = [w.casefold().strip(".-'’") for w in content_words(s)]
-    if not words or all(w in NOT_TOPICS for w in words) or not re.search(r"[^\W\d_]{2}", s):
+    words = [_fold(w).strip(".-'’") for w in content_words(s)]
+    if not words or all(w in _NOT_TOPICS for w in words) or not re.search(r"[^\W\d_]{2}", s):
         return ""
     return " ".join(s.split()[:10])
 
@@ -230,13 +240,18 @@ def sheet_topics(lib: Any, course_id: str) -> list[dict[str, Any]]:
 
 
 def syllabus_topics(week: dict[str, Any], context_en: str, context_tr: str) -> list[dict[str, Any]]:
-    """A week's topics from its syllabus subject (English; the Turkish one alone when there is no English)."""
+    """A week's topics from its syllabus subject (English; the Turkish one alone when there is no English line: an
+    English line left with no topic, "Midterm Exam" or "Semester review", leaves the week with none)."""
     en, tr = str(week.get("topic_en") or ""), str(week.get("topic_tr") or "")
     no = int(week.get("no") or 0)
+    if ":" not in en and ":" in tr and not videos.looks_turkish(tr) and _similar(en, tr):
+        en = tr          # the Turkish field holds the same English line with its header's colon (split at it)
     frs_tr = split_subject(tr, "ve") if tr and tr != en and videos.looks_turkish(tr) else []
     frs_en = split_subject(en)
     out = []
     if not frs_en:
+        if content_words(en):
+            return []    # the English line was left out on purpose: its Turkish one ("Ara Sınav") is the same
         for f in frs_tr[:SYLLABUS_TOPICS]:
             out.append(_topic(f, "", "syllabus", [no], query_tr=with_context(f, context_tr)))
         return out

@@ -44,6 +44,17 @@ def test_a_turkish_subject_splits_at_ve():
     assert qv.content_words("Özdeğerler ve özvektörler") == ["Özdeğerler", "özvektörler"]
 
 
+@pytest.mark.parametrize("subject, topics", [
+    ("Ara Sınav", []), ("Final sınavı", []), ("Vize", []), ("BÜTÜNLEME SINAVI", []), ("Kısa sınav", []),
+    ("Dönemin gözden geçirilmesi", []), ("Genel tekrar", []), ("Ara sınav haftası", []), ("Derse giriş", []),
+    ("Ders tanıtımı", []), ("Proje sunumları", []),
+    ("Kısa devre analizi", ["Kısa devre analizi"]),             # a word of the list with a topic stays one
+    ("Determinantlara giriş", ["Determinantlara giriş"]),
+])
+def test_a_turkish_exam_review_or_intro_week_is_no_topic(subject, topics):
+    assert qv.split_subject(subject, "ve") == topics
+
+
 @pytest.mark.parametrize("name, context", [
     ("Probability for Engineers", "probability"),
     ("Linear Algebra for Engineers", "linear algebra"),
@@ -138,6 +149,36 @@ def test_cheatsheet_topics_come_first_with_their_own_weeks_and_the_syllabus_fill
     # no cheatsheet: the syllabus line for these weeks
     found = qv.candidates(FakeLib(), None, "c")
     assert [tp["query"] for tp in found[7]] == ["Analysis RLC circuits probability"]
+
+
+@pytest.mark.parametrize("lang", ["en", "tr", "both"])
+def test_an_exam_week_has_no_topics_in_any_language(course, lang):
+    # week 8 is "Midterm" / "Ara Sınav": the English line left out on purpose leaves out its Turkish one too
+    course["weeks"] = [*WEEKS,
+                       {"no": 10, "topic_en": "", "topic_tr": "Bağımsızlık, güvenilirlik ve Bayes teoremi"},
+                       {"no": 11, "topic_en": "", "topic_tr": "Ara Sınav"},
+                       {"no": 12, "topic_en": "Semester review", "topic_tr": "Dönemin gözden geçirilmesi"}]
+    found = qv.candidates(FakeLib(), None, "c", lang)
+    assert 8 not in found and 11 not in found and 12 not in found
+    assert sorted(found) == ([3, 6, 7] if lang == "en" else [3, 6, 7, 10])
+    if lang != "en":           # a syllabus in Turkish only still gives its topics, searched in Turkish
+        assert [(tp["title"], tp["query"], tp["query_tr"]) for tp in found[10]] == [
+            ("Bağımsızlık", "", "Bağımsızlık olasılık"), ("güvenilirlik", "", "güvenilirlik olasılık"),
+            ("Bayes teoremi", "", "Bayes teoremi olasılık")]
+    ytprefs.set_lang(lang)              # the week menu and the course top's week picker offer the same weeks
+    assert set(qv.weeks_with_topics(FakeLib(), None, "c")["weeks"]) == {str(n) for n in found}
+
+
+def test_an_english_line_whose_colon_is_only_in_the_turkish_field_splits_at_it():
+    week = {"no": 5, "topic_en": "Combinational logic circuits Boolean algebra identities, Duals and complements.",
+            "topic_tr": "Combinational logic circuits: Boolean algebra identities, Duals and complements"}
+    assert [tp["title"] for tp in qv.syllabus_topics(week, "digital design", "")] == [
+        "Boolean algebra identities", "Duals and complements"]
+    # only when it is the same line: an exam week's longer one is not taken
+    week = {"no": 8, "topic_en": "Midterm Exam", "topic_tr": "Midterm Exam: Chapters 1-5"}
+    assert qv.syllabus_topics(week, "digital design", "") == []
+    week = {"no": 9, "topic_en": "Sayı sistemleri", "topic_tr": "Sayı sistemleri: ikili sayılar"}    # Turkish: as is
+    assert [tp["title"] for tp in qv.syllabus_topics(week, "", "")] == ["Sayı sistemleri"]
 
 
 def test_a_click_takes_topics_from_each_week_in_turn_and_offers_the_rest(course):
