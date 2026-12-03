@@ -19,7 +19,9 @@
       delete Q.loading[cid];
       const had = JSON.stringify(Q.weeks[cid] || null);
       Q.weeks[cid] = r && r.ok ? r.weeks || {} : {};
-      if (JSON.stringify(Q.weeks[cid]) !== had && S.view && S.view.name === "course" && S.view.courseId === cid) renderView();
+      // drawn again where it shows: the course page, or a failed video plan of the course (its notice's action)
+      const v = S.view || {}, plan = v.name === "plan" && (S.planCache || {})[v.planId];
+      if (JSON.stringify(Q.weeks[cid]) !== had && (v.name === "course" ? v.courseId === cid : !!plan && plan.course_id === cid)) renderView();
       return Q.weeks[cid];
     }));
   }

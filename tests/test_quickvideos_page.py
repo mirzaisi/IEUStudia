@@ -222,6 +222,21 @@ def test_a_failed_plan_offers_quick_videos_only_when_its_weeks_have_topics(tmp_p
 
 
 @node
+def test_a_failed_plan_s_page_drops_the_action_once_its_weeks_are_known(tmp_path):
+    out = run(tmp_path, """
+  S.planCache.p9 = { id: "p9", course_id: "c1", status: "error", stage: "search", progress: 0.4, created_at: "2026-11-08", title: "Week 8",
+    error: "ChatGPT: HTTP 500", message: "", scope: { kind: "videos", weeks: [8], minutes: 180 }, stages_done: ["gather"], concepts: [] };
+  S.view = { name: "plan", planId: "p9" };
+  St.renderView();                                                   // the weeks with topics aren't known yet
+  out.first = els["#view"].innerHTML.includes('data-act="qv-open"');
+  await tick();                                                      // now they are: week 8 has none
+  out.then = els["#view"].innerHTML.includes('data-act="qv-open"');
+  out.error = els["#view"].innerHTML.includes("servers had a problem");
+""")
+    assert out["first"] is True and out["then"] is False and out["error"] is True
+
+
+@node
 def test_the_chat_s_topics_that_could_not_be_searched_leave_the_dialog_to_the_weeks(tmp_path):
     out = run(tmp_path, """
   spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT, chat: false }) });     // (none of them usable)
