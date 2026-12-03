@@ -3,6 +3,8 @@ last class before it (the page opens the file there), the files of its weeks not
 "not examinable"), the class days recorded only in part and the scope said in class, with one click to use those
 weeks; a lecture's page has "Taught from <file> pp.18–39" chips that open the file at that page. Made-up courses."""
 
+import json
+
 from test_examroom_page import node, run
 
 TAUGHT = """
@@ -72,6 +74,23 @@ def test_a_last_class_that_went_back_over_earlier_pages_is_not_called_unrecognis
     t = out["text"]
     assert "Class got furthest on Wed 4 Nov: Week06_Notes p.15 . The last class (Wed 11 Nov) went over earlier pages or other files." in t
     assert "No page of the course files was recognised" not in t
+
+
+@node
+def test_the_use_weeks_button_names_the_link_that_undoes_it_in_english_and_turkish(tmp_path):
+    from studia import i18n
+
+    out = run(tmp_path, TAUGHT + """
+  St.mocks.exam_room = () => roomWith({ ...TAUGHT, last: { date: "2026-11-11", mapped: true } });
+  A["ready-open"]({ dataset: { cid: "c", key: "midterm:1" } }); await tick();
+  out.html = view();
+  t.load({ lang: "tr", table: %s });
+  await St.examroom.load("c", "midterm:1"); out.tr = view(); out.trText = text(view());
+  t.load({ lang: "en", table: {} });
+""" % json.dumps(i18n.table("tr"), ensure_ascii=False))
+    assert 'title="Midterm then covers weeks 1–6: every tool here uses them. “Change the weeks” undoes it."' in out["html"]
+    assert "Buradaki her araç bunları kullanır. “Haftaları değiştir” ile geri alabilirsin." in out["tr"]
+    assert "Son derste (" in out["trText"] and "önceki sayfalar ya da başka dosyalar işlendi." in out["trText"]
 
 
 @node

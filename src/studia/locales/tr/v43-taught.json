@@ -6,7 +6,7 @@
   "Part {n}, {from}–{to}: {pages}": "Bölüm {n}, {from}–{to}: {pages}",
   "Taught from {file} {pages}": "Derste işlenen: {file} {pages}",
   "{file} p.{page}": "{file} s.{page}",
-  "{name} then covers {weeks}: every tool here uses them. Change the weeks undoes it.": "{name} o zaman şunları kapsar: {weeks}. Buradaki her araç bunları kullanır. Haftaları değiştir ile geri alabilirsin.",
+  "{name} then covers {weeks}: every tool here uses them. “Change the weeks” undoes it.": "{name} o zaman şunları kapsar: {weeks}. Buradaki her araç bunları kullanır. “Haftaları değiştir” ile geri alabilirsin.",
   "Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.": "Bu bilgisayarda, derslerin ekranları ders dosyalarının sayfalarıyla yapay zeka olmadan eşleştirildi. Kayıtlı bir derste görünmeyen bir sayfa yine de işlenmiş olabilir: tahtada, kaydedilmeyen bir kısımda ya da başka bir şubede.",
   "So far class has reached {page} ({day}), with {n} more class before it.": "Şimdiye kadar derste {page} kısmına gelindi ({day}); ondan önce {n} ders daha var.",
   "By {day} class had reached {page}. No page of the course files was recognised in the classes after it.": "{day} itibarıyla derste {page} kısmına gelinmişti. Sonraki derslerde ders dosyalarından bir sayfa tanınmadı.",

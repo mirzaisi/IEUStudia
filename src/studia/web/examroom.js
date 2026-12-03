@@ -104,7 +104,7 @@
     const k = r.taught; if (!k) return "";
     const a = r.assessment, out = [];
     const page = (x) => `<button class="link" data-act="pr-page" data-cid="${esc(c.id)}" data-id="${esc(x.id)}" data-page="${x.page}">${esc(t("{file} p.{page}", { file: x.name, page: x.page }))}</button>`;
-    const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. Change the weeks undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
+    const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. “Change the weeks” undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
     const why = t("Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.");
     if (k.reached) {
       const x = k.reached, last = k.last || {};
