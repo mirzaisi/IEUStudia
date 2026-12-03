@@ -45,12 +45,14 @@ lectures on your computer, so you can search them and jump straight to the momen
 
 **See each course week by week.** Every course gets a page with its weekly topics (from the syllabus, in English and
 Turkish), the slides and PDFs, the lecture recordings of your own section and the announcements. The learning
-outcomes and the assessment plan are there too, so you can see which quiz covers what.
+outcomes and the assessment plan are there too, so you can see which quiz covers what. *Quick videos* finds YouTube
+videos for a week's topics in a few seconds, two for each topic, each opening at the part about it; that needs no AI.
 
 **Read and search your lectures.** Pick a lecture and it's transcribed on your PC with Whisper. Lectures are mostly in
 English; Turkish parts are kept the way they were said and marked `[TR]`. Each paragraph links back to its moment in
 the recording, and the slides from the screen recording show up next to the text, each saying which slide it is and
-when it was on screen (PowerPoint lectures give the exact second and the slide's title). You can also play a lecture
+when it was on screen (PowerPoint lectures give the exact second and the slide's title). Each lecture also says which
+pages of your course files it was taught from, and opens the file at that page. You can also play a lecture
 inside IEUStudia, with the slide and the transcript following along. One search box covers all your lectures, the
 words on their slides and your course files, in English or Turkish. A long queue can be paused, the lectures you ask for go before a
 full sync's batch, and if you close IEUStudia before it's done, it offers to go on next time. Mark a paragraph to come
@@ -59,7 +61,8 @@ back to it, with a note if you like; your marks are listed at the top of the lec
 **Don't miss a quiz.** Whenever a lecture or an announcement mentions a quiz, the midterm, the final, homework or a
 change in the schedule, it shows up on the course page. Each coming quiz, midterm and final, even a final that's only
 in the syllabus, gets an *Exam room*: the weeks it covers (the ones your lecturer announced, or a guess you can
-change), the day and how many days are left, its share of your grade, what's still missing (*Get everything*
+change), how far class got before it and what your lecturer said in class about what's in it, the day and how many
+days are left, its share of your grade, what's still missing (*Get everything*
 transcribes and downloads it), what the lecturer said and stressed about it, and how much you've practised. Its
 buttons open a practice quiz, your flashcards, a cheatsheet, a review sheet, a chat or an export already set to those
 weeks, and the page prints. The Calendar shows the whole term: quizzes, exams, IEULearn assignment deadlines with
@@ -81,6 +84,7 @@ needs no AI.
 or subtitles, straight into the course's folder. *Export for AI chat* makes a zip for ChatGPT or Claude on the web;
 pick a quiz or your final under *For* and it adds a one-page brief and ready prompts for a practice quiz, flashcards
 and a cheatsheet. Paste what they write back on the Practice tab: quizzes play with scores and cards join your deck.
+Copied formulas paste as LaTeX (`$v=iR$`), so they come out right in ChatGPT, Claude or Overleaf.
 
 **Get a notification when something new appears.** If you want, IEUStudia keeps checking IEULearn every half hour
 after you close its window (its icon stays next to the clock) and shows a Windows notification for new recordings,
@@ -94,10 +98,12 @@ stay in the language of the lecture, and in a chat the AI answers in the languag
 exact moment they come from), write study notes or flashcards (and practise them one at a time), put together an exam
 review sheet, have a study pack written (a PDF that teaches everything in the files and lectures you pick, with worked
 examples, diagrams and your slides), make a cheatsheet (every formula, definition and method of what you pick, compact:
-a few weeks fit on one or two A4 pages, a whole term on a few more), or make a video study plan: YouTube videos for your
+a few weeks fit on one or two A4 pages, a whole term on a few more; each topic says where it was taught, with a star
+where your lecturer stressed it), or make a video study plan: YouTube videos for your
 weeks, each one checked through what it says (its captions, or its sound transcribed on your PC when it has no usable
-captions) against what your course actually covers, with more searches for anything no video teaches yet. All of this
-is optional, see [AI features](#ai-features).
+captions) against what your course actually covers, with more searches for anything no video teaches yet. Select
+anything you don't get in an answer, a cheatsheet or a review sheet and *Teach me this* explains it from zero, reading
+only the pages and lecture minutes it points to. All of this is optional, see [AI features](#ai-features).
 
 <table>
   <tr>
