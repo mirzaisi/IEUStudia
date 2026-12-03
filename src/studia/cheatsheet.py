@@ -678,6 +678,18 @@ def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, A
     return out
 
 
+def _taught(s: Any, facts: dict[str, Any], sheet: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """taught_in, or nothing when a sheet's saved data can't be read for it (the sheet shows without those lines)."""
+    try:
+        return taught_in(s.lib, s.settings, facts, sheet)
+    except Exception:  # noqa: BLE001 - a sheet without its Taught in lines is still a sheet
+        import logging
+
+        logging.getLogger("studia").warning("Where the cheatsheet's topics were taught could not be worked out",
+                                            exc_info=True)
+        return {}
+
+
 def _short_name(name: str, course: str) -> str:
     """A course file's name as the sheet shows it: without its extension and its course code ("EEE 215 Week 5
     v3.pdf" → "Week 5 v3")."""
@@ -836,7 +848,7 @@ def assemble(s: Any, plan: dict[str, Any], sheet: dict[str, Any], facts: dict[st
     html_path, pdf_path = files_for(s, plan, sheet["title"], data)
     html_path.parent.mkdir(parents=True, exist_ok=True)
     meta = meta_of(facts, made)
-    meta["taught"] = taught_in(s.lib, s.settings, facts, sheet)
+    meta["taught"] = _taught(s, facts, sheet)
     _write(html_path, document_html(document_body(sheet, entries, meta), sheet["title"], html_path.parent,
                                     meta["language"]))
     pdf_ok = False
@@ -868,7 +880,7 @@ def shown_body(s: Any, plan: dict[str, Any]) -> str:
     if not sheet or not facts:
         return ""
     meta = meta_of(facts, made_on(plan))
-    meta["taught"] = taught_in(s.lib, s.settings, facts, sheet)
+    meta["taught"] = _taught(s, facts, sheet)
     return document_body(sheet, _all_entries(data), meta, app=True)
 
 

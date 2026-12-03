@@ -376,6 +376,16 @@ def test_a_topic_never_heard_in_class_is_said_so_only_when_its_weeks_lectures_ar
     assert "Anlatıldığı yer</span> <span class=\"cs-gap\">21 Eki kaydı eksik</span>" in tr
 
 
+def test_a_sheet_whose_sources_cant_be_read_still_shows(env, monkeypatch):  # noqa: F811
+    facts, sheet = _taught_sheet(env, [{"files": [{"ref": "F1", "pages": [1, 1]}], "lectures": []}])
+    monkeypatch.setattr(cs, "taught_in", lambda *a: 1 / 0)
+    env.lib.create_plan("odd", "c", {"kind": "sheet", "weeks": [1]})
+    env.lib.update_plan("odd", status="done", data={"gather": facts, "topics": sheet, "entries": {"0": {
+        "t1": [{"kind": "concept", "name": "Bayes", "tex": "", "text": "a rule", "where": [], "when": "", "covers": []}]}}})
+    shown = studypack.shown_body(env.svc, env.lib.plan("odd"))
+    assert "Bayes" in shown and "cs-src" not in shown
+
+
 def test_a_file_name_on_the_sheet_loses_its_course_code_and_extension():
     assert cs._short_name("EEE 215 Week 5 v3.pdf", "EEE 215 · Circuits") == "Week 5 v3"
     assert cs._short_name("MATH_250_Week 1.pdf", "MATH 250 · Linear Algebra") == "Week 1"
