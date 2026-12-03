@@ -152,10 +152,17 @@ _CHECKING = re.compile(r"\b(?:any|have\s+(?:a|any)|do\s+you\s+have)\s+(?:questio
 _SCOPE_SAYS = re.compile(r"\b(?:stud(?:y|ying|ied)|exams?|quiz\w*|midterms?|finals?|responsible|cover\w*|includ\w*|"
                          r"ask(?:ed)?\b|sinav\w*|calis\w*|sorumlu\w*|dahil|kapsa\w*|sorulacak|cikacak)")
 SCOPE_KINDS = ("final", "midterm", "quiz", "exam")
+# a word every cut-off has, looked for first (most passages have none: the heads-up reads every passage of a course)
+_SCOPE_ANY = re.compile(r"up\s+(?:to|until)|until|till|through|thru|includ|today|everything|kadar|dahil|bug[uü]n")
+_FOLD1 = str.maketrans({"I": "i", "İ": "i", "ı": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g", "ü": "u", "Ü": "u",
+                        "ö": "o", "Ö": "o", "ç": "c", "Ç": "c", "â": "a", "Â": "a", "î": "i", "Î": "i", "û": "u", "Û": "u"})
 
 
 def _fold1(text: str) -> str:
     """Lower case without accents, one letter for one (a match's place stays its place in the text)."""
+    low = text.translate(_FOLD1).lower()
+    if low.isascii() and len(low) == len(text):
+        return low
     out = []
     for c in text:
         if c in "Iİı":
@@ -170,7 +177,7 @@ def scope_cue(text: str) -> Optional[dict[str, Any]]:
     """A cut-off said in class in this passage: {"rel": "week" (an explicit last week, "week"), "upto" (up to the day
     it was said) or "only" (that day's topics), "week", "from_start" (from week 1), "span" (the cue's place)}; None
     for none, or for one in a question about the class ("any questions up to now?")."""
-    if not text:
+    if not text or not _SCOPE_ANY.search(text.lower()):
         return None
     low = _fold1(text)
     for rel, rx in (("week", _SCOPE_WEEK), ("only", _SCOPE_ONLY), ("upto", _SCOPE_UPTO)):
