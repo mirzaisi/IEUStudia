@@ -173,6 +173,52 @@ def test_the_background_job_stops_when_the_app_closes_and_a_failure_is_tried_aga
     assert fixes.run() == 1 and fixes.changed == ["r3"] and lib.get_meta(DONE_KEY) == "2.2"
 
 
+def test_a_library_that_fails_leaves_the_file_unmarked_and_the_next_start_puts_the_search_right(tmp_path,
+                                                                                                monkeypatch):
+    """The library's words for the search come before the file's mark: cut off between the two (the library locked,
+    the app ending), the next start does both again, so the search never keeps the lines taken out."""
+    lib = _lib(tmp_path)
+    _keep(lib, _transcript("r1", THANKS))
+    before = store.transcript_path("r1").read_bytes()
+    real = lib.update_transcript_text
+
+    def locked(t):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(lib, "update_transcript_text", locked)
+    fixes = _quick(TextFixes(_svc(lib, _Jobs())))
+    assert fixes.run() == 0 and lib.get_meta(DONE_KEY) is None
+    assert store.transcript_path("r1").read_bytes() == before            # not marked: done again next start
+    monkeypatch.setattr(lib, "update_transcript_text", real)
+    fixes = _quick(TextFixes(_svc(lib, _Jobs())))
+    assert fixes.run() == 1 and lib.get_meta(DONE_KEY) == "2.2"
+    t = store.load_transcript("r1")
+    rows = lib.db.execute("SELECT text FROM transcript_fts WHERE delivery_id='r1' ORDER BY t").fetchall()
+    assert [r[0] for r in rows] == [s.text for s in t.segments] and len(rows) == 5
+    assert ("pack", "c") in fixes.svc.done
+
+
+def test_the_study_pack_of_a_course_changed_before_the_app_closed_is_still_written(tmp_path):
+    """Closed halfway: the packs of the courses changed so far are written as the run stops; one the app's end cut off
+    (their list is in the library) is written at the next start, even with every transcript fixed by then."""
+    lib = _lib(tmp_path)
+    _keep(lib, _transcript("r1", THANKS))                  # (course c)
+    _keep(lib, _transcript("r3", THANKS))                  # (course m, newer: first)
+    fixes = _quick(TextFixes(_svc(lib, None)))
+    fixes.svc.jobs = _Jobs(busy=0, on_look=lambda n: n == 2 and fixes.shutdown())    # closed after the first one
+    assert fixes.run() == 1 and fixes.changed == ["r3"]
+    assert ("pack", "m") in fixes.svc.done and engine_fixes.packs_to_write(lib) == []
+    fixes = _quick(TextFixes(_svc(lib, _Jobs())))         # the next start: r3 is done, r1 changes
+    assert fixes.run() == 1 and [x for x in fixes.svc.done if x[0] == "pack"] == [("pack", "c")]
+    assert lib.get_meta(DONE_KEY) == "2.2" and not fixes.needed()
+    # the app ended between a lecture's new text and its course's pack: the course is noted before the file changes
+    _keep(lib, _transcript("r2", THANKS))
+    assert clean_saved(lib, "r2") and engine_fixes.packs_to_write(lib) == ["c"]
+    fixes = _quick(TextFixes(_svc(lib, _Jobs())))
+    assert fixes.needed() and fixes.run() == 0
+    assert fixes.svc.done == [("pack", "c")] and engine_fixes.packs_to_write(lib) == [] and not fixes.needed()
+
+
 # ------------------------------------------------------------------ "audio": the offer to transcribe again
 READ_OUT = [(0.0, 9.0, "The truth table reads 0, 0, 0, 1 for the AND gate."), (9.0, 20.0, "Then we add a column.")]
 
