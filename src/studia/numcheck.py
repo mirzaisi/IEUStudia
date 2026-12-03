@@ -292,6 +292,8 @@ def plain(text: Any) -> str:
     for a in ("\\(", "\\)", "\\[", "\\]", "$"):
         s = s.replace(a, " ")
     s = re.sub(r"(?<=\d)\{,\}(?=\d)", ",", s)              # LaTeX's comma in a number ("12{,}000", "3{,}5")
+    s = re.sub(r"\\(?:SI|qty)\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"\1 \2", s)     # siunitx: "\SI{5}{mA}"
+    s = re.sub(r"\\num\s*\{([^{}]*)\}", r"\1", s)
     for _ in range(4):                                   # (nested ones from the inside out)
         s = re.sub(r"\\(?:text|mathrm|mathbf|mathit|operatorname|textrm|mbox|rm|boxed)\s*\{([^{}]*)\}", r"\1", s)
         s = re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"((\1)/(\2))", s)
@@ -546,7 +548,7 @@ def clean_check(v: Any) -> Optional[dict[str, Any]]:
     return out
 
 
-CHECK_LINE = re.compile(r"\[\[\s*check\s+(.*?)\s*\]\]", re.I | re.S)
+CHECK_LINE = re.compile(r"\[\[\s*check\b\s*:?\s*(.*?)\s*\]\]?", re.I | re.S)
 _LINE_VALUE = re.compile(r"([-+]?(?:\d(?:[\d.,]|[ \u00a0\u202f](?=\d{3}(?!\d)))*|[.,]\d+)(?:\s*[eE][-+]?\d+)?)\s*(.*)",
                          re.S)
 
@@ -558,12 +560,22 @@ def check_line(text: str) -> Optional[dict[str, Any]]:
     m = CHECK_LINE.fullmatch((text or "").strip())
     if not m:
         return None
-    body, of = m.group(1), ""
-    if "|" in body:
-        body, of = body.rsplit("|", 1)
-    expr, _, right = body.partition("=")
+    body, _, of = m.group(1).partition("|")             # (an expression has no "|": "abs(...)"; "P(A|B)" may be its name)
+    body = re.sub(r"^\s*expr\s*[:=]\s*", "", body)       # the prompt's field names written out ("expr = 2*3 = 6 | of")
+    of = "" if of.strip().lower() == "of" else of
+    parts = re.split(r"\s*(?:=|≈|\\approx)\s*", body.strip())
+    expr, right = parts[0], (parts[-1] if len(parts) > 1 else "")
     v = _LINE_VALUE.fullmatch(right.strip())
     value, unit_ = (v.group(1).strip(), v.group(2).strip()) if v else (right.strip(), "")
+    if unit_:                                           # "5 \Omega", "3×10^-3 A", "10 V (rms)"
+        unit_ = re.sub(r"\s*\([^()\d]*\)\s*$", "", plain(unit_)).strip()
+        if unit_ and unit(unit_) is None:
+            q = parse_quantity(right)
+            head, _, rest = unit_.partition(" ")
+            if q is not None and q.given and not isinstance(q.shown, complex):
+                value, unit_ = f"{q.shown:.10g}", q.label
+            elif rest and unit(head) is not None:       # the "|" left out: "4 % of the failure probability"
+                unit_, of = head, of or re.sub(r"^(?:of|for)\s+", "", rest, flags=re.I)
     return clean_check({"expr": expr.strip(), "value": value, "unit": unit_, "of": of.strip()})
 
 
@@ -616,20 +628,15 @@ def stated(model: Any, known: tuple[str, ...] = ()) -> list[Quantity]:
     return out
 
 
-def verify(ck: Optional[dict[str, Any]], model: Any, last: int = 0) -> str:
+def verify(ck: Optional[dict[str, Any]], model: Any) -> str:
     """ "ok" when the key's expression, computed here, is the result its answer states (else its value), "bad" when
     it isn't, "" when there is nothing to compare (no expression the app can compute, nothing stated). A result
     written with a comma or dot that could group thousands ("12,000 Hz", "1.250 Ω") is the expression's when either
-    reading is: the expression says which one is meant. ``last``: only the last results stated in the expression's
-    unit count, that many, as in a worked example's text, whose steps state numbers of the same kind before the
-    result ("first $a = 6$ V, so $v = 5$ V")."""
+    reading is: the expression says which one is meant."""
     ref = _from_check(ck or {})
     if ref is None:
         return ""
     found = stated(model, _known(ref))
-    if found and last:
-        same = [q for q in found if compare(q, ref) != "unit"]
-        found = (same or found)[-last:]
     if found:
         return "ok" if any(compare(q, ref) in ("right", "maybe") for q in found) else "bad"
     val = (ck or {}).get("value")
@@ -637,6 +644,99 @@ def verify(ck: Optional[dict[str, Any]], model: Any, last: int = 0) -> str:
     if v is None:
         return ""
     return "ok" if agree(v.shown, ref.shown) else "bad"
+
+
+# ------------------------------------------------------------------ a study pack's worked example
+_GIVEN = re.compile(r"[A-Za-z]\s*=\s*\d+")              # "n = 10", "k = 3": a given count, not a result
+_SAYS_BEFORE = re.compile(r"(?:\b(?:is|are|was|were|equals?|gives?|becomes?|gets?|finds?|comes? to|works? out (?:to|at)|"
+                          r"so|thus|hence|therefore|yani|eşittir)|[=≈])"
+                          r"(?:\s*(?:about|approximately|roughly|nearly|around|just under|just over|yaklaşık))?\s*$",
+                          re.I)
+_SAYS_AFTER = re.compile(r"^\s*(?:[A-Za-zΩµμ°%/]+\s*)?(?:'?(?:d[ıiuü]r|t[ıiuü]r)\b|\b(?:olur|eder|bulunur|çıkar|"
+                         r"elde edilir))", re.I)
+
+
+def _said(text: str, known: tuple[str, ...]) -> list[tuple[bool, Quantity]]:
+    """Every quantity a paragraph of a worked example states, in order, its formulas and the numbers in its words
+    alike: (result-like, quantity). Result-like: a formula with "=" that is not a given ("$v = 3\\cdot 2 = 6$ V",
+    not "$n = 10$"), or a number the words say is one ("the current is 1 mA", "akım 1 mA olur")."""
+    out: list[tuple[bool, Quantity]] = []
+    at = 0
+    for m in [*_MATH_SPAN.finditer(text), None]:
+        words = plain(text[at:m.start() if m else len(text)].replace("$", " "))
+        for w in _NUM_IN_TEXT.finditer(words):         # the words before this formula
+            if re.match(r"\s*(?:in|out of|of every|/)\s*\d", words[w.end():]):
+                continue                               # "about 1 in 4 times": a way of saying it, not a result
+            after = _UNIT_AFTER.match(words[w.end():])
+            q = (parse_quantity(f"{w.group(0)} {after.group(1)}", known, True) if after else None) or \
+                parse_quantity(w.group(0), (), True)
+            if q is not None:
+                out.append((bool(_SAYS_BEFORE.search(words[max(0, w.start() - 30):w.start()])
+                                 or _SAYS_AFTER.match(words[w.end():w.end() + 30])), q))
+        if m is None:
+            break
+        body = m.group(1) or m.group(2)
+        after = _UNIT_AFTER.match(text[m.end():])
+        for cand in ([f"{body} {after.group(1)}"] if after else []) + [body]:
+            q = parse_quantity(cand, known, True)
+            if q is not None:
+                p = plain(body)
+                out.append((bool(re.search(r"[=≈]", p)) and (q.given or not _GIVEN.fullmatch(p)), q))
+                break
+        at = m.end()
+    return out
+
+
+def _example_ref(ck: dict[str, Any]) -> Optional[Quantity]:
+    """What a worked example's line says its result is: the expression in the line's unit, or, when the line's own
+    value shows the expression was worked out in the unit without its prefix ("12/4000 = 3 mA"), in that one."""
+    ref = _from_check(ck)
+    val = parse_quantity(str(ck.get("value") or ""))
+    if ref is None or isinstance(ref.shown, complex) or val is None or val.given or agree(val.value, ref.shown):
+        return ref
+    # "0.5*0.02+0.3*0.04 * 100 = 2.2 %": the last step meant for the whole sum, as its own value shows
+    m = re.fullmatch(r"(.+?)\s*([*/])\s*(\d+(?:\.\d+)?)\s*", str(ck.get("expr") or ""))
+    if m and re.search(r"[-+]", m.group(1)):
+        whole = _from_check({**ck, "expr": f"({m.group(1)}){m.group(2)}{m.group(3)}"})
+        if whole is not None and not isinstance(whole.shown, complex) and agree(val.value, whole.shown):
+            return whole
+    u = _key_unit(str(ck.get("unit") or ""))
+    if u is None or u.factor == 1:
+        return ref
+    alt = ref.shown / u.factor                         # worked out without the unit's prefix: "0.45 = 45 %"
+    if agree(val.value, alt):
+        return Quantity(ref.shown, alt, ref.dims, True, 0, ref.label)
+    return ref
+
+
+def verify_example(ck: Optional[dict[str, Any]], paragraphs: list[str], n: int = 1) -> str:
+    """A worked example's "[[check …]]" line against the result its text states: "ok", "bad", or "" when there is
+    nothing to compare. ``paragraphs``: the example's text before the line (since the previous line), oldest first;
+    ``n``: how many lines stand together there (one per result: the last n results count). The result is looked for
+    in the nearest paragraph that states one in the line's unit (a remark about the sign may follow it); there, a
+    formula with "=" or a number the words call the result counts before a number named on the way ("…, less than
+    the source's $10$ V"), and the last ones before steps on the way ("first $a = 6$ V, so $v = 5$ V"). With none
+    stated, the line's own value is compared with its calculation."""
+    ref = _example_ref(ck or {})
+    if ref is None:
+        return ""
+    known = _known(ref)
+    for para in reversed(paragraphs):
+        said = _said(para, known)
+        if ref.given:                                  # in the line's unit, else a formula's number without one
+            same = [(s, q) for s, q in said if q.given and q.dims == ref.dims] or \
+                   [(s, q) for s, q in said if not q.given and s]
+        else:                                          # a result without a unit: numbers without one first
+            same = [(s, q) for s, q in said if not q.given] or said
+        if not same:
+            continue
+        results = [q for s, q in same if s] or [q for _, q in same]
+        return "ok" if any(compare(q, ref) in ("right", "maybe") for q in results[-max(1, n):]) else "bad"
+    val = (ck or {}).get("value")
+    v = parse_quantity(str(val)) if val is not None else None
+    if v is None:
+        return ""
+    return "ok" if agree(v.value if not v.given else v.shown, ref.shown) else "bad"
 
 
 def check_key(q: dict[str, Any]) -> dict[str, Any]:

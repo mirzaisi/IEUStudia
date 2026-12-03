@@ -574,7 +574,7 @@ Teach it as a good textbook chapter for a student meeting these ideas for the fi
 Format (Markdown):
 - Subheadings with ### (and ####), never # or ##; don't repeat the chapter title.
 - Boxes: a line ":::kind Title", the box's text, then a line ":::". Kinds: definition, key (an important result or rule), example (a worked example: the question, then the solution), mistake (a common mistake), check (the closing questions and answers). Only for those, not around every paragraph.
-- A worked example whose result is a number ends, inside its box, with a line [[check expr = value unit | of]] right after the sentence that states the result (one line for each result when it asks for more than one): the result as a calculation the app can do to confirm it, where {numcheck.CHECK_FIELDS} (leave unit out for none). No line when the result is not one number (a formula, a proof).
+- A worked example whose result is a number ends, inside its box, with a line [[check expr = value unit | of]] right after the sentence that states the result (one line for each result when it asks for more than one), like [[check 12/(1+3) = 3 mA | the current through R2]]: the result as a calculation the app can do to confirm it, from the example's given numbers (not the result itself), where {numcheck.CHECK_FIELDS}. In the line, the unit as plain text (kΩ, not \\Omega), left out when there is none; a percentage's calculation gives the percentage itself, brackets included ((0.2+0.3)*100 = 50 %). No line when the result is not one number (a formula, a proof).
 - A table where the material compares cases or lists values.
 {('- Figures: put each marker [[FIGURE id]] below on a line of its own, right after the paragraph that explains its figure, and refer to the figure in words ("the figure below"):' + chr(10) + figs) if figs else '- No figures in this chapter.'}
 {('The pages of the material with figures are attached as pictures, labelled ' + ', '.join(pictures) + ': read the circuits, values and equations on them.' + chr(10)) if pictures else ''}{written_in(outline.get("language", ""), outline.get("taught_in", ""))} Answer with the chapter's Markdown only.
@@ -626,34 +626,41 @@ _BOX_OPEN = re.compile(r":::\s*(\w+)\b.*")
 
 
 def confirm_examples(md: str) -> str:
-    """A chapter's worked examples checked by the app (numcheck.verify, as a quiz's key): each "[[check …]]" line is
-    taken out, and an example whose result its calculation does not give gets a line "[[UNCONFIRMED: of]]" at the end
-    of its box, which md_html draws as a note under it. Kept in the chapter's saved Markdown, the note is drawn again
-    when the pack is laid out again without the AI (LAYOUT). A result is the last one in its unit in the paragraph
-    just before its line, not anywhere in the box: a number of a step on the way never confirms a wrong result. A
-    line just after an example's box is that example's; one anywhere else, or one the app can't read, is taken out
-    and nothing more."""
+    """A chapter's worked examples checked by the app (numcheck.verify_example, with a quiz key's fields): each
+    "[[check …]]" line is taken out, and an example whose result its calculation does not give gets a line
+    "[[UNCONFIRMED: of]]" at the end of its box, which md_html draws as a note under it. Kept in the chapter's saved
+    Markdown, the note is drawn again when the pack is laid out again without the AI. A line is compared with the
+    example's text since the line before it (a blank line or a remark between the result and its line doesn't
+    matter; a number of a step on the way never confirms a wrong result). A line just after an example's box is that
+    example's; one anywhere else, or one the app can't read, is taken out and nothing more."""
     if not (numcheck.CHECK_LINE.search(md) or _UNCONFIRMED.search(md)):
         return md
+    # a line the AI broke in two ("[[check 12/4 = 3 mA\n| I]]") made whole first
+    md = re.sub(r"\[\[\s*check\b[^\]\n]*\n[^\]\n]*\]\]", lambda m: " ".join(m.group(0).split("\n")), md, flags=re.I)
     out: list[str] = []
-    box: Optional[dict[str, Any]] = None          # the box open now
+    box: Optional[dict[str, Any]] = None          # the box open now: its paragraphs since its last check line
     last: Optional[dict[str, Any]] = None         # the example box closed last, when nothing came between
     boxes: list[dict[str, Any]] = []
-    para: list[str] = []                          # the paragraph so far (in a box: its own)
-    pending: list[tuple[Optional[dict[str, Any]], Optional[dict[str, Any]], str]] = []
+    cur: list[str] = []                           # the paragraph being read
+    pending: list[tuple[Optional[dict[str, Any]], Optional[dict[str, Any]], list[str]]] = []
+
+    def paragraphs() -> list[str]:
+        return [*(box or {}).get("paras", []), *([" ".join(cur)] if cur else [])]
 
     def check() -> None:
-        """The lines read since the last text, each against the results stated before them: as many of the last
-        results as there are lines ("$v = 5$ V and $v_2 = 3$ V" then two lines)."""
+        """The lines read since the last text, together: one per result, the last results count."""
         for ck, target, said in pending:
             if ck is None or target is None:
                 continue
             try:
-                state = numcheck.verify(ck, said, last=len(pending))
+                state = numcheck.verify_example(ck, said, len(pending))
             except (ValueError, ArithmeticError):
                 state = ""
             if state == "bad":
                 target["bad"].append(ck.get("of", ""))
+        if pending and box is not None:           # the next result is looked for after these lines
+            box["paras"] = []
+            cur.clear()
         pending.clear()
 
     for line in md.split("\n"):
@@ -665,35 +672,45 @@ def confirm_examples(md: str) -> str:
             s = line.strip()
         found = list(numcheck.CHECK_LINE.finditer(line))
         text = numcheck.CHECK_LINE.sub("", line).strip() if found else s
+        if found and not text.strip("`$*_~>-–• "):    # what was around the marker: "`[[check …]]`", "- [[check …]]"
+            text = ""
         if text:
             check()
         m = _BOX_OPEN.fullmatch(s)
         if m and m.group(1).lower() in BOXES and box is None:
-            box = {"kind": m.group(1).lower(), "bad": [], "close": None, "said": ""}
+            box = {"kind": m.group(1).lower(), "bad": [], "close": None, "paras": []}
             boxes.append(box)
-            last, para = None, []
+            last = None
+            cur.clear()
             out.append(line)
             continue
         if s == ":::" and box is not None:
-            box["close"], box["said"] = len(out), " ".join(para)
-            last, box, para = (box if box["kind"] == "example" else None), None, []
+            box["close"], box["said"] = len(out), paragraphs()
+            last, box = (box if box["kind"] == "example" else None), None
+            cur.clear()
             out.append(line)
             continue
         if found:
-            if box is not None:                       # in its box: the paragraph before it (and its own line's text)
-                target = box if box["kind"] == "example" else None
-                said = " ".join(para + ([text] if text else []))
-            else:                                     # just after the box: the box's last paragraph
-                target, said = last, (last or {}).get("said", "")
+            if text:
+                cur.append(text)
+            if box is not None:                       # in its box: its text before the line (and the line's own)
+                target, said = (box if box["kind"] == "example" else None), paragraphs()
+            else:                                     # just after the box: the box's text
+                target, said = last, (last or {}).get("said", [])
             pending.extend((numcheck.check_line(f.group(0)), target, said) for f in found)
             if not text:
                 continue
-            line, s = numcheck.CHECK_LINE.sub("", line).rstrip(), text
+            if box is None:
+                last = None
+            out.append(numcheck.CHECK_LINE.sub("", line).rstrip())
+            continue
         if not s:
-            para = []
+            if cur and box is not None:
+                box["paras"].append(" ".join(cur))
+            cur.clear()
         else:
-            para.append(s)
-            if box is None and not found:
+            cur.append(s)
+            if box is None:
                 last = None                           # text after the box: a line after it isn't the example's
         out.append(line)
     check()
@@ -725,7 +742,7 @@ Captions in {lang}.{_terms(outline or {})}
 Rules: a clean, correct textbook figure that matches the chapter's text, notation and numbers, simple enough to read at a glance; nothing decorative. Only these elements: g, path, line, polyline, polygon, rect, circle, ellipse, text, tspan, defs, marker (for arrowheads). No script, style, image, foreignObject, links or CSS classes. Width 640; height as needed (200–420); 16px clear at the edges. font-family="Segoe UI, Arial, sans-serif", font-size 13–15; no label touches a line or another label; every axis, arrow and part labelled. Lines and text #1f2937 (stroke-width 1.5–2), one accent #1d4ed8 for what the figure is about, #dc2626 only for a contrast or an error; light fills (#eff5ff, #f3f4f6); no background rectangle. Circuits: straight wires at right angles, resistors as zigzags, capacitors as two plates, inductors as loops, sources as circles with + and −, every element's name and value beside it. Graphs: axes with arrowheads, names and a few tick values. Maths in labels as plain Unicode text (θ, ω, x², √, ≤, →, subscripts with <tspan baseline-shift="sub" font-size="11">), not LaTeX.
 
 === THE CHAPTER ===
-{md[:16_000]}"""
+{_UNCONFIRMED.sub("", md)[:16_000]}"""
 
 
 def parse_figures(text: str, ids: set[str]) -> dict[str, dict[str, str]]:
@@ -994,7 +1011,7 @@ def _blocks(lines: list[str], keep: list[str], code: list[str], figure: Callable
                        f'{" · " + title if title else ""}</div>{_blocks(lines[i + 1:j], keep, code, figure)}</div>')
             i = j + 1
             continue
-        if s == ":::":
+        if s == ":::" or s.lower().startswith("[[check"):    # (a check line confirm_examples couldn't read whole)
             i += 1
             continue
         m = _UNCONFIRMED.fullmatch(s)
@@ -1147,11 +1164,11 @@ CSS_FILE = Path(__file__).resolve().parent / "web" / "studypack.css"
 # How a pack's document is drawn: raised when the code draws it differently (md_html, document_body), as the
 # stylesheet's own changes are seen by itself. A finished pack laid out with another is laid out again from its
 # saved data, no AI, before its PDF is opened or saved (make_pdf).
-LAYOUT = 5           # 2 (4.0): numbered lists keep their numbers, formulas in quotes, wide lines wrap on paper;
+LAYOUT = 4           # 2 (4.0): numbered lists keep their numbers, formulas in quotes, wide lines wrap on paper;
                      # 3 (4.0): lectures named by their day, pictures on a line of their own;
                      # 4 (4.1.2): the words IEUStudia writes and the dates in the pack's language, <html lang>
-                     # (doclang.writing_in);
-                     # 5 (4.2.x): a worked example the app could not confirm says so under its box (confirm_examples)
+                     # (doclang.writing_in). (A worked example's note, 4.3, is in new packs' Markdown only: the
+                     # packs made before have none to draw, so they are not laid out again for it.)
 
 
 def layout() -> str:

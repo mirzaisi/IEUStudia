@@ -270,11 +270,72 @@ def test_a_check_line_without_an_expression_is_not_one():
     assert nc.check_line("check 2+2 = 4") is None and nc.check_line("") is None
 
 
-def test_only_the_last_result_in_its_unit_counts_when_asked():
+def test_only_the_last_result_in_its_unit_counts_in_a_worked_example():
     """A worked example's paragraph states its steps before its result ("first $a = 6$ V, so $v = 5$ V"): with any
-    number counting, the step's 6 V confirmed a wrong 5 V; a number of another unit before it is not a result."""
+    number counting, the step's 6 V confirmed a wrong 5 V; a number of another unit before it is not a result. (A
+    quiz's key still counts any: nc.verify.)"""
     ck = {"expr": "3*2", "unit": "V"}
     said = "First $a = 6$ V, so $v = 5$ V."
-    assert nc.verify(ck, said) == "ok" and nc.verify(ck, said, last=1) == "bad"
-    assert nc.verify(ck, "So $v = 6$ V, and $i = 2$ A.", last=1) == "ok"
-    assert nc.verify(ck, "$v_1 = 6$ V and $v_2 = 3$ V.", last=2) == "ok"
+    assert nc.verify(ck, said) == "ok" and nc.verify_example(ck, [said]) == "bad"
+    assert nc.verify_example(ck, ["So $v = 6$ V, and $i = 2$ A."]) == "ok"
+    assert nc.verify_example(ck, ["$v_1 = 6$ V and $v_2 = 3$ V."], 2) == "ok"
+
+
+@pytest.mark.parametrize("ck, paras", [
+    # Haiku's own (EEE 215, 3 Dec 2026): the result sentence, then a remark without a number of its unit
+    ({"expr": "0.1*30*cos(0)", "value": "3", "unit": "V"},
+     ["Step 4: Evaluate at $t = 0$. $\\cos 0 = 1$, so $v(0) = 3$ V.",
+      "The voltage at $t=0$ is 3 V. The current is zero at $t = 0$ but rising."]),
+    ({"expr": "40/0.64", "value": "62.5", "unit": "A/s"},
+     ["$$\\frac{di_L}{dt}(0^+) = \\frac{40}{0.64} = 62.5\\ \\text{A/s}$$",
+      "This takes the 40 V as positive at the node the inductor current enters."]),
+    # MATH 240: the calculation as a fraction, the value in per cent; the last step meant for the whole sum
+    ({"expr": "0.2*0.09/0.04", "value": "45", "unit": "%"}, ["So 45 % of the failures come from S3."]),
+    ({"expr": "0.5*0.01+0.3*0.03+0.2*0.05 * 100", "value": "2.4", "unit": "%"}, ["The plant's rate is $2.4\\%$."]),
+    # a blank line before the line, the result in the words beside other quantities, a remark after the result
+    ({"expr": "12/4", "unit": "mA"}, ["So the current is $I = 3\\,\\text{mA}$.", "Check it on the figure."]),
+    ({"expr": "12/4", "unit": "mA"}, ["With $R = 4$ kΩ and $V = 12$ V, the current is 3 mA."]),
+    ({"expr": "10*3/5", "unit": "V"}, ["So $v_{out} = 6$ V, which is less than the source's $10$ V, as expected."]),
+    ({"expr": "0.3/0.5", "unit": ""}, ["So $P(A \\mid B) = \\frac{0.3}{0.5} = 0.6$ for $n = 10$ trials."]),
+    ({"expr": "12/4000", "value": "3", "unit": "mA"}, ["So $I = 3$ mA."]),       # worked out in A, written in mA
+    ({"expr": "5*2", "unit": "V"}, ["Akım değil, gerilim 10 V olur."]),
+    ({"expr": "100*0.014/0.032", "value": "43.75", "unit": "%"},          # a given after the result, both in words
+     ["So about 44% of the defective packages came from line A, even though line A runs 70% of the output."]),
+    ({"expr": "comb(10,5)*0.5^10", "unit": ""},
+     ["$P(X = 5) = \\binom{10}{5} 0.5^{10} = 0.2461$, so about 1 in 4 times."]),
+    ({"expr": "3*6", "unit": "mW"}, ["So $P = 18$ mW, well below the resistor's $0.25$ W rating."]),
+    ({"expr": "12/4", "unit": "mA"}, ["So $I = \\SI{3}{mA}$."]),
+])
+def test_a_worked_example_s_right_result_is_confirmed(ck, paras):
+    assert nc.verify_example(ck, paras) == "ok"
+
+
+@pytest.mark.parametrize("ck, paras", [
+    ({"expr": "0.1*30*cos(0)", "value": "3", "unit": "V"}, ["So $v(0) = 4$ V.", "The current is zero then."]),
+    ({"expr": "0.2*0.09/0.04", "value": "45", "unit": "%"}, ["So 54 % of the failures come from S3."]),
+    ({"expr": "12/4", "unit": "mA"}, ["So the current is $I = 4\\,\\text{mA}$.", "Check it on the figure."]),
+    ({"expr": "12/4", "value": "3", "unit": "mA"}, ["So $I = 3$ A."]),                  # the prefix slip in the text
+    ({"expr": "3*2", "value": "5", "unit": "V"}, ["Nothing stated here."]),              # the line against itself
+    ({"expr": "100*0.014/0.032", "value": "43.75", "unit": "%"},
+     ["So about 54% of the defective packages came from line A, even though line A runs 70% of the output."]),
+    ({"expr": "3*6", "unit": "mW"}, ["So $P = 20$ mW, well below the resistor's $0.25$ W rating."]),
+    ({"expr": "12/4", "unit": "mA"}, ["So $I = \\SI{5}{mA}$."]),
+])
+def test_a_worked_example_s_wrong_result_is_noted(ck, paras):
+    assert nc.verify_example(ck, paras) == "bad"
+
+
+@pytest.mark.parametrize("line, check", [
+    ("[[check abs(3+4j) = 5 Ω | |Z|]]", {"expr": "abs(3+4j)", "value": "5", "unit": "Ω", "of": "|Z|"}),
+    ("[[check 0.3/0.5 = 0.6 | P(A|B)]]", {"expr": "0.3/0.5", "value": "0.6", "unit": "", "of": "P(A|B)"}),
+    ("[[check: 5 \\cdot 2 = 10 \\Omega]]", {"expr": "5 \\cdot 2", "value": "10", "unit": "Ω"}),
+    ("[[check 2*1.5e-3 = 3×10^-3 A]]", {"expr": "2*1.5e-3", "value": "0.003", "unit": "A"}),
+    ("[[check 2*5 = 10 V (rms)]]", {"expr": "2*5", "value": "10", "unit": "V"}),
+    ("[[check 40/0.64 ≈ 62.5 A/s]]", {"expr": "40/0.64", "value": "62.5", "unit": "A/s"}),
+    ("[[check expr = 6*exp(-1) = 2.2073 A | of]]", {"expr": "6*exp(-1)", "value": "2.2073", "unit": "A"}),
+    ("[[check 4/20*100 = 20 %  of the first pouch being weak]]",
+     {"expr": "4/20*100", "value": "20", "unit": "%", "of": "the first pouch being weak"}),
+    ("[[check 12/4 = 3 mA | I]", {"expr": "12/4", "value": "3", "unit": "mA", "of": "I"}),
+])
+def test_a_check_line_as_the_ai_really_writes_it(line, check):
+    assert nc.check_line(line) == check
