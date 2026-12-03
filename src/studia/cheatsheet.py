@@ -589,23 +589,33 @@ SHORT_DAY = 0.6               # a class day whose transcribed recording is under
 USUAL_DAYS = 5                # class days of a kind needed for "the course's usual day"
 
 
-def _usual_days(lib: Any, settings: Any, course_id: str) -> dict[str, float]:
+def _own_days(d: Optional[dict[str, Any]]) -> dict[Any, list[dict[str, Any]]]:
+    """The student's own section's recorded class days of a course (its course_detail), by week number."""
+    out: dict[Any, list[dict[str, Any]]] = {}
+    for w in (d or {}).get("weeks") or []:
+        for day in w.get("days") or []:
+            if day.get("mine") is not False and not day.get("live") and (day.get("duration_s") or 0) > 0:
+                out.setdefault(w.get("no"), []).append(day)
+    return out
+
+
+def _usual_days(lib: Any, settings: Any, course_id: str) -> tuple[dict[str, float], dict[str, Any]]:
     """The course's usual class day in seconds, by kind ("lecture", …): the median length of the student's own
-    section's days, when there are USUAL_DAYS of them or more."""
+    section's days, when there are USUAL_DAYS of them or more; and the course_detail it was worked out from ({} when
+    it can't be read: nothing is said about the topic's lectures then)."""
     import statistics
 
     from .views import course_detail
 
     try:
-        d = course_detail(lib, settings, course_id)
+        d = course_detail(lib, settings, course_id) or {}
     except Exception:  # noqa: BLE001 - nothing is said about incomplete days then
-        return {}
+        return {}, {}
     lens: dict[str, list[float]] = {}
-    for w in (d or {}).get("weeks") or []:
-        for day in w.get("days") or []:
-            if day.get("mine") is not False and not day.get("live") and (day.get("duration_s") or 0) > 0:
-                lens.setdefault(str(day["day_key"]).rsplit("|", 1)[-1], []).append(float(day["duration_s"]))
-    return {k: statistics.median(v) for k, v in lens.items() if len(v) >= USUAL_DAYS}
+    for days in _own_days(d).values():
+        for day in days:
+            lens.setdefault(str(day["day_key"]).rsplit("|", 1)[-1], []).append(float(day["duration_s"]))
+    return {k: statistics.median(v) for k, v in lens.items() if len(v) >= USUAL_DAYS}, d
 
 
 def _heard_s(lib: Any, x: dict[str, Any]) -> float:
@@ -615,6 +625,41 @@ def _heard_s(lib: Any, x: dict[str, Any]) -> float:
         rec = lib.get_recording(p.get("delivery_id") or "")
         total += float(getattr(rec, "duration_s", 0) or 0)
     return total
+
+
+def _lecture_note(lib: Any, facts: dict[str, Any], weeks: set, usual: dict[str, float],
+                  d: dict[str, Any]) -> tuple[str, str]:
+    """What a topic with no lecture passage says about its weeks' lectures (week by week: one week the sheet read
+    whole doesn't speak for another): ("unheard", "") when every own-section class day recorded in each of its weeks
+    was read whole by the sheet (in its lectures, not cut to an excerpt, not left out) and is at least SHORT_DAY of the
+    course's usual day; else the first day that keeps it from saying so: ("incomplete", day) for a recording too short
+    (what was transcribed of a day it read, the whole recording of one it didn't; or a course with no usual day yet),
+    ("unread", day) for one the sheet didn't read whole (not transcribed, not picked, cut or left out); ("", "") when a
+    week had no recorded class day of the student's section (nothing is claimed about it) or the course can't be
+    read."""
+    read = {x["day_key"]: x for x in facts.get("lectures") or []}
+    partly = set(facts.get("cut") or []) | set(facts.get("left_out") or [])
+    own = _own_days(d)
+    gaps: list[tuple[str, str]] = []
+    whole = bool(d)
+    for w in sorted(weeks):
+        days = own.get(w) or []
+        if not days:
+            whole = False
+        for day in days:
+            x = read.get(day["day_key"])
+            kind = str(day["day_key"]).rsplit("|", 1)[-1]
+            heard = _heard_s(lib, x) if x else float(day["duration_s"])
+            if kind in usual and heard < SHORT_DAY * usual[kind]:
+                gaps.append((day["date"], "incomplete"))    # (reading it whole wouldn't make it whole)
+            elif x is None or x.get("ref") in partly:
+                gaps.append((day["date"], "unread"))
+            elif kind not in usual:
+                gaps.append((day["date"], "incomplete"))    # (a course without a usual day yet: "unheard" isn't claimed)
+    if gaps:
+        day, note = min(gaps)
+        return note, day
+    return ("unheard", "") if whole else ("", "")
 
 
 def _passage_has(m: dict[str, Any], x: dict[str, Any], s: dict[str, Any]) -> bool:
@@ -631,9 +676,10 @@ def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, A
     4.3 too): {topic id: {"files": [{"id", "name", "pages"}], "lectures": [{"day_key", "date", "part", "parts",
     "from", "to"}], "stressed": [the stressed.py moments said in those passages that stand out (TOP_SCORE), best
     first], "note", "day"}}. A topic with no
-    lecture passage: "unheard" when the sheet read its weeks' lectures and they were recorded whole, "incomplete" (and
-    the first such ``day``) when one of them is under SHORT_DAY of the course's usual day or wasn't transcribed; no
-    note when the sheet read no lecture of its weeks (nothing to say about them)."""
+    lecture passage (_lecture_note): "unheard" when the sheet read each of its weeks' own-section lectures whole and
+    they were recorded whole, "incomplete" (and the first such ``day``) when one of them is under SHORT_DAY of the
+    course's usual day, "unread" (and the day) when the sheet didn't read one of them whole (not transcribed, not
+    picked, cut or left out); no note when the sheet read no lecture of its weeks (nothing to say about them)."""
     from .stressed import TOP_SCORE, course_items
 
     cid = (facts.get("course") or {}).get("id") or ""
@@ -645,6 +691,7 @@ def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, A
     except Exception:  # noqa: BLE001 - a sheet without stars is still a sheet
         moments = []
     usual: Optional[dict[str, float]] = None
+    detail: dict[str, Any] = {}
     out: dict[str, dict[str, Any]] = {}
     for tp in sheet.get("topics") or []:
         src = tp.get("sources") or {}
@@ -661,16 +708,10 @@ def taught_in(lib: Any, settings: Any, facts: dict[str, Any], sheet: dict[str, A
         note, day = "", ""
         if not ls:
             weeks = {files[s["ref"]].get("week") for s in src.get("files") or [] if s.get("ref") in files} - {None}
-            heard = [x for x in facts.get("lectures") or [] if x.get("week") in weeks]
-            gaps = [x["date"] for x in facts.get("days_missing") or [] if x.get("week") in weeks]
-            if heard or gaps:
+            if any(x.get("week") in weeks for x in [*(facts.get("lectures") or []), *(facts.get("days_missing") or [])]):
                 if usual is None:
-                    usual = _usual_days(lib, settings, cid)
-                for x in heard:
-                    kind = str(x["day_key"]).rsplit("|", 1)[-1]
-                    if kind not in usual or _heard_s(lib, x) < SHORT_DAY * usual[kind]:
-                        gaps.append(x["date"])         # (a course without a usual day yet: nothing is claimed)
-                note, day = ("incomplete", min(gaps)) if gaps else ("unheard", "")
+                    usual, detail = _usual_days(lib, settings, cid)
+                note, day = _lecture_note(lib, facts, weeks, usual, detail)
         said.sort(key=lambda m: -float(m.get("score") or 1))
         out[tp["id"]] = {"files": fs, "lectures": ls, "note": note, "day": day,
                          "stressed": [{k: m.get(k) for k in ("day_key", "part", "t", "ts", "text", "kind", "score")}
@@ -711,7 +752,8 @@ def _clock(s: Any) -> str:
 def taught_html(info: dict[str, Any], meta: dict[str, Any], app: bool = False) -> str:
     """A topic's "Taught in" line under its heading: its pages and lecture passages (in the app buttons that open
     the page or the moment; in the file text, left out on paper), what the lecturer stressed in them, or that it was
-    not heard in the recorded lectures / that a recording of its week is incomplete."""
+    not heard in the recorded lectures / that a recording of its week is incomplete / that the sheet didn't read a
+    lecture of its week in full."""
     cid = meta.get("course_id") or ""
     parts: list[str] = []
 
@@ -750,6 +792,8 @@ def taught_html(info: dict[str, Any], meta: dict[str, Any], app: bool = False) -
         parts.append(f'<span class="cs-unheard">{word("not heard in the recorded lectures")}</span>')
     elif info.get("note") == "incomplete":
         parts.append(f'<span class="cs-gap">{word("the recording of {day} is incomplete", day=day_text(info["day"]))}</span>')
+    elif info.get("note") == "unread":
+        parts.append(f'<span class="cs-gap">{word("the lecture of {day} wasn't read in full", day=day_text(info["day"]))}</span>')
     if not parts:
         return ""
     return f'<div class="cs-src"><span class="cs-src-k">{word("Taught in")}</span> {" · ".join(parts)}</div>'
