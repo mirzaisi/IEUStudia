@@ -55,6 +55,7 @@ CAPTION_WEIGHT, CAPTION_CAP = 0.25, 12.0     # what the captions say about the t
 NO_MENTION_PENALTY = 1.0       # captions that never name the topic
 LEAD_S = 3                     # a link starts this much before the line
 TTL_S = 7 * 86400
+LASTING = frozenset({"private", "members", "age", "geo", "upcoming", "payment", "unavailable"})   # a video's own refusal
 MAX_TERMS = 24
 TR_SUFFIX = "konu anlatımı"    # a Turkish search for a topic known only in English ("topic explained")
 
@@ -424,6 +425,9 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
         judge_all()
     blocked = next((r for r in [*found.values(), *infos.values()]
                     if isinstance(r, videos.VideoError) and r.kind in videos.BLOCKING_KINDS), None)
+    # kept for 7 days only when nothing failed for now (no connection, a timeout, a bot check): a private or
+    # removed video stays so, a search that didn't answer may answer the next time
+    complete = not failed and all(r.kind in LASTING for r in infos.values() if isinstance(r, videos.VideoError))
     out_topics = []
     for i, tp in enumerate(topics):
         q = qs[i][0] if qs[i] else tp["title"]
@@ -437,7 +441,7 @@ def _found(lib: Any, settings: Any, course_id: str, weeks: list[int], topics: li
              course_id, weeks, len(topics), len(every), len(infos), len(ids), took)
     return {"topics": out_topics, "playlist": videos.playlist_url(ids) if len(ids) > 1 else "",
             "searches": len(every), "inspected": len(infos), "seconds": round(took, 1),
-            "blocked": str(blocked) if blocked else ""}
+            "blocked": str(blocked) if blocked else "", "complete": complete}
 
 
 # ------------------------------------------------------------------ the whole click, cached
@@ -514,7 +518,7 @@ def find(lib: Any, settings: Any, course_id: str, weeks: Iterable[int] = (), *, 
     try:
         result = _found(lib, settings, course_id, p["weeks"], topics, p["lang"], progress, cancel)
         result.update(key=key, made_at=dt.datetime.now().isoformat(timespec="seconds"))
-        if not result["blocked"] and any(x["cards"] for x in result["topics"]):
+        if result["complete"] and any(x["cards"] for x in result["topics"]):
             videos._write_json(_cache_path(key), result)
         return {**p, "result": _not_blocked(result)}
     finally:

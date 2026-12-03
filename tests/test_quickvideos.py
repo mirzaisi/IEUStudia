@@ -196,7 +196,7 @@ def hit(v: VideoInfo, query: str) -> VideoHit:
 @pytest.fixture
 def youtube(monkeypatch, course):
     """search_many / inspect_many as stand-ins: {query: [VideoInfo]} found, and what was asked."""
-    yt = types.SimpleNamespace(results={}, searched=[], inspected=[])
+    yt = types.SimpleNamespace(results={}, searched=[], inspected=[], broken={})
 
     def search_many(queries, limit=8, **kw):
         yt.searched += list(queries)
@@ -206,7 +206,7 @@ def youtube(monkeypatch, course):
     def inspect_many(ids, **kw):
         yt.inspected += list(ids)
         every = {v.id: v for vs in yt.results.values() if isinstance(vs, list) for v in vs}
-        return {i: every[i] for i in ids}
+        return {i: yt.broken.get(i, every[i]) for i in ids}
 
     monkeypatch.setattr(videos, "search_many", search_many)
     monkeypatch.setattr(videos, "inspect_many", inspect_many)
@@ -294,6 +294,22 @@ def test_youtube_refusing_every_search_is_said_and_nothing_is_kept(youtube):
     with pytest.raises(VideoError, match="not a bot"):
         qv.find(FakeLib([SHEET]), None, "c", [7])
     assert not (videos._cache_dir() / "quick").exists()
+
+
+def test_a_search_that_didn_t_answer_is_said_and_the_click_is_not_kept(youtube):
+    youtube.results["Switched RL circuits"] = VideoError("Couldn't reach YouTube.", "network")
+    youtube.results["Second-order RLC circuits"] = [info("rlc00000001", "Second order RLC circuits",
+                                                         words="second-order RLC circuit")]
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert r["topics"][0]["error"] == "Couldn't reach YouTube." and r["topics"][1]["cards"]
+    assert not r["complete"] and qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is None
+    # a video that is private stays so: the click is kept even so
+    youtube.results["Switched RL circuits"] = [info("private0001", "Switched RL circuits", words="switched RL circuit"),
+                                               info("fine0000001", "Switched RL circuits", words="switched RL circuit")]
+    youtube.broken["private0001"] = VideoError("This video is private.", "private")
+    r = qv.find(FakeLib([SHEET]), None, "c", [7])["result"]
+    assert r["complete"] and [c["video"] for c in r["topics"][0]["cards"]] == ["fine0000001"]
+    assert qv.plan(FakeLib([SHEET]), None, "c", [7])["result"] is not None
 
 
 def test_a_week_with_nothing_to_search_has_no_topics(youtube):
