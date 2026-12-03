@@ -196,10 +196,12 @@ _CHECKING = re.compile(r"\b(?:any|have\s+(?:a|any)|do\s+you\s+have)\s+(?:questio
 # olan konular sınava dahil, başka konu yok" are scopes)
 _CLAUSE_END = re.compile(r"[,;:]|\b(?:so|but|because|ama|fakat|cunku)\b")
 # English before the cue ("there is no quiz until week 4", "won't cover"; not "No, …" or "not only"), or a negated
-# "is/will" just after it ("everything up to today is not on the quiz"); Turkish after it ("… dahil değil", "… quiz
-# yok", the -mA- of a verb: "çıkmayacak", "dahil etmeyeceğim", "kapsamaz", "sorulmasın"; not the question tag "değil mi")
+# "is/will" just after it, as its own predicate ("everything up to today is not on the quiz"; not "the quiz covers up
+# to week 4 and I will not give a formula sheet"); Turkish after it ("… dahil değil", "… quiz yok", the -mA- of a
+# verb: "çıkmayacak", "dahil etmeyeceğim", "kapsamaz", "sorulmasın"; not the question tag "değil mi")
 _NEG_EN = re.compile(r"\bnot\b(?!\s+only)|\bnever\b|\bcannot\b|\bno\b(?!\s*,)|n['’]t\b")
-_NEG_EN_AFTER = re.compile(r"\W*(?:\w+\W+){0,2}?(?:(?:is|are|was|were|will|would|do|does|did)\s+not\b|"
+_NEG_EN_AFTER = re.compile(r"\W*(?:(?!(?:and|or|then|i|we|you|they|he|she|it)\b)\w+\W+){0,2}?"
+                           r"(?:(?:is|are|was|were|will|would|do|does|did)\s+not\b|"
                            r"(?:isn|aren|wasn|weren|won|wouldn|don|doesn|didn)['’]t\b)")
 _NEG_TR = re.compile(r"\bdegil(?!\s+mi\b)\w*|\byok\b|\b\w+m[ae](?:y[ae]c[ae][kg]\w*|z(?:lar|ler)?\b|d[iu]\w*|s[iu]n\b)")
 # an exam word that is about something else: its papers, results, grades, date or room ("vize notları 1. haftaya kadar
