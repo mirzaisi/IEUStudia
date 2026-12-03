@@ -182,7 +182,7 @@ def test_a_library_that_fails_leaves_the_file_unmarked_and_the_next_start_puts_t
     before = store.transcript_path("r1").read_bytes()
     real = lib.update_transcript_text
 
-    def locked(t):
+    def locked(t, moved_marks=None):
         raise RuntimeError("database is locked")
 
     monkeypatch.setattr(lib, "update_transcript_text", locked)
@@ -196,6 +196,52 @@ def test_a_library_that_fails_leaves_the_file_unmarked_and_the_next_start_puts_t
     rows = lib.db.execute("SELECT text FROM transcript_fts WHERE delivery_id='r1' ORDER BY t").fetchall()
     assert [r[0] for r in rows] == [s.text for s in t.segments] and len(rows) == 5
     assert ("pack", "c") in fixes.svc.done
+
+
+# a lecture whose paragraphs (the day page's) start elsewhere once its made-up lines go: one opened by a "Thank you."
+# between pauses, one made only of one, a run of short ones in English between two Turkish sentences (three paragraphs
+# before, one after)
+MARKED = [(0.0, 9.0, "Today we look at Kirchhoff's current law.", "en"),
+          (20.0, 26.0, "Thank you.", "en"),
+          (27.5, 40.0, "So the sum of the currents into the node is zero.", "en"),
+          (50.0, 56.0, "Thank you.", "en"),
+          (60.0, 66.0, "Şimdi ikinci örneğe bakalım.", "tr"),
+          (66.2, 66.8, "Thank you.", "en"), (66.9, 67.5, "Thank you.", "en"), (67.6, 68.2, "Thank you.", "en"),
+          (68.3, 80.0, "İki direnç seri bağlı, akımları aynı.", "tr")]
+
+
+def _marked(did):
+    return Transcript(delivery_id=did, segments=[Segment(a, b, text, lang, 0.8) for a, b, text, lang in MARKED],
+                      duration_s=3000, speech_s=60, language_seconds={"en": 40.0, "tr": 20.0}, model="large-v3",
+                      device="cpu", engine_version="2.0", created_at=f"2026-10-01T10:00:00 {did}")
+
+
+def test_a_mark_on_a_paragraph_that_now_starts_elsewhere_moves_with_it(tmp_path):
+    """A mark sits at its paragraph's start (the day page shows it there). Where the line that opened the paragraph
+    went, the mark goes to where its words start now; where the paragraph became part of the one before, to that
+    one's start, unless a mark is there already; on a paragraph made only of made-up lines it stays as it was (it
+    still reads well in the day's list of marks: its text is kept)."""
+    from studia.outputs.paragraphs import build_paragraphs
+
+    lib = _lib(tmp_path)
+    t = _marked("r1")
+    assert engine_fixes.moved_starts(t.segments, fix_text(t)[0].segments) == {20.0: 27.5, 68.3: 60.0}
+    _keep(lib, t)
+    for at in (0.0, 20.0, 50.0, 60.0, 66.2, 68.3):
+        lib.set_mark("r1", at, f"the passage at {at}")
+    lib.set_mark("r1", 20.0, note="ask about this")
+    _keep(lib, _marked("r2"))
+    lib.set_mark("r2", 68.3, "the passage at 68.3")
+    assert clean_saved(lib, "r1") and clean_saved(lib, "r2")
+    marks = {(m["delivery_id"], m["t"]): (m["text"], m["note"]) for m in lib.marks()}
+    assert marks == {("r1", 0.0): ("the passage at 0.0", ""), ("r1", 27.5): ("the passage at 20.0", "ask about this"),
+                     ("r1", 50.0): ("the passage at 50.0", ""), ("r1", 60.0): ("the passage at 60.0", ""),
+                     ("r1", 66.2): ("the passage at 66.2", ""),
+                     ("r1", 68.3): ("the passage at 68.3", ""),       # (60.0 has one: this one stays)
+                     ("r2", 60.0): ("the passage at 68.3", "")}
+    starts = {round(p.start, 1) for p in build_paragraphs(store.load_transcript("r1").segments)}
+    assert starts == {0.0, 27.5, 60.0}
+    assert not clean_saved(lib, "r1") and {m["t"] for m in lib.marks(["r1"])} == {0.0, 27.5, 50.0, 60.0, 66.2, 68.3}
 
 
 def test_the_study_pack_of_a_course_changed_before_the_app_closed_is_still_written(tmp_path):

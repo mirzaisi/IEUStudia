@@ -14,6 +14,7 @@ Each fix (FIXES) says what it changed and how a transcript made before it gets i
 
 from __future__ import annotations
 
+import bisect
 import dataclasses as dc
 import json
 import logging
@@ -230,12 +231,39 @@ def fix_text(t: Transcript) -> tuple[Optional[Transcript], list[Fix]]:
     return dc.replace(cur, meta={**(cur.meta or {}), MARK: _text_fixes()[-1].engine}), used
 
 
+def moved_starts(old: Any, new: Any) -> dict[float, float]:
+    """The paragraphs (the day page's, outputs.paragraphs) of passages ``old`` that start elsewhere in passages
+    ``new``: {old start: new start}, to 0.1 s as a mark keeps them (a mark shows on the paragraph starting at its
+    time). The new one is the paragraph that holds the old one's first passage still there: the one that covers the
+    old start's time, or, when the line that opened it went, the one its next words are in. A paragraph made only of
+    lines taken out has none."""
+    from .outputs.paragraphs import build_paragraphs
+
+    after = build_paragraphs(new)
+    now = {round(q.start, 1) for q in after}
+    kept = sorted(s.start for s in new if (s.text or "").strip())
+    out: dict[float, float] = {}
+    for p in build_paragraphs(old):
+        at = round(p.start, 1)
+        if at in now:
+            continue
+        k = bisect.bisect_left(kept, p.start - 1e-6)
+        if k == len(kept) or kept[k] > p.end + 1e-6:
+            continue                                  # none of its passages is left
+        first = kept[k]
+        to = next((q for q in after if q.start - 1e-6 <= first <= q.end + 1e-6), None)
+        if to is not None:
+            out[at] = round(to.start, 1)
+    return out
+
+
 def clean_saved(lib: Any, delivery_id: str) -> bool:
     """One saved transcript gets the "text" fixes it doesn't have: the old file kept first (in the newest fix's
-    backup folder, once), its course noted for a new study pack (PACKS_KEY), its words for the search and its seconds
-    per language in the library, then the new file, written whole or not at all and marked as fixed. In that order: cut
-    off anywhere (the app ends, the library is locked), the file isn't marked yet and the next start does it all again
-    (each step gives the same result twice). True when it changed."""
+    backup folder, once), its course noted for a new study pack (PACKS_KEY), its words for the search, its seconds
+    per language and the student's marks on a paragraph that now starts elsewhere (moved_starts) in the library, then
+    the new file, written whole or not at all and marked as fixed. In that order: cut off anywhere (the app ends, the
+    library is locked), the file isn't marked yet and the next start does it all again (each step gives the same
+    result twice). True when it changed."""
     path = store.transcript_path(delivery_id)
     if not path.is_file():
         return False
@@ -255,7 +283,7 @@ def clean_saved(lib: Any, delivery_id: str) -> bool:
     rec = lib.get_recording(delivery_id)
     if rec is not None:
         _note_pack(lib, rec.course_id, True)
-    lib.update_transcript_text(fixed)
+    lib.update_transcript_text(fixed, moved_marks=moved_starts(t.segments, fixed.segments))
     store.save_transcript(fixed)
     log.info("Transcript %s fixed (%s): %d passages, %d before", delivery_id, ", ".join(f.key for f in used),
              len(fixed.segments), len(t.segments))
