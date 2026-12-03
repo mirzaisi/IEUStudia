@@ -40,7 +40,6 @@ import logging
 import math
 import re
 import statistics
-import sys
 import threading
 import time
 import unicodedata
@@ -302,19 +301,6 @@ def _stamp(delivery_id: str) -> int:
 
 
 # ----------------------------------------------------------------------------- in the background
-def _calm_thread() -> None:
-    """This thread below normal priority (Windows; elsewhere as it is): what the student does comes first."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-
-        k32 = ctypes.windll.kernel32                                    # type: ignore[attr-defined]
-        k32.SetThreadPriority(k32.GetCurrentThread(), -1)               # THREAD_PRIORITY_BELOW_NORMAL
-    except Exception:  # noqa: BLE001 - a nicety
-        log.debug("The map's thread priority wasn't set", exc_info=True)
-
-
 class TaughtWorker:
     """Makes the maps in the background: a lecture whose screens were just read first (``poke``), then every
     transcribed lecture whose map is missing or out of date (newest first: once for the lectures read before 4.3),
@@ -358,7 +344,12 @@ class TaughtWorker:
         return bool(jobs is not None and jobs.busy())
 
     def _run(self, delay: float) -> None:
-        _calm_thread()
+        try:
+            from .osutil import calm_thread
+
+            calm_thread()                                  # below normal: what the student does comes first
+        except Exception:  # noqa: BLE001 - only a priority
+            log.debug("The map's thread stays at its priority", exc_info=True)
         self._stop.wait(delay)
         while not self._stop.is_set():
             if self._busy():

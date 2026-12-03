@@ -6,6 +6,8 @@ recorded only in part, the scope said in class) and in Export for AI chat. Every
 up."""
 
 import datetime as dt
+import sys
+import threading
 import types
 
 import pytest
@@ -156,7 +158,9 @@ def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(l
     svc = types.SimpleNamespace(lib=lib, jobs=types.SimpleNamespace(busy=lambda: busy["now"]))
     w = taught.TaughtWorker(svc)
     calm, waited = [], []
-    monkeypatch.setattr(taught, "_calm_thread", lambda: calm.append(1))
+    from studia import osutil
+
+    monkeypatch.setattr(osutil.impl(), "calm_thread", lambda: calm.append(1) or True)
 
     def wait(s):
         waited.append(s)
@@ -170,6 +174,29 @@ def test_the_worker_waits_while_a_lecture_is_transcribed_and_runs_below_normal(l
     assert calm == [1]                                               # below normal priority, first thing
     assert waited == [0.0, w.BUSY_S, w.BUSY_S, w.PACE_S]             # nothing done while busy
     assert taught.load("r1") is not None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows thread priorities")
+def test_the_worker_thread_really_runs_below_normal(lib):
+    # (the real call, in a real thread: a bare windll call passes GetCurrentThread's handle cut to 32 bits and fails)
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GetCurrentThread.restype = wintypes.HANDLE
+    k32.GetThreadPriority.argtypes = [wintypes.HANDLE]
+    w = taught.TaughtWorker(types.SimpleNamespace(lib=lib, jobs=None))
+    seen = {}
+
+    def wait(s):                                                     # (its first wait, in its own thread)
+        seen["priority"] = k32.GetThreadPriority(k32.GetCurrentThread())
+        w._stop.set()
+        return True
+    w._stop.wait = wait
+    t = threading.Thread(target=w._run, args=(0.0,))
+    t.start()
+    t.join(10)
+    assert seen["priority"] == -1                                    # THREAD_PRIORITY_BELOW_NORMAL
 
 
 # ----------------------------------------------------------------------------- the lecture page
