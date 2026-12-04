@@ -51,3 +51,25 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     paths.set_profile_dir("")
     yield tmp_path / "home"
     paths.set_profile_dir("")
+
+
+@pytest.fixture(autouse=True)
+def cards_clock_away_from_four(monkeypatch):
+    """A study day starts at 04:00 (cards.DAY_STARTS), so a card learnt at 03:51 comes back at 04:01, in the next
+    one: a test that grades cards and then reads today's run failed on GitHub's runner at 03:51. From 02:00 to 06:00
+    the cards' clock runs 8 hours ahead; at other times it is the real one."""
+    import datetime as dt
+    import types
+
+    from studia import cards
+
+    if not 2 <= dt.datetime.now().hour < 6:
+        return
+
+    class Later(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime.now(tz) + dt.timedelta(hours=8)
+
+    monkeypatch.setattr(cards, "dt", types.SimpleNamespace(datetime=Later, date=dt.date, time=dt.time,
+                                                           timedelta=dt.timedelta))
