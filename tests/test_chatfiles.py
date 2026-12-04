@@ -496,7 +496,7 @@ def test_a_big_photo_is_made_small_before_anything_else(tmp_path):
     (tmp_path / "half.png").write_bytes(png(8, 8))
     assert chatfiles._to_jpeg(tmp_path / "half.png", tmp_path / "half.jpg") == (8, 8)
     with av.open(str(tmp_path / "half.jpg")) as c:
-        r, g, b = next(c.decode(video=0)).to_ndarray(format="rgb24")[4, 4].tolist()
+        r, g, b = next(c.decode(video=0)).to_ndarray(format="rgb24", threads=1)[4, 4].tolist()
     assert abs(r - 228) < 8 and abs(g - 142) < 8 and abs(b - 142) < 8
 
 

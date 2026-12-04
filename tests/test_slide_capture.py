@@ -141,3 +141,65 @@ def test_a_part_cut_out_of_the_recording_is_left_out_of_its_slides(tmp_path, mon
     out, _ = _run(monkeypatch, tmp_path, [1, 1, 2, 2], min_slide_s=1, offset=0.3)   # none: timed as before
     assert [(s.index, s.t) for s in out] == [(1, 0.3), (2, 18.3)]
     assert _run(monkeypatch, tmp_path, [1, 1], spans=((100.0, 200.0, 0.0),))[0] == []    # all of it cut out
+
+def test_pictures_are_resized_on_one_thread():
+    """Every resize asks for one thread (threads=PICTURE_THREADS, or 1 in the tests): left to itself, PyAV has FFmpeg
+    start a set of threads, one per core, whenever the size or format changes, and a test run once never came back
+    from such a call (saving a chat's photo as a JPEG). to_ndarray, to_image and to_rgb resize too when given sizes
+    or a format."""
+    import ast
+
+    assert slides.PICTURE_THREADS == 1
+    resizing = {"reformat", "to_image", "to_rgb", "to_ndarray"}
+    calls = []
+    for root in (Path(slides.__file__).parent, Path(__file__).parent):
+        for p in sorted(root.rglob("*.py")):
+            for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in resizing):
+                    continue
+                kw = {k.arg: k.value for k in node.keywords}
+                if node.func.attr == "to_ndarray" and not set(kw) - {"channel_last"}:
+                    continue                                       # no resize: the picture as it is
+                if node.func.attr == "reformat" and not (node.args or kw):
+                    continue                                       # (some other object's reformat)
+                v = kw.get("threads")
+                one = (isinstance(v, ast.Name) and v.id == "PICTURE_THREADS") or (isinstance(v, ast.Constant)
+                                                                                   and v.value == 1)
+                calls.append((p.name, node.lineno, one))
+    assert len(calls) >= 8                                         # slides (3), ocr, chatfiles, the tests' (3)
+    assert [c for c in calls if not c[2]] == []
+
+
+def test_a_picture_is_resized_and_saved_on_one_thread(tmp_path, monkeypatch):
+    import av
+
+    real, threads = av.open, []
+
+    class Out:                                                     # the JPEG being written, as save_jpeg sees it
+        def __init__(self, c):
+            self.c, self.streams = c, []
+
+        def __enter__(self):
+            self.c.__enter__()
+            return self
+
+        def __exit__(self, *a):
+            return self.c.__exit__(*a)
+
+        def add_stream(self, *a, **k):
+            self.streams.append(self.c.add_stream(*a, **k))
+            return self.streams[-1]
+
+        def mux(self, packet):                                     # the encoder is open by now
+            threads.extend(s.codec_context.thread_count for s in self.streams)
+            return self.c.mux(packet)
+
+    monkeypatch.setattr(av, "open", lambda *a, **k: Out(real(*a, **k)) if k.get("mode") == "w" else real(*a, **k))
+    frame = av.VideoFrame.from_ndarray(np.full((900, 1800, 3), 200, dtype=np.uint8), format="rgb24")
+    assert slides.thumb(frame).shape == (108, 192) and slides.big(frame).shape == (192, 384)
+    slides.save_jpeg(frame, tmp_path / "s.jpg", max_width=1600)
+    assert threads and set(threads) == {1}                         # not one per core
+    with real(str(tmp_path / "s.jpg")) as c:
+        f = next(c.decode(video=0))
+    assert (f.width, f.height) == (1600, 800)

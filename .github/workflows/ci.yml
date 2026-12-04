@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20          # a run that hangs fails in minutes, not after GitHub's 6 hours
+    timeout-minutes: 30          # a run that hangs fails in minutes, not after GitHub's 6 hours (tests take up to ~18)
     # Linux support is looked after separately: a red Linux run shows, but never blocks a change
     continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
     steps:

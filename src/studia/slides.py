@@ -223,16 +223,24 @@ def decode_keyframe(avcc: bytes, sample: bytes) -> Optional[av.VideoFrame]:
     return frames[0] if frames else None
 
 
+# Pictures are resized and saved on one thread: threads=PICTURE_THREADS in every reformat, and the JPEG encoder's
+# thread_count in save_jpeg. Otherwise (PyAV 17 and later) FFmpeg starts a set of threads, one per core, for a resize
+# whenever the size or format changes, which here is nearly every picture, and another set for every JPEG it writes.
+# Such a resize in save_jpeg once never returned in a test run on our PC, and GitHub's first 4.3.0 build waited 6 hours
+# at the same test. One thread was also quicker for a 1600 px picture.
+PICTURE_THREADS = 1
+
+
 def thumb(frame: av.VideoFrame) -> np.ndarray:
     import numpy as np
 
-    return frame.reformat(width=192, height=108, format="gray").to_ndarray().astype(np.int16)
+    return frame.reformat(width=192, height=108, format="gray", threads=PICTURE_THREADS).to_ndarray().astype(np.int16)
 
 
 def big(frame: av.VideoFrame) -> np.ndarray:
     """A 384-px wide grey copy (its own shape): what "the same picture" and the last pass compare."""
     h = max(2, int(round(384 * frame.height / max(1, frame.width) / 2)) * 2)
-    return frame.reformat(width=384, height=h, format="gray").to_ndarray()
+    return frame.reformat(width=384, height=h, format="gray", threads=PICTURE_THREADS).to_ndarray()
 
 
 def changed_fraction(a: np.ndarray, b: np.ndarray) -> float:
@@ -324,7 +332,8 @@ def save_jpeg(frame: av.VideoFrame, path: Path, max_width: int = 1600) -> None:
         st = out.add_stream("mjpeg", rate=1)
         st.width, st.height, st.pix_fmt = w, h, "yuvj420p"
         st.codec_context.options = {"qmin": "2", "qmax": "3"}
-        f = frame.reformat(width=w, height=h, format="yuvj420p")
+        st.codec_context.thread_count = PICTURE_THREADS
+        f = frame.reformat(width=w, height=h, format="yuvj420p", threads=PICTURE_THREADS)
         f.pts = 0
         for pkt in st.encode(f):
             out.mux(pkt)

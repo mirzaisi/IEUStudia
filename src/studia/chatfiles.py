@@ -240,7 +240,7 @@ def _to_jpeg(src: Path, out: Path, width: int = PICTURE_WIDTH) -> tuple[int, int
     import av
     import numpy as np
 
-    from .slides import save_jpeg
+    from .slides import PICTURE_THREADS, save_jpeg
 
     with av.open(str(src)) as c:
         streams = list(c.streams.video)
@@ -256,7 +256,7 @@ def _to_jpeg(src: Path, out: Path, width: int = PICTURE_WIDTH) -> tuple[int, int
     scale = min(1.0, width / w)
     alpha = frame.format.has_palette or any(comp.is_alpha for comp in frame.format.components)
     arr = frame.reformat(width=max(2, round(frame.width * scale) // 2 * 2), height=max(2, round(frame.height * scale) // 2 * 2),
-                         format="rgba" if alpha else "rgb24").to_ndarray()
+                         format="rgba" if alpha else "rgb24", threads=PICTURE_THREADS).to_ndarray()
     if alpha:
         a = arr[:, :, 3:4].astype(np.uint16)
         rgb = ((arr[:, :, :3] * a + 255 * (255 - a) + 127) // 255).astype(np.uint8)
