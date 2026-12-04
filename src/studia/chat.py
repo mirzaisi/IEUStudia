@@ -14,6 +14,7 @@ import glob
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -248,6 +249,54 @@ def text_only_note(pages: list[Any], later: bool) -> str:
 def kept(reading: Optional[dict[str, Any]]) -> dict[str, Any]:
     """How far a reading got, as kept with the answer (not what only the live progress needs)."""
     return {k: v for k, v in (reading or {}).items() if k not in ("parts", "eta", "at", "started")}
+
+
+def _lecture_of(label: str) -> int:
+    """The lecture a slide from the video belongs to, by its label ("[L2 Part 1, slide 3]": 2; one class day's: 0)."""
+    m = re.match(r"\[L(\d+) ", label or "")
+    return int(m.group(1)) if m else 0
+
+
+def outgoing(ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """What goes to the AI besides the lectures, for the student to see before and after a question (the box's
+    "Sending" line, the line under a question): the slides from the video that go as pictures (by class day), the
+    course's slide files, and the student's own files that are sent (a photo the offline model can't see is not).
+    None when nothing goes, and for a Teach me this chat (its panel says what it reads)."""
+    parts = ctx.get("parts") or {}
+    if parts.get("focus") == "teach":
+        return None
+    days = {d["n"]: d for d in parts.get("days") or []}
+    video: dict[int, int] = {}
+    for label, _ in ctx.get("video") or []:
+        n = _lecture_of(label)
+        video[n] = video.get(n, 0) + 1
+    out = {"video": [{"key": days[n]["key"], "label": days[n]["label"], "lecture": n, "count": k}
+                     for n, k in sorted(video.items()) if n in days],
+           "slides": [{"id": str(f["id"]), "name": f.get("label") or f.get("title") or ""}
+                      for f in (ctx.get("files") or {}).get("files") or []],
+           "files": [{"id": it["id"], "name": it["name"], "kind": it["kind"]}
+                     for it in (parts.get("uploads") or {}).get("items") or []
+                     if it.get("sent") != "none" or it.get("native")]}
+    return out if any(out.values()) else None
+
+
+def _without(went: Optional[dict[str, Any]], dropped: list[Any], later: bool) -> Optional[dict[str, Any]]:
+    """``went`` less the pictures the first message couldn't carry after all (their real weight): fewer slides from
+    the video, and a photo that went nowhere (unless it is read as notes instead, ``later``)."""
+    if not went or not dropped:
+        return went
+    gone: dict[int, int] = {}
+    photos: set[str] = set()
+    for p in dropped:
+        if p.group == "video":
+            n = _lecture_of(p.label)
+            gone[n] = gone.get(n, 0) + 1
+        elif p.group == "upload" and not p.page and not later:
+            photos.add(p.file)
+    video = [{**v, "count": v["count"] - gone.get(v["lecture"], 0)} for v in went["video"]]
+    out = {**went, "video": [v for v in video if v["count"] > 0],
+           "files": [f for f in went["files"] if f["id"] not in photos]}
+    return out if any(out[k] for k in ("video", "slides", "files")) else None
 
 
 def _file_stamp(path: Any) -> Optional[tuple[int, int]]:
@@ -1041,9 +1090,11 @@ class ChatService:
                                bool(scope.get("slides")), scope.get("send"), chat_id, chat.get("model") or "",
                                scope.get("read_all"))
         course = self.lib.get_course(chat["course_id"])
+        msgs = self.lib.chat_messages(chat_id)
         messages = [{"seq": m["seq"], "role": m["role"], "text": m["text"], "status": m["status"],
-                     "usage": m.get("usage") or {}, "created_at": m["created_at"]} for m in self.lib.chat_messages(chat_id)]
+                     "usage": m.get("usage") or {}, "created_at": m["created_at"]} for m in msgs]
         return {**self.summary(chat), "days": self._day_labels(chat), "focus": scope.get("focus", "full"),
+                "pending": [m["id"] for m in self.unsent_files(chat_id, msgs)],
                 "slides": bool(scope.get("slides")), "context_tokens": ctx["tokens"], "images": ctx["video_images"],
                 "send": chatslides.normalize(scope.get("send")), "files": ctx["files"],
                 "course_name": course_display(course) if course else "", "messages": messages,
@@ -1086,6 +1137,24 @@ class ChatService:
             chatfiles.clean(lambda cid: self.lib.get_chat(cid) is not None)
         except Exception:  # noqa: BLE001 - tidying up only
             log.debug("Could not tidy the chats' files", exc_info=True)
+
+    @staticmethod
+    def unsent_files(target: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The student's files added since the chat's last question (all of them before its first): the next question
+        carries them, and they are shown on it, as ChatGPT shows them. The chat reads every file with every question
+        all the same. A file shown on an earlier question is never shown again; an older chat's questions have no
+        record of their files, so a file added before its last question counts as shown."""
+        asked = [m for m in messages if m.get("role") == "user"]
+        shown = {f.get("id") for m in asked for f in (m.get("usage") or {}).get("files") or []}
+        since = 0.0
+        if asked:
+            try:
+                since = dt.datetime.fromisoformat(str(asked[-1].get("created_at") or "")).timestamp()
+            except ValueError:
+                since = 0.0
+        # (the question's time is to the second: a file added in that second is new unless it is on that question)
+        return [m for m in chatfiles.listing(target)
+                if m.get("id") not in shown and float(m.get("added") or 0) >= since]
 
     def update(self, chat_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         chat = self.lib.get_chat(chat_id)
@@ -1188,14 +1257,17 @@ class ChatService:
             stop = self._running[chat_id] = threading.Event()
         try:
             history = self.lib.chat_messages(chat_id)
-            user_seq = self.lib.add_chat_message(chat_id, "user", text)
+            # the files added since the last question go on this one (the page shows them on it, not on the box)
+            files = [{k: m.get(k) for k in ("id", "name", "kind", "ext")} for m in self.unsent_files(chat_id, history)]
+            user_seq = self.lib.add_chat_message(chat_id, "user", text, usage={"files": files} if files else None)
             seq = self.lib.add_chat_message(chat_id, "assistant", "", status="streaming")
         except Exception:
             with self._lock:
                 self._running.pop(chat_id, None)
             raise
-        threading.Thread(target=self._answer, args=(chat, history, text, seq, stop), name="chat", daemon=True).start()
-        return {"user_seq": user_seq, "seq": seq}
+        threading.Thread(target=self._answer, args=(chat, history, text, seq, stop), kwargs={"user_seq": user_seq},
+                         name="chat", daemon=True).start()
+        return {"user_seq": user_seq, "seq": seq, "files": files}
 
     def retry(self, chat_id: str, seq: int) -> dict[str, Any]:
         """Ask the question behind a failed last answer again, replacing both (no duplicate in the history)."""
@@ -1214,15 +1286,40 @@ class ChatService:
     def _emit(self, chat_id: str, seq: int, state: str, text: str, **extra: Any) -> None:
         self._s.emit({"type": "chat", "chat_id": chat_id, "seq": seq, "state": state, "text": text, **extra})
 
+    def _key(self, chat: dict[str, Any]) -> tuple[Any, ...]:
+        """What a chat's process is made for: a question whose key differs starts a new one, with everything again."""
+        p, level = ai.provider(), self._effort(chat)
+        material = {k: v for k, v in (chat.get("scope") or {}).items() if k != "effort"}
+        material["uploads"] = chatfiles.ids(chat["id"])     # a file added or removed: it all goes again
+        # Claude's process keeps the level it was started with; the others take a new one with the next question
+        return p, chat.get("model"), json.dumps(material, sort_keys=True), level if p == "claude" else ""
+
+    def upcoming(self, chat: Optional[dict[str, Any]], ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """What the next question of a chat (None: a new chat) has besides the lectures, for the line above the box:
+        ``how`` "sent" (it goes with the question: a new chat, a new Claude process, ChatGPT and Codex every time),
+        "kept" (Claude's process got it with an earlier question and still has it) or "search" (the offline model
+        reads the passages of these that match the question). None when nothing goes."""
+        went = outgoing(ctx)
+        if went is None:
+            return None
+        p = (ctx.get("parts") or {}).get("provider") or ai.provider()
+        if p == "local":
+            return {**went, "how": "search"}
+        if p == "claude" and chat is not None:
+            with self._lock:
+                live = self._live.get(chat["id"])
+            if live is not None and live.alive() and live.key == self._key(chat):
+                # it has what its first message carried (none: every picture was too heavy, and nothing goes again)
+                had = getattr(live, "outgoing", None)
+                return {**had, "how": "kept"} if had else None
+        return {**went, "how": "sent"}
+
     def _session(self, chat: dict[str, Any]) -> tuple[ai.ClaudeSession, Optional[list[tuple[str, Path]]]]:
         """The chat's live Claude process, or a new one when there is none for this model and material; for a
         new one the slide images to attach to its first message are returned too (else None)."""
         cid = chat["id"]
-        p, level = ai.provider(), self._effort(chat)
-        material = {k: v for k, v in (chat.get("scope") or {}).items() if k != "effort"}
-        material["uploads"] = chatfiles.ids(cid)        # a file added or removed: it all goes again
-        # Claude's process keeps the level it was started with; the others take a new one with the next question
-        key = (p, chat.get("model"), json.dumps(material, sort_keys=True), level if p == "claude" else "")
+        level = self._effort(chat)
+        key = self._key(chat)
         with self._lock:
             live = self._live.get(cid)
             if live is not None and live.alive() and live.key == key:
@@ -1255,6 +1352,7 @@ class ChatService:
         session.pictures_sent = sum(getattr(pic, "pages", 1) for _, pic in ctx["images"])
         session.extra_tokens = 0                        # the notes and pictures added with questions (Claude)
         session.weight = chatlimits.text_bytes(ctx["system"])     # what its next request weighs before this question
+        session.outgoing = outgoing(ctx)                # the slides and files it gets, said under each question
         with self._lock:
             self._live[cid] = session
             idle = sorted((s.last_used, c) for c, s in self._live.items() if c != cid and c not in self._running)
@@ -1264,8 +1362,10 @@ class ChatService:
         return session, ctx["images"]
 
     def _answer(self, chat: dict[str, Any], history: list[dict[str, Any]], question: str, seq: int,
-                stop: threading.Event) -> None:
+                stop: threading.Event, user_seq: Optional[int] = None) -> None:
         cid = chat["id"]
+        user_seq = seq - 1 if user_seq is None else user_seq
+        went: dict[str, Any] = {}          # what went with the question, for the line under it (once it went)
         text = ""
         quiz = _quiz_command(question)                 # "/quiz": the AI gets the quiz's instruction (chatquiz.py)
         last_emit, last_save = [0.0], [time.monotonic()]
@@ -1363,6 +1463,7 @@ class ChatService:
                     shown += notices.fresh([notices.notice("uploads_unreadable", n=unread_mine)], history)
                 if heavy:
                     later = self._text_only(session, dropped)
+                    session.outgoing = _without(getattr(session, "outgoing", None), dropped, later)
                     if dropped:                     # the AI's list of what it got says pictures: it is told otherwise,
                         note = text_only_note(dropped, later)   # before the pictures, so the AIs that get them again
                         content.insert(start, {"type": "text", "text": note})     # with every question get it too
@@ -1419,6 +1520,12 @@ class ChatService:
             else:
                 wait.expect(weight + sum(chatlimits.block_bytes(b) for b in content[asked_from:]),
                             0 if hasattr(session, "seed") else getattr(session, "pictures_sent", 0))
+                went = self._went(session, images is not None, made_by, read)
+                if went:                                    # kept with the question, and said under it now
+                    self.lib.merge_chat_message_usage(cid, user_seq, {"sent": went})
+                    self._emit(cid, seq, "streaming", text, wait=wait.snapshot(),
+                               asked={"seq": user_seq, "sent": went},
+                               **({"usage": {"notices": shown}} if shown else {}))
                 with aiwait.tracking(stop, wait):
                     res = session.ask(content, on_text, stop)
                 self._sent(session, content, res["text"])     # it went: what the conversation now holds
@@ -1435,7 +1542,8 @@ class ChatService:
             self.lib.update_chat_message(cid, seq, text, state, usage)
             if not session.alive():
                 self._drop(cid)
-            self._emit(cid, seq, state, text, usage=usage, limits=ai.usage_limits())
+            self._emit(cid, seq, state, text, usage=usage, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}))
         except Cancelled:                           # stopped while the pages were read: what was read is kept
             reading = kept(self._reading.pop(cid, None))
             shown += self._refused(reading, history, shown)
@@ -1443,7 +1551,8 @@ class ChatService:
                      **({"notices": shown, "notices_ai": made_by} if shown else {})}
             self.lib.update_chat_message(cid, seq, text, "stopped", usage)
             self._drop(cid)                         # it may not have got its first message: start afresh next time
-            self._emit(cid, seq, "stopped", text, usage=usage, limits=ai.usage_limits())
+            self._emit(cid, seq, "stopped", text, usage=usage, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}))
         except Exception as exc:  # noqa: BLE001 - reported in the chat
             log.warning("Chat %s failed: %s", cid, exc)
             msg = str(exc) or t("{ai} could not answer.", ai=ai.ai_name())
@@ -1455,6 +1564,7 @@ class ChatService:
                                                                    **({"notices": shown} if shown else {})})
             self._drop(cid)
             self._emit(cid, seq, "error", text, error=msg, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}),
                        usage={"notices_ai": made_by, **extra, **({"notices": shown} if shown else {})})
         finally:
             self._reading.pop(cid, None)
@@ -1548,6 +1658,23 @@ class ChatService:
             return []
         return notices.fresh([notices.notice("codex_model", "info", model=refused)],
                              [*history, {"usage": {"notices": shown}}])
+
+    @staticmethod
+    def _went(session: Any, fresh: bool, made_by: str, read: Optional[dict[str, Any]]) -> dict[str, Any]:
+        """What the AI had with a question besides the lectures, kept with the question (empty: nothing). ``how``:
+        "sent" with this very request (a new process's first message; ChatGPT and Codex get the first message's
+        pictures again with every question), "kept" (Claude's process got them with an earlier question and keeps
+        them: they are not sent again) or "search" (the offline model takes no pictures or whole files: it gets the
+        passages of them that match). ``how`` is about the slides and files only. ``pages``: the pages "Read
+        everything" sent in full with this very question, whatever ``how`` says (they are chosen for each question:
+        a "kept" record says them apart, as sent now)."""
+        went = getattr(session, "outgoing", None)
+        pages = int((read or {}).get("relevant") or 0)
+        if not went and not pages:
+            return {}
+        how = "search" if made_by == "local" else "sent" if fresh or hasattr(session, "seed") or not went else "kept"
+        return {**(went or {"video": [], "slides": [], "files": []}), "how": how, "ai": made_by,
+                **({"pages": pages} if pages else {})}
 
     @staticmethod
     def _sent(session: Any, content: list[dict[str, Any]], answer: str) -> None:
@@ -1723,6 +1850,9 @@ class ChatService:
         for m in v["messages"]:
             if m["role"] == "user":
                 lines += [f"**You:** {m['text'].strip()}", ""]
+                added = [f.get("name") or "" for f in (m["usage"].get("files") or [])]
+                if added:                           # the files added with it, as the chat shows them on it
+                    lines += [f"*Added: {', '.join(added)}*", ""]
             else:              # the app's notices and an error as alert blocks (GitHub and Obsidian draw them)
                 who = ai.PROVIDER_LABELS.get(ai.answered_by(m)) or "AI"
                 notes = [notices.markdown(n) for n in (m["usage"].get("notices") or [])]

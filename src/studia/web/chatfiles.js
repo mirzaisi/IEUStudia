@@ -26,7 +26,7 @@
   const CHUNK = 1536 * 1024;            // bytes per piece sent to the app (about 2 MB as text)
   const PREF = "studia-chat-side";       // the panel shown beside the chat (wide windows): "1" / "0"
   const WIDE = () => window.matchMedia("(min-width: 1400px)").matches;      // narrower: a drawer over the chat
-  const F = { data: null, sig: "", seq: 0, busy: [], drawer: false, timer: 0, view: null };
+  const F = { data: null, sig: "", seq: 0, busy: [], drawer: false, timer: 0, view: null, to: null, into: {} };
   const view = { ref: "", spec: null, zoom: 1, info: null, page: 1, seq: 0 };
 
   const sideOn = () => { if (!WIDE()) return F.drawer; try { return localStorage.getItem(PREF) !== "0"; } catch (e) { return true; } };
@@ -69,9 +69,10 @@
     took(r);
   }
   // fresh sizes: the panel, and the token count the chat's head and the reasoning chooser's warning use
+  const idsOf = (ups) => (ups || []).map((u) => u.id).join(",");
   function took(r) {
+    const d = S.chat.draft, c = S.chat.data, had = c && !d ? idsOf(c.uploads) : null;
     F.data = r;
-    const d = S.chat.draft, c = S.chat.data;
     const fit = d && d.slides ? r.video.count : null;       // the video's slides that fit next to the slide files
     const x = d || c, readSig = (v) => JSON.stringify(v && [v.on, v.pages]);
     const head = (d ? d.tokens !== r.material_tokens || d.videoFit !== fit : c && c.context_tokens !== r.material_tokens)
@@ -79,6 +80,9 @@
     if (d) { d.tokens = r.material_tokens; d.videoFit = fit; d.read = r.read; } else if (c) { c.context_tokens = r.material_tokens; c.uploads = r.uploads; c.read = r.read; }
     if (head && St.renderChatHead) St.renderChatHead();
     draw(); drawRow();
+    // a file removed (or back): the questions it went with say so (their chips can't open it any more)
+    if (had != null && had !== idsOf(r.uploads) && St.renderChatMsg && S.view.name === "chat")
+      c.messages.filter((m) => m.role === "user" && m.usage && (m.usage.files || m.usage.sent)).forEach((m) => St.renderChatMsg(m));
   }
 
   const weightOf = (tok) => (tok < 15000 ? ["light", t("Light")] : tok < 50000 ? ["medium", t("Medium")] : ["heavy", t("Heavy")]);
@@ -92,7 +96,8 @@
   const ICONS = { warning: "alert", error: "alert-circle", info: "info" };
   const note = (kind, html) => (St.noticeHTML ? St.noticeHTML({ kind, text: html, cls: "cf-ntc" })
     : `<div class="callout ${kind} cf-note">${I(ICONS[kind])}<div>${html}</div></div>`);
-  const group = (title, body, tools = "") => `<section class="cf-group"><div class="cf-gh"><span>${title}</span>${tools}</div>${body}</section>`;
+  // (``key``: the groups a click on what goes with a question shows: "slides", "video", "files")
+  const group = (title, body, tools = "", key = "") => `<section class="cf-group"${key ? ` data-g="${key}" tabindex="-1"` : ""}><div class="cf-gh"><span>${title}</span>${tools}</div>${body}</section>`;
   const sentAs = (u, local) => (u.native ? t("the whole PDF as a file") : u.sent === "pictures" ? t("as a picture") : u.sent === "text+pictures" ? t.n(u.pictures, "as text + {n} page as a picture", "as text + {n} pages as pictures")
     : u.sent === "text" ? t("as text") : local && u.kind === "image" ? t("not sent: the offline model can't see pictures") : t("not sent"));
   // the pages read in batches first ("Read everything"), after how the rest goes
@@ -147,9 +152,9 @@
       const warn = [f.missing ? t.n(f.missing, "{n} chosen file isn't on this PC yet, so it isn't sent.", "{n} chosen files aren't on this PC yet, so they aren't sent.") : "",
         f.cut && !(r.read || {}).on ? t("The files are long: only their beginning goes as text.") : ""].filter(Boolean);
       out.push(group(t("Course slides from IEULearn"), rows.join("") + warn.map((w) => note("warning", esc(w))).join("")
-        + (f.students || []).map((x) => listed(x.label || x.title, `data-id="${esc(x.id)}"`)).join(""), slideTools));
-    } else if (!local) out.push(group(t("Course slides from IEULearn"), `<div class="cf-empty">${t("None. Choose some with Send slides.")}</div>`, slideTools));
-    if (r.video.count) out.push(group(t("Slides from the video"), row({ ref: "video", icon: "monitor", title: esc(t.n(r.video.count, "{n} picture of the lecture's screen", "{n} pictures of the lecture's screen")), sub: esc(t("with the first question")), tokens: r.video.tokens })));
+        + (f.students || []).map((x) => listed(x.label || x.title, `data-id="${esc(x.id)}"`)).join(""), slideTools, "slides"));
+    } else if (!local) out.push(group(t("Course slides from IEULearn"), `<div class="cf-empty">${t("None. Choose some with Send slides.")}</div>`, slideTools, "slides"));
+    if (r.video.count) out.push(group(t("Slides from the video"), row({ ref: "video", icon: "monitor", title: esc(t.n(r.video.count, "{n} picture of the lecture's screen", "{n} pictures of the lecture's screen")), sub: esc(t("with the first question")), tokens: r.video.tokens }), "", "video"));
     // the student's own files
     const ups = (r.uploads || []).map((u) => row({ ref: `upload:${u.id}`, icon: u.kind === "image" ? "image" : u.kind === "pdf" ? "file" : u.ext === "pptx" ? "presentation" : "file-text",
       title: esc(u.name), sub: esc([kindName(u), mb(u.size), sentAs(u, local), readAs(u)].filter(Boolean).join(" · ")), tokens: u.tokens,
@@ -160,7 +165,7 @@
     const left = r.upload_pictures_left_out && !(r.read || {}).on ? note("warning", esc(t.n(r.upload_pictures_left_out, "{n} page goes as text only: one request to {ai} takes up to {max} pictures in all.", "{n} pages go as text only: one request to {ai} takes up to {max} pictures in all.", { max: r.limits.pictures, ai }))) : "";
     const lists = (r.uploads || []).filter((u) => u.students).map((u) => listed(u.name, `data-upload="${esc(u.id)}"`)).join("");
     out.push(group(t("Your files"), (ups.join("") + busy.join("")) || `<div class="cf-empty">${t("Add photos, PDFs, Word, PowerPoint or text files: with the paperclip, by dropping them here, or by pasting a screenshot.")}</div>`,
-      `<button class="btn ghost sm cf-mini" data-act="cf-attach">${ic("clip", "sm")} ${t("Add")}</button>`) + lists + left);
+      `<button class="btn ghost sm cf-mini" data-act="cf-attach">${ic("clip", "sm")} ${t("Add")}</button>`, "files") + lists + left);
     const reading = readGroup(r, ai, local);
     if (reading) out.push(reading);
     // the rest that goes along
@@ -182,6 +187,17 @@
     const keep = side.querySelector(".cf-body"), top = keep ? keep.scrollTop : 0;
     side.innerHTML = head + `<div class="cf-body">${out.join("")}</div>`;
     const body = side.querySelector(".cf-body"); if (body) body.scrollTop = top;
+    if (F.to) showGroups(side);
+  }
+  // a click on what goes with a question: the panel shows those groups, scrolled to and flashed (it may have been open
+  // already, and then a click would change nothing to see), and focused, so a screen reader says where it went
+  function showGroups(side) {
+    const keys = F.to; F.to = null;
+    const groups = $$(".cf-group[data-g]", side).filter((g) => keys.includes(g.dataset.g));
+    if (!groups.length) return;
+    if (groups[0].scrollIntoView) groups[0].scrollIntoView({ block: "nearest" });
+    groups.forEach((g) => { g.classList.remove("flash"); void g.offsetWidth; g.classList.add("flash"); });
+    if (groups[0].focus) groups[0].focus({ preventScroll: true });
   }
   // a Teach me this chat (teach.py): what it reads, kept with it, in place of the lectures, the slide files, the
   // student's files and the searched passages a chat sends (it takes none of them: chatinputs.no_files_in_teach)
@@ -321,16 +337,99 @@
   // dropped or pasted on it is refused with why (the app refuses it too: chatinputs.no_files_in_teach)
   const teachChat = () => !S.chat.draft && !!S.chat.data && S.chat.data.id === S.chat.id && S.chat.data.focus === "teach";
   St.chatAttachBtn = () => (teachChat() ? "" : spec() || S.chat.draft ? `<button type="button" class="btn ghost icon sm cf-attach" data-act="cf-attach" title="${esc(t("Add files or photos (or drop them here, or paste a screenshot)"))}" aria-label="${esc(t("Add files or photos"))}">${ic("clip")}</button>` : "");
+  // above the box: what the next question has besides the lectures (the "Sending" line), and the files added since the
+  // last question as chips. Once a question goes, its files move onto it (chatSentHTML) and the box's row empties; the
+  // chat still reads every file with every question, and the panel still lists them all.
   function rowHTML() {
-    const c = S.chat.data, ups = (F.data && !F.data.error ? F.data.uploads : c && !S.chat.draft ? c.uploads : null) || [];
-    if (!ups.length && !F.busy.length) return "";
+    const c = S.chat.data, d = S.chat.draft, r = F.data && !F.data.error ? F.data : null;
+    const all = (r ? r.uploads : c && !d ? c.uploads : null) || [];
+    const pending = r && r.pending ? r.pending : c && !d && c.pending ? c.pending : null;      // null: all of them
+    const ups = pending ? all.filter((u) => pending.includes(u.id)) : all;
     const chips = ups.slice(0, 6).map((u) => `<span class="cf-chip"><button type="button" data-act="cf-view" data-ref="upload:${esc(u.id)}" title="${esc(t("Open it here"))}">${ic(u.kind === "image" ? "image" : "file", "xs")}<span class="n">${esc(u.name)}</span></button><button type="button" class="x" data-act="cf-remove" data-id="${esc(u.id)}" title="${esc(t("Remove {name}", { name: u.name }))}">${I("x", "xs")}</button></span>`);
     if (ups.length > 6) chips.push(`<button type="button" class="cf-chip more" data-act="cf-side-open">${t("+{n} more", { n: ups.length - 6 })}</button>`);
     F.busy.forEach((b) => chips.push(`<span class="cf-chip busy">${St.SPIN()}<span class="n">${esc(b.name)}</span></span>`));
-    return chips.join("");
+    return nextHTML() + chips.join("");
   }
   St.chatFilesRowHTML = () => `<div class="cf-row-chips" id="cf-chips">${rowHTML()}</div>`;
   function drawRow() { const el = $("#cf-chips"); if (el) el.innerHTML = rowHTML(); }
+  // a question went: the files it carried are on it now, not above the box (before the panel is read again)
+  St.chatFilesSent = (files) => {
+    const ids = (files || []).map((f) => f.id), c = S.chat.data;
+    if (F.data && F.data.pending) F.data.pending = F.data.pending.filter((id) => !ids.includes(id));
+    if (c && c.pending) c.pending = c.pending.filter((id) => !ids.includes(id));
+    drawRow();
+  };
+
+  // ---------------------------------------------------------------- what goes with a question, before and after
+  // (chat.outgoing: the slides from the video by class day, the course's slide files, the student's files that are
+  // sent; "Read everything"'s pages sent in full with one question). "14 slides from Tue 13 Oct · 1 file you added"
+  const dayOf = (v) => {
+    const x = S.chat.draft || S.chat.data, days = (x && (S.chat.draft ? x.labels : x.days)) || [];
+    const day = days.find((y) => y.key === v.key);
+    return (day && day.label) || v.label || "";             // (the label in the page's language when the day is known)
+  };
+  function whatGoes(w) {
+    const video = w.video || [], shots = video.reduce((n, v) => n + (v.count || 0), 0);
+    const slides = (w.slides || []).length, files = (w.files || []).length;
+    return [shots ? (video.length === 1 ? t.n(shots, "{n} slide from {day}", "{n} slides from {day}", { day: dayOf(video[0]) })
+      : t.n(shots, "{n} slide from the videos", "{n} slides from the videos")) : "",
+    slides ? t.n(slides, "{n} slide file from IEULearn", "{n} slide files from IEULearn") : "",
+    files ? t.n(files, "{n} file you added", "{n} files you added") : "",
+    w.pages ? fullPages(w.pages) : ""].filter(Boolean).join(" · ");
+  }
+  const fullPages = (n) => t.n(n, "{n} page in full", "{n} pages in full");
+  // the panel's groups that list them (a click on the lines shows those: showGroups)
+  const groupsOf = (w) => ["slides", "video", "files"].filter((k) => (w[k] || []).length).join(",");
+  // the line above the box: what the next question sends (or what Claude still has from an earlier one, or what the
+  // offline model searches); a click opens "What this chat sees", which lists them and changes them. It says "your
+  // next question": right after Enter it is still there for the one after (ChatGPT gets them every time), and must not
+  // read as if the question just sent were waiting
+  function nextHTML() {
+    const w = F.data && !F.data.error ? F.data.next : null, what = w ? whatGoes(w) : "";
+    if (!what) return "";
+    const ai = St.aiName();
+    const [lead, tip] = w.how === "kept" ? [t("{ai} still has: {what}", { ai, what }), t("Sent with an earlier question: {ai} keeps them in this chat, so they aren't sent again.", { ai })]
+      : w.how === "search" ? [t("Reads the matching passages of: {what}", { what }), t("The offline model can't take pictures or whole files: with each question it reads the passages of these that match it.")]
+        : [t("With your next question: {what}", { what }), t("These go to {ai} with your next question, next to the lectures.", { ai })];
+    return `<button type="button" class="cf-next" data-act="cf-side-open" data-to="${groupsOf(w)}" title="${esc(tip + " " + t("Click to see which, or to change them."))}">${ic("eye", "xs")}<span class="n">${esc(lead)}</span></button>`;
+  }
+  // the chat's files now (a file removed since is said so on the questions it went with); null: not known yet
+  function filesNow() {
+    const c = S.chat.data, r = F.data && !F.data.error && !S.chat.draft ? F.data : null;
+    const ups = r ? r.uploads : c ? c.uploads : null;
+    return ups ? new Set(ups.map((u) => u.id)) : null;
+  }
+  const fileIcon = (f) => ic(f.kind === "image" ? "image" : "file", "xs");
+  const removed = () => t("Removed from this chat");
+  // a sent question: the files added with it above its text, and under it what went with it (a line that opens its list)
+  St.chatSentHTML = (m) => {
+    const u = m.usage || {}, now = filesNow(), here = (f) => !now || now.has(f.id);
+    const chip = (f) => (here(f) ? `<span class="cf-chip"><button type="button" data-act="cf-view" data-ref="upload:${esc(f.id)}" title="${esc(t("Open it here"))}">${fileIcon(f)}<span class="n">${esc(f.name)}</span></button></span>`
+      : `<span class="cf-chip gone" title="${esc(removed())}">${fileIcon(f)}<span class="n">${esc(f.name)}</span><span class="cf-sr"> (${esc(removed())})</span></span>`);
+    const top = (u.files || []).length ? `<div class="msg-files">${u.files.map(chip).join("")}</div>` : "";
+    return { top, foot: u.sent ? sentLine(u.sent, here) : "" };
+  };
+  // (the AI that answered it, by the record: only Claude's process keeps what it got, the others get it every time)
+  const AI_NAMES = { claude: "Claude", chatgpt: "ChatGPT", codex: "ChatGPT" };
+  function sentLine(w, here) {
+    // "Read everything"'s pages in full are chosen for each question: they went with this one even when the slides
+    // and files were kept from an earlier one, and are said apart (chat.ChatService._went)
+    const fresh = w.how === "kept" ? w.pages || 0 : 0, what = whatGoes(fresh ? { ...w, pages: 0 } : w);
+    if (!what) return "";
+    const ai = AI_NAMES[w.ai] || St.aiName();
+    const [lead, tip] = w.how === "kept" ? [fresh ? t("{ai} still had: {what}. Sent with it: {pages}", { ai, what, pages: fullPages(fresh) }) : t("{ai} still had: {what}", { ai, what }),
+      t("Sent with an earlier question: {ai} kept them in this chat, so they weren't sent again.", { ai }) + (fresh ? " " + t("The pages in full went with this question.") : "")]
+      : w.how === "search" ? [t("Read the matching passages of: {what}", { what }), t("The offline model can't take pictures or whole files: it read the passages of these that matched the question.")]
+        : [t("Sent with it: {what}", { what }), ""];
+    const link = (ref, icon, name) => `<button type="button" class="link" data-act="cf-view" data-ref="${esc(ref)}" title="${esc(t("Open it here"))}">${ic(icon, "xs")} ${esc(name)}</button>`;
+    const items = (w.video || []).map((v) => `<li>${ic("monitor", "xs")} ${esc(t.n(v.count, "{n} slide from the video of {day}", "{n} slides from the video of {day}", { day: dayOf(v) }))}</li>`)
+      .concat((w.slides || []).map((f) => `<li>${link(`material:${f.id}`, "file", f.name)}</li>`))
+      .concat((w.files || []).map((f) => (here(f) ? `<li>${link(`upload:${f.id}`, f.kind === "image" ? "image" : "file", f.name)}</li>`
+        : `<li class="gone">${fileIcon(f)} <span class="n">${esc(f.name)}</span> · ${esc(removed())}</li>`)))
+      .concat(w.pages ? [`<li>${ic("image", "xs")} ${esc(t.n(w.pages, "{n} page in full, as it mattered for this question", "{n} pages in full, as they mattered for this question"))}</li>`] : [])
+      .concat([`<li><button type="button" class="link" data-act="cf-side-open" data-to="${groupsOf(w)}">${ic("eye", "xs")} ${t("What this chat sees")}</button></li>`]);
+    return `<details class="msg-sent"><summary${tip ? ` title="${esc(tip)}"` : ""}>${ic(w.how === "search" ? "search" : "clip", "xs")}<span>${esc(lead)}</span>${I("chevron-down", "xs caret")}</summary><ul>${items.join("")}</ul></details>`;
+  }
 
   // ---------------------------------------------------------------- adding files
   function limits() { return (F.data && F.data.limits) || { files: 100, bytes: { image: 15728640, pdf: 41943040, doc: 41943040, text: 5242880 }, kinds: null }; }
@@ -340,10 +439,11 @@
     return Object.keys(k).find((x) => k[x].includes(e)) || "";
   }
   const readPiece = (blob) => new Promise((done, fail) => { const fr = new FileReader(); fr.onload = () => done(String(fr.result).split(",")[1] || ""); fr.onerror = () => fail(fr.error); fr.readAsDataURL(blob); });
-  // files being added (checked, sent in pieces, copied in): a new chat's first question waits for them (app.js sendChat),
-  // or they would land in the draft's folder after the chat took it
+  // files being added (checked, sent in pieces, copied in): the question waits for them (app.js sendChat). A new
+  // chat's would land in the draft's folder after the chat took it; a chat's would go with the question unshown, or
+  // be shown on none (it is on the question it went with, and the app lists it only once it is read in)
   F.adding = 0;
-  St.chatUploading = () => F.adding > 0;
+  St.chatUploading = (chatId) => (chatId ? (F.into[chatId] || 0) > 0 : F.adding > 0);
   async function addFiles(list) {
     const files = Array.from(list || []).filter((f) => f && f.size >= 0);
     if (!files.length) return;
@@ -358,8 +458,9 @@
     }
     if (d && !d.uploads) d.uploads = hex(16);          // a new chat: its files wait under this until its first question
     const sp = spec(); if (!sp) return;
-    F.adding++;
-    try { await addEach(files, sp); } finally { F.adding--; }
+    const into = sp.chat_id || "";                     // (another chat's question needn't wait for these)
+    F.adding++; if (into) F.into[into] = (F.into[into] || 0) + 1;
+    try { await addEach(files, sp); } finally { F.adding--; if (into) F.into[into]--; }
   }
   async function addEach(files, sp) {
     const lim = limits(), added = [];
@@ -575,7 +676,11 @@
       else F.drawer = !F.drawer;
       St.chatSideRender();
     },
-    "cf-side-open": () => { if (WIDE()) { try { localStorage.setItem(PREF, "1"); } catch (e) { /* */ } } else F.drawer = true; St.chatSideRender(); },
+    "cf-side-open": (el) => {         // (``data-to``: the groups to show, from the lines that say what goes)
+      F.to = el && el.dataset && el.dataset.to ? el.dataset.to.split(",") : null;
+      if (WIDE()) { try { localStorage.setItem(PREF, "1"); } catch (e) { /* */ } } else F.drawer = true;
+      St.chatSideRender();
+    },
     "cf-attach": () => picker(),
     "cf-read": (el) => setReadAll(el.checked),
     "cf-view": (el) => openView(el.dataset.ref),
@@ -604,6 +709,14 @@
 
   // ---------------------------------------------------------------- browser preview (no app behind the page)
   const demo = { files: {}, parts: {} };
+  // app.js's preview chat asks this when a question is sent: the files it carries and what went with it (chat.send,
+  // chat.ChatService._went), as the next line above the box said
+  St.mockSent = (id) => {
+    const r = St.mocks.chat_inputs({ chat_id: id }), w = r.next;
+    const files = r.uploads.filter((u) => r.pending.includes(u.id)).map((u) => ({ id: u.id, name: u.name, kind: u.kind, ext: u.ext }));
+    const how = !w ? "" : w.how === "kept" && files.length ? "sent" : w.how;
+    return { ...(files.length ? { files } : {}), ...(w ? { sent: { video: w.video, slides: w.slides, files: w.files, how, ai: r.provider } } : {}) };
+  };
   const pageSvg = (title, nr, dark) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100"><rect width="850" height="1100" fill="${dark ? "#f4f4f4" : "#fff"}"/><text x="70" y="120" font-family="Segoe UI, sans-serif" font-size="38" font-weight="700" fill="#111">${title}</text><text x="70" y="180" font-family="Segoe UI, sans-serif" font-size="24" fill="#444">Page ${nr}</text>${Array.from({ length: 14 }, (_, i) => `<rect x="70" y="${240 + i * 52}" width="${700 - (i % 3) * 120}" height="14" rx="7" fill="#d4d4d4"/>`).join("")}<circle cx="620" cy="900" r="90" fill="none" stroke="#2563eb" stroke-width="6"/></svg>`);
   Object.assign(St.mocks, {
     chat_inputs: (sp) => {
@@ -625,10 +738,18 @@
       // a Teach me this chat: what it reads (chatinputs.inputs)
       const teach = x.focus === "teach" ? { how: "refs", pictures: 1, sources: [{ kind: "page", label: "Week04_Student.pdf, pages 11–13", picture: true },
         { kind: "lecture", label: "Lecture of Wed 14 Oct, part 1, 18:41" }] } : null;
-      return { ok: true, teach, provider: (St.S.system.ai || {}).provider || "claude", ai: St.aiName(), focus: (c || d || {}).focus || "full", days, brief_tokens: 900, instructions_tokens: 2100, files,
+      const provider = (St.S.system.ai || {}).provider || "claude";
+      // the files the next question carries, and what it has besides the lectures (chat.ChatService.upcoming)
+      const shown = new Set((c ? c.messages : []).flatMap((m) => ((m.usage || {}).files || []).map((f) => f.id)));
+      const pending = ups.filter((u) => !shown.has(u.id)).map((u) => u.id);
+      const went = { video: video && days.length ? [{ key: days[0].key, label: days[0].label, lecture: 0, count: video }] : [],
+        slides: files.files.map((f) => ({ id: f.id, name: f.label })),
+        files: ups.filter((u) => provider !== "local" || u.kind !== "image").map((u) => ({ id: u.id, name: u.name, kind: u.kind })) };
+      const next = teach ? null : { ...went, how: provider === "local" ? "search" : provider === "claude" && msgs.length && !pending.length ? "kept" : "sent" };
+      return { ok: true, teach, provider, ai: St.aiName(), focus: (c || d || {}).focus || "full", days, brief_tokens: 900, instructions_tokens: 2100, files,
         video: { count: video, tokens: video * 800 }, uploads: ups.map(({ data, text, ...u }) => u), upload_pictures_left_out: 0, conversation: { turns: msgs.filter((m) => m.role === "user").length, tokens: conv },
         passages_tokens: 1800, material_tokens: material, total: material + conv, max_tokens: 850000, can_images: true, limits: { files: 100, pictures: 500, bytes: { image: 15728640, pdf: 41943040, doc: 41943040, text: 5242880 }, kinds: null }, target: key,
-        read: rd, read_all: readAll == null ? null : readAll, notes_tokens: notes, window: 1000000 };
+        read: rd, read_all: readAll == null ? null : readAll, notes_tokens: notes, window: 1000000, next, pending };
     },
     chat_upload_check: (sp, name, size) => (size > 41943040 ? { ok: false, error: t("{name} is too big ({size}). Files of this kind can be up to {max}.", { name, size: mb(size), max: "40 MB" }) } : { ok: true }),
     chat_upload_part: (token, b64, first) => { demo.parts[token] = (first ? "" : demo.parts[token] || "") + b64; return { ok: true, size: demo.parts[token].length }; },

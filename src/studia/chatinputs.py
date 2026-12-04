@@ -96,9 +96,12 @@ def inputs(svc: Any, spec: Any, ctx: Optional[dict[str, Any]] = None) -> dict[st
     parts, per = ctx["parts"], ai.chars_per_token()
     p = parts["provider"]
     conv_tokens, turns = 0, 0
+    # the files the next question carries (shown above the box until it goes): a new chat's are all of them
+    pending = [m["id"] for m in chatfiles.listing(sp["target"])] if sp["target"] else []
     if sp["chat"] is not None:
-        msgs = [m for m in svc.lib.chat_messages(sp["chat"]["id"])
-                if (m.get("text") or "").strip() and m.get("status") != "streaming"]
+        every = svc.lib.chat_messages(sp["chat"]["id"])
+        pending = [m["id"] for m in svc.unsent_files(sp["chat"]["id"], every)]
+        msgs = [m for m in every if (m.get("text") or "").strip() and m.get("status") != "streaming"]
         if p in ("chatgpt", "codex"):                # the last turns go with every question (ai.ChatGPTSession)
             msgs = msgs[-2 * ai.ChatGPTSession.MAX_TURNS:]
         elif p == "local":                           # the last exchange, shortened (local_llm.LocalSession)
@@ -123,6 +126,8 @@ def inputs(svc: Any, spec: Any, ctx: Optional[dict[str, Any]] = None) -> dict[st
         "can_images": p in ("claude", "chatgpt", "codex"), "limits": {**chatfiles.limits(), "pictures": ctx["lim"].pictures},
         "target": sp["target"], "read": ctx["read"], "read_all": sp["read_all"], "notes_tokens": parts["notes_tokens"],
         "window": ctx["lim"].window,
+        # what the next question has besides the lectures, for the line above the box (chat.ChatService.upcoming)
+        "next": svc.upcoming(sp["chat"], ctx) if teach is None else None, "pending": pending,
     }
 
 

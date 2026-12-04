@@ -221,10 +221,26 @@
     } else if (e.phase === "error") { S.ai.running = false; if (e.cancelled) toast(t("Stopped."), "info"); else toast(e.message || t("The AI could not finish"), "error"); }
     if (S.view.name === "day") renderNotes();
   }
+  // what went with a question (its slides and files: chatfiles.js says it under the question). It is always kept by
+  // its seq too (questionUsage): an event may come before the page has the question, or, after Try again, while the
+  // page still shows the failed one of the same seq, which the reply then replaces
+  function askedWith(c, seq, sent) {
+    (c.asked = c.asked || {})[seq] = sent;
+    const q = c.messages.find((x) => x.seq === seq && x.role === "user");
+    // (the answer's last event says it again: the question isn't drawn again then, which would close its open list)
+    if (!q || JSON.stringify((q.usage || {}).sent) === JSON.stringify(sent)) return;
+    q.usage = { ...(q.usage || {}), sent };
+    if (S.view.name === "chat" && S.chat.data === c) renderChatMsg(q);
+  }
+  function questionUsage(c, r) {          // (the preview says what went at once: r.sent)
+    const sent = r.sent || (c.asked && c.asked[r.user_seq]);
+    return { ...(r.files && r.files.length ? { files: r.files } : {}), ...(sent ? { sent } : {}) };
+  }
   function onChat(e) {   // every event is a full snapshot of one answer
     if (e.limits && Object.keys(e.limits).length) S.limits = e.limits;
     const c = S.chat.data;
     const here = c && c.id === e.chat_id;
+    if (here && e.asked) askedWith(c, e.asked.seq, e.asked.sent);      // what went with the question (under it)
     if (here) {
       let m = c.messages.find((x) => x.seq === e.seq);
       if (!m) { m = { seq: e.seq, role: "assistant", text: "", status: "streaming", usage: {} }; c.messages.push(m); c.messages.sort((a, b) => a.seq - b.seq); }
@@ -1660,7 +1676,10 @@
   }
   function chatMsgHTML(m) {
     const c = S.chat.data, isLast = !!c && c.messages.length > 0 && c.messages[c.messages.length - 1].seq === m.seq;
-    if (m.role === "user") return `<div class="msg user" data-seq="${m.seq}"><div class="bubble">${esc(m.text)}</div></div>`;
+    if (m.role === "user") {        // the files added with it above its text, what went with it under it (chatfiles.js)
+      const sent = Studia.chatSentHTML ? Studia.chatSentHTML(m) : { top: "", foot: "" };
+      return `<div class="msg user" data-seq="${m.seq}">${sent.top}<div class="bubble">${esc(m.text)}</div>${sent.foot}</div>`;
+    }
     const u = m.usage || {}, streaming = m.status === "streaming", tok = tokensText(u);
     const acts = Studia.actionCards ? Studia.actionCards(m.text, m.seq, streaming, m) : { text: m.text, html: "" };   // buttons the AI suggested, a quiz
     const reading = Studia.chatReadingHTML ? Studia.chatReadingHTML(m) : { body: "", foot: "" };   // "Read everything" (chatfiles.js)
@@ -1791,7 +1810,8 @@
       return;
     }
     if (!S.chat.draft && S.chat.data && S.chat.data.running) { toast(t("{ai} is still answering. Wait for it, or press Stop.", { ai: aiName() }), "info"); return; }
-    if (S.chat.draft && Studia.chatUploading && Studia.chatUploading()) { toast(t("Wait until your files are added, then send."), "info"); return; }
+    // files still being added: they go on this question once they are in (a new chat's, or this chat's: chatfiles.js)
+    if (Studia.chatUploading && Studia.chatUploading(S.chat.draft ? null : S.chat.id)) { toast(t("Wait until your files are added, then send."), "info"); return; }
     // "Read everything" on by itself (the whole course, 4 files and more, files added later) before a large first
     // reading: its cost is shown and asked about once, as when the student turns it on (effort.js)
     const pending = S.chat.draft || (S.chat.data && S.chat.data.id === S.chat.id ? S.chat.data : null);
@@ -1820,9 +1840,10 @@
     else if ((S.chat.inputs[id] || "").trim() === text) delete S.chat.inputs[id];
     const ta = $("#chat-input");
     if (ta && ta.value.trim() === text) { ta.value = ""; autosize(ta); }
+    if (S.chat.id === id && Studia.chatFilesSent) Studia.chatFilesSent(r.files);     // they are on the question now
     const c = S.chat.data;
     if (c && c.id === id) {
-      if (!c.messages.some((m) => m.seq === r.user_seq)) c.messages.push({ seq: r.user_seq, role: "user", text, status: "done", usage: {} });
+      if (!c.messages.some((m) => m.seq === r.user_seq)) c.messages.push({ seq: r.user_seq, role: "user", text, status: "done", usage: questionUsage(c, r) });
       if (!c.messages.some((m) => m.seq === r.seq)) c.messages.push({ seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
       c.messages.sort((a, b) => a.seq - b.seq);
       c.running = c.messages.some((m) => m.status === "streaming");
@@ -2762,12 +2783,13 @@
     },
     "chat-retry": async (el) => {      // replaces the failed answer instead of asking the question twice
       const c = S.chat.data; if (!c || c.running) return;
+      c.asked = {};                    // the failed question's record: the one asked again says its own (askedWith)
       const r = await call("chat_retry", c.id, +el.dataset.seq);
       if (!r.ok) { toast(r.error, "error"); return; }
       if (S.chat.data !== c) return;
       const streamed = c.messages.find((m) => m.seq === r.seq && m.status === "streaming");   // an event may have come first
       c.messages = c.messages.filter((m) => m.seq < r.removed_from);
-      c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: {} },
+      c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: questionUsage(c, r) },
         streamed || { seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
       c.running = true;
       if (S.view.name === "chat") { renderChatMsgs(); renderComposerBtn(); }
@@ -2883,7 +2905,7 @@
     renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, chatPicker, dayCardHTML,
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
-    otherSection, oddMark, renderChatHead, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff });
+    otherSection, oddMark, renderChatHead, renderChatMsg, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
     if (!r.ok) { toast(r.error, "error"); return; }
@@ -3377,7 +3399,8 @@
       },
       chat_send: (id, text) => {
         const c = chats[id]; const seq = c.messages.length + 2;
-        c.messages.push({ seq: seq - 1, role: "user", text, status: "done", usage: {} }, { seq, role: "assistant", text: "", status: "streaming", usage: {} });
+        const sent = Studia.mockSent ? Studia.mockSent(id) : {};        // its files, and what went with it (chatfiles.js)
+        c.messages.push({ seq: seq - 1, role: "user", text, status: "done", usage: sent }, { seq, role: "assistant", text: "", status: "streaming", usage: {} });
         c.updated_at = now();
         let i = 0; const m = c.messages[c.messages.length - 1];
         const rd = readOf(c), parts = rd.on && !c.readDone ? rd.batches : 0;      // "Read everything" first, part by part
@@ -3406,7 +3429,7 @@
           };
           tick(); timers[id] = setInterval(tick, Number(window.__readTick || 1400));
         }
-        return { ok: true, user_seq: seq - 1, seq };
+        return { ok: true, user_seq: seq - 1, seq, files: sent.files || [], ...(sent.sent ? { sent: sent.sent } : {}) };
       },
       chat_stop: (id) => {
         const c = chats[id]; const m = c && c.messages[c.messages.length - 1];
