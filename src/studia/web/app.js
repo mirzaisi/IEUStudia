@@ -1056,6 +1056,10 @@
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
   }
+  // a lecture slide in study notes (outputs/figures.py slide_ref): its file's page, its moment, or (before 4.3) its
+  // capture's number; and a picture's caption with that source at its end, which shows grey
+  const SLIDE_REF = /^(?:Part\s*\d+\s*,\s*slide\s*\d+|P(?:art)?\s*\d+\s*,?\s*\d{1,2}(?::\d{2}){1,2}|[^()\n]*?\S\s+p\.\s*\d+)$/i;
+  const SLIDE_CAPTION = /^(.*?)\s*(\((?:Part\s*\d+\s*,\s*(?:slide\s*\d+|\d{1,2}(?::\d{2}){1,2})|[^()\n]*?\S\s+p\.\s*\d+)\))?$/i;
   function mdToHtml(md, opts = {}) {
     if (opts.streaming && MathR()) md = MathR().settled(md);           // a formula still being written shows once it is closed
     try { return mdRender(md, opts); } catch (e) { console.error(e); return `<p>${esc(md).replace(/\n/g, "<br>")}</p>`; }
@@ -1157,9 +1161,11 @@
       if (opts.base && (m = line.match(/^\s*!\[([^\]\n]*)\]\(\s*<?([^)\n>]+?)>?\s*\)\s*$/))) {   // a lecture slide the notes show
         flushPara();                     // (outputs/figures.py): only a picture on this PC, linked from the notes' file
         let url = "";
-        const slide = m[2].match(/^Part\s*(\d+)\s*,\s*slide\s*(\d+)$/i);   // still being written: its caption for now
+        // still being written: its caption for now. A slide by its file's page ("Week06_Student.pdf p.14"), by its
+        // moment ("P2 14:05") or, in notes from before 4.3, by its capture's number ("Part 2, slide 7")
+        const slide = SLIDE_REF.test(m[2].trim()) ? m[2].trim() : "";
         try { if (!slide && /\.(jpe?g|png)$/i.test(m[2]) && !/^[a-z][\w+.-]*:|^[\\/]{2}|\s/i.test(m[2])) url = new URL(m[2], "file:///" + opts.base.replace(/\\/g, "/").replace(/[#?]/g, encodeURIComponent)).href; } catch (e) { url = ""; }
-        const cap = m[1].match(/^(.*?)\s*(\(Part \d+, slide \d+\))?$/i), src = slide ? `(Part ${slide[1]}, slide ${slide[2]})` : cap[2];
+        const cap = m[1].match(SLIDE_CAPTION), src = slide ? `(${slide})` : cap[2];
         out += url || slide ? `<figure class="md-fig">${url ? `<img src="${esc(url)}" alt="" loading="lazy">` : ""}<figcaption>${inline(cap[1])}${src ? ` <span class="dim">${esc(src)}</span>` : ""}</figcaption></figure>` : "";
         i++; continue;
       }
@@ -1719,7 +1725,7 @@
   function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
   function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.chatSideRender) Studia.chatSideRender(); }
   // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
-  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) S.chat.follow = true; followChat(); } }
+  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
   function renderChatMsg(m) {
     const box = $("#chat-msgs"), node = box && box.querySelector(`.msg[data-seq="${m.seq}"]`);
     if (!node) return false;
@@ -1749,9 +1755,18 @@
   const atBottom = (box) => box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM;
   const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   let gliding = 0;                  // the timer while the view glides down after the button (its scroll events don't count)
+  // where following last put the view, in which chat: moved up from there since (a wheel over a drawing goes to its
+  // frame, not to the page, so stopFollowing never hears it and its scroll event may come after the next words), the
+  // student is reading, and the next words leave the view where it is
+  let followedTo = null;
   function followChat() {
     const box = $("#chat-msgs");
-    if (box && S.chat.follow && !gliding) box.scrollTop = box.scrollHeight;
+    if (box && S.chat.follow && !gliding) {
+      const was = followedTo;
+      if (was && was.box === box && was.id === S.chat.id && box.scrollTop < was.top - 4
+          && box.scrollHeight - box.clientHeight >= was.top) S.chat.follow = false;     // (not a list that got shorter)
+      else { box.scrollTop = box.scrollHeight; followedTo = { box, id: S.chat.id, top: box.scrollTop }; }
+    }
     renderJump();
   }
   function jumpHTML(writing) {
@@ -1775,7 +1790,7 @@
     const box = $("#chat-msgs");
     if (!box) return;
     const keyboard = !!el && document.activeElement === el;
-    S.chat.follow = true;
+    S.chat.follow = true; followedTo = null;
     clearTimeout(gliding); gliding = 0;
     if (calm() || !box.scrollTo) box.scrollTop = box.scrollHeight;
     else {
@@ -1821,7 +1836,7 @@
   function restoreChatScroll() {
     const box = $("#chat-msgs");
     if (box) box.scrollTop = S.chat.scroll != null ? S.chat.scroll : box.scrollHeight;
-    S.chat.scroll = null; S.chat.follow = !box || atBottom(box);
+    S.chat.scroll = null; S.chat.follow = !box || atBottom(box); followedTo = null;
     renderJump();
   }
 

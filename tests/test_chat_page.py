@@ -585,6 +585,28 @@ def test_an_answer_being_written_is_followed_only_while_the_view_is_at_the_botto
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_scrolled_up_over_a_drawing_the_next_words_leave_the_view_where_it_is(tmp_path):
+    """Review: with the pointer over a drawing, the wheel goes to the drawing's frame, so the page hears no wheel and
+    its scroll event may come after the next words: they pulled the view back down. The view moved up from where
+    following last put it, so it stays; sending a question still goes down."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?"); await tick();
+  words(2, "Bayes"); out.follows = box.scrollTop === bottom();
+  box.scrollTop = bottom() - 200;                                  // scrolled up, no wheel and no scroll event yet
+  const up = box.scrollTop;
+  words(2, "Bayes' theorem"); words(2, "Bayes' theorem is on it");
+  out.stays = [box.scrollTop === up, jump.dataset.state];
+  words(2, "Bayes' theorem is on it.", "done");
+  enter("And question 2?"); await tick();
+  out.sent = box.scrollTop === bottom();
+  words(4, "Yes"); out.followsAgain = box.scrollTop === bottom();
+""")
+    assert out["follows"] is True
+    assert out["stays"] == [True, "writing"]
+    assert out["sent"] is True and out["followsAgain"] is True
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_a_sent_question_is_drawn_as_markdown_and_ask_about_this_quotes_above_it(tmp_path):
     """The owner: copied formatting stays formatted, and "Ask about this" quotes the words picked in an answer above
     the question box. The quote goes to the AI as a Markdown quote above the question; the sent question shows it
