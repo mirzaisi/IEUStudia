@@ -1,0 +1,13 @@
+{
+  "_unit": "Drawings in chat answers (chatdraw.js): an ```svg or ```html block the AI wrote, drawn in a sandboxed frame, with Show code, Copy code and Open larger",
+  "Drawing": "Çizim",
+  "A drawing from the answer": "Cevaptaki çizim",
+  "Show drawing": "Çizimi göster",
+  "Show code": "Kodu göster",
+  "Copy code": "Kodu kopyala",
+  "Code copied.": "Kod kopyalandı.",
+  "Open larger": "Daha büyük aç",
+  "Drawing… it shows here once it is written.": "Çiziliyor… yazılınca burada görünecek.",
+  "This drawing is too big to show here (over {kb} KB), so here is its code.": "Bu çizim burada gösterilemeyecek kadar büyük ({kb} KB üstü), o yüzden kodu gösteriliyor.",
+  "It runs apart from IEUStudia, without the internet.": "IEUStudia'dan ayrı ve internet olmadan çalışır."
+}

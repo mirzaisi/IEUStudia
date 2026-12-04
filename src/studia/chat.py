@@ -72,7 +72,26 @@ def _set_level(session: Any, level: str) -> None:
         session.effort = level
 
 
-def system_prompt(n_days: int, focus: str, slides: bool) -> str:
+# what the chat's AI is told it may draw (may_draw): the chat page draws such a block in a sandbox without the
+# internet (web/chatdraw.js)
+DRAW_LINE = ("- You can draw. For a circuit, a graph, a diagram, a timeline, a figure like a table, or a small "
+             "interactive demo (a slider that changes a function, say), you may add ONE fenced block next to your "
+             "explanation: ```svg with a single self-contained <svg> element that has a viewBox, or ```html with a "
+             "self-contained page (inline CSS and JavaScript only; no external files, fonts, images, links or network, "
+             "which are blocked). The app draws it in the answer. Size it for about 700 px wide on a white background. "
+             "Do it only when a picture really helps, never in a quiz. A plain table stays a Markdown table, and HTML "
+             "or SVG code the student should read rather than see drawn goes in a ```text block.")
+
+
+def may_draw(local: bool) -> bool:
+    """Whether the chat's AI is told it may draw: not the offline model, and only where the app's window shows drawings
+    safely (drawing.guarded(): WebView2 on Windows with its guards in)."""
+    from . import drawing
+
+    return not local and drawing.guarded()
+
+
+def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False) -> str:
     multi = n_days > 1
     cite = "[L2 P1 05:10] (lecture, part, time)" if multi else "[P2 14:05] (part, time)"
     fmt = ("Format: a line starting with '#' begins a lecture" + (" (L1, L2, … in date order)" if multi else "")
@@ -103,6 +122,7 @@ def system_prompt(n_days: int, focus: str, slides: bool) -> str:
         "How to answer:",
         "- Answer directly and concisely in Markdown; formulas in LaTeX: $...$ in a sentence, $$...$$ on lines of their "
         "own for a displayed formula (not \\(...\\) or \\[...\\]). Use lists or tables when they help.",
+        *([DRAW_LINE] if draw else []),
         f"- Base answers on the lectures and cite the moments you rely on as {cite}, so the student can jump there.",
         "- If the lectures do not cover something, say so; you may then answer from general knowledge, clearly "
         "labelled as such.",
@@ -536,7 +556,7 @@ class ChatService:
         # the whole course: every lecture goes whole when it all fits next to the rest at its smallest (the files'
         # pages as notes); else the latest lectures whole and the earlier ones read in parts like the slides (their
         # notes, with every question), or their highlights when the student turned Read everything off
-        fixed = (ai.text_tokens(system_prompt(len(day_keys), focus, True) + brief, per) + ai.PROMPT_OVERHEAD
+        fixed = (ai.text_tokens(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief, per) + ai.PROMPT_OVERHEAD
                  + INSTRUCTION_TOKENS + 60 * n_files + 40 * len(loaded))
         files_least = chatread.notes_cost([x for x in everything if x.text or x.picture is not None], per) \
             if read_on and not local else 0
@@ -571,12 +591,12 @@ class ChatService:
         told = lectures_manifest(day_parts, untranscribed, focus) if multi or focus == "course" else ""
         # what must go whole (the lectures, the course's info, the instructions), then all the files' text that fits
         # (the student's own first), then as many pictures as the AI takes and the room left holds
-        base = (ai.text_tokens(system_prompt(len(day_keys), focus, True) + brief + "\n\n".join(texts) + told, per)
+        base = (ai.text_tokens(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief + "\n\n".join(texts) + told, per)
                 + ai.PROMPT_OVERHEAD + INSTRUCTION_TOKENS + 60 * n_files)   # with the notes and the list of files
         room = max(0, limit - base)
         # what one request may weigh (Claude: the whole conversation): the instructions and all the text count, and room
         # is kept for the notes and for the questions and answers that follow; the pictures get the rest
-        base_bytes = (chatlimits.text_bytes(system_prompt(len(day_keys), focus, True) + brief + "\n\n".join(texts) + told)
+        base_bytes = (chatlimits.text_bytes(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief + "\n\n".join(texts) + told)
                       + 4000 + 300 * n_files + chatlimits.CONVERSATION_BYTES)      # the files' notes and list
 
         def bytes_room(files: Any, up: Any, notes_tokens: int) -> Optional[int]:
@@ -635,7 +655,7 @@ class ChatService:
                                            chatread.prompt_note(read_on and bool(leftover),
                                                                 lectures=bool(lecture_pages))) if x)
             mine = up["text"] if up and not up["local"] else ""   # the offline model gets them with each question
-            prompt = (system_prompt(len(day_keys), focus, bool(attached)) + (f"\n\n{note}" if note else "")
+            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local)) + (f"\n\n{note}" if note else "")
                       + (f"\n\n{manifest}" if manifest and not local else "")
                       + (f"\n\n{told}" if told and not local else "")
                       + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")

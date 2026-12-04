@@ -164,7 +164,8 @@
   // both, so "b=n+l-1" came out as "b\nb, nodes \nn\nn: b=n+l−1".)
   // Copied from a chat's message (an AI answer, a question), the text is Markdown too: headings, bold and italics,
   // lists (nested), code, quotes, tables and links come out as the answer wrote them, so a piece pasted into the
-  // question box keeps its formatting and the question shows it once sent. Copied anywhere else, the text is as before.
+  // question box keeps its formatting and the question shows it once sent. A drawing (chatdraw.js) copies as its fenced
+  // ```svg or ```html code. Copied anywhere else, the text is as before.
   const BLOCK = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE",
     "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "DETAILS", "SUMMARY", "DT", "DD", "FIGURE", "FIGCAPTION"]);
   const EMPH = { B: "**", STRONG: "**", I: "*", EM: "*", S: "~~", DEL: "~~", STRIKE: "~~" };
@@ -203,6 +204,12 @@
           if (name === "SCRIPT" || name === "STYLE" || name === "SVG") return;
           const ref = n.getAttribute && n.getAttribute("data-cite");
           if (ref) { out.push(`[${ref}]`); return; }
+          if (has(n, "chat-draw")) {          // a drawing in an answer (chatdraw.js): its code as the AI wrote it, not its buttons
+            const pre = n.querySelector && n.querySelector(".cd-code"), code = pre ? String(pre.textContent || "").replace(/\n+$/, "") : "";
+            const lang = String((n.getAttribute && n.getAttribute("data-lang")) || ""), fence = code.includes("```") ? "~~~" : "```";
+            if (code) out.push(2, { pre: md ? `${fence}${lang}\n${code}\n${fence}` : code }, 2);
+            return;
+          }
           if (has(n, "katex")) {
             const a = n.querySelector && n.querySelector("annotation");
             if (a) {

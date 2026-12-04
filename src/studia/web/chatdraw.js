@@ -1,0 +1,193 @@
+/* IEUStudia: drawings in chat answers. The chat's AI may answer with one ```svg or ```html block (a circuit, a graph,
+ * a diagram, a small demo with a slider: chat.py DRAW_LINE); the answer shows it drawn, with "Show code", "Copy code"
+ * and "Open larger". A block still being written shows a short line instead, and is drawn once it is closed; an answer
+ * stopped in the middle of one keeps it as code.
+ *
+ * What the AI writes is not trusted (a file the student added could steer it). Each drawing runs in its own frame:
+ *   - <iframe sandbox="allow-scripts" srcdoc="…">: an opaque origin, so it can't reach this page, window.pywebview or
+ *     the app; no forms, pop-ups, new windows, dialogs, downloads or navigating the window.
+ *   - its document is made here, and its first element is a Content-Security-Policy: nothing is loaded from anywhere
+ *     (no network, no other frames, no forms); only its own inline script, styles and data: pictures and fonts.
+ *   - the AI's code is read inertly (inside a <template>), <meta http-equiv> (a refresh), <base>, <link> and
+ *     speculation rules are taken out, and WebRTC (which no CSP covers) is removed, before it is put in the page.
+ *   - a frame can always navigate itself (a link, its script setting location), and nothing in a page can stop that:
+ *     the window keeps it off the network (app.py: nothing but the app's few picture servers is reached, no page is
+ *     fetched, a frame stays on its own document, and frames inside a drawing never get one). So drawings are shown
+ *     only where those guards are in: S.boot.draw (WebView2 on Windows); elsewhere a drawing's code shows as code.
+ * The page only takes one thing from a frame: its height, a number posted by that frame (onMessage).
+ * Plugs into app.js through window.Studia (mdRender calls drawBlock; renderChatMsg calls drawKeep). */
+(function () {
+  "use strict";
+  const St = window.Studia;
+  const { esc, I, toast, A } = St;
+
+  const MAX_CHARS = 200 * 1000;           // a drawing's code drawn at most (about 200 KB); bigger: shown as code
+  const MIN_H = 40, MAX_H = 560, FIRST_H = 300;   // px: the frame's height (taller: it scrolls, or Open larger)
+  const LANGS = { svg: "SVG", html: "HTML" };
+  const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; " +
+    "font-src data:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; " +
+    "form-action 'none'; base-uri 'none'";
+  // the frame's own page: a plain white sheet as tall as what is on it (a page made to fill its window would grow
+  // with the frame, step by step), the AI's code read inertly in a template, then cleaned and put in
+  const BASE_CSS = "html{background:#fff;color:#1a1a1a;color-scheme:light;font:14px/1.5 \"Segoe UI\",system-ui,sans-serif}" +
+    "html,body{height:auto!important;min-height:0!important}body{margin:8px}body.svg{text-align:center}" +
+    "svg{max-width:100%;height:auto}body.big.svg>svg{width:100%}";
+  const RUN = "(function(){" +
+    // WebRTC reaches the network past any CSP: gone before the drawing's own code runs
+    "['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCSctpTransport'].forEach(function(k){" +
+    "try{Object.defineProperty(window,k,{value:undefined,writable:false,configurable:false});}catch(e){}});" +
+    "var tp=document.getElementById('studia-drawing'),f=document.importNode(tp.content,true),bd=document.body;tp.remove();" +
+    "f.querySelectorAll('meta[http-equiv],base,link,script[type=\"speculationrules\" i]').forEach(function(e){e.remove();});" +
+    // the AI's own <body> (a div in the template, see inert): its attributes (onload, a style) go on this page's body
+    "var ob=f.querySelector('[data-studia-body]');if(ob){Array.prototype.slice.call(ob.attributes).forEach(function(a){" +
+    "if(a.name==='class')bd.className+=' '+a.value;else if(a.name!=='data-studia-body')bd.setAttribute(a.name,a.value);});" +
+    "while(ob.firstChild)ob.parentNode.insertBefore(ob.firstChild,ob);ob.remove();}" +
+    // an <svg> with a width and a height but no viewBox would be cut off in a narrow chat: it gets one, so it scales
+    "var px=/^\\s*\\d+(\\.\\d+)?(px)?\\s*$/;f.querySelectorAll('svg').forEach(function(s){" +
+    "for(var p=s.parentNode;p;p=p.parentNode)if(p.nodeName==='svg')return;" +
+    "var w=s.getAttribute('width')||'',h=s.getAttribute('height')||'';" +
+    "if(!s.hasAttribute('viewBox')&&px.test(w)&&px.test(h))s.setAttribute('viewBox','0 0 '+parseFloat(w)+' '+parseFloat(h));});" +
+    "bd.appendChild(f);" +
+    // its height for the page (a number, nothing else), with room for a scrollbar across its foot; a height that keeps
+    // growing by a small step is one that grows with the frame (made to fill its window): no more after a few
+    "var last=-1,ups=0;function send(){var b=document.body,d=document.documentElement;" +
+    "var h=Math.ceil(Math.max(d.getBoundingClientRect().height,b.scrollHeight)+Math.max(0,innerHeight-d.clientHeight));" +
+    "if(h===last)return;if(last>0&&h>last&&h-last<=40){if(++ups>4)return;}else ups=0;last=h;parent.postMessage(h,'*');}" +
+    "send();addEventListener('load',send);" +
+    "if(window.ResizeObserver){var r=new ResizeObserver(send);r.observe(document.documentElement);r.observe(document.body);}" +
+    "setTimeout(send,300);})();";
+
+  /** The AI's code as it goes into the frame's template: "</template" and "<template" as text, so its code can't end
+   * the template early and run before it is cleaned; its own <body> tag (the first) as a div that keeps its attributes
+   * (a template drops a body tag), moved onto the frame's body once cleaned. Everything else is read as written. */
+  const inert = (code) => String(code).replace(/<(\/?)(template)/gi, "&lt;$1$2").replace(/<body(?=[\s>\/])/i, "<div data-studia-body");
+  /** The frame's whole document for a drawing (``lang`` "svg" or "html"; ``big``: for Open larger, an SVG fills it). */
+  function doc(lang, code, big) {
+    return `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}">` +
+      `<meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>${BASE_CSS}</style></head>` +
+      `<body class="${lang === "svg" ? "svg" : "html"}${big ? " big" : ""}"><template id="studia-drawing">${inert(code)}</template>` +
+      `<script>${RUN}</script></body></html>`;
+  }
+
+  // a drawing's key: its language and code (the same drawing in an answer drawn again is the same frame)
+  function hash(s) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36);
+  }
+  const shown = new Map();                // key -> true: its code is shown instead of the drawing
+  const heights = new Map();              // key -> px: the height its frame said (drawn again at that height)
+  const codes = new Map();                // key -> {lang, code}: for Copy code and Open larger
+  const remember = (map, k, v) => { if (map.size >= 300 && !map.has(k)) map.delete(map.keys().next().value); map.set(k, v); };
+
+  const frameHTML = (cls, code, lang, height, big) => `<iframe class="${cls}" sandbox="allow-scripts" referrerpolicy="no-referrer"` +
+    ` title="${esc(t("A drawing from the answer"))}"${height ? ` style="height:${height}px"` : ""} srcdoc="${esc(doc(lang, code, big))}"></iframe>`;
+  const codeLabel = (code) => (code ? `${I("eye", "sm")} ${esc(t("Show drawing"))}` : `${I("terminal", "sm")} ${esc(t("Show code"))}`);
+  /** Drawings are shown: the window keeps them off the network (app.py; get_bootstrap's "draw"). */
+  const allowed = () => ((St.S || {}).boot || {}).draw === true;
+
+  /** A fenced block of an AI answer (app.js mdRender): its HTML when it is a drawing (``lang`` svg or html), else null
+   * (it is shown as code, as any other). ``closed``: its closing fence has come; ``streaming``: the answer is still
+   * being written. */
+  function drawBlock(lang, code, closed, streaming) {
+    lang = String(lang || "").toLowerCase();
+    if (!LANGS[lang] || !allowed()) return null;
+    code = String(code || "");
+    if (!closed) {                        // still being written: drawn once it is closed (no frame for every word)
+      return streaming ? `<div class="chat-draw-wait">${St.SPIN ? St.SPIN() : ""}<span>${esc(t("Drawing… it shows here once it is written."))}</span></div>` : null;
+    }
+    if (!code.trim()) return null;
+    const key = lang[0] + hash(lang + "\n" + code), code_on = !!shown.get(key);
+    if (code.length > MAX_CHARS) {           // its code, with a note (copied as its fenced code all the same: math.js)
+      return `<div class="chat-draw too-big" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("info", "sm")}<span>${esc(t("This drawing is too big to show here (over {kb} KB), so here is its code.", { kb: Math.round(MAX_CHARS / 1000) }))}</span></div>` +
+        `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
+    }
+    remember(codes, key, { lang, code });
+    return `<div class="chat-draw${code_on ? " show-code" : ""}" data-key="${key}" data-lang="${lang}">` +
+      `<div class="cd-bar"><span class="cd-name" title="${esc(t("It runs apart from IEUStudia, without the internet."))}">${I("presentation", "sm")} ${esc(t("Drawing"))} · ${LANGS[lang]}</span><span class="spacer"></span>` +
+      `<button type="button" class="btn ghost sm" data-act="draw-code" data-key="${key}" aria-pressed="${code_on}">${codeLabel(code_on)}</button>` +
+      `<button type="button" class="btn ghost sm" data-act="draw-copy" data-key="${key}">${I("copy", "sm")} ${esc(t("Copy code"))}</button>` +
+      `<button type="button" class="btn ghost icon sm" data-act="draw-big" data-key="${key}" title="${esc(t("Open larger"))}" aria-label="${esc(t("Open larger"))}">${I("expand", "sm")}</button></div>` +
+      frameHTML("cd-frame", code, lang, heights.get(key) || FIRST_H) +
+      `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
+  }
+
+  // ---- the frame's height: a number posted by that very frame (by its window), nothing else is read; a frame that
+  // posts more than PER_S of them in a second has the rest of that second ignored (a drawing posting in a loop)
+  const PER_S = 20, posted = new WeakMap();        // a frame's window -> {at, n}: its messages this second
+  function onMessage(e) {
+    const h = e ? e.data : null;
+    if (typeof h !== "number" || !Number.isFinite(h) || !e.source) return false;
+    const now = Date.now(), seen = posted.get(e.source);
+    if (seen && now - seen.at < 1000 && ++seen.n > PER_S) return false;
+    if (!seen || now - seen.at >= 1000) { try { posted.set(e.source, { at: now, n: 1 }); } catch (err) { /* not a window */ } }
+    const frames = document.querySelectorAll ? document.querySelectorAll("iframe.cd-frame") : [];
+    for (const f of Array.from(frames || [])) {
+      if (!f || f.contentWindow !== e.source) continue;
+      const px = Math.max(MIN_H, Math.min(MAX_H, Math.ceil(h)));
+      f.style.height = px + "px";
+      const box = f.closest ? f.closest(".chat-draw") : null, key = box && box.getAttribute("data-key");
+      if (key) remember(heights, key, px);
+      return true;
+    }
+    return false;
+  }
+  if (typeof window.addEventListener === "function") window.addEventListener("message", onMessage);
+
+  // ---- an answer drawn again (every streamed word): the parts with a drawing are changed in place, so its frame is
+  // the same element and isn't loaded again (it would blink, and lose what the student did in it)
+  const isDraw = (n) => n && n.nodeType === 1 && n.classList && n.classList.contains("chat-draw");
+  const hasDraw = (n) => n && n.nodeType === 1 && (isDraw(n) || (n.querySelector && !!n.querySelector(".chat-draw")));
+  function morph(a, b) {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+    if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (isDraw(a) && isDraw(b) && a.getAttribute("data-key") === b.getAttribute("data-key")) return;   // the same drawing
+    if (!hasDraw(a) || isDraw(a)) { a.replaceWith(b); return; }        // nothing to keep inside: replaced whole
+    for (const at of Array.from(a.attributes || [])) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of Array.from(b.attributes || [])) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    const ak = Array.from(a.childNodes), bk = Array.from(b.childNodes);
+    bk.forEach((x, k) => { if (k < ak.length) morph(ak[k], x); else a.appendChild(x); });
+    ak.slice(bk.length).forEach((x) => x.remove());
+  }
+  /** Draw a message again from its new HTML, keeping its drawings' frames. False: it has none (app.js replaces it). */
+  function drawKeep(node, html) {
+    if (!hasDraw(node) || !document.createElement) return false;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const kids = Array.from(tpl.content.childNodes).filter((x) => x.nodeType === 1);
+    if (kids.length !== 1) return false;
+    morph(node, kids[0]);
+    return true;
+  }
+
+  // ---- its buttons
+  function codeOf(el) {
+    const key = el && el.dataset ? el.dataset.key : "", c = codes.get(key);
+    if (c) return c;
+    const box = el && el.closest ? el.closest(".chat-draw") : null, pre = box && box.querySelector(".cd-code");
+    return pre ? { lang: box.getAttribute("data-lang") || "html", code: pre.textContent || "" } : null;
+  }
+  A["draw-code"] = (el) => {
+    const box = el.closest(".chat-draw"); if (!box) return;
+    const on = !box.classList.contains("show-code");
+    box.classList.toggle("show-code", on);
+    if (on) shown.set(el.dataset.key, true); else shown.delete(el.dataset.key);
+    el.innerHTML = codeLabel(on);
+    el.setAttribute("aria-pressed", String(on));
+  };
+  A["draw-copy"] = async (el) => {
+    const c = codeOf(el); if (!c) return;
+    const r = await St.call("copy_text", c.code);
+    toast(r && r.ok ? t("Code copied.") : (r && r.error) || t("Copy failed"), r && r.ok ? "success" : "error");
+  };
+  A["draw-big"] = (el) => {
+    const c = codeOf(el); if (!c) return;
+    St.modal(`<div class="cd-big"><div class="cd-big-head"><b>${esc(t("Drawing"))} · ${LANGS[c.lang] || ""}</b><span class="spacer"></span>
+      <button type="button" class="btn ghost sm" data-act="modal-close" autofocus>${I("x", "sm")} ${esc(t("Close"))}</button></div>
+      ${frameHTML("cd-big-frame", c.code, c.lang, 0, true)}</div>`);
+  };
+
+  St.drawBlock = drawBlock;
+  St.drawKeep = drawKeep;
+  St.draw = { doc, inert, drawBlock, drawKeep, morph, onMessage, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
+})();

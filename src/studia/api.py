@@ -555,7 +555,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             cached_system = json.loads(self._s.lib.get_meta("system_info") or "null")
         except ValueError:
             cached_system = None
-        from . import appconfig, health, updates
+        from . import appconfig, drawing, health, updates
         from .ai import chosen_now, usage_limits
 
         # the AI as chosen now, also when the last look at this PC is from before another one was chosen (or there is
@@ -580,7 +580,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             "courses": self._course_views() if signed_in else [], "queue": self._s.jobs.snapshot(),
             "paused": self._s.jobs.paused(), "resume": self._s.jobs.leftover_view() if signed_in else None,
             "pending_downloads": self._pending_downloads(), "downloading": self._setup_running,
-            "notes": notes, **self._profiles_view(),
+            "notes": notes, "draw": drawing.guarded(),     # chat answers' drawings shown (web/chatdraw.js)
+            **self._profiles_view(),
         }
 
     def _pending_downloads(self) -> list[dict[str, Any]]:

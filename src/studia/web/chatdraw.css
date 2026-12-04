@@ -1,0 +1,20 @@
+/* IEUStudia: a drawing in a chat answer (chatdraw.js): its bar, its frame (a white sheet), its code, Open larger. */
+.chat-draw { margin: 8px 0 14px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.cd-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 3%, transparent); }
+.cd-name { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: default; }
+.cd-bar .spacer { flex: 1; }
+.cd-frame { display: block; width: 100%; height: 300px; border: 0; background: #fff; }
+.md .chat-draw .cd-code { display: none; margin: 0; border: 0; border-radius: 0; max-height: 560px; overflow: auto; }
+.md .chat-draw.show-code .cd-code { display: block; }
+.chat-draw.show-code .cd-frame { display: none; }
+.chat-draw-wait { display: flex; align-items: center; gap: 8px; margin: 8px 0 14px; padding: 12px 14px; border: 1px dashed var(--border);
+  border-radius: 10px; color: var(--text-3); font-size: 12.5px; }
+/* too big to draw (over 200 KB): its code, with a note above it */
+.chat-draw.too-big .chat-draw-big { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.md .chat-draw.too-big .cd-code { display: block; }
+/* Open larger: a wide dialog with the drawing's own frame */
+.modal:has(.cd-big) { width: min(1100px, calc(100vw - 40px)); padding: 14px 16px 16px; }
+.cd-big-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
+.cd-big-head .spacer { flex: 1; }
+.cd-big-frame { display: block; width: 100%; height: calc(100vh - 150px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }

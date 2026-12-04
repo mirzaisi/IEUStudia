@@ -440,27 +440,156 @@ def _on_permission(sender: Any, args: Any) -> None:
         log.debug("A permission request could not be answered", exc_info=True)
 
 
+# A drawing in a chat answer (web/chatdraw.js) runs in a sandboxed frame of the page: the sandbox keeps it away from the
+# page, the app and new windows, and its CSP keeps what it loads off the network. But a frame may always navigate
+# itself (a link in it, its script setting location, a refresh it adds), nothing in the page can stop that, and the
+# window's own events come too late: checked in a real WebView2 window, a cancelled FrameNavigationStarting still sent
+# its GET (with whatever the drawing put in the address), and even with that request answered here every navigation
+# still opened a connection (a DNS lookup first, for a real name). So the window holds back four things:
+#   - nothing from the window reaches the network but the few picture servers the app's own page shows pictures from
+#     (YouTube's thumbnails and channel pictures): every other address goes to a proxy that isn't there (NO_NETWORK),
+#     so no connection and no DNS lookup is made at all. 127.0.0.1 is always reached directly (Chromium does that; the
+#     lecture player needs it): a drawing may reach a program on this PC that listens there, never past it;
+#   - a page is not fetched from the network, also from those servers (_on_page_request; WebView2 doesn't show it
+#     every frame's navigation, so this one only adds to NO_NETWORK);
+#   - a frame opens nothing but its own document, about:srcdoc (a drawing) or about:blank (_on_frame_navigation);
+#   - a frame made inside a drawing's frame never navigates at all (_on_nested_frame): a srcdoc frame there would run.
+# The page shows drawings only when all four are in place (drawing.guarded(), get_bootstrap's "draw"); else, and on
+# Linux, a drawing's code shows as code and the chat's AI isn't told it may draw. (The app's page is a file: page with
+# no other frames, and web pages open in the browser, so none of this changes what it does.)
+# the app page's pictures from the web: YouTube's thumbnails (plans.js, quickvideos.js) and channel pictures (videos.py)
+WEB_PICTURES = ("i.ytimg.com", *(f"yt{n}.{host}" for host in ("ggpht.com", "googleusercontent.com") for n in range(1, 10)))
+NO_NETWORK = ("--proxy-server=http://127.0.0.1:1 --proxy-bypass-list=" + ";".join(WEB_PICTURES)
+              + " --force-webrtc-ip-handling-policy=disable_non_proxied_udp")
+WEBVIEW2_ARGS = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"   # read by WebView2 when it starts, next to pywebview's own
+FRAME_PAGES = frozenset({"about:srcdoc", "about:blank"})
+PAGE_SCHEMES = ("file:", "about:", "data:", "blob:")
+
+
+def frame_navigation_allowed(uri: str) -> bool:
+    """Whether a frame in the window may navigate to ``uri`` (WebView2's FrameNavigationStarting)."""
+    return (uri or "").strip().split("#", 1)[0].lower() in FRAME_PAGES
+
+
+def page_request_allowed(uri: str) -> bool:
+    """Whether the window may fetch ``uri`` as a page (a document of the window or of a frame): its own pages only,
+    never one from the network (the app's page is a file: page and opens web pages in the browser)."""
+    return (uri or "").strip().lower().startswith(PAGE_SCHEMES)
+
+
+def _on_frame_navigation(sender: Any, args: Any) -> None:
+    """WebView2's FrameNavigationStarting (on the window's thread): anything but a drawing's own document is cancelled,
+    so the frame stays on its drawing (its request is held back by NO_NETWORK and _on_page_request, not by this)."""
+    try:
+        uri = str(args.Uri or "")
+        if not frame_navigation_allowed(uri):
+            args.Cancel = True
+            log.info("A frame in the window was kept from opening %s", uri[:80])
+    except Exception:  # noqa: BLE001 - not read: stopped all the same
+        try:
+            args.Cancel = True
+        except Exception:  # noqa: BLE001
+            log.debug("A frame's navigation could not be checked", exc_info=True)
+
+
+def _cancel_navigation(sender: Any, args: Any) -> None:
+    """A frame inside a drawing's frame: every navigation of it is cancelled, so it never gets a document (a srcdoc
+    frame there would get one past the CSP, and WebRTC with it, which no CSP covers)."""
+    try:
+        args.Cancel = True
+    except Exception:  # noqa: BLE001
+        log.debug("A nested frame's navigation could not be cancelled", exc_info=True)
+
+
+def _on_nested_frame(sender: Any, args: Any) -> None:
+    """CoreWebView2Frame.FrameCreated of a frame of the page: the new frame inside it never navigates."""
+    try:
+        args.Frame.NavigationStarting += _cancel_navigation
+    except Exception:  # noqa: BLE001
+        log.warning("A frame inside a frame could not be held back", exc_info=True)
+
+
+def _on_frame(sender: Any, args: Any) -> None:
+    """CoreWebView2.FrameCreated: a frame of the page itself (a drawing's); the frames made inside it go nowhere."""
+    try:
+        args.Frame.FrameCreated += _on_nested_frame
+    except Exception:  # noqa: BLE001 - an older WebView2: the drawing's sandbox and CSP still hold
+        log.warning("Frames inside a frame not hooked", exc_info=True)
+
+
+def _on_page_request(sender: Any, args: Any) -> None:
+    """WebView2's WebResourceRequested for documents: a page from the network is answered here (403) and not asked
+    for, also from the picture servers NO_NETWORK lets through (not every frame's navigation comes here: NO_NETWORK is
+    what holds)."""
+    try:
+        from Microsoft.Web.WebView2.Core import CoreWebView2WebResourceContext  # type: ignore[import-not-found]
+
+        if args.ResourceContext != CoreWebView2WebResourceContext.Document:
+            return
+        uri = str(args.Request.Uri or "")
+        if page_request_allowed(uri):
+            return
+        args.Response = sender.Environment.CreateWebResourceResponse(None, 403, "Blocked", "")
+        log.info("A page from the network was not fetched: %s", uri[:80])
+    except Exception:  # noqa: BLE001 - NO_NETWORK still holds, and the frame guards keep it from showing
+        log.debug("A page request could not be checked", exc_info=True)
+
+
+def _hook_page_requests(core: Any) -> None:
+    """Every document request of the window (of any frame, a sandboxed one too) goes to _on_page_request. Only this
+    overload (with the request's source kinds) sees a frame's navigation: the plain one pywebview adds does not."""
+    from Microsoft.Web.WebView2.Core import (CoreWebView2WebResourceContext,  # type: ignore[import-not-found]
+                                             CoreWebView2WebResourceRequestSourceKinds)
+
+    core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.Document,
+                                       CoreWebView2WebResourceRequestSourceKinds.All)
+    core.WebResourceRequested += _on_page_request
+
+
+def _guard_window(core: Any) -> bool:
+    """Its permission questions to _on_permission, and the guards for drawings (see above) hooked into a WebView2 that
+    has started. True if the guards are all in."""
+    try:
+        core.PermissionRequested += _on_permission
+    except Exception:  # noqa: BLE001 - WebView2 shows its own questions then
+        log.debug("Permission requests not hooked", exc_info=True)
+    try:
+        core.FrameNavigationStarting += _on_frame_navigation
+        core.FrameCreated += _on_frame
+        _hook_page_requests(core)
+    except Exception:  # noqa: BLE001 - drawings then show as code (drawing.guarded() stays False)
+        log.warning("The window's guards for drawings not hooked", exc_info=True)
+        return False
+    return True
+
+
 def _answer_permissions(webview: Any) -> None:
-    """Once WebView2 has started in the window, its permission questions go to _on_permission. Hooked in where
-    pywebview gets WebView2 ready (its window's thread, where WebView2 raises its events too), before the window is
-    made: webview.initialize loads that part of pywebview."""
+    """Once WebView2 has started in the window, its permission questions go to _on_permission and the guards for
+    drawings are in (_guard_window); WebView2 starts with NO_NETWORK. Hooked in where pywebview gets WebView2 ready (its
+    window's thread, where WebView2 raises its events too) and before it loads the page, before the window is made:
+    webview.initialize loads that part of pywebview."""
     init = getattr(webview, "initialize", None)
     if init is None or getattr(init, "_studia_permissions", False):
         return
 
     def initialize(*args: Any, **kwargs: Any) -> Any:
+        before = os.environ.get(WEBVIEW2_ARGS)
+        os.environ[WEBVIEW2_ARGS] = f"{before} {NO_NETWORK}" if before else NO_NETWORK
         lib = init(*args, **kwargs)
         chrome = getattr(sys.modules.get("webview.platforms.edgechromium"), "EdgeChrome", None)
         ready = getattr(chrome, "on_webview_ready", None)
         if ready is not None and not getattr(ready, "_studia_permissions", False):
             def on_webview_ready(self: Any, sender: Any, event: Any) -> Any:
-                out = ready(self, sender, event)
-                try:
-                    if event.IsSuccess:
-                        sender.CoreWebView2.PermissionRequested += _on_permission
-                except Exception:  # noqa: BLE001 - WebView2 shows its own questions then
-                    log.debug("Permission requests not hooked", exc_info=True)
-                return out
+                from . import drawing
+
+                # WebView2 has started with NO_NETWORK: the programs the app starts from now on don't get it
+                if before is None:
+                    os.environ.pop(WEBVIEW2_ARGS, None)
+                else:
+                    os.environ[WEBVIEW2_ARGS] = before
+                if event.IsSuccess:                  # (before pywebview's own part, which loads the page)
+                    drawing.set_guarded(_guard_window(sender.CoreWebView2))
+                return ready(self, sender, event)
 
             on_webview_ready._studia_permissions = True    # type: ignore[attr-defined]
             chrome.on_webview_ready = on_webview_ready

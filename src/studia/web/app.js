@@ -1079,11 +1079,13 @@
     while (i < lines.length) {
       const raw = lines[i], line = raw.replace(/\s+$/, "");
       let m;
-      if ((m = line.match(/^\s*(```|~~~)/))) {                       // fenced code
+      if ((m = line.match(/^\s*(```|~~~)\s*([\w+-]*)/))) {           // fenced code
         flushAll();
         const buf = [];
         for (i++; i < lines.length && !lines[i].trim().startsWith(m[1]); i++) buf.push(lines[i]);
-        out += `<pre><code>${esc(buf.join("\n"))}</code></pre>`; i++; continue;
+        // (an AI answer's ```svg or ```html: drawn in a sandboxed frame once it is closed, chatdraw.js)
+        const drawn = opts.draw && Studia.drawBlock ? Studia.drawBlock(m[2], buf.join("\n"), i < lines.length, !!opts.streaming) : null;
+        out += drawn != null ? drawn : `<pre><code>${esc(buf.join("\n"))}</code></pre>`; i++; continue;
       }
       if ((m = line.match(/^\s*(\$\$|\\\[|\\begin\{((?:equation|align|alignat|gather|multline)\*?|aligned|gathered|cases|[pbBvV]?matrix)\})/))) {
         // display math: $$ … $$, \[ … \] or an environment, on one line or several (also inside a list item)
@@ -1693,7 +1695,7 @@
     const reading = Studia.chatReadingHTML ? Studia.chatReadingHTML(m) : { body: "", foot: "" };   // "Read everything" (chatfiles.js)
     // before its words come: the reading's progress, else what the AI does now (sending, thinking: waits.js)
     const waiting = streaming && !acts.text && !reading.body && m.wait && Studia.waitHTML ? Studia.waitHTML(m.wait) : "";
-    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, streaming }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
+    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, streaming, draw: true }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
     const notes = Studia.chatNotices ? Studia.chatNotices(m, isLast) : {};    // the app's notices with this answer (notices.js)
     const line = streaming && m.text && m.wait && Studia.waitLine ? Studia.waitLine(m.wait) : "";
     const foot = streaming ? (waiting ? "" : line ? `<span class="dim">${SPIN()} ${line}</span>` : `<span class="dim">${SPIN()} ${(u.reading || {}).total && !m.text ? t.html("{ai} is reading your slides and files…", { ai: aiName() }) : t.html("{ai} is answering…", { ai: aiName() })}</span>`)
@@ -1720,7 +1722,9 @@
   function renderChatMsg(m) {
     const box = $("#chat-msgs"), node = box && box.querySelector(`.msg[data-seq="${m.seq}"]`);
     if (!node) return false;
-    node.outerHTML = chatMsgHTML(m);
+    // (an answer with a drawing: changed in place around it, so its frame isn't loaded again with every word: chatdraw.js)
+    const html = chatMsgHTML(m);
+    if (!(Studia.drawKeep && Studia.drawKeep(node, html))) node.outerHTML = html;
     followChat();
     return true;
   }
@@ -3435,7 +3439,7 @@
         const pid = (location.hash.match(/profile=([\w-]+)/) || [])[1] || "main";
         const profs = mockProfiles.map((x) => ({ ...x, active: x.id === pid }));
         const me = profs.find((x) => x.active) || profs[0];
-        return { ok: true, version: "1.1.0", signed_in: signed, first_run: false, profile: { name: me.name, student_number: me.student_number, username: me.username },
+        return { ok: true, version: "1.1.0", signed_in: signed, first_run: false, draw: true, profile: { name: me.name, student_number: me.student_number, username: me.username },
           profiles: profs, profile_id: me.id,
           settings: { output_dir: "C:\\Users\\student\\Documents\\IEUStudia", model: "large-v3-turbo", device: "auto", theme: location.hash.includes("dark") ? "dark" : "light", capture_slides: true, write_srt: true, keep_audio: false, ask_before_closing: true, min_duration_s: 60, ai_model: "sonnet", first_run_done: true },
           last_sync: new Date(Date.now() - 120000).toISOString(), courses: signed ? courses : [], queue: [],
