@@ -1339,7 +1339,9 @@ def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usa
 
 def moment_slides(lib: Any, course_id: str, day_key: str, near: Any) -> list[tuple[str, str]]:
     """The captured slides of a lecture that were on screen within NEAR_S of these moments ([part, t]: a quiz on
-    moments the student picked), labelled as the transcript marks them ("[Part 2, slide 5]"), at most LECTURE_SLIDES."""
+    moments the student picked), labelled as the quiz's transcript marks them ("[Part 2, slide 5]": its text is
+    compact_day's without the pages, studypack.lecture_text), at most LECTURE_SLIDES; every one (``near`` None: a quiz
+    on the whole lecture, _slide_blocks spreads them)."""
     from .outputs.markdown import part_views
     from .studypack import _lecture
 
@@ -1355,20 +1357,22 @@ def moment_slides(lib: Any, course_id: str, day_key: str, near: Any) -> list[tup
         for sl in p.slides if p.transcript else []:
             if sl.index in seen or not sl.path or not os.path.isfile(sl.path):
                 continue
-            if any(part == p.index and sl.t - NEAR_S <= x <= max(sl.end, sl.t) + NEAR_S for part, x in at):
+            if near is None or any(part == p.index and sl.t - NEAR_S <= x <= max(sl.end, sl.t) + NEAR_S
+                                   for part, x in at):
                 seen.add(sl.index)
                 out.append((f"[Part {p.index}, slide {sl.index}]", sl.path))
-    return out[:LECTURE_SLIDES]
+    return out if near is None else out[:LECTURE_SLIDES]
 
 
 def _slide_blocks(s: Any, day_key: str, course_id: str = "", near: Any = None) -> list[dict[str, Any]]:
-    """A one-lecture quiz: the slides captured from its video, labelled as the transcript marks them, at most
+    """A one-lecture quiz: the slides captured from its video, labelled as the quiz's transcript marks them, at most
     LECTURE_SLIDES spread over the lecture; a quiz on moments the student picked there (``near``: [part, t] of each):
-    those on screen around them (moment_slides)."""
+    those on screen around them (moment_slides). Not study notes' pictures (Services.ai_inputs): those are named by
+    the course file's page they show, which the quiz's transcript and prompt don't use."""
     from .ai import image_block
 
     try:
-        images = moment_slides(s.lib, course_id, day_key, near) if near is not None else s.ai_inputs(day_key, True)[1]
+        images = moment_slides(s.lib, course_id or s.day(day_key)[0].id, day_key, near)
     except Exception:  # noqa: BLE001 - a quiz without the pictures is still a quiz
         log.debug("no slides for the quiz", exc_info=True)
         return []

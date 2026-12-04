@@ -239,7 +239,8 @@ def test_slides_go_with_the_first_message_only(env):
     assert env.svc.context("c", [DAY1], slides=False)["slides_total"] == 2      # known even when not attached
     chat = env.svc.create("c", [DAY1], slides=True)
     assert chat["slides"] and chat["images"] == 2
-    assert "(slide 1)" in env.svc.context("c", [DAY1], slides=True)["system"]
+    system = env.svc.context("c", [DAY1], slides=True)["system"]       # (no map: named by the moment it came on)
+    assert "[00:00] (screen at P1 00:00) Lecture text 0." in system and "(slide 1)" not in system
     assert ask(env, chat["id"], "q1")["text"].startswith("Answer 1 (images 2")
     assert ask(env, chat["id"], "q2")["text"].startswith("Answer 2 (images 0")
 
@@ -317,7 +318,7 @@ def test_chatgpt_gets_the_labelled_slides_and_the_conversation_with_every_questi
     ask(env, chat["id"], "q2")
     for content in sent:                                  # each request is new: the slides go with every one
         assert [b["type"] for b in content] == ["text", "text", "image", "text", "image", "text"]
-        assert content[1]["text"] == "[Part 1, slide 1]" and content[3]["text"] == "[Part 1, slide 2]"
+        assert content[1]["text"] == "[Screen at P1 00:00]" and content[3]["text"] == "[Screen at P1 00:08]"
     assert "[Student]\nq1\n\n[You]\nAnswer 1" in sent[1][-1]["text"]
     assert sent[1][-1]["text"].endswith("=== NEW QUESTION ===\nq2")
     env.svc._live.pop(chat["id"])                         # e.g. the app was restarted
@@ -422,16 +423,17 @@ def test_study_notes_label_each_slide_with_its_part_and_spread_a_long_days_slide
                                 Slide(1, 20.0, 30.0, "x", str(img))])
     ns.ai_notes(DAY1, "notes", True, "sonnet")
     prompt, images = got[-1]
-    assert [x for x, _ in images] == ["[Part 1, slide 1]", "[Part 1, slide 2]", "[Part 2, slide 1]", "[Part 2, slide 2]"]
-    assert "each labelled [Part n, slide m]" in prompt and "Refer to a slide as (Part n, slide m)" in prompt
+    assert [x for x, _ in images] == ["[Screen at P1 00:00]", "[Screen at P1 00:08]", "[Screen at P2 00:00]",
+                                      "[Screen at P2 00:08]"]          # (no taught map: by the moment it came on)
+    assert 'there is no "slide N"' in prompt and "Refer to a slide by its page, (Week06_Student.pdf p.14)" in prompt
     assert "spread over the lecture" not in prompt
     for rid in ("r0", "r1"):           # a long day: 100 slides
         store.save_slides(rid, [Slide(i, i * 10.0, i * 10.0 + 9, "x", str(img)) for i in range(1, 51)])
     ns.ai_notes(DAY1, "notes", True, "sonnet")
     prompt, images = got[-1]
     labels = [x for x, _ in images]
-    assert len(labels) == 60 and labels[0] == "[Part 1, slide 1]" and labels[-1] == "[Part 2, slide 50]"
-    assert sum(x.startswith("[Part 2,") for x in labels) == 30 and len(set(labels)) == 60
+    assert len(labels) == 60 and labels[0] == "[Screen at P1 00:10]" and labels[-1] == "[Screen at P2 08:20]"
+    assert sum(x.startswith("[Screen at P2 ") for x in labels) == 30 and len(set(labels)) == 60
     assert "60 of the 100 slides are attached, spread over the lecture" in prompt
     est = Api.ai_estimate(types.SimpleNamespace(_s=ns), DAY1, True)["estimate"]
     assert est["images"] == 60 and est["slides"] == 100
@@ -451,18 +453,18 @@ def test_study_notes_show_the_slides_they_explain_and_flashcards_dont_ask_for_th
     for rid in ("r0", "r1"):
         store.save_slides(rid, [Slide(1, 0.0, 8.0, "x", str(img)), Slide(2, 8.0, 20.0, "x", str(img))])
     got = []
-    answer = "## RC\n\nThe circuit.\n\n![The RC circuit](Part 2, slide 2)\n\n![Not sent](Part 7, slide 1)\n\nEnd."
+    answer = "## RC\n\nThe circuit.\n\n![The RC circuit](P2 00:08)\n\n![Not sent](P7 00:01)\n\nEnd."
     env.mp.setattr(ai, "run_claude", lambda prompt, text, images, **k: got.append(prompt) or
                    {"text": answer, "usage": {}, "model": "m"})
     env.mp.setattr(ai, "claude_info", lambda: {})
     path = ns.ai_notes(DAY1, "notes", True, "sonnet")
-    assert "![what it shows, in a few words](Part n, slide m)" in got[-1] and "Write in English" in got[-1]
+    assert "![what it shows, in a few words](Week06_Student.pdf p.14)" in got[-1] and "Write in English" in got[-1]
     text = path.read_text(encoding="utf-8")
-    link = re.search(r"!\[The RC circuit \(Part 2, slide 2\)\]\(([^)]+)\)", text).group(1)
+    link = re.search(r"!\[The RC circuit \(Part 2, 00:08\)\]\(([^)]+)\)", text).group(1)
     assert not link.startswith(("file:", "/")) and local_image(link, path.parent) == img.resolve()
     assert "Not sent" not in text
     ns.ai_notes(DAY1, "flashcards", True, "sonnet")
-    assert "![" not in got[-1] and "Refer to a slide as (Part n, slide m)" in got[-1]
+    assert "![" not in got[-1] and "Refer to a slide by its page" in got[-1] and "slide m" not in got[-1]
 
 
 def test_ai_notes_are_in_the_search_index_for_good_once_written(env):

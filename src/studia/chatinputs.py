@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
-from . import ai, chatfiles, chatslides, store
+from . import ai, chatfiles, chatslides, slidepages, store
 from .i18n import date_long, t
 from .outputs.ai_copy import compact_day
 
@@ -151,13 +151,18 @@ def file_view(svc: Any, spec: Any, ref: str, page: int = 0, zoom: float = 1.0) -
             (x["as"] for x in _ctx(svc, sp)["parts"]["days"] if x["key"] == rest), "full") if sp["focus"] == "course" \
             else "full"
         text = compact_day(course, recs, trans, sl, label=f"L{n}" if len(sp["days"]) > 1 else "",
-                           only_starred=how == "highlights")
+                           only_starred=how == "highlights",
+                           names=slidepages.names(svc.lib, sp["course_id"], [r.delivery_id for r in recs]))
         return {"kind": "transcript", "title": date_long(min(r.start for r in recs).date()), "text": text,
                 "day_key": rest, "as": how}
     if kind == "video":
-        video = _ctx(svc, sp)["video"]
-        if not page:
-            return {"kind": "strip", "items": [label for label, _ in video]}
+        ctx = _ctx(svc, sp)
+        video = ctx["video"]
+        if not page:                 # (each by the course file's page it shows, else its moment: never its number)
+            from .chat import shot_caption
+
+            about = ctx.get("video_about") or {}
+            return {"kind": "strip", "items": [shot_caption(label, about.get(label)) for label, _ in video]}
         if not 1 <= page <= len(video):
             raise RuntimeError(t("That slide is no longer in this chat."))
         data = ai._small_jpeg(Path(video[page - 1][1]))

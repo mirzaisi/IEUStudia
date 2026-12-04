@@ -177,11 +177,14 @@ class _Lectures:
     def day(self, day_key: str) -> Optional[tuple[str, str, Any, list, dict]]:
         """(its heading, its text, its course, recordings, transcripts), or None when it isn't transcribed."""
         if day_key not in self._days:
+            from . import slidepages
             from .outputs.ai_copy import compact_day
             from .studypack import _lecture
 
             course, recs, trans, _ = _lecture(self.lib, self.course_id, day_key)
-            text = compact_day(course, recs, trans) if course is not None and recs and trans else ""
+            # (its screens by the course file's page they show, never by their number: slidepages)
+            names = slidepages.names(self.lib, self.course_id, [r.delivery_id for r in recs or []])
+            text = compact_day(course, recs, trans, names=names) if course is not None and recs and trans else ""
             if not text:
                 return None
             head = text.split("\n", 1)[0]
@@ -423,12 +426,12 @@ def renumber(quote: str, l_map: dict[int, str], order: list[str]) -> str:
 
 
 def system_prompt(n_days: int, material: str) -> str:
-    from .outputs.ai_copy import SCREEN_LINES
+    from .outputs.ai_copy import SCREEN_LINES_NAMED
 
     cite = "[L1 P2 05:10] (lecture, part, time)" if n_days > 1 else "[P2 14:05] (part, time)"
-    return SYSTEM.format(screens=SCREEN_LINES, cite=cite) + "\n\n" + (material or "(No material was found for it: "
-                                                                     "say so, then teach it from general knowledge, "
-                                                                     "clearly labelled as such.)")
+    return SYSTEM.format(screens=SCREEN_LINES_NAMED, cite=cite) + "\n\n" + (
+        material or "(No material was found for it: say so, then teach it from general knowledge, clearly labelled as "
+                    "such.)")
 
 
 def sources(material: dict[str, Any]) -> list[dict[str, Any]]:
