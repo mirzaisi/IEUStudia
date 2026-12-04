@@ -73,7 +73,7 @@ def encode(frames: list[np.ndarray], sound: bool = False) -> tuple[bytes, int, l
                 samples += 1024
                 for pkt in au.encode(a):
                     out.mux(pkt)
-            f = av.VideoFrame.from_ndarray(np.ascontiguousarray(g), format="gray").reformat(format="yuv420p")
+            f = av.VideoFrame.from_ndarray(np.ascontiguousarray(g), format="gray").reformat(format="yuv420p", threads=1)
             f.pts = i
             for pkt in st.encode(f):
                 out.mux(pkt)
@@ -152,7 +152,7 @@ def jpeg_gray(path: str) -> np.ndarray:
 
     with av.open(path) as c:
         f = next(c.decode(video=0))
-    return f.reformat(width=W, height=H, format="gray").to_ndarray()
+    return f.reformat(width=W, height=H, format="gray", threads=1).to_ndarray()
 
 
 def which(path: str, candidates: dict[str, np.ndarray]) -> str:

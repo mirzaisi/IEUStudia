@@ -540,7 +540,9 @@ def _gray(path: str, width: Optional[int] = None) -> Optional[np.ndarray]:
     w, h = f.width, f.height
     if width:
         h, w = max(2, int(round(h * width / w / 2)) * 2), width
-    return f.reformat(width=w, height=h, format="gray").to_ndarray()
+    from .slides import PICTURE_THREADS
+
+    return f.reformat(width=w, height=h, format="gray", threads=PICTURE_THREADS).to_ndarray()
 
 
 def read_screens(paths: list[str], want: set[str], cancel: Optional[threading.Event] = None) -> dict[str, Reading]:

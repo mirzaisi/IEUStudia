@@ -13,6 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45          # a build takes about 16 minutes; one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -21,6 +22,7 @@ jobs:
       - name: Install
         run: uv sync --group build --group dev
       - name: Tests
+        timeout-minutes: 25      # (4.3.0's first build waited 6 hours on one test)
         run: uv run pytest -q
       - name: Build the app (PyInstaller)
         run: uv run pyinstaller packaging/IEUStudia.spec --noconfirm --distpath build/dist --workpath build/work
