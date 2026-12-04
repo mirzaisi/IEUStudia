@@ -1224,7 +1224,15 @@ class ChatService:
 
     # ------------------------------------------------------------------ the student's files (chatfiles)
     def _clean_files(self) -> None:
+        """The uploads of chats that are gone. Only with the library that sits next to them: another one (a copy, a
+        script's or a test's) knows none of these chats and would take every upload with it."""
+        from .paths import db_path
+
         try:
+            mine = getattr(self.lib, "path", None)
+            if mine is None or os.path.normcase(os.path.abspath(mine)) != os.path.normcase(os.path.abspath(db_path())):
+                log.debug("Not tidying the chats' files: the library %s isn't this folder's", mine)
+                return
             chatfiles.clean(lambda cid: self.lib.get_chat(cid) is not None)
         except Exception:  # noqa: BLE001 - tidying up only
             log.debug("Could not tidy the chats' files", exc_info=True)
