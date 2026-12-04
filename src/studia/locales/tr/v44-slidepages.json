@@ -1,0 +1,5 @@
+{
+  "_unit": "A slide captured from the lecture video is named by the course file's page it shows, else by the moment it came on screen, never by its number among the captures (slidepages.py; chat.shot_caption: the captions in \"What this chat sees\")",
+  "{file} p.{page} · Part {part}, {at}": "{file} s.{page} · Bölüm {part}, {at}",
+  "Screen · Part {part}, {at}": "Ekran · Bölüm {part}, {at}"
+}

@@ -1016,10 +1016,11 @@
 
   // ---- Markdown (Claude's answers and notes): escaped first, then our own tags only
   // Citations: "[P2 14:05]", "[L2 P1 05:10]", "[P1 00:18, 06:26; P2 03:00]", "[P1 37:31–37:55]", "(Part 2, 14:05)".
-  // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens.
+  // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens ("[Screen at P2 14:05]" too: a
+  // captured slide that shows no course page, as the chat's material names it).
   const TSP = "\\d{1,2}:\\d{2}(?::\\d{2})?";
   const CITE_TOKEN = new RegExp(`L(\\d+)|P(?:art)?\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
-  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|ve|&amp;)*$/;
+  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|ve|&amp;)*$/;
   function citeBtn(l, p, ts, ts2) {
     const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
     return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;

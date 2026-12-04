@@ -94,7 +94,8 @@ WORDS_TR = {
     "Lecture slide": "Ders slaytı",
     "Course slide": "Ders dosyasından slayt",
     "{name}, page {page}": "{name}, sayfa {page}",
-    "lecture of {date}, part {part}, slide {slide}": "{date} dersi, {part}. bölüm, slayt {slide}",
+    "lecture of {date}, part {part}, at {at}": "{date} dersi, {part}. bölüm, {at}",
+    "lecture of {date}, part {part}": "{date} dersi, {part}. bölüm",
     # weeks
     "week {n}": "{n}. hafta",
     "weeks {a}–{b}": "{a}–{b}. haftalar",

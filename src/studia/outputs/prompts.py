@@ -138,19 +138,25 @@ def ai_prompt(template: str, language: str = "", taught_in: str = "") -> str:
 
 
 # The slides sent with study notes: where they are in the transcript, and (notes, exam focus) the ones worth showing.
-# A figure line the AI writes, "![caption](Part 2, slide 7)", becomes the slide's picture (outputs/figures.py).
+# A figure line the AI writes, "![caption](Week06_Student.pdf p.14)" or "![caption](P2 14:05)", becomes the slide's
+# picture (outputs/figures.py). A captured slide is named by the course file's page it shows, else by the moment it
+# came on screen (slidepages.py), never by its number among the captures: "slide 7" was read as page 7 of the file.
 NOTE_FIGURES_MAX = 6
 
 
 def slides_note(sent: int, total: int, figures: bool = True) -> str:
-    out = ("\n\nThe slide images are attached in order, each labelled [Part n, slide m]. In the transcript, (slide m) "
-           "on a paragraph of Part n is that part's slide m, the one on screen (every part numbers its slides from "
-           "1). Refer to a slide as (Part n, slide m).")
+    out = ("\n\nThe slide images captured from the lecture video are attached in order. They have no numbers of their "
+           "own (there is no \"slide N\"): each is labelled by the page of the course's file it shows and the moment "
+           "it came on screen, e.g. [Week06_Student.pdf p.14 (on screen at P2 14:05)], or, when it matches no page, "
+           "by that moment only, e.g. [Screen at P2 14:05] (P2 14:05: Part 2 at 14:05). In the transcript, "
+           "(Week06_Student.pdf p.14) or (screen at P2 14:05) at the start of a paragraph is the slide on screen from "
+           "there on. Refer to a slide by its page, (Week06_Student.pdf p.14), or by its moment, (Part 2, 14:05).")
     if sent < total:
         out += f" {sent} of the {total} slides are attached, spread over the lecture; not the others."
     if figures:
         out += (f" Where a slide's diagram, graph, circuit, table or board work helps, show it on a line of its own "
-                f"right after the text that explains it: ![what it shows, in a few words](Part n, slide m). At most "
+                f"right after the text that explains it: ![what it shows, in a few words](Week06_Student.pdf p.14), "
+                f"or for a slide with no page ![what it shows, in a few words](P2 14:05), as in its label. At most "
                 f"{NOTE_FIGURES_MAX}, only slides you were given, never a title slide or one of plain text.")
     return out
 

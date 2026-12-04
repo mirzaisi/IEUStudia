@@ -1635,7 +1635,8 @@ def shown_body(s: Any, plan: dict[str, Any]) -> str:
 
 def _source(facts: dict[str, Any], g: dict[str, Any]) -> str:
     """Where a figure comes from, under its caption, in the pack's language: "Week 6.pdf, page 4", "lecture of 28 Oct
-    2026, part 1, slide 7"."""
+    2026, part 1, at 14:05" (a slide captured from the lecture by the moment it first came on screen: "slide 7", its
+    number among the captures, was read as page 7 of the week's file)."""
     with writing_in(language_of(facts)):
         if g["kind"] == "slide":
             f = next((f for f in facts["files"] if f["ref"] == g["ref"]), None)
@@ -1643,8 +1644,24 @@ def _source(facts: dict[str, Any], g: dict[str, Any]) -> str:
         x = next((x for x in facts["lectures"] if x["ref"] == g["ref"]), None)
         if not x:
             return ""
-        return word("lecture of {date}, part {part}, slide {slide}", date=date_text(x["date"]), part=g["part"],
-                    slide=g["slide"])
+        from .outputs.common import format_ts
+
+        at = _frame_at(x, g)
+        if at is None:
+            return word("lecture of {date}, part {part}", date=date_text(x["date"]), part=g["part"])
+        return word("lecture of {date}, part {part}, at {at}", date=date_text(x["date"]), part=g["part"],
+                    at=format_ts(at))
+
+
+def _frame_at(x: dict[str, Any], g: dict[str, Any]) -> Optional[float]:
+    """When a lecture frame (a slide captured from its video) first came on screen in its part, None when not known."""
+    from .outputs.ai_copy import first_shown
+    from .slides import load_index
+
+    part = next((p for p in x.get("parts") or [] if p.get("part") == g.get("part")), None)
+    if not part or not str(g.get("slide", "")).isdigit():
+        return None
+    return first_shown(load_index(store.slides_path(part["delivery_id"]))).get(int(g["slide"]))
 
 
 def relayout(s: Any, plan: dict[str, Any]) -> Optional[dict[str, Any]]:

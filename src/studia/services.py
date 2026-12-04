@@ -1236,24 +1236,24 @@ class Services:
     def ai_inputs(self, day_key: str, include_slides: bool,
                   screens: str = "full") -> tuple[str, list[tuple[str, Path]], Course, list[Recording]]:
         """A class day for study notes: its compact text and (``include_slides``) its slide pictures, each with the
-        label the AI cites it by, "[Part 2, slide 5]" (every part numbers its slides from 1, as the text marks them).
-        ``screens``: the screen lines' words, or their titles only (compact_day)."""
-        from .outputs.ai_copy import compact_day
+        label the AI cites it by: the course file's page it shows, "[Week06_Student.pdf p.14 (on screen at P2
+        14:05)]", else the moment it came on screen, "[Screen at P2 14:05]" (slidepages; never its number among the
+        captures, read as a page of the week's file). ``screens``: the screen lines' words, or their titles only
+        (compact_day)."""
+        from . import slidepages
+        from .outputs.ai_copy import compact_day, slide_pictures
         from .outputs.markdown import part_views
 
         course, recs = self.day(day_key)
         ids = [r.delivery_id for r in recs]
         trans = store.load_transcripts(ids)
         slides = {i: store.load_slides(i) for i in ids}
-        text = compact_day(course, recs, trans, slides if include_slides else None, screens=screens)
+        slidepages.refresh(self.lib, course.id, ids, busy=slidepages.busy(self))   # (a map missing: made now)
+        names = slidepages.names(self.lib, course.id, ids)
+        text = compact_day(course, recs, trans, slides if include_slides else None, screens=screens, names=names)
         images: list[tuple[str, Path]] = []
-        if include_slides:
-            for p in part_views(recs, trans, slides):         # the parts the text has, numbered as there
-                seen: set[int] = set()
-                for s in p.slides if p.transcript else []:
-                    if s.index not in seen and s.path and os.path.isfile(s.path):
-                        seen.add(s.index)
-                        images.append((f"[Part {p.index}, slide {s.index}]", Path(s.path)))
+        if include_slides:                                     # the parts the text has, numbered as there
+            images = [(label, path) for label, path, _ in slide_pictures(part_views(recs, trans, slides), names)]
         return text, images, course, recs
 
     def doc_language(self, course: Optional[Course], text: str) -> dict[str, str]:
@@ -1283,9 +1283,9 @@ class Services:
         if include_slides and sent:          # the slides, and (notes, exam focus) the ones to show beside the text
             prompt += slides_note(len(sent), len(images), figures=template != "flashcards")
         if "\n[Screen " in text:
-            from .outputs.ai_copy import SCREEN_LINES
+            from .outputs.ai_copy import SCREEN_LINES_NAMED
 
-            prompt += f"\n\n{SCREEN_LINES}"
+            prompt += f"\n\n{SCREEN_LINES_NAMED}"
         stem = day_stem(course, recs[0].start.date(), recs[0].kind)
         path = self._notes_path(course_dir(self.output_root, course, self.lib.courses(True)), stem, template)
         # the folder can take the file, before the AI uses any of the student's plan: a drive not plugged in, a folder

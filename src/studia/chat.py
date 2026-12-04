@@ -24,13 +24,13 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Optional
 
-from . import ai, aiwait, appconfig, chatfiles, chatlimits, chatread, chatslides, effort, notices, store
+from . import ai, aiwait, appconfig, chatfiles, chatlimits, chatread, chatslides, effort, notices, slidepages, store
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
 from .i18n import date_long, date_short, language, t, tn
 from .knowledge import course_brief, retrieve
-from .outputs.ai_copy import SCREEN_LINES, compact_day, part_lines
+from .outputs.ai_copy import SCREEN_LINES_NAMED, Names, Row, compact_day, part_rows, slide_pictures, with_mark
 from .outputs.common import course_display, kind_label, long_date, time_range
 from .outputs.markdown import part_views
 from .outputs.mathmd import dollar_math
@@ -98,9 +98,17 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False) -> 
            + ", '## Part N (hh:mm–hh:mm)' begins one recording of it, and every paragraph starts with [mm:ss] "
            "from the start of that part. ⭐ marks moments the lecturer emphasised (exam, quiz, important, homework, "
            "deadlines); ⚠ and [unclear] mark audio that was hard to understand.")
-    if slides:
-        fmt += " (slide N) is the slide on screen; the slide images are attached to the student's first message."
-    fmt += " " + SCREEN_LINES                    # (the screen timeline's lines: outputs/ai_copy.py)
+    if slides:                                   # (a captured slide's names: outputs/ai_copy.py, slidepages.py)
+        at = "L2 P1 05:10" if multi else "P2 14:05"
+        fmt += (" Slides captured from the lecture video have no numbers of their own: there is no \"slide N\". A "
+                "captured slide that shows a page of a course file is named by that page, with the same label that "
+                "page has wherever the course files are given, e.g. (Week06_Student.pdf p.14), so the two always mean the "
+                "same page; one that matches no page is named by the moment it came on screen, e.g. "
+                f"(screen at {at}). Such a mark at the start of a paragraph says what was on screen from there on, "
+                "until the next one. The slide images are attached to the student's first message, each labelled "
+                f"the same way with the moment it came on screen, e.g. [Week06_Student.pdf p.14 (on screen at {at})] "
+                f"or [Screen at {at}]. Cite a slide by its page, [Week06_Student.pdf p.14], or by its moment, [{at}].")
+    fmt += " " + SCREEN_LINES_NAMED              # (the screen timeline's lines: outputs/ai_copy.py)
     lines = [
         "You are a friendly, precise study assistant for a university engineering student, chatting about the "
         "student's own lectures. They are given below as automatic speech-recognition transcripts: mostly English, "
@@ -184,37 +192,63 @@ PIECE_CHARS = 4000            # a lecture read in parts: its transcript in piece
 
 
 def lecture_pieces(course: Course, recs: list[Recording], trans: dict, slides: Any, n: int,
-                   key: str) -> list[chatread.Page]:
+                   key: str, names: Optional[Names] = None) -> list[chatread.Page]:
     """A class day's transcript in pieces, for a whole-course chat whose lectures don't all fit whole: read in parts
     like the slides (chatread), each piece labelled "[L2 P1 00:00–09:40]" (the lecture, its part, the times it covers)
-    and its notes kept with the transcript's, by the piece's text."""
+    and its notes kept with the transcript's, by the piece's text. ``names``: the captured slides' pages, as
+    compact_day."""
     start = min(r.start for r in recs)
     name = (f"L{n} · " if n else "") + long_date(start.date())
     out: list[chatread.Page] = []
     for p in part_views(recs, trans, slides):
         if not p.transcript:
             continue
-        chunks: list[list[str]] = []
-        cur: list[str] = []
+        rows: list[list[Row]] = []
+        cur: list[Row] = []
         size = 0
-        for line in part_lines(p):
-            line = line[:PIECE_CHARS]
-            if cur and size + len(line) + 1 > PIECE_CHARS:
-                chunks.append(cur)
+        for row in part_rows(p, names=names, lecture=f"L{n}" if n else ""):
+            if cur and size + min(len(row.line), PIECE_CHARS) + 1 > PIECE_CHARS:
+                rows.append(cur)
                 cur, size = [], 0
-            cur.append(line)
-            size += len(line) + 1
+            cur.append(row)
+            size += min(len(row.line), PIECE_CHARS) + 1
         if cur:
-            chunks.append(cur)
+            rows.append(cur)
+        chunks = [_piece_lines(r) for r in rows]
         for chunk in chunks:
-            # (a screen line, "[Screen 3, 12:34-15:00] ...", by its start)
-            first, last = (x[1:x.index("]")].split(", ", 1)[-1].split("-", 1)[0] if "]" in x else ""
-                           for x in (chunk[0], chunk[-1]))
+            # (a line by the first time in its brackets: "[12:34] ...", a screen's "[Screen 12:34-15:00, …] ...")
+            first, last = (_first_time(x) for x in (chunk[0], chunk[-1]))
             label = f"[{f'L{n} ' if n else ''}P{p.index} {first}–{last}]"
             out.append(chatread.Page(label=label, group="lecture", file=key, name=name, page=len(out) + 1,
                                      text=f"Part {p.index} ({time_range(p.rec)})\n" + "\n".join(chunk),
                                      source=str(store.transcript_path(p.rec.delivery_id))))
     return out
+
+
+def _piece_lines(rows: list[Row]) -> list[str]:
+    """A piece's lines, read on its own: its first paragraph says the slide on screen (with_mark) unless it says it
+    itself or a screen line before it in the piece did (marks go only where the slide changes, so a piece that starts
+    in the middle of one would not say it)."""
+    out: list[str] = []
+    said, first = "", True
+    for row in rows:
+        line = row.line
+        if not row.para:
+            said = row.said or said
+        elif first:
+            first = False
+            if row.on != said:
+                line = with_mark(row)
+        out.append(line[:PIECE_CHARS])
+    return out
+
+
+def _first_time(line: str) -> str:
+    """The first time in a lecture line's brackets ("[12:34] …", "[Screen 12:34-15:00, Week06.pdf p.3] …"), else
+    ""."""
+    head = line[1:line.index("]")] if line.startswith("[") and "]" in line else ""
+    m = re.search(r"\d{1,2}:\d{2}(?::\d{2})?", head)
+    return m.group(0) if m else ""
 
 
 AS_SAID = {"full": "the full transcript",
@@ -276,9 +310,25 @@ def kept(reading: Optional[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _lecture_of(label: str) -> int:
-    """The lecture a slide from the video belongs to, by its label ("[L2 Part 1, slide 3]": 2; one class day's: 0)."""
-    m = re.match(r"\[L(\d+) ", label or "")
+    """The lecture a slide from the video belongs to, by its label ("[Week06_Student.pdf p.14 (on screen at L2 P1
+    05:10)]", "[Screen at L2 P1 05:10]": 2; one class day's: 0). Read from the moment at the end only: a file's name
+    may itself start like a lecture ("L3 Pumps.pdf"); an older label too, "[L2 Part 1, slide 3]"."""
+    m = (re.search(r"\bat L(\d+) P\d+ \d{1,2}:\d{2}(?::\d{2})?\)?\]$", label or "")
+         or re.fullmatch(r"\[L(\d+) Part \d+, slide \d+\]", label or ""))
     return int(m.group(1)) if m else 0
+
+
+def shot_caption(label: str, info: Optional[dict[str, Any]]) -> str:
+    """A slide from the video as "What this chat sees" names it, in the app's language: the course file's page it
+    shows and when, "Week06_Student.pdf p.14 · Part 2, 14:05", else "Screen · Part 2, 14:05" ("L2 · " first when
+    several class days go together); never its number among the captures."""
+    if not info:
+        return label.strip("[]")
+    lead = f"L{info['lecture']} · " if info.get("lecture") else ""
+    if info.get("file"):
+        return lead + t("{file} p.{page} · Part {part}, {at}", file=info["file"], page=info["page"],
+                        part=info["part"], at=info["at"])
+    return lead + t("Screen · Part {part}, {at}", part=info["part"], at=info["at"])
 
 
 def outgoing(ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -443,6 +493,9 @@ class ChatService:
         if focus == "teach":
             return self._teach_ctx(((self.lib.get_chat(uploads) or {}).get("scope") or {}).get("teach") or {}, model)
         send_n = chatslides.normalize(send)
+        # the lectures' taught maps (the page each captured slide shows), made now when missing or their screens were
+        # read again (not while a lecture is being transcribed)
+        slidepages.refresh(self.lib, course_id, self._recording_ids(day_keys), busy=slidepages.busy(self._s))
         key = json.dumps([course_id, list(day_keys), focus, bool(slides), send_n, uploads, model, read_all],
                          sort_keys=True, default=str)
         brief = course_brief(self.lib, self._s.settings, course_id)
@@ -466,11 +519,21 @@ class ChatService:
                     self._built.popitem(last=False)
         return ctx
 
+    def _recording_ids(self, day_keys: list[str]) -> list[str]:
+        out: list[str] = []
+        for key in day_keys:
+            try:
+                out += [r.delivery_id for r in self._s.day(key)[1]]
+            except KeyError:
+                continue
+        return out
+
     def _stamp(self, course_id: str, day_keys: list[str], send: dict[str, Any], uploads: str, model: str,
                brief: str) -> tuple[Any, ...]:
         """What a chat's material is built from, found without reading a transcript or a file: the AI and its limits,
         the language, each class day's recordings with the times of their transcripts, slide pictures and screen
-        timelines, the course's slide files (when some go), the student's files and the course's info."""
+        timelines and taught maps (the pages the captured slides show, with the files' names), the course's slide
+        files (when some go), the student's files and the course's info."""
         p = ai.provider()
         st = self._s.settings
         out: list[Any] = [p, repr(chatlimits.of(p, model or st.ai_model)), language(), st.min_duration_s, brief,
@@ -486,9 +549,12 @@ class ChatService:
                 files = tuple(_file_stamp(where(r.delivery_id))
                               for where in (store.transcript_path, store.slides_path, store.screens_path))
                 out.append((r.delivery_id, r.name, r.start, r.duration_s, r.kind, r.section_tag, r.duplicate_of,
-                            r.hidden, r.live, files, _pictures_stamp(store.slides_path(r.delivery_id), files[1])))
+                            r.hidden, r.live, files, _pictures_stamp(store.slides_path(r.delivery_id), files[1]),
+                            slidepages.stamp(r.delivery_id)))
                 if files[0] is None:          # not transcribed: whether the student is told (no sound, too short)
                     out.append(self._skipped(r))
+        out.append(tuple((m.get("resource_id"), m.get("file_name"), m.get("title"), m.get("ext"))
+                         for m in self.lib.materials(course_id, include_gone=True)))   # (a captured slide's page)
         if send["mode"] != "none":
             units = self.lib.units(course_id)
             out.append((json.dumps(units, sort_keys=True, default=str), chatslides.first_week_day(self.lib, course_id, units)))
@@ -508,6 +574,8 @@ class ChatService:
         multi = len(day_keys) > 1
         loaded: list[tuple[int, str, Course, list[Recording], dict, dict, str]] = []   # each day with its text
         images: list[tuple[str, Path]] = []        # every slide image available, whether attached or not
+        about: dict[str, dict[str, Any]] = {}      # each one's page or moment, for "What this chat sees"
+        names: dict[str, Any] = {}                 # the page each captured slide shows (slidepages)
         gone, untranscribed = 0, []                # for the student's notices (notices.py), never for the AI
         per = ai.chars_per_token()
         for n, d in enumerate(self._load_days(course_id, day_keys), start=1):
@@ -520,20 +588,18 @@ class ChatService:
                               and not (r.hidden or r.duplicate_of or r.live) and not self._skipped(r)]
             label = f"L{n}" if multi else ""
             sl = {r.delivery_id: store.load_slides(r.delivery_id) for r in recs}
+            names.update(slidepages.names(self.lib, course_id, [r.delivery_id for r in recs]))
             # the whole course: every lecture's full transcript (the ones that don't fit are read in parts below);
             # only the moments the lecturer stressed when the student chose "Highlights only"
             text = compact_day(course, recs, trans, sl if slides else None, label=label,
-                               only_starred=focus == "highlights")
+                               only_starred=focus == "highlights", names=names)
             if not text:
                 continue
             loaded.append((n, key, course, recs, trans, sl, text))
-            for p in part_views(recs, trans, sl):
-                seen: set[int] = set()
-                for s in p.slides if p.transcript else []:
-                    if s.index not in seen and s.path and os.path.isfile(s.path):
-                        seen.add(s.index)
-                        images.append((f"[{label + ' ' if label else ''}Part {p.index}, slide {s.index}]",
-                                       Path(s.path)))
+            # each captured slide once, by the course file's page it shows, else by the moment it came on screen
+            for shot, path, info in slide_pictures(part_views(recs, trans, sl), names, label, n if multi else 0):
+                images.append((shot, path))
+                about[shot] = info
         p = ai.provider()
         lim = chatlimits.of(p, model or self._s.settings.ai_model)
         limit = min(MAX_CONTEXT_TOKENS, lim.context)
@@ -570,13 +636,13 @@ class ChatService:
             pieces: list[Any] = []
             if how == "full" and tight and "\n[Screen " in text:
                 text = compact_day(course, recs, trans, sl if slides else None, label=f"L{n}" if multi else "",
-                                   only_starred=focus == "highlights", screens="titles")
+                                   only_starred=focus == "highlights", screens="titles", names=names)
             if how == "notes":
-                pieces = lecture_pieces(course, recs, trans, sl if slides else None, n if multi else 0, key)
+                pieces = lecture_pieces(course, recs, trans, sl if slides else None, n if multi else 0, key, names)
                 lecture_pages += pieces
             elif how == "highlights":
                 text = compact_day(course, recs, trans, sl if slides else None, label=f"L{n}" if multi else "",
-                                   only_starred=True)
+                                   only_starred=True, names=names)
             if how != "notes":
                 texts.append(text)
             start = min(r.start for r in recs)
@@ -711,6 +777,7 @@ class ChatService:
         return {"system": prompt, "images": pictures, "slides_total": len(images), "n_days": len(day_parts),
                 "full_days": [d["key"] for d in day_parts if d["as"] == "full"],
                 "video_images": len(video), "video": video, "files": files["summary"] if files else None,
+                "video_about": {label: about[label] for label, _ in video if label in about},
                 "said": said, "tokens": tokens, "parts": parts, "limit": limit, "lim": lim, "read": read,
                 "read_pages": leftover if read_on else [], "base_tokens": base,
                 # each picture's pages: one left out of the first message for its weight is read in batches instead
@@ -738,7 +805,7 @@ class ChatService:
         tokens = ai.text_tokens(system, per) + ai.PROMPT_OVERHEAD + len(pics) * ai.IMAGE_TOKENS
         limit = min(MAX_CONTEXT_TOKENS, lim.context)
         return {"system": system, "images": pics, "slides_total": 0, "n_days": 1, "full_days": [], "video_images": 0,
-                "video": [], "files": None, "said": "", "tokens": tokens,
+                "video": [], "video_about": {}, "files": None, "said": "", "tokens": tokens,
                 "parts": {"days": [], "focus": "teach", "brief_tokens": 0, "instructions_tokens": tokens, "video": [],
                           "uploads": None, "provider": p, "notes_tokens": 0},
                 "limit": limit, "lim": lim,
