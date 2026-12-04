@@ -1,7 +1,9 @@
 /* IEUStudia — Teach me this (teach.py): select words in a chat answer, a cheatsheet or a review sheet, or point at
  * one of their items, and press Teach me this. A dialog says what it reads (only the pages and lecture minutes the
  * words point to) and what that costs; nothing is sent until the student presses Teach me. Then a new small chat,
- * named after the item, teaches it from zero. Plugs in through window.Studia. */
+ * named after the item, teaches it from zero. Plugs in through window.Studia.
+ * Words selected in a chat's answer also get "Ask about this" beside it: they go above that chat's question box as a
+ * quote (app.js Studia.chatQuote), with their formatting, and the student asks about them there. */
 (function () {
   "use strict";
   const St = window.Studia;
@@ -50,13 +52,16 @@
     if (!base) return null;
     const text = String(M() && M().selectionText ? M().selectionText(document) : sel.toString()).trim();
     if (text.replace(/\W/g, "").length < 3) return null;
-    return { spec: { ...base, text }, title: short(text), rect: range.getBoundingClientRect() };
+    // in a chat's answer, with its question box there: "Ask about this" too, with the words as Markdown (math.js)
+    const ask = base.chat_id && St.chatCanAsk && St.chatCanAsk()
+      ? String(M() && M().selectionText ? M().selectionText(document, { markdown: true }) : text).trim() || text : "";
+    return { spec: { ...base, text }, title: short(text), rect: range.getBoundingClientRect(), ask };
   }
 
   // ---- the button: under the selection (with its words), or, once the pointer rests on an item, a small round one
   // beside the item's first line, outside it (over the margin or the column gap, never over the item's words)
   const DOT = 22, WAIT = 400, LEAVE = 350;     // px; ms the pointer rests on an item first; ms to reach the button
-  let pop = null, popFor = null, popSel = false;
+  let pop = null, popFor = null, popSel = false, askPop = null, tabbedFrom = null;
   let overItem = null, overTimer = 0, leaveTimer = 0;
   const dialogOpen = () => !!document.querySelector(".backdrop");   // (the button never shows over a dialog)
   function button() {
@@ -71,6 +76,19 @@
     pop.dataset.tip = t("Teach me this");
     return pop;
   }
+  // "Ask about this": right after Teach me this (on the page and for Tab), only under words picked in a chat's answer
+  function askButton() {
+    if (!askPop) {
+      askPop = document.createElement("button");
+      askPop.type = "button"; askPop.className = "teach-pop ask-pop"; askPop.dataset.act = "chat-ask"; askPop.hidden = true;
+      askPop.addEventListener("mousedown", (e) => e.preventDefault());
+      if (pop && pop.after) pop.after(askPop); else document.body.appendChild(askPop);
+    }
+    askPop.innerHTML = `${I("chat", "xs")}<span>${esc(t("Ask about this"))}</span>`;
+    askPop.title = t("Quote this above the question box and ask about it in this chat");
+    return askPop;
+  }
+  const onPop = (x) => !!x && ((pop && pop.contains(x)) || (askPop && askPop.contains(x)));
   function show(x, left, top, sel) {
     const b = button();
     popFor = x; popSel = !!sel; b.hidden = false;
@@ -80,20 +98,40 @@
     if (!sel) { b.setAttribute("aria-description", b.title); b.removeAttribute("title"); }
     else b.removeAttribute("aria-description");
     const w = b.offsetWidth || (sel ? 130 : DOT);
-    b.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, left)) + "px";
+    const a = sel && x.ask ? askButton() : null, gap = 6;
+    if (a) a.hidden = false; else if (askPop) askPop.hidden = true;
+    const both = w + (a ? gap + (a.offsetWidth || 120) : 0);           // (the two side by side stay in the window)
+    const at = Math.max(8, Math.min(window.innerWidth - both - 8, left));
+    b.style.left = at + "px";
     b.style.top = Math.max(8, top) + "px";
+    if (a) { a.style.left = at + w + gap + "px"; a.style.top = b.style.top; }
   }
-  function hide() { if (pop) pop.hidden = true; popFor = null; popSel = false; }
+  function hide() { if (pop) pop.hidden = true; if (askPop) askPop.hidden = true; popFor = null; popSel = false; }
   function stopPointing() {
     clearTimeout(overTimer); clearTimeout(leaveTimer);
     overTimer = leaveTimer = 0; overItem = null;
   }
   function onSelect(e) {
     if (dialogOpen()) { stopPointing(); hide(); return; }
-    if (pop && e && e.target && pop.contains(e.target)) return;      // (pressing the button itself)
+    if (e && onPop(e.target)) return;                                  // (pressing a button itself)
     const x = fromSelection();
     if (x) { stopPointing(); show(x, x.rect.left, x.rect.bottom + 6, true); }
     else if (popSel) hide();
+  }
+  // a scroll: the button for an item goes (it would stay where the item was). The buttons under selected words move
+  // with the words while those are still selected and in view: the chat scrolls by itself as an answer is written
+  // (app.js followChat), and they would go before they could be pressed
+  function onScroll(e) {
+    stopPointing();
+    if (!popSel || !popFor) { hide(); return; }
+    const sel = document.getSelection ? document.getSelection() : null;
+    const range = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null, r = range && range.getBoundingClientRect();
+    // in view: inside what scrolled, when the words are in it (the chat's list), else inside the window
+    const box = e && e.target, inBox = !!box && !!box.getBoundingClientRect && !!box.contains && box.contains(range && range.commonAncestorContainer);
+    const view = inBox ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    if (!r || !(r.bottom > r.top || r.right > r.left) || r.bottom < view.top || r.top > view.bottom) { hide(); return; }
+    popFor.rect = r;
+    show(popFor, r.left, r.bottom + 6, true);
   }
   function point(item) {
     if (popSel || dialogOpen() || (item.isConnected === false)) return;
@@ -107,7 +145,7 @@
   function onOver(e) {
     if (dialogOpen()) { stopPointing(); if (popFor) hide(); return; }
     if (popSel || !e.target || !e.target.closest) return;
-    if (pop && pop.contains(e.target)) { stopPointing(); return; }   // reached it: it stays where it is
+    if (onPop(e.target)) { stopPointing(); return; }                   // reached it: it stays where it is
     const item = e.target.closest(ITEMS);
     if (popFor && popFor.el && popFor.el === item) {                  // still (or back) on the item it is for
       clearTimeout(leaveTimer); clearTimeout(overTimer); leaveTimer = overTimer = 0; overItem = null; return;
@@ -123,7 +161,27 @@
     document.addEventListener("mouseup", (e) => setTimeout(() => onSelect(e), 0));
     document.addEventListener("keyup", (e) => { if (e.shiftKey || e.key === "Shift") onSelect(e); });
     document.addEventListener("mouseover", onOver);
-    document.addEventListener("scroll", () => { stopPointing(); hide(); }, true);    // (it would stay where the words were)
+    document.addEventListener("scroll", onScroll, true);
+    // the keyboard: with the buttons under selected words, Tab goes to them (Teach me this, then Ask about this) and
+    // Escape puts them away
+    document.addEventListener("keydown", (e) => {
+      if (!popSel || !pop || pop.hidden) return;
+      const at = document.activeElement, typing = !!(at && at.closest && at.closest("input, textarea, select, [contenteditable]"));
+      if (e.key === "Tab" && !e.shiftKey && !typing && !onPop(at)) { e.preventDefault(); tabbedFrom = at; pop.focus(); }
+      else if (e.key === "Escape" && onPop(at)) {          // (focus back where it was before Tab, not lost on the page)
+        e.preventDefault(); hide();
+        const back = tabbedFrom; tabbedFrom = null;
+        if (back && back.focus && back.isConnected !== false && back !== document.body) back.focus({ preventScroll: true });
+        else if (at && at.blur) at.blur();
+      }
+    });
+  }
+  // "Ask about this": the words go above this chat's question box as a quote (app.js), and the box gets the focus
+  function ask(x) {
+    stopPointing(); hide();
+    if (!x || !x.ask || !St.chatQuote || !St.chatQuote(x.ask)) return;
+    const sel = document.getSelection ? document.getSelection() : null;
+    if (sel && sel.removeAllRanges) sel.removeAllRanges();
   }
 
   // ---- the dialog: what it reads and what that costs, before anything is sent
@@ -162,6 +220,6 @@
     St.teachPending = null; closeModal();
     A["chat-open"]({ dataset: { id: r.chat.id } });
   }
-  Object.assign(A, { "teach-pop": () => open(popFor), "teach-go": (el) => go(el) });
-  St.teach = { open, fromItem, fromSelection, textOf, hide };
+  Object.assign(A, { "teach-pop": () => open(popFor), "teach-go": (el) => go(el), "chat-ask": () => ask(popFor) });
+  St.teach = { open, ask, fromItem, fromSelection, textOf, hide };
 })();

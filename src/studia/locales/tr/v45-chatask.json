@@ -1,0 +1,8 @@
+{
+  "_unit": "Ask about this (teach.js, app.js Studia.chatQuote): words picked in an answer go above the question box as a quote; the button that goes down to the latest message while an answer is written (app.js renderJump)",
+  "Ask about this": "Bunu sor",
+  "Quote this above the question box and ask about it in this chat": "Soru kutusunun üstüne alıntıla ve bu sohbette sor",
+  "Quoted from the answer": "Cevaptan alıntı",
+  "Remove the quote": "Alıntıyı kaldır",
+  "Jump to the latest message": "Son mesaja git"
+}

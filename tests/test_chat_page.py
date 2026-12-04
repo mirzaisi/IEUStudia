@@ -338,3 +338,355 @@ def test_a_large_read_that_is_on_by_itself_shows_its_cost_and_asks_once_before_t
     assert out["without"] == {"draft": False, "read_all": False, "asked": 2}
     assert out["yes"] == {"read_all": None, "on": True, "asked": 3}
     assert out["again"] == {"sent": True, "asked": 3}                          # once said yes: not asked again
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_files_move_onto_the_question_they_went_with(tmp_path):
+    """The owner's report: a file added and Enter pressed stayed above the box, as if it hadn't gone. It goes on the
+    question (as ChatGPT shows it, a click opens it), the row above the box empties, and a file removed later is said
+    to be removed on the questions it went with. Before a question, a line above the box says what it sends; under a
+    sent question, what went with it (Claude's follow-ups: what it still had, not sent again)."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  els["#chat-msgs-inner"] = {};
+  draft(); await tick();
+  drop("notes.txt"); await tick(150);
+  out.before = St.chatFilesRowHTML();
+  A["chat-suggest"]({ dataset: { text: "Check my notes" } }); await tick(300);
+  const c = S.chat.data, q1 = c.messages[0];
+  out.q1files = (q1.usage.files || []).map((f) => f.name);
+  out.rowAfter = St.chatFilesRowHTML();
+  out.page = els["#chat-msgs-inner"].innerHTML;
+  out.q1 = St.chatSentHTML(q1);
+  A["chat-stop"](); await tick(100);                       // (the preview's answer: not waited for)
+  A["chat-suggest"]({ dataset: { text: "And question 2?" } }); await tick(300);
+  const q2 = c.messages.find((m) => m.role === "user" && m.text === "And question 2?");
+  out.q2 = St.chatSentHTML(q2); out.q2files = q2.usage.files || [];
+  A["chat-stop"](); await tick(100);
+  drop("b.txt"); await tick(300);
+  out.added = St.chatFilesRowHTML();
+  const id = q1.usage.files[0].id;
+  await A["cf-remove"]({ dataset: { id } }); await tick(100);
+  out.removed = St.chatSentHTML(q1);
+""")
+    assert "notes.txt" in out["before"]
+    assert "With your next question: 2 slide files from IEULearn · 1 file you added" in out["before"]
+    assert out["q1files"] == ["notes.txt"]
+    assert "notes.txt" not in out["rowAfter"]                          # not above the box any more
+    assert 'class="msg-files"' in out["page"] and 'class="bubble md"' in out["page"]
+    assert "notes.txt" in out["page"].split('class="bubble md"')[0]
+    assert 'data-ref="upload:' in out["q1"]["top"] and 'class="x"' not in out["q1"]["top"]     # opens; no remove on it
+    assert "Sent with it: 2 slide files from IEULearn · 1 file you added" in out["q1"]["foot"]
+    assert "Week04_Student.pdf" in out["q1"]["foot"] and "What this chat sees" in out["q1"]["foot"]
+    assert out["q2files"] == [] and out["q2"]["top"] == ""
+    assert "Claude still had: 2 slide files from IEULearn · 1 file you added" in out["q2"]["foot"]
+    assert "weren&#39;t sent again" in out["q2"]["foot"]
+    assert "b.txt" in out["added"] and "notes.txt" not in out["added"]
+    assert "With your next question: 2 slide files from IEULearn · 2 files you added" in out["added"]
+    assert "cf-chip gone" in out["removed"]["top"] and "Removed from this chat" in out["removed"]["top"]
+    # a screen reader says it too (not only the tooltip and the struck-through name)
+    assert '<span class="cf-sr"> (Removed from this chat)</span>' in out["removed"]["top"]
+    assert "Removed from this chat" in out["removed"]["foot"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_what_went_with_a_question_reaches_it_even_before_the_page_has_it(tmp_path):
+    """The app says what went with a question in the answer's news, which can come before chat_send's reply: kept
+    for the question, and shown on it once it is there. The offline model's line says it read matching passages."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  const r = await St.call("chat_create", "17933", [DAY], "full", true, "sonnet", "", null, "");
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
+  const send = St.mocks.chat_send;
+  St.mocks.chat_send = (id, text) => { const x = send(id, text); const sent = x.sent; delete x.sent;
+    window.__lsEvent({ type: "chat", chat_id: id, seq: x.seq, state: "streaming", text: "", asked: { seq: x.user_seq, sent } }); return x; };
+  A["chat-suggest"]({ dataset: { text: "What is on the quiz?" } }); await tick(300);
+  const q = S.chat.data.messages.find((m) => m.role === "user");
+  out.foot = St.chatSentHTML(q).foot;
+  out.local = St.chatSentHTML({ role: "user", usage: { sent: { how: "search", ai: "local", video: [], slides: [{ id: "w4", name: "Week04_Student.pdf" }], files: [] } } }).foot;
+  out.pages = St.chatSentHTML({ role: "user", usage: { sent: { how: "sent", ai: "chatgpt", video: [{ key: DAY, label: "x", count: 12 }], slides: [], files: [], pages: 3 } } }).foot;
+""")
+    assert "Sent with it: 12 slides from Wed 14 Oct · 2 slide files from IEULearn" in out["foot"]
+    assert "12 slides from the video of Wed 14 Oct" in out["foot"]
+    assert "Read the matching passages of: 1 slide file from IEULearn" in out["local"]
+    assert "12 slides from Wed 14 Oct · 3 pages in full" in out["pages"]
+    assert "3 pages in full, as they mattered for this question" in out["pages"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_pages_sent_with_a_follow_up_are_not_said_to_be_kept(tmp_path):
+    """Claude kept the slides from an earlier question, but "Read everything"'s pages went with this one: the line
+    says them apart, and the hover text says the pages went now."""
+    out = run(tmp_path, """
+  const line = (sent) => St.chatSentHTML({ role: "user", usage: { sent } }).foot;
+  const video = [{ key: DAY, label: "Wed 14 Oct", count: 14 }];
+  out.both = line({ how: "kept", ai: "claude", video, slides: [], files: [], pages: 2 });
+  out.kept = line({ how: "kept", ai: "claude", video, slides: [], files: [] });
+  out.only = line({ how: "sent", ai: "claude", video: [], slides: [], files: [], pages: 2 });
+""")
+    assert "Claude still had: 14 slides from Wed 14 Oct. Sent with it: 2 pages in full" in out["both"]
+    assert "still had: 14 slides from Wed 14 Oct · 2 pages" not in out["both"]
+    assert "The pages in full went with this question." in out["both"]
+    assert "Claude still had: 14 slides from Wed 14 Oct<" in out["kept"] and "pages in full" not in out["kept"]
+    assert "Sent with it: 2 pages in full" in out["only"] and "still had" not in out["only"]
+    assert "caret" in out["kept"]                                    # a chevron says the line opens
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_question_waits_for_the_files_still_being_added_to_its_chat(tmp_path):
+    """Enter while a file is still being added to a chat (not only a new one): the question waits for it, so the file
+    goes on it. Another chat's question doesn't wait for it."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  const r = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
+  const part = St.mocks.chat_upload_part; let release;
+  St.mocks.chat_upload_part = (...a) => new Promise((res) => { release = () => res(part(...a)); });
+  drop("big.pdf"); await tick();
+  A["chat-suggest"]({ dataset: { text: "What is in it?" } }); await tick(100);
+  out.waiting = { questions: S.chat.data.messages.length, here: St.chatUploading(S.chat.id), other: St.chatUploading("another") };
+  release(); await tick(200);
+  A["chat-suggest"]({ dataset: { text: "What is in it?" } }); await tick(300);
+  const q = S.chat.data.messages.find((m) => m.role === "user");
+  out.sent = { files: ((q && q.usage.files) || []).map((f) => f.name), row: St.chatFilesRowHTML() };
+""")
+    assert out["waiting"] == {"questions": 0, "here": True, "other": False}
+    assert out["sent"]["files"] == ["big.pdf"] and "big.pdf" not in out["sent"]["row"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_try_again_keeps_what_went_with_the_question_asked_again(tmp_path):
+    """Try again: the news of what went with the question asked again can come before chat_retry's reply, while the
+    page still shows the failed question of the same seq. The new question gets it all the same."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  const r = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
+  const c = S.chat.data;
+  c.messages = [{ seq: 1, role: "user", text: "Q", status: "done", usage: {} }, { seq: 2, role: "assistant", text: "", status: "error", usage: {} }];
+  c.running = false;
+  const sent = { how: "sent", ai: "claude", video: [], slides: [{ id: "w4", name: "Week04_Student.pdf" }], files: [] };
+  St.mocks.chat_retry = (id, seq) => {
+    window.__lsEvent({ type: "chat", chat_id: id, seq, state: "streaming", text: "", asked: { seq: seq - 1, sent } });
+    return { ok: true, user_seq: seq - 1, seq, removed_from: seq - 1, question: "Q", files: [] };
+  };
+  await A["chat-retry"]({ dataset: { seq: "2" } }); await tick(100);
+  const q = c.messages.find((m) => m.role === "user");
+  out.sent = (q.usage || {}).sent || null;
+  out.foot = St.chatSentHTML(q).foot;
+""")
+    assert out["sent"] and out["sent"]["slides"] == [{"id": "w4", "name": "Week04_Student.pdf"}]
+    assert "Sent with it: 1 slide file from IEULearn" in out["foot"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_clicking_what_goes_shows_those_files_in_the_panel_even_when_it_is_open(tmp_path):
+    """The line above the box opens "What this chat sees" on the groups that list what goes. When the panel is open
+    already (a wide window), a click still shows them: scrolled to, flashed and focused."""
+    out = run(tmp_path, """
+  globalThis.setTimeout = later;
+  const shown = [];
+  els[".chat-layout"] = { classList: { toggle() {} } };
+  els["#cf-side"] = { innerHTML: "", querySelector: () => null,
+    querySelectorAll(sel) {
+      return [...this.innerHTML.matchAll(/class="cf-group" data-g="(\\w+)"/g)].map((m) => ({ dataset: { g: m[1] }, offsetWidth: 0,
+        classList: { add: (k) => shown.push(m[1] + ":" + k), remove() {} }, focus() { out.focused = m[1]; }, scrollIntoView() { out.scrolled = m[1]; } }));
+    } };
+  draft(); await tick();
+  drop("notes.txt"); await tick(200);
+  A["chat-suggest"]({ dataset: { text: "Check my notes" } }); await tick(300);
+  St.chatSideRender(); await tick(300);
+  const row = St.chatFilesRowHTML();
+  out.to = (row.match(/data-to="([^"]*)"/) || [])[1] || "";
+  A["cf-side-open"]({ dataset: { to: out.to } }); await tick(300);
+  out.first = shown.splice(0);
+  A["cf-side-open"]({ dataset: { to: out.to } }); await tick(100);      // open already: shown again
+  out.again = shown.splice(0);
+  A["cf-side-open"](); await tick(100);                                  // (opened by other means: nothing flashed)
+  out.plain = shown.splice(0);
+""")
+    assert out["to"] == "slides,files"
+    assert out["first"] == ["slides:flash", "files:flash"] == out["again"]
+    assert out["scrolled"] == "slides" and out["focused"] == "slides"
+    assert out["plain"] == []
+
+
+# a chat's message list as the page has it: its height grows as an answer's words come (each drawing of a message
+# adds 100 px), its view is scrollTop … scrollTop + clientHeight; the button that goes down sits in #chat-jump
+SCROLLER = """
+  globalThis.katex = require(web + "/vendor/katex/katex.min.js"); require(web + "/math.js");
+  let top = 0;                                           // (as a browser does: never past the bottom)
+  const box = { id: "chat-msgs", scrollHeight: 1000, clientHeight: 400, glides: [],
+    get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, box.scrollHeight - box.clientHeight)); },
+    closest: (s) => (s === "#chat-msgs" ? box : null),
+    querySelector: () => { const n = {}; Object.defineProperty(n, "outerHTML", { set(h) { box.scrollHeight += 100; box.drawn = h; } }); return n; },
+    scrollTo(o) { box.glides.push(o.behavior); box.scrollTop = o.top; } };
+  const jump = { dataset: {}, innerHTML: "", querySelector: () => null };
+  const input = { id: "chat-input", value: "", style: {}, scrollHeight: 20, focus() { input.focused = true; }, setSelectionRange() {} };
+  Object.assign(els, { "#chat-msgs": box, "#chat-jump": jump, "#chat-msgs-inner": {}, "#chat-input": input, "#chat-quote": {}, "#chat-head": {} });
+  const fire = (type, e) => (listeners[type] || []).forEach((f) => f(e));
+  const scrollTo = (top) => { box.scrollTop = top; fire("scroll", { target: box }); };
+  const bottom = () => box.scrollHeight - box.clientHeight;
+  const enter = (text) => { input.value = text; fire("keydown", { key: "Enter", target: input, preventDefault() {} }); };
+  const sent = [];
+  const send = St.Mock.chat_send;
+  St.Mock.chat_send = (id, text) => { sent.push(text); return send(id, text); };
+  const r = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
+  S.view = { name: "home" };                             // (the chat is opened from another page)
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(100);
+  const words = (seq, text, state = "streaming") => window.__lsEvent({ type: "chat", chat_id: r.chat.id, seq, state, text });
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_an_answer_being_written_is_followed_only_while_the_view_is_at_the_bottom(tmp_path):
+    """The owner: while an answer is written the chat jumped to the bottom with every word, so it couldn't be scrolled
+    up. Now it follows only while the view is at the bottom; scrolled up it stays exactly where it is (a round button
+    says the answer is being written and goes down); back at the bottom it follows again. Sending a question and
+    opening a chat go to the bottom."""
+    out = run(tmp_path, SCROLLER + """
+  out.opened = [box.scrollTop, bottom()];
+  enter("What is on the quiz?"); await tick();
+  out.sentDown = box.scrollTop === bottom();
+  words(2, "Bayes"); out.follows = [box.scrollTop === bottom(), jump.dataset.state];
+  fire("wheel", { type: "wheel", deltaY: -120, target: box });    // the wheel turns up: no pull down before the scroll
+  words(2, "Bayes' theorem"); out.wheel = box.scrollTop === bottom();
+  scrollTo(300);
+  words(2, "Bayes' theorem is"); words(2, "Bayes' theorem is on it");
+  out.stays = box.scrollTop; out.writing = [jump.dataset.state, jump.innerHTML];
+  scrollTo(bottom() - 5);                                          // a few pixels from the bottom: following again
+  words(2, "Bayes' theorem is on it, surely"); out.again = [box.scrollTop === bottom(), jump.dataset.state];
+  scrollTo(100);
+  words(2, "Bayes' theorem is on it, surely.", "done");
+  out.done = [box.scrollTop, jump.dataset.state, jump.innerHTML];
+  A["chat-jump"](null);
+  out.jumped = [box.glides, box.scrollTop === bottom(), jump.dataset.state];
+  scrollTo(0);
+  globalThis.matchMedia = (q) => ({ matches: /reduce/.test(q), addEventListener() {} });
+  A["chat-jump"](null);
+  out.calm = [box.glides.length, box.scrollTop === bottom()];
+  scrollTo(50);
+  enter("And question 2?"); await tick();
+  out.sentAgain = [box.scrollTop === bottom(), jump.dataset.state];
+""")
+    assert out["opened"][0] == out["opened"][1]                       # a chat opens at its bottom
+    assert out["sentDown"] and out["follows"] == [True, ""]
+    assert out["wheel"] is False
+    assert out["stays"] == 300                                        # scrolled up: not moved by the new words
+    w = out["writing"][1]                     # (the words of the answer's own line; its name says what it does too)
+    assert out["writing"][0] == "writing" and "<span>AI is answering…</span>" in w and 'data-act="chat-jump"' in w
+    assert 'aria-label="AI is answering… Jump to the latest message"' in w and "is writing" not in w
+    assert out["again"] == [True, ""]
+    assert out["done"][0] == 100 and out["done"][1] == "down"          # written: the round button only
+    assert "is writing" not in out["done"][2] and 'aria-label="Jump to the latest message"' in out["done"][2]
+    assert out["jumped"] == [["smooth"], True, ""]
+    assert out["calm"] == [1, True]                                   # reduced motion: no glide
+    assert out["sentAgain"] == [True, ""]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_scrolled_up_over_a_drawing_the_next_words_leave_the_view_where_it_is(tmp_path):
+    """Review: with the pointer over a drawing, the wheel goes to the drawing's frame, so the page hears no wheel and
+    its scroll event may come after the next words: they pulled the view back down. The view moved up from where
+    following last put it, so it stays; sending a question still goes down."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?"); await tick();
+  words(2, "Bayes"); out.follows = box.scrollTop === bottom();
+  box.scrollTop = bottom() - 200;                                  // scrolled up, no wheel and no scroll event yet
+  const up = box.scrollTop;
+  words(2, "Bayes' theorem"); words(2, "Bayes' theorem is on it");
+  out.stays = [box.scrollTop === up, jump.dataset.state];
+  words(2, "Bayes' theorem is on it.", "done");
+  enter("And question 2?"); await tick();
+  out.sent = box.scrollTop === bottom();
+  words(4, "Yes"); out.followsAgain = box.scrollTop === bottom();
+""")
+    assert out["follows"] is True
+    assert out["stays"] == [True, "writing"]
+    assert out["sent"] is True and out["followsAgain"] is True
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_sent_question_is_drawn_as_markdown_and_ask_about_this_quotes_above_it(tmp_path):
+    """The owner: copied formatting stays formatted, and "Ask about this" quotes the words picked in an answer above
+    the question box. The quote goes to the AI as a Markdown quote above the question; the sent question shows it
+    drawn (with its formulas), its HTML escaped; a plain question reads as before."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?\\nAnd when?"); await tick();
+  out.plain = els["#chat-msgs-inner"].innerHTML;
+  words(2, "Bayes' theorem.", "done");
+  out.can = St.chatCanAsk();
+  out.quoted = St.chatQuote("**Bayes' theorem**: $P(A\\\\mid B)$\\n\\n- the prior\\n- the posterior");
+  out.card = els["#chat-quote"].innerHTML; out.focused = !!input.focused;
+  A["chat-quote-x"](); out.removed = els["#chat-quote"].innerHTML;
+  St.chatQuote("**Bayes' theorem**: $P(A\\\\mid B)$\\n\\n- the prior\\n- the posterior");
+  enter("Why <b>this</b> one? <img src=x onerror=alert(1)>"); await tick();
+  out.sent = sent;
+  out.page = els["#chat-msgs-inner"].innerHTML;
+  out.after = [els["#chat-quote"].innerHTML, S.chat.quotes[r.chat.id] || null, input.value];
+  S.chat.draft = { labels: [] }; out.draft = St.chatCanAsk(); S.chat.draft = null;
+""")
+    plain = out["plain"]
+    assert '<div class="bubble md"><p>What is on the quiz?<br>And when?</p></div>' in plain
+    assert out["can"] is True and out["quoted"] is True and out["focused"]
+    card = out["card"]
+    assert 'class="chat-quote"' in card and "<b>Bayes&#39; theorem</b>" in card and 'class="katex"' in card
+    assert "<li>the prior</li>" in card and 'data-act="chat-quote-x"' in card and "Remove the quote" in card
+    assert out["removed"] == ""
+    assert out["sent"][1] == ("> **Bayes' theorem**: $P(A\\mid B)$\n>\n> - the prior\n> - the posterior\n\n"
+                              "Why <b>this</b> one? <img src=x onerror=alert(1)>")
+    q = out["page"].split('<div class="msg user"')[-1]
+    assert "<blockquote>" in q and "<b>Bayes&#39; theorem</b>" in q and 'class="katex"' in q and "<li>the posterior</li>" in q
+    assert q.index("</blockquote>") < q.index("Why")                    # the quote above the question's words
+    assert "&lt;b&gt;this&lt;/b&gt;" in q and "<img" not in q and "&lt;img src=x onerror=alert(1)&gt;" in q
+    assert out["after"] == ["", None, ""]                               # sent: the quote and the box are empty
+    assert out["draft"] is False                                        # a new chat has no answer to ask about
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_sent_question_keeps_its_indentation_empty_lines_and_underscores(tmp_path):
+    """Review: drawn as Markdown, a question lost what pre-wrap showed before: the spaces at a line's start (code pasted
+    without fences), extra empty lines, and "__init__" turned bold. They show as typed again; an answer is unchanged."""
+    out = run(tmp_path, SCROLLER + """
+  enter("for i in range(3):\\n    print(i)\\n\\n\\n\\nwhat does __init__ do, or _x_?"); await tick();
+  out.q = els["#chat-msgs-inner"].innerHTML.split('<div class="msg user"').pop();
+  out.answer = LSRender.md("what does __init__ do, or _x_?");
+""")
+    assert ('<div class="bubble md"><p>for i in range(3):<br>    print(i)</p><br><br>'
+            "<p>what does __init__ do, or _x_?</p></div>") in out["q"]
+    assert out["answer"] == "<p>what does <b>init</b> do, or <i>x</i>?</p>"      # (the AI's answers: as before)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_command_is_sent_without_the_quote_which_waits(tmp_path):
+    """Review: with a quote waiting, "/quiz 5" went as "> …\\n\\n/quiz 5": no longer a command (chatquiz.COMMAND and
+    chatactions.js look at the question's start), so no quiz. A command goes as typed and the quote stays."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?"); await tick();
+  words(2, "Bayes' theorem.", "done");
+  St.chatQuote("**Bayes' theorem**");
+  enter("/quiz 5"); await tick();
+  out.sent = sent; out.kept = [S.chat.quotes[r.chat.id] || null, !!els["#chat-quote"].innerHTML];
+""")
+    assert out["sent"][-1] == "/quiz 5"
+    assert out["kept"] == ["**Bayes' theorem**", True]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_the_size_watch_follows_the_page_drawn_again_and_ctrl_wheel_is_no_scroll(tmp_path):
+    """Review: back on a chat from another page, the chat is drawn by renderView: the size watch kept watching the old,
+    removed list, so a picture loading or the box growing no longer kept a following view at the bottom. And Ctrl with
+    the wheel (zoom) stopped following, though the view did not move."""
+    out = run(tmp_path, "globalThis.__watched = [];"
+              "globalThis.ResizeObserver = class { constructor(f) { this.f = f; } observe(x) { __watched.push(x.id || 'inner'); } disconnect() {} };"
+              + SCROLLER + """
+  box.nodeType = 1; els["#chat-msgs-inner"].nodeType = 1;          // (elements: what the watch takes)
+  const before = __watched.length;
+  St.go({ name: "home" }); St.go({ name: "chat", chatId: r.chat.id }); await tick(100);
+  out.rewatched = __watched.slice(before);
+  enter("What is on the quiz?"); await tick();
+  fire("wheel", { type: "wheel", deltaY: -120, ctrlKey: true, target: box });
+  words(2, "Bayes"); out.zoom = box.scrollTop === bottom();
+""")
+    assert "chat-msgs" in out["rewatched"] and "inner" in out["rewatched"]
+    assert out["zoom"] is True                                        # still following

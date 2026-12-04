@@ -87,6 +87,34 @@ button.cf-open:focus-visible { outline: 2px solid var(--blue); outline-offset: -
 .cf-chip:hover { border-color: var(--border-strong); }
 .cf-chip.busy { padding: 0 10px; gap: 6px; color: var(--text-3); }
 .cf-chip.more { padding: 0 10px; cursor: pointer; }
+.cf-chip.gone { padding: 0 10px; gap: 5px; color: var(--text-3); border-style: dashed; }
+.cf-chip.gone .n { text-decoration: line-through; }
+/* words only a screen reader says (a removed file's chip says so in its style and its tooltip, which it may not read) */
+.cf-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* the groups a click on what goes with a question shows (the panel may have been open already) */
+.cf-group.flash { animation: flash 1.6s ease; border-radius: var(--radius-sm); }
+.cf-group:focus { outline: none; }
+/* the line above the box: what the next question sends (a click opens "What this chat sees") */
+.cf-next { flex: 1 0 100%; display: inline-flex; align-items: center; gap: 6px; min-width: 0; border: 0; background: none; padding: 0 2px;
+  font: inherit; font-size: 12px; color: var(--text-3); cursor: pointer; text-align: left; }
+.cf-next .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cf-next:hover { color: var(--text); }
+.cf-next:hover .n { text-decoration: underline; }
+/* a sent question: the files added with it above it, and what went with it under it (a line that opens its list) */
+.msg-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 78%; }
+.msg-sent { max-width: 78%; font-size: 12px; color: var(--text-3); text-align: right; }
+.msg-sent > summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; list-style: none; }
+.msg-sent > summary::-webkit-details-marker { display: none; }
+.msg-sent > summary:hover { color: var(--text); }
+.msg-sent > summary:hover span { text-decoration: underline; }
+.msg-sent > summary .caret { color: var(--text-3); transition: transform .12s; }      /* it opens: said by the chevron */
+.msg-sent[open] > summary .caret { transform: rotate(180deg); }
+.msg-sent ul { list-style: none; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); text-align: left; display: grid; gap: 4px; }
+.msg-sent li { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--text-2); }
+.msg-sent li .link { font-size: inherit; color: var(--text-2); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; text-align: left; }
+.msg-sent li .link:hover { color: var(--text); text-decoration: underline; }
+.msg-sent li.gone .n { text-decoration: line-through; }
 .chat-main { position: relative; }
 .chat-main.cf-dropping::after { content: ""; position: absolute; inset: 8px; border: 2px dashed var(--blue); border-radius: 14px;
   background: color-mix(in srgb, var(--blue) 8%, transparent); pointer-events: none; z-index: 10; }

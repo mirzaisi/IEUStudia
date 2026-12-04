@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
-from . import ai, chatfiles, chatslides, store
+from . import ai, chatfiles, chatslides, slidepages, store
 from .i18n import date_long, t
 from .outputs.ai_copy import compact_day
 
@@ -96,9 +96,12 @@ def inputs(svc: Any, spec: Any, ctx: Optional[dict[str, Any]] = None) -> dict[st
     parts, per = ctx["parts"], ai.chars_per_token()
     p = parts["provider"]
     conv_tokens, turns = 0, 0
+    # the files the next question carries (shown above the box until it goes): a new chat's are all of them
+    pending = [m["id"] for m in chatfiles.listing(sp["target"])] if sp["target"] else []
     if sp["chat"] is not None:
-        msgs = [m for m in svc.lib.chat_messages(sp["chat"]["id"])
-                if (m.get("text") or "").strip() and m.get("status") != "streaming"]
+        every = svc.lib.chat_messages(sp["chat"]["id"])
+        pending = [m["id"] for m in svc.unsent_files(sp["chat"]["id"], every)]
+        msgs = [m for m in every if (m.get("text") or "").strip() and m.get("status") != "streaming"]
         if p in ("chatgpt", "codex"):                # the last turns go with every question (ai.ChatGPTSession)
             msgs = msgs[-2 * ai.ChatGPTSession.MAX_TURNS:]
         elif p == "local":                           # the last exchange, shortened (local_llm.LocalSession)
@@ -123,6 +126,8 @@ def inputs(svc: Any, spec: Any, ctx: Optional[dict[str, Any]] = None) -> dict[st
         "can_images": p in ("claude", "chatgpt", "codex"), "limits": {**chatfiles.limits(), "pictures": ctx["lim"].pictures},
         "target": sp["target"], "read": ctx["read"], "read_all": sp["read_all"], "notes_tokens": parts["notes_tokens"],
         "window": ctx["lim"].window,
+        # what the next question has besides the lectures, for the line above the box (chat.ChatService.upcoming)
+        "next": svc.upcoming(sp["chat"], ctx) if teach is None else None, "pending": pending,
     }
 
 
@@ -146,13 +151,18 @@ def file_view(svc: Any, spec: Any, ref: str, page: int = 0, zoom: float = 1.0) -
             (x["as"] for x in _ctx(svc, sp)["parts"]["days"] if x["key"] == rest), "full") if sp["focus"] == "course" \
             else "full"
         text = compact_day(course, recs, trans, sl, label=f"L{n}" if len(sp["days"]) > 1 else "",
-                           only_starred=how == "highlights")
+                           only_starred=how == "highlights",
+                           names=slidepages.names(svc.lib, sp["course_id"], [r.delivery_id for r in recs]))
         return {"kind": "transcript", "title": date_long(min(r.start for r in recs).date()), "text": text,
                 "day_key": rest, "as": how}
     if kind == "video":
-        video = _ctx(svc, sp)["video"]
-        if not page:
-            return {"kind": "strip", "items": [label for label, _ in video]}
+        ctx = _ctx(svc, sp)
+        video = ctx["video"]
+        if not page:                 # (each by the course file's page it shows, else its moment: never its number)
+            from .chat import shot_caption
+
+            about = ctx.get("video_about") or {}
+            return {"kind": "strip", "items": [shot_caption(label, about.get(label)) for label, _ in video]}
         if not 1 <= page <= len(video):
             raise RuntimeError(t("That slide is no longer in this chat."))
         data = ai._small_jpeg(Path(video[page - 1][1]))

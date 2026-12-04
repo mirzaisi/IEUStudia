@@ -258,8 +258,39 @@ def figure_image(pdf: Path, page_no: int, dest: Path, width: int = 1400, hint: s
 
 
 # ------------------------------------------------------------------ lecture slides in study notes
-NOTE_FIGURE = re.compile(r"^[ \t]*!\[([^\]\n]*)\]\(\s*Part\s*(\d+)\s*,\s*slide\s*(\d+)\s*\)[ \t]*$", re.I | re.M)
+# A figure line study notes write: "![what it shows](Week06_Student.pdf p.14)" (the course file's page the slide
+# shows), "![what it shows](P2 14:05)" (a slide that matches no page, by the moment it came on screen) or, written
+# before 4.4, "![what it shows](Part 2, slide 7)" (a capture's number). Any other picture line is left as it is.
+NOTE_FIGURE = re.compile(r"^[ \t]*!\[([^\]\n]*)\]\(\s*([^\n]+?)\s*\)[ \t]*$", re.M)
 IMAGE_LINE = re.compile(r"!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?\s*\)")
+_OLD_REF = re.compile(r"^Part\s*(\d+)\s*,\s*slide\s*(\d+)$", re.I)
+_AT_REF = re.compile(r"\bP(?:art)?\s*(\d+)\s*,?\s*(\d{1,2}(?::\d{2}){1,2})\b", re.I)
+_PAGE_REF = re.compile(r"^(.*?\S)\s+p\.\s*(\d+)\b", re.I)
+
+
+def _seconds(ts: str) -> int:
+    out = 0
+    for x in ts.split(":"):
+        out = out * 60 + int(x)
+    return out
+
+
+def slide_ref(ref: str) -> Optional[tuple[str, str]]:
+    """What a slide reference names, as (key, the source a caption shows): a moment, "P2 14:05" or "Part 2, 14:05"
+    (that capture; it wins in "Week06.pdf p.14 (on screen at P2 14:05)"), a course file's page, "Week06_Student.pdf
+    p.14", or a capture's number from before 4.4, "Part 2, slide 7". None for anything else."""
+    ref = " ".join(str(ref or "").strip().strip("[]").split())
+    m = _OLD_REF.match(ref)
+    if m:
+        return f"slide:{int(m.group(1))}:{int(m.group(2))}", f"Part {int(m.group(1))}, slide {int(m.group(2))}"
+    m = _AT_REF.search(ref)
+    if m:
+        return f"at:{int(m.group(1))}:{_seconds(m.group(2))}", f"Part {int(m.group(1))}, {m.group(2)}"
+    m = _PAGE_REF.match(ref)
+    if m:
+        name = re.sub(r"^(?:on screen at|screen at)\s+", "", m.group(1), flags=re.I)
+        return f"page:{name.lower()} p.{int(m.group(2))}", f"{name} p.{int(m.group(2))}"
+    return None
 
 
 def file_link(path: Path, folder: Path) -> str:
@@ -272,30 +303,42 @@ def file_link(path: Path, folder: Path) -> str:
     return quote(rel, safe="/")
 
 
-def note_slides_for(sent: list[tuple[str, Any]]) -> dict[tuple[int, int], Path]:
-    """The slides sent with study notes, by part and number: [("[Part 2, slide 5]", path)] -> {(2, 5): path}."""
-    out: dict[tuple[int, int], Path] = {}
+def note_slides_for(sent: list[tuple[str, Any]]) -> dict[str, tuple[Path, str]]:
+    """The slides sent with study notes by what a figure line may call them ({slide_ref key: (its picture, the
+    source its caption shows)}): "[Week06_Student.pdf p.14 (on screen at P2 14:05)]" by its page and its moment (of
+    two captures of one page, the later one: the build-up finished, the lecturer's writing on it), "[Screen at P2
+    14:05]" by its moment."""
+    out: dict[str, tuple[Path, str]] = {}
     for label, path in sent:
-        m = re.search(r"Part\s*(\d+)\s*,\s*slide\s*(\d+)", str(label), re.I)
-        if m and path:
-            out[(int(m.group(1)), int(m.group(2)))] = Path(path)
+        if not path:
+            continue
+        inner = " ".join(str(label).strip().strip("[]").split())
+        page = _PAGE_REF.match(inner)
+        named = slide_ref(f"{page.group(1)} p.{page.group(2)}") if page else None
+        got = slide_ref(inner)
+        for ref in (got, named):
+            if ref is not None:          # (its caption names the page it shows, when it shows one)
+                out[ref[0]] = (Path(path), named[1] if named else ref[1])
     return out
 
 
-def place_slides(md: str, slides: dict[tuple[int, int], Path], folder: Path, most: int = 6) -> str:
-    """The figure lines study notes write, "![what it shows](Part n, slide m)", as pictures of those slides: Markdown
-    images linked from the notes' ``folder``, captioned "what it shows (Part n, slide m)". A line about a slide that
-    wasn't sent (``slides``: {(part, slide): its picture}), one shown already or one after ``most`` goes."""
-    shown: set[tuple[int, int]] = set()
+def place_slides(md: str, slides: dict[str, tuple[Path, str]], folder: Path, most: int = 6) -> str:
+    """The figure lines study notes write, "![what it shows](Week06_Student.pdf p.14)", "![what it shows](P2 14:05)",
+    as pictures of those slides: Markdown images linked from the notes' ``folder``, captioned "what it shows
+    (Week06_Student.pdf p.14)" or "what it shows (Part 2, 14:05)". A line about a slide that wasn't sent (``slides``:
+    note_slides_for), one shown already or one after ``most`` goes; a picture line of another kind stays."""
+    shown: set[str] = set()
 
     def one(m: re.Match) -> str:
-        key = (int(m.group(2)), int(m.group(3)))
-        path = slides.get(key)
-        if path is None or key in shown or len(shown) >= most:
+        ref = slide_ref(m.group(2))
+        if ref is None:
+            return m.group(0)
+        hit = slides.get(ref[0])
+        if hit is None or str(hit[0]) in shown or len(shown) >= most:
             return ""
-        shown.add(key)
+        shown.add(str(hit[0]))
         what = " ".join(m.group(1).replace("[", "(").replace("]", ")").split()).rstrip(".")
-        return f"![{what + ' ' if what else ''}(Part {key[0]}, slide {key[1]})]({file_link(path, folder)})"
+        return f"![{what + ' ' if what else ''}({hit[1]})]({file_link(hit[0], folder)})"
 
     return re.sub(r"\n{3,}", "\n\n", NOTE_FIGURE.sub(one, md))
 
@@ -312,12 +355,14 @@ def linked_images(md: str, base: str | Path | None) -> str:
     return re.sub(r"^[ \t]*" + IMAGE_LINE.pattern + r"[ \t]*$", one, md, flags=re.M)
 
 
-_SOURCE = re.compile(r"\s*\((Part\s*\d+\s*,\s*slide\s*\d+)\)\s*$", re.I)
+# a caption's source: the course file's page, the moment, or (before 4.4) the capture's number
+_SOURCE = re.compile(r"\s*\((Part\s*\d+\s*,\s*(?:slide\s*\d+|\d{1,2}(?::\d{2}){1,2})|[^()\n]*?\S\s+p\.\s*\d+)\)\s*$",
+                     re.I)
 
 
 def caption_parts(alt: str) -> tuple[str, str]:
-    """A picture's caption and the source at its end: "RC circuit (Part 2, slide 7)" -> ("RC circuit",
-    "Part 2, slide 7")."""
+    """A picture's caption and the source at its end: "RC circuit (Week06_Student.pdf p.14)" -> ("RC circuit",
+    "Week06_Student.pdf p.14"); "(Part 2, 14:05)" and, in notes written before 4.4, "(Part 2, slide 7)" too."""
     m = _SOURCE.search(alt or "")
     return ((alt[:m.start()].strip(), m.group(1)) if m else ((alt or "").strip(), ""))
 

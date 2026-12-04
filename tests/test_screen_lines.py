@@ -99,9 +99,12 @@ def test_a_lecture_without_a_timeline_reads_as_before():
 
 def test_the_prompts_say_what_the_screen_lines_are(tmp_path, monkeypatch):
     from studia import ai, chat
-    from studia.outputs.ai_copy import SCREEN_LINES
+    from studia.outputs.ai_copy import SCREEN_LINES, SCREEN_LINES_NAMED
 
-    assert SCREEN_LINES in chat.system_prompt(1, "full", True) and SCREEN_LINES in chat.system_prompt(2, "full", False)
+    # (a chat's screens go by their time and page, never by their number: slidepages)
+    assert SCREEN_LINES_NAMED in chat.system_prompt(1, "full", True)
+    assert SCREEN_LINES_NAMED in chat.system_prompt(2, "full", False)
+    assert SCREEN_LINES not in chat.system_prompt(1, "full", True)
 
 
 def test_the_markdown_file_captions_each_picture(tmp_path):

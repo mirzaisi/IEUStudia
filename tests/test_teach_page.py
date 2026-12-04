@@ -38,7 +38,7 @@ globalThis.document = new Proxy({}, { get: (t, k) => k === "compatMode" ? "CSS1C
   : k === "querySelector" ? (s) => (s === ".backdrop" ? (els["#overlay"].innerHTML ? {} : null) : s in els ? els[s] : stub())
   : k === "getElementById" ? (id) => els["#" + id] || null : k === "querySelectorAll" ? () => []
   : k === "addEventListener" ? (type, f) => { (listeners[type] = listeners[type] || []).push(f); }
-  : k === "getSelection" ? () => selection : stub() });
+  : k === "getSelection" ? () => selection : k === "activeElement" ? globalThis.__active || null : stub() });
 globalThis.innerWidth = 1200;
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.navigator = { userAgent: "node", platform: "Win32" };
@@ -263,3 +263,109 @@ def test_stressed_first_moves_the_starred_topics_up_and_keeps_their_order(tmp_pa
 """)
     assert out["order"] == ["t2", "t4", "t1", "t3"]
     assert out["same"] == "<p>no columns</p>"
+
+
+@node
+def test_ask_about_this_sits_beside_teach_me_this_and_quotes_the_words_in_this_chat(tmp_path):
+    """The owner: words picked in an answer get "Ask about this" next to Teach me this. It puts them above this
+    chat's question box as a quote, with their formatting (Markdown, math.js), and the box gets the focus. Tab reaches
+    the two buttons, Escape puts them away. Not where there is no question box (a cheatsheet, a chat without AI)."""
+    out = run(tmp_path, EVENTS + r"""
+  const quoted = []; let canAsk = true;
+  St.chatCanAsk = () => canAsk; St.chatQuote = (md) => { quoted.push(md); return true; };
+  const holder = { nodeType: 1, closest: (s) => (s.includes(".msg.ai") ? {} : null), parentNode: null };
+  const frag = parse("Ohm's <b>law</b> links voltage and current");
+  let cleared = 0;
+  const select = () => { selection = { isCollapsed: false, rangeCount: 1, toString: () => "Ohm's law links voltage and current",
+    removeAllRanges() { cleared++; },
+    getRangeAt: () => ({ commonAncestorContainer: holder, startContainer: holder, endContainer: holder, cloneContents: () => frag,
+      getBoundingClientRect: () => ({ left: 100, bottom: 200 }) }) }; };
+  select();
+  fire("mouseup", { target: holder }); runTimers();
+  const pop = popNow(), askB = created.find((e) => e.className === "teach-pop ask-pop");
+  out.shown = [!pop.hidden, !!askB && !askB.hidden];
+  out.ask = askB && { label: askB.innerHTML.replace(/<[^>]*>/g, ""), title: askB.title, act: askB.dataset.act, left: askB.style.left, top: askB.style.top };
+  out.teach = [pop.style.left, pop.style.top];
+  // the keyboard: Tab goes to Teach me this (the page's order: Ask about this after it); Escape puts both away
+  let focused = null; pop.focus = () => { focused = "teach"; globalThis.__active = pop; };
+  let stopped = false;
+  fire("keydown", { key: "Tab", shiftKey: false, target: holder, preventDefault() { stopped = true; } });
+  out.tab = [focused, stopped];
+  fire("keydown", { key: "Escape", target: pop, preventDefault() {} });
+  out.escape = [pop.hidden, askB.hidden];
+  globalThis.__active = null;
+  select(); fire("mouseup", { target: holder }); runTimers();
+  A["chat-ask"]();
+  out.quoted = quoted; out.cleared = cleared; out.after = [pop.hidden, askB.hidden];
+  canAsk = false;                                                  // no question box: Teach me this only
+  select(); fire("mouseup", { target: holder }); runTimers();
+  out.noBox = [!pop.hidden, askB.hidden];
+  canAsk = true; S.view = { name: "plan", planId: "p1" };          // a cheatsheet: no chat to ask in
+  const sheet = { nodeType: 1, closest: (s) => (s.includes("#cs-doc") ? {} : null), parentNode: null };
+  holder.closest = sheet.closest;
+  select(); fire("mouseup", { target: holder }); runTimers();
+  out.sheet = [!pop.hidden, askB.hidden];
+""")
+    assert out["shown"] == [True, True]
+    a = out["ask"]
+    assert a["label"] == "Ask about this" and a["act"] == "chat-ask"
+    assert a["title"] == "Quote this above the question box and ask about it in this chat"
+    assert out["teach"] == ["100px", "206px"] and a["top"] == "206px" and a["left"] == "236px"     # right after it
+    assert out["tab"] == ["teach", True] and out["escape"] == [True, True]
+    assert out["quoted"] == ["Ohm's **law** links voltage and current"]          # its formatting kept
+    assert out["cleared"] == 1 and out["after"] == [True, True]
+    assert out["noBox"] == [True, True] and out["sheet"] == [True, True]
+
+
+@node
+def test_the_buttons_under_selected_words_move_with_them_when_the_chat_scrolls(tmp_path):
+    """Review: every scroll put the buttons away, and a chat following an answer being written scrolls with each new
+    piece: words picked above it lost Teach me this and Ask about this before they could be pressed. Now the buttons
+    move with the words while they are selected and in view, and go once the words leave the list's view or are no
+    longer selected; an item's own button still goes. Escape gives the focus back to where Tab took it from."""
+    out = run(tmp_path, EVENTS + r"""
+  St.chatCanAsk = () => true; St.chatQuote = () => true;
+  const holder = { nodeType: 1, closest: (s) => (s.includes(".msg.ai") ? {} : null), parentNode: null };
+  const frag = parse("Ohm's law links voltage and current");
+  let rect = { left: 100, right: 300, top: 180, bottom: 200 };
+  selection = { isCollapsed: false, rangeCount: 1, toString: () => "Ohm's law links voltage and current", removeAllRanges() {},
+    getRangeAt: () => ({ commonAncestorContainer: holder, startContainer: holder, endContainer: holder, cloneContents: () => frag,
+      getBoundingClientRect: () => rect }) };
+  const list = { getBoundingClientRect: () => ({ top: 60, bottom: 700 }), contains: (x) => x === holder };
+  fire("mouseup", { target: holder }); runTimers();
+  const pop = popNow(), askB = created.find((e) => e.className === "teach-pop ask-pop");
+  rect = { left: 100, right: 300, top: 120, bottom: 140 };            // the list scrolled 60 px (an answer being written)
+  fire("scroll", { target: list });
+  out.moved = [!pop.hidden, !askB.hidden, pop.style.top, askB.style.top];
+  rect = { left: 100, right: 300, top: 20, bottom: 40 };              // above the list's view
+  fire("scroll", { target: list });
+  out.gone = [pop.hidden, askB.hidden];
+  rect = { left: 100, right: 300, top: 180, bottom: 200 };
+  fire("mouseup", { target: holder }); runTimers();
+  selection.isCollapsed = true;                                       // the words are no longer selected
+  fire("scroll", { target: list });
+  out.unselected = pop.hidden;
+  // Escape: the focus goes back to where Tab took it from
+  selection.isCollapsed = false;
+  fire("mouseup", { target: holder }); runTimers();
+  const before = { focus() { out.back = true; globalThis.__active = before; } };
+  globalThis.__active = before; pop.focus = () => { globalThis.__active = pop; };
+  fire("keydown", { key: "Tab", shiftKey: false, target: holder, preventDefault() {} });
+  fire("keydown", { key: "Escape", target: pop, preventDefault() {} });
+  out.escape = [pop.hidden, globalThis.__active === before];
+  // an item's round button still goes with a scroll
+  selection = null;
+  const answer = parse(LSRender.md("- Ohm's law $v=iR$ links them", { cites: true }));
+  const li = answer.querySelector("li");
+  li.closest = (s) => (s.includes(".msg.ai .md li") ? li : s.includes(".msg.ai") ? {} : null);
+  li.getBoundingClientRect = () => ({ left: 300, right: 820, top: 300, bottom: 340 });
+  fire("mouseover", { target: li }); runTimers();
+  out.dot = !pop.hidden && pop.classList.has("dot");
+  fire("scroll", { target: list });
+  out.dotGone = pop.hidden;
+""")
+    assert out["moved"] == [True, True, "146px", "146px"]
+    assert out["gone"] == [True, True]
+    assert out["unselected"] is True
+    assert out["escape"] == [True, True] and out.get("back") is True
+    assert out["dot"] is True and out["dotGone"] is True

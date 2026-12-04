@@ -52,10 +52,13 @@ def test_the_instructions_themselves_have_no_em_dash():
 
 def test_slides_sent_with_notes_say_how_to_show_a_figure_but_not_for_flashcards():
     note = prompts.slides_note(20, 40)
-    assert "20 of the 40 slides are attached" in note and "![what it shows, in a few words](Part n, slide m)" in note
+    assert "20 of the 40 slides are attached" in note
+    assert "![what it shows, in a few words](Week06_Student.pdf p.14)" in note
+    assert "![what it shows, in a few words](P2 14:05)" in note and "slide m" not in note
     assert f"At most {prompts.NOTE_FIGURES_MAX}" in note
     cards = prompts.slides_note(4, 4, figures=False)
-    assert "Refer to a slide as (Part n, slide m)." in cards and "![" not in cards and "attached, spread" not in cards
+    assert "Refer to a slide by its page, (Week06_Student.pdf p.14), or by its moment, (Part 2, 14:05)." in cards
+    assert "![" not in cards and "attached, spread" not in cards
 
 
 # ------------------------------------------------------------------ lecture slides in study notes
@@ -140,12 +143,15 @@ def test_the_apps_notes_show_a_slide_from_the_notes_folder_and_nothing_from_else
     cases = [[f"Text.\n\n{line}\n\nMore.", {"base": base}],
              ["![x](https://evil.example/x.png)\n\n![y](//server/share/y.png)", {"base": base}],
              [line, {}],                                                   # not notes (a chat): as it was
-             ["![The step response](Part 2, slide 9)", {"base": base, "streaming": True}]]     # still being written
+             ["![The step response](Part 2, slide 9)", {"base": base, "streaming": True}],    # still being written
+             ["![RC](Week06_Student.pdf p.14)\n\n![Board](P2 14:05)", {"base": base, "streaming": True}],
+             ["![The RC circuit (Week 6 Student.pdf p.14)](../slides/a.jpg)\n\n![Board (Part 2, 14:05)](../slides/b.jpg)",
+              {"base": base}]]
     script = tmp_path / "page.js"
     script.write_text(PAGE % {"web": json.dumps(web.as_posix()), "cases": json.dumps(cases)}, encoding="utf-8")
     run = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert run.returncode == 0, run.stderr
-    shown, remote, chat, writing = json.loads(run.stdout)
+    shown, remote, chat, writing, writing_new, shown_new = json.loads(run.stdout)
     assert ('<figure class="md-fig"><img src="file:///C:/Users/s/Documents/IEUStudia/EEE%20215/slides/'
             'EEE%20215%20-%20Lecture/1215-07.jpg"') in shown
     assert "<figcaption>The RC circuit <span class=\"dim\">(Part 2, slide 7)</span></figcaption>" in shown
@@ -153,6 +159,11 @@ def test_the_apps_notes_show_a_slide_from_the_notes_folder_and_nothing_from_else
     assert "<img" not in remote and "evil" not in remote and "server" not in remote
     assert "<img" not in chat and "md-fig" not in chat
     assert "<img" not in writing and "The step response" in writing and "(Part 2, slide 9)" in writing
+    # the forms notes write from 4.3 on: a slide by its file's page or its moment, never a capture's number
+    assert "<img" not in writing_new and '<figcaption>RC <span class="dim">(Week06_Student.pdf p.14)</span>' in writing_new
+    assert '<figcaption>Board <span class="dim">(P2 14:05)</span>' in writing_new
+    assert '<figcaption>The RC circuit <span class="dim">(Week 6 Student.pdf p.14)</span></figcaption>' in shown_new
+    assert '<figcaption>Board <span class="dim">(Part 2, 14:05)</span></figcaption>' in shown_new
 
 
 # ------------------------------------------------------------------ pictures on a course file's pages
@@ -285,7 +296,7 @@ def test_a_figure_marker_in_a_line_of_text_goes_on_a_line_of_its_own():
 def test_a_pictures_source_names_the_lecture_by_its_day():
     facts = {"files": [{"ref": "F1", "name": "W6.pdf"}], "lectures": [{"ref": "L1", "date": "2026-10-28"}]}
     assert studypack._source(facts, {"kind": "frame", "ref": "L1", "part": 2, "slide": 7}) == \
-        "lecture of 28 Oct 2026, part 2, slide 7"
+        "lecture of 28 Oct 2026, part 2"      # (when it came on screen isn't known here; a capture's number never shows)
     assert studypack._source(facts, {"kind": "slide", "ref": "F1", "page": 4}) == "W6.pdf, page 4"
 
 

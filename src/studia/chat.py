@@ -14,6 +14,7 @@ import glob
 import json
 import logging
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -23,19 +24,23 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Optional
 
-from . import ai, aiwait, appconfig, chatfiles, chatlimits, chatread, chatslides, effort, notices, store
+from . import ai, aiwait, appconfig, chatfiles, chatlimits, chatread, chatslides, effort, notices, slidepages, store
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
 from .i18n import date_long, date_short, language, t, tn
 from .knowledge import course_brief, retrieve
-from .outputs.ai_copy import SCREEN_LINES, compact_day, part_lines
+from .outputs.ai_copy import SCREEN_LINES_NAMED, Names, Row, compact_day, part_rows, slide_pictures, with_mark
 from .outputs.common import course_display, kind_label, long_date, time_range
 from .outputs.markdown import part_views
 from .outputs.mathmd import dollar_math
 from .outputs.writer import atomic_write, course_dir, safe_name
 
 log = logging.getLogger("studia")
+
+# a question that starts with a Markdown block (a quote from "Ask about this", a list, a heading, code, a table or a
+# formula pasted from an answer): an export puts it under "You:", not on that line, so the block is drawn as one
+QUESTION_BLOCK = re.compile(r"\s*(?:>|#{1,6}\s|[-*+]\s|\d+[.)]\s|```|~~~|\||\$\$)")
 
 MAX_CONTEXT_TOKENS = 900_000      # a chat's material at most; each AI's own share of its window comes first
                                   # (chatlimits: 850k on Claude Sonnet and Opus, 160k on Haiku, 80% of ChatGPT's)
@@ -67,16 +72,43 @@ def _set_level(session: Any, level: str) -> None:
         session.effort = level
 
 
-def system_prompt(n_days: int, focus: str, slides: bool) -> str:
+# what the chat's AI is told it may draw (may_draw): the chat page draws such a block in a sandbox without the
+# internet (web/chatdraw.js)
+DRAW_LINE = ("- You can draw. For a circuit, a graph, a diagram, a timeline, a figure like a table, or a small "
+             "interactive demo (a slider that changes a function, say), you may add ONE fenced block next to your "
+             "explanation: ```svg with a single self-contained <svg> element that has a viewBox, or ```html with a "
+             "self-contained page (inline CSS and JavaScript only; no external files, fonts, images, links or network, "
+             "which are blocked). The app draws it in the answer. Size it for about 700 px wide on a white background. "
+             "Do it only when a picture really helps, never in a quiz. A plain table stays a Markdown table, and HTML "
+             "or SVG code the student should read rather than see drawn goes in a ```text block.")
+
+
+def may_draw(local: bool) -> bool:
+    """Whether the chat's AI is told it may draw: not the offline model, and only where the app's window shows drawings
+    safely (drawing.guarded(): WebView2 on Windows with its guards in)."""
+    from . import drawing
+
+    return not local and drawing.guarded()
+
+
+def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False) -> str:
     multi = n_days > 1
     cite = "[L2 P1 05:10] (lecture, part, time)" if multi else "[P2 14:05] (part, time)"
     fmt = ("Format: a line starting with '#' begins a lecture" + (" (L1, L2, … in date order)" if multi else "")
            + ", '## Part N (hh:mm–hh:mm)' begins one recording of it, and every paragraph starts with [mm:ss] "
            "from the start of that part. ⭐ marks moments the lecturer emphasised (exam, quiz, important, homework, "
            "deadlines); ⚠ and [unclear] mark audio that was hard to understand.")
-    if slides:
-        fmt += " (slide N) is the slide on screen; the slide images are attached to the student's first message."
-    fmt += " " + SCREEN_LINES                    # (the screen timeline's lines: outputs/ai_copy.py)
+    if slides:                                   # (a captured slide's names: outputs/ai_copy.py, slidepages.py)
+        at = "L2 P1 05:10" if multi else "P2 14:05"
+        fmt += (" Slides captured from the lecture video have no numbers of their own: there is no \"slide N\". A "
+                "captured slide that shows a page of a course file is named by that page, with the same label that "
+                "page has wherever the course files are given, e.g. (Week06_Student.pdf p.14), so the two always mean the "
+                "same page; one that matches no page is named by the moment it came on screen, e.g. "
+                f"(screen at {at}). Such a mark at the start of a paragraph says what was on screen from there on, "
+                "until the next one. The slide images are attached to the student's first message, each labelled "
+                f"the same way with the moment it came on screen, e.g. [Week06_Student.pdf p.14 (on screen at {at})] "
+                f"or [Screen at {at}]. Cite a slide by its page, [Week06_Student.pdf p.14], or by its moment, [{at}].")
+    fmt += " " + SCREEN_LINES_NAMED              # (the screen timeline's lines: outputs/ai_copy.py)
     lines = [
         "You are a friendly, precise study assistant for a university engineering student, chatting about the "
         "student's own lectures. They are given below as automatic speech-recognition transcripts: mostly English, "
@@ -98,6 +130,7 @@ def system_prompt(n_days: int, focus: str, slides: bool) -> str:
         "How to answer:",
         "- Answer directly and concisely in Markdown; formulas in LaTeX: $...$ in a sentence, $$...$$ on lines of their "
         "own for a displayed formula (not \\(...\\) or \\[...\\]). Use lists or tables when they help.",
+        *([DRAW_LINE] if draw else []),
         f"- Base answers on the lectures and cite the moments you rely on as {cite}, so the student can jump there.",
         "- If the lectures do not cover something, say so; you may then answer from general knowledge, clearly "
         "labelled as such.",
@@ -159,37 +192,63 @@ PIECE_CHARS = 4000            # a lecture read in parts: its transcript in piece
 
 
 def lecture_pieces(course: Course, recs: list[Recording], trans: dict, slides: Any, n: int,
-                   key: str) -> list[chatread.Page]:
+                   key: str, names: Optional[Names] = None) -> list[chatread.Page]:
     """A class day's transcript in pieces, for a whole-course chat whose lectures don't all fit whole: read in parts
     like the slides (chatread), each piece labelled "[L2 P1 00:00–09:40]" (the lecture, its part, the times it covers)
-    and its notes kept with the transcript's, by the piece's text."""
+    and its notes kept with the transcript's, by the piece's text. ``names``: the captured slides' pages, as
+    compact_day."""
     start = min(r.start for r in recs)
     name = (f"L{n} · " if n else "") + long_date(start.date())
     out: list[chatread.Page] = []
     for p in part_views(recs, trans, slides):
         if not p.transcript:
             continue
-        chunks: list[list[str]] = []
-        cur: list[str] = []
+        rows: list[list[Row]] = []
+        cur: list[Row] = []
         size = 0
-        for line in part_lines(p):
-            line = line[:PIECE_CHARS]
-            if cur and size + len(line) + 1 > PIECE_CHARS:
-                chunks.append(cur)
+        for row in part_rows(p, names=names, lecture=f"L{n}" if n else ""):
+            if cur and size + min(len(row.line), PIECE_CHARS) + 1 > PIECE_CHARS:
+                rows.append(cur)
                 cur, size = [], 0
-            cur.append(line)
-            size += len(line) + 1
+            cur.append(row)
+            size += min(len(row.line), PIECE_CHARS) + 1
         if cur:
-            chunks.append(cur)
+            rows.append(cur)
+        chunks = [_piece_lines(r) for r in rows]
         for chunk in chunks:
-            # (a screen line, "[Screen 3, 12:34-15:00] ...", by its start)
-            first, last = (x[1:x.index("]")].split(", ", 1)[-1].split("-", 1)[0] if "]" in x else ""
-                           for x in (chunk[0], chunk[-1]))
+            # (a line by the first time in its brackets: "[12:34] ...", a screen's "[Screen 12:34-15:00, …] ...")
+            first, last = (_first_time(x) for x in (chunk[0], chunk[-1]))
             label = f"[{f'L{n} ' if n else ''}P{p.index} {first}–{last}]"
             out.append(chatread.Page(label=label, group="lecture", file=key, name=name, page=len(out) + 1,
                                      text=f"Part {p.index} ({time_range(p.rec)})\n" + "\n".join(chunk),
                                      source=str(store.transcript_path(p.rec.delivery_id))))
     return out
+
+
+def _piece_lines(rows: list[Row]) -> list[str]:
+    """A piece's lines, read on its own: its first paragraph says the slide on screen (with_mark) unless it says it
+    itself or a screen line before it in the piece did (marks go only where the slide changes, so a piece that starts
+    in the middle of one would not say it)."""
+    out: list[str] = []
+    said, first = "", True
+    for row in rows:
+        line = row.line
+        if not row.para:
+            said = row.said or said
+        elif first:
+            first = False
+            if row.on != said:
+                line = with_mark(row)
+        out.append(line[:PIECE_CHARS])
+    return out
+
+
+def _first_time(line: str) -> str:
+    """The first time in a lecture line's brackets ("[12:34] …", "[Screen 12:34-15:00, Week06.pdf p.3] …"), else
+    ""."""
+    head = line[1:line.index("]")] if line.startswith("[") and "]" in line else ""
+    m = re.search(r"\d{1,2}:\d{2}(?::\d{2})?", head)
+    return m.group(0) if m else ""
 
 
 AS_SAID = {"full": "the full transcript",
@@ -248,6 +307,70 @@ def text_only_note(pages: list[Any], later: bool) -> str:
 def kept(reading: Optional[dict[str, Any]]) -> dict[str, Any]:
     """How far a reading got, as kept with the answer (not what only the live progress needs)."""
     return {k: v for k, v in (reading or {}).items() if k not in ("parts", "eta", "at", "started")}
+
+
+def _lecture_of(label: str) -> int:
+    """The lecture a slide from the video belongs to, by its label ("[Week06_Student.pdf p.14 (on screen at L2 P1
+    05:10)]", "[Screen at L2 P1 05:10]": 2; one class day's: 0). Read from the moment at the end only: a file's name
+    may itself start like a lecture ("L3 Pumps.pdf"); an older label too, "[L2 Part 1, slide 3]"."""
+    m = (re.search(r"\bat L(\d+) P\d+ \d{1,2}:\d{2}(?::\d{2})?\)?\]$", label or "")
+         or re.fullmatch(r"\[L(\d+) Part \d+, slide \d+\]", label or ""))
+    return int(m.group(1)) if m else 0
+
+
+def shot_caption(label: str, info: Optional[dict[str, Any]]) -> str:
+    """A slide from the video as "What this chat sees" names it, in the app's language: the course file's page it
+    shows and when, "Week06_Student.pdf p.14 · Part 2, 14:05", else "Screen · Part 2, 14:05" ("L2 · " first when
+    several class days go together); never its number among the captures."""
+    if not info:
+        return label.strip("[]")
+    lead = f"L{info['lecture']} · " if info.get("lecture") else ""
+    if info.get("file"):
+        return lead + t("{file} p.{page} · Part {part}, {at}", file=info["file"], page=info["page"],
+                        part=info["part"], at=info["at"])
+    return lead + t("Screen · Part {part}, {at}", part=info["part"], at=info["at"])
+
+
+def outgoing(ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """What goes to the AI besides the lectures, for the student to see before and after a question (the box's
+    "Sending" line, the line under a question): the slides from the video that go as pictures (by class day), the
+    course's slide files, and the student's own files that are sent (a photo the offline model can't see is not).
+    None when nothing goes, and for a Teach me this chat (its panel says what it reads)."""
+    parts = ctx.get("parts") or {}
+    if parts.get("focus") == "teach":
+        return None
+    days = {d["n"]: d for d in parts.get("days") or []}
+    video: dict[int, int] = {}
+    for label, _ in ctx.get("video") or []:
+        n = _lecture_of(label)
+        video[n] = video.get(n, 0) + 1
+    out = {"video": [{"key": days[n]["key"], "label": days[n]["label"], "lecture": n, "count": k}
+                     for n, k in sorted(video.items()) if n in days],
+           "slides": [{"id": str(f["id"]), "name": f.get("label") or f.get("title") or ""}
+                      for f in (ctx.get("files") or {}).get("files") or []],
+           "files": [{"id": it["id"], "name": it["name"], "kind": it["kind"]}
+                     for it in (parts.get("uploads") or {}).get("items") or []
+                     if it.get("sent") != "none" or it.get("native")]}
+    return out if any(out.values()) else None
+
+
+def _without(went: Optional[dict[str, Any]], dropped: list[Any], later: bool) -> Optional[dict[str, Any]]:
+    """``went`` less the pictures the first message couldn't carry after all (their real weight): fewer slides from
+    the video, and a photo that went nowhere (unless it is read as notes instead, ``later``)."""
+    if not went or not dropped:
+        return went
+    gone: dict[int, int] = {}
+    photos: set[str] = set()
+    for p in dropped:
+        if p.group == "video":
+            n = _lecture_of(p.label)
+            gone[n] = gone.get(n, 0) + 1
+        elif p.group == "upload" and not p.page and not later:
+            photos.add(p.file)
+    video = [{**v, "count": v["count"] - gone.get(v["lecture"], 0)} for v in went["video"]]
+    out = {**went, "video": [v for v in video if v["count"] > 0],
+           "files": [f for f in went["files"] if f["id"] not in photos]}
+    return out if any(out[k] for k in ("video", "slides", "files")) else None
 
 
 def _file_stamp(path: Any) -> Optional[tuple[int, int]]:
@@ -370,6 +493,9 @@ class ChatService:
         if focus == "teach":
             return self._teach_ctx(((self.lib.get_chat(uploads) or {}).get("scope") or {}).get("teach") or {}, model)
         send_n = chatslides.normalize(send)
+        # the lectures' taught maps (the page each captured slide shows), made now when missing or their screens were
+        # read again (not while a lecture is being transcribed)
+        slidepages.refresh(self.lib, course_id, self._recording_ids(day_keys), busy=slidepages.busy(self._s))
         key = json.dumps([course_id, list(day_keys), focus, bool(slides), send_n, uploads, model, read_all],
                          sort_keys=True, default=str)
         brief = course_brief(self.lib, self._s.settings, course_id)
@@ -393,11 +519,21 @@ class ChatService:
                     self._built.popitem(last=False)
         return ctx
 
+    def _recording_ids(self, day_keys: list[str]) -> list[str]:
+        out: list[str] = []
+        for key in day_keys:
+            try:
+                out += [r.delivery_id for r in self._s.day(key)[1]]
+            except KeyError:
+                continue
+        return out
+
     def _stamp(self, course_id: str, day_keys: list[str], send: dict[str, Any], uploads: str, model: str,
                brief: str) -> tuple[Any, ...]:
         """What a chat's material is built from, found without reading a transcript or a file: the AI and its limits,
         the language, each class day's recordings with the times of their transcripts, slide pictures and screen
-        timelines, the course's slide files (when some go), the student's files and the course's info."""
+        timelines and taught maps (the pages the captured slides show, with the files' names), the course's slide
+        files (when some go), the student's files and the course's info."""
         p = ai.provider()
         st = self._s.settings
         out: list[Any] = [p, repr(chatlimits.of(p, model or st.ai_model)), language(), st.min_duration_s, brief,
@@ -413,9 +549,12 @@ class ChatService:
                 files = tuple(_file_stamp(where(r.delivery_id))
                               for where in (store.transcript_path, store.slides_path, store.screens_path))
                 out.append((r.delivery_id, r.name, r.start, r.duration_s, r.kind, r.section_tag, r.duplicate_of,
-                            r.hidden, r.live, files, _pictures_stamp(store.slides_path(r.delivery_id), files[1])))
+                            r.hidden, r.live, files, _pictures_stamp(store.slides_path(r.delivery_id), files[1]),
+                            slidepages.stamp(r.delivery_id)))
                 if files[0] is None:          # not transcribed: whether the student is told (no sound, too short)
                     out.append(self._skipped(r))
+        out.append(tuple((m.get("resource_id"), m.get("file_name"), m.get("title"), m.get("ext"))
+                         for m in self.lib.materials(course_id, include_gone=True)))   # (a captured slide's page)
         if send["mode"] != "none":
             units = self.lib.units(course_id)
             out.append((json.dumps(units, sort_keys=True, default=str), chatslides.first_week_day(self.lib, course_id, units)))
@@ -435,6 +574,8 @@ class ChatService:
         multi = len(day_keys) > 1
         loaded: list[tuple[int, str, Course, list[Recording], dict, dict, str]] = []   # each day with its text
         images: list[tuple[str, Path]] = []        # every slide image available, whether attached or not
+        about: dict[str, dict[str, Any]] = {}      # each one's page or moment, for "What this chat sees"
+        names: dict[str, Any] = {}                 # the page each captured slide shows (slidepages)
         gone, untranscribed = 0, []                # for the student's notices (notices.py), never for the AI
         per = ai.chars_per_token()
         for n, d in enumerate(self._load_days(course_id, day_keys), start=1):
@@ -447,20 +588,18 @@ class ChatService:
                               and not (r.hidden or r.duplicate_of or r.live) and not self._skipped(r)]
             label = f"L{n}" if multi else ""
             sl = {r.delivery_id: store.load_slides(r.delivery_id) for r in recs}
+            names.update(slidepages.names(self.lib, course_id, [r.delivery_id for r in recs]))
             # the whole course: every lecture's full transcript (the ones that don't fit are read in parts below);
             # only the moments the lecturer stressed when the student chose "Highlights only"
             text = compact_day(course, recs, trans, sl if slides else None, label=label,
-                               only_starred=focus == "highlights")
+                               only_starred=focus == "highlights", names=names)
             if not text:
                 continue
             loaded.append((n, key, course, recs, trans, sl, text))
-            for p in part_views(recs, trans, sl):
-                seen: set[int] = set()
-                for s in p.slides if p.transcript else []:
-                    if s.index not in seen and s.path and os.path.isfile(s.path):
-                        seen.add(s.index)
-                        images.append((f"[{label + ' ' if label else ''}Part {p.index}, slide {s.index}]",
-                                       Path(s.path)))
+            # each captured slide once, by the course file's page it shows, else by the moment it came on screen
+            for shot, path, info in slide_pictures(part_views(recs, trans, sl), names, label, n if multi else 0):
+                images.append((shot, path))
+                about[shot] = info
         p = ai.provider()
         lim = chatlimits.of(p, model or self._s.settings.ai_model)
         limit = min(MAX_CONTEXT_TOKENS, lim.context)
@@ -483,7 +622,7 @@ class ChatService:
         # the whole course: every lecture goes whole when it all fits next to the rest at its smallest (the files'
         # pages as notes); else the latest lectures whole and the earlier ones read in parts like the slides (their
         # notes, with every question), or their highlights when the student turned Read everything off
-        fixed = (ai.text_tokens(system_prompt(len(day_keys), focus, True) + brief, per) + ai.PROMPT_OVERHEAD
+        fixed = (ai.text_tokens(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief, per) + ai.PROMPT_OVERHEAD
                  + INSTRUCTION_TOKENS + 60 * n_files + 40 * len(loaded))
         files_least = chatread.notes_cost([x for x in everything if x.text or x.picture is not None], per) \
             if read_on and not local else 0
@@ -497,13 +636,13 @@ class ChatService:
             pieces: list[Any] = []
             if how == "full" and tight and "\n[Screen " in text:
                 text = compact_day(course, recs, trans, sl if slides else None, label=f"L{n}" if multi else "",
-                                   only_starred=focus == "highlights", screens="titles")
+                                   only_starred=focus == "highlights", screens="titles", names=names)
             if how == "notes":
-                pieces = lecture_pieces(course, recs, trans, sl if slides else None, n if multi else 0, key)
+                pieces = lecture_pieces(course, recs, trans, sl if slides else None, n if multi else 0, key, names)
                 lecture_pages += pieces
             elif how == "highlights":
                 text = compact_day(course, recs, trans, sl if slides else None, label=f"L{n}" if multi else "",
-                                   only_starred=True)
+                                   only_starred=True, names=names)
             if how != "notes":
                 texts.append(text)
             start = min(r.start for r in recs)
@@ -518,12 +657,12 @@ class ChatService:
         told = lectures_manifest(day_parts, untranscribed, focus) if multi or focus == "course" else ""
         # what must go whole (the lectures, the course's info, the instructions), then all the files' text that fits
         # (the student's own first), then as many pictures as the AI takes and the room left holds
-        base = (ai.text_tokens(system_prompt(len(day_keys), focus, True) + brief + "\n\n".join(texts) + told, per)
+        base = (ai.text_tokens(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief + "\n\n".join(texts) + told, per)
                 + ai.PROMPT_OVERHEAD + INSTRUCTION_TOKENS + 60 * n_files)   # with the notes and the list of files
         room = max(0, limit - base)
         # what one request may weigh (Claude: the whole conversation): the instructions and all the text count, and room
         # is kept for the notes and for the questions and answers that follow; the pictures get the rest
-        base_bytes = (chatlimits.text_bytes(system_prompt(len(day_keys), focus, True) + brief + "\n\n".join(texts) + told)
+        base_bytes = (chatlimits.text_bytes(system_prompt(len(day_keys), focus, True, draw=may_draw(local)) + brief + "\n\n".join(texts) + told)
                       + 4000 + 300 * n_files + chatlimits.CONVERSATION_BYTES)      # the files' notes and list
 
         def bytes_room(files: Any, up: Any, notes_tokens: int) -> Optional[int]:
@@ -582,7 +721,7 @@ class ChatService:
                                            chatread.prompt_note(read_on and bool(leftover),
                                                                 lectures=bool(lecture_pages))) if x)
             mine = up["text"] if up and not up["local"] else ""   # the offline model gets them with each question
-            prompt = (system_prompt(len(day_keys), focus, bool(attached)) + (f"\n\n{note}" if note else "")
+            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local)) + (f"\n\n{note}" if note else "")
                       + (f"\n\n{manifest}" if manifest and not local else "")
                       + (f"\n\n{told}" if told and not local else "")
                       + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")
@@ -638,6 +777,7 @@ class ChatService:
         return {"system": prompt, "images": pictures, "slides_total": len(images), "n_days": len(day_parts),
                 "full_days": [d["key"] for d in day_parts if d["as"] == "full"],
                 "video_images": len(video), "video": video, "files": files["summary"] if files else None,
+                "video_about": {label: about[label] for label, _ in video if label in about},
                 "said": said, "tokens": tokens, "parts": parts, "limit": limit, "lim": lim, "read": read,
                 "read_pages": leftover if read_on else [], "base_tokens": base,
                 # each picture's pages: one left out of the first message for its weight is read in batches instead
@@ -665,7 +805,7 @@ class ChatService:
         tokens = ai.text_tokens(system, per) + ai.PROMPT_OVERHEAD + len(pics) * ai.IMAGE_TOKENS
         limit = min(MAX_CONTEXT_TOKENS, lim.context)
         return {"system": system, "images": pics, "slides_total": 0, "n_days": 1, "full_days": [], "video_images": 0,
-                "video": [], "files": None, "said": "", "tokens": tokens,
+                "video": [], "video_about": {}, "files": None, "said": "", "tokens": tokens,
                 "parts": {"days": [], "focus": "teach", "brief_tokens": 0, "instructions_tokens": tokens, "video": [],
                           "uploads": None, "provider": p, "notes_tokens": 0},
                 "limit": limit, "lim": lim,
@@ -1041,9 +1181,11 @@ class ChatService:
                                bool(scope.get("slides")), scope.get("send"), chat_id, chat.get("model") or "",
                                scope.get("read_all"))
         course = self.lib.get_course(chat["course_id"])
+        msgs = self.lib.chat_messages(chat_id)
         messages = [{"seq": m["seq"], "role": m["role"], "text": m["text"], "status": m["status"],
-                     "usage": m.get("usage") or {}, "created_at": m["created_at"]} for m in self.lib.chat_messages(chat_id)]
+                     "usage": m.get("usage") or {}, "created_at": m["created_at"]} for m in msgs]
         return {**self.summary(chat), "days": self._day_labels(chat), "focus": scope.get("focus", "full"),
+                "pending": [m["id"] for m in self.unsent_files(chat_id, msgs)],
                 "slides": bool(scope.get("slides")), "context_tokens": ctx["tokens"], "images": ctx["video_images"],
                 "send": chatslides.normalize(scope.get("send")), "files": ctx["files"],
                 "course_name": course_display(course) if course else "", "messages": messages,
@@ -1086,6 +1228,24 @@ class ChatService:
             chatfiles.clean(lambda cid: self.lib.get_chat(cid) is not None)
         except Exception:  # noqa: BLE001 - tidying up only
             log.debug("Could not tidy the chats' files", exc_info=True)
+
+    @staticmethod
+    def unsent_files(target: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The student's files added since the chat's last question (all of them before its first): the next question
+        carries them, and they are shown on it, as ChatGPT shows them. The chat reads every file with every question
+        all the same. A file shown on an earlier question is never shown again; an older chat's questions have no
+        record of their files, so a file added before its last question counts as shown."""
+        asked = [m for m in messages if m.get("role") == "user"]
+        shown = {f.get("id") for m in asked for f in (m.get("usage") or {}).get("files") or []}
+        since = 0.0
+        if asked:
+            try:
+                since = dt.datetime.fromisoformat(str(asked[-1].get("created_at") or "")).timestamp()
+            except ValueError:
+                since = 0.0
+        # (the question's time is to the second: a file added in that second is new unless it is on that question)
+        return [m for m in chatfiles.listing(target)
+                if m.get("id") not in shown and float(m.get("added") or 0) >= since]
 
     def update(self, chat_id: str, patch: dict[str, Any]) -> dict[str, Any]:
         chat = self.lib.get_chat(chat_id)
@@ -1188,14 +1348,17 @@ class ChatService:
             stop = self._running[chat_id] = threading.Event()
         try:
             history = self.lib.chat_messages(chat_id)
-            user_seq = self.lib.add_chat_message(chat_id, "user", text)
+            # the files added since the last question go on this one (the page shows them on it, not on the box)
+            files = [{k: m.get(k) for k in ("id", "name", "kind", "ext")} for m in self.unsent_files(chat_id, history)]
+            user_seq = self.lib.add_chat_message(chat_id, "user", text, usage={"files": files} if files else None)
             seq = self.lib.add_chat_message(chat_id, "assistant", "", status="streaming")
         except Exception:
             with self._lock:
                 self._running.pop(chat_id, None)
             raise
-        threading.Thread(target=self._answer, args=(chat, history, text, seq, stop), name="chat", daemon=True).start()
-        return {"user_seq": user_seq, "seq": seq}
+        threading.Thread(target=self._answer, args=(chat, history, text, seq, stop), kwargs={"user_seq": user_seq},
+                         name="chat", daemon=True).start()
+        return {"user_seq": user_seq, "seq": seq, "files": files}
 
     def retry(self, chat_id: str, seq: int) -> dict[str, Any]:
         """Ask the question behind a failed last answer again, replacing both (no duplicate in the history)."""
@@ -1214,15 +1377,40 @@ class ChatService:
     def _emit(self, chat_id: str, seq: int, state: str, text: str, **extra: Any) -> None:
         self._s.emit({"type": "chat", "chat_id": chat_id, "seq": seq, "state": state, "text": text, **extra})
 
+    def _key(self, chat: dict[str, Any]) -> tuple[Any, ...]:
+        """What a chat's process is made for: a question whose key differs starts a new one, with everything again."""
+        p, level = ai.provider(), self._effort(chat)
+        material = {k: v for k, v in (chat.get("scope") or {}).items() if k != "effort"}
+        material["uploads"] = chatfiles.ids(chat["id"])     # a file added or removed: it all goes again
+        # Claude's process keeps the level it was started with; the others take a new one with the next question
+        return p, chat.get("model"), json.dumps(material, sort_keys=True), level if p == "claude" else ""
+
+    def upcoming(self, chat: Optional[dict[str, Any]], ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """What the next question of a chat (None: a new chat) has besides the lectures, for the line above the box:
+        ``how`` "sent" (it goes with the question: a new chat, a new Claude process, ChatGPT and Codex every time),
+        "kept" (Claude's process got it with an earlier question and still has it) or "search" (the offline model
+        reads the passages of these that match the question). None when nothing goes."""
+        went = outgoing(ctx)
+        if went is None:
+            return None
+        p = (ctx.get("parts") or {}).get("provider") or ai.provider()
+        if p == "local":
+            return {**went, "how": "search"}
+        if p == "claude" and chat is not None:
+            with self._lock:
+                live = self._live.get(chat["id"])
+            if live is not None and live.alive() and live.key == self._key(chat):
+                # it has what its first message carried (none: every picture was too heavy, and nothing goes again)
+                had = getattr(live, "outgoing", None)
+                return {**had, "how": "kept"} if had else None
+        return {**went, "how": "sent"}
+
     def _session(self, chat: dict[str, Any]) -> tuple[ai.ClaudeSession, Optional[list[tuple[str, Path]]]]:
         """The chat's live Claude process, or a new one when there is none for this model and material; for a
         new one the slide images to attach to its first message are returned too (else None)."""
         cid = chat["id"]
-        p, level = ai.provider(), self._effort(chat)
-        material = {k: v for k, v in (chat.get("scope") or {}).items() if k != "effort"}
-        material["uploads"] = chatfiles.ids(cid)        # a file added or removed: it all goes again
-        # Claude's process keeps the level it was started with; the others take a new one with the next question
-        key = (p, chat.get("model"), json.dumps(material, sort_keys=True), level if p == "claude" else "")
+        level = self._effort(chat)
+        key = self._key(chat)
         with self._lock:
             live = self._live.get(cid)
             if live is not None and live.alive() and live.key == key:
@@ -1255,6 +1443,7 @@ class ChatService:
         session.pictures_sent = sum(getattr(pic, "pages", 1) for _, pic in ctx["images"])
         session.extra_tokens = 0                        # the notes and pictures added with questions (Claude)
         session.weight = chatlimits.text_bytes(ctx["system"])     # what its next request weighs before this question
+        session.outgoing = outgoing(ctx)                # the slides and files it gets, said under each question
         with self._lock:
             self._live[cid] = session
             idle = sorted((s.last_used, c) for c, s in self._live.items() if c != cid and c not in self._running)
@@ -1264,8 +1453,10 @@ class ChatService:
         return session, ctx["images"]
 
     def _answer(self, chat: dict[str, Any], history: list[dict[str, Any]], question: str, seq: int,
-                stop: threading.Event) -> None:
+                stop: threading.Event, user_seq: Optional[int] = None) -> None:
         cid = chat["id"]
+        user_seq = seq - 1 if user_seq is None else user_seq
+        went: dict[str, Any] = {}          # what went with the question, for the line under it (once it went)
         text = ""
         quiz = _quiz_command(question)                 # "/quiz": the AI gets the quiz's instruction (chatquiz.py)
         last_emit, last_save = [0.0], [time.monotonic()]
@@ -1363,6 +1554,7 @@ class ChatService:
                     shown += notices.fresh([notices.notice("uploads_unreadable", n=unread_mine)], history)
                 if heavy:
                     later = self._text_only(session, dropped)
+                    session.outgoing = _without(getattr(session, "outgoing", None), dropped, later)
                     if dropped:                     # the AI's list of what it got says pictures: it is told otherwise,
                         note = text_only_note(dropped, later)   # before the pictures, so the AIs that get them again
                         content.insert(start, {"type": "text", "text": note})     # with every question get it too
@@ -1419,6 +1611,12 @@ class ChatService:
             else:
                 wait.expect(weight + sum(chatlimits.block_bytes(b) for b in content[asked_from:]),
                             0 if hasattr(session, "seed") else getattr(session, "pictures_sent", 0))
+                went = self._went(session, images is not None, made_by, read)
+                if went:                                    # kept with the question, and said under it now
+                    self.lib.merge_chat_message_usage(cid, user_seq, {"sent": went})
+                    self._emit(cid, seq, "streaming", text, wait=wait.snapshot(),
+                               asked={"seq": user_seq, "sent": went},
+                               **({"usage": {"notices": shown}} if shown else {}))
                 with aiwait.tracking(stop, wait):
                     res = session.ask(content, on_text, stop)
                 self._sent(session, content, res["text"])     # it went: what the conversation now holds
@@ -1435,7 +1633,8 @@ class ChatService:
             self.lib.update_chat_message(cid, seq, text, state, usage)
             if not session.alive():
                 self._drop(cid)
-            self._emit(cid, seq, state, text, usage=usage, limits=ai.usage_limits())
+            self._emit(cid, seq, state, text, usage=usage, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}))
         except Cancelled:                           # stopped while the pages were read: what was read is kept
             reading = kept(self._reading.pop(cid, None))
             shown += self._refused(reading, history, shown)
@@ -1443,7 +1642,8 @@ class ChatService:
                      **({"notices": shown, "notices_ai": made_by} if shown else {})}
             self.lib.update_chat_message(cid, seq, text, "stopped", usage)
             self._drop(cid)                         # it may not have got its first message: start afresh next time
-            self._emit(cid, seq, "stopped", text, usage=usage, limits=ai.usage_limits())
+            self._emit(cid, seq, "stopped", text, usage=usage, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}))
         except Exception as exc:  # noqa: BLE001 - reported in the chat
             log.warning("Chat %s failed: %s", cid, exc)
             msg = str(exc) or t("{ai} could not answer.", ai=ai.ai_name())
@@ -1455,6 +1655,7 @@ class ChatService:
                                                                    **({"notices": shown} if shown else {})})
             self._drop(cid)
             self._emit(cid, seq, "error", text, error=msg, limits=ai.usage_limits(),
+                       **({"asked": {"seq": user_seq, "sent": went}} if went else {}),
                        usage={"notices_ai": made_by, **extra, **({"notices": shown} if shown else {})})
         finally:
             self._reading.pop(cid, None)
@@ -1548,6 +1749,23 @@ class ChatService:
             return []
         return notices.fresh([notices.notice("codex_model", "info", model=refused)],
                              [*history, {"usage": {"notices": shown}}])
+
+    @staticmethod
+    def _went(session: Any, fresh: bool, made_by: str, read: Optional[dict[str, Any]]) -> dict[str, Any]:
+        """What the AI had with a question besides the lectures, kept with the question (empty: nothing). ``how``:
+        "sent" with this very request (a new process's first message; ChatGPT and Codex get the first message's
+        pictures again with every question), "kept" (Claude's process got them with an earlier question and keeps
+        them: they are not sent again) or "search" (the offline model takes no pictures or whole files: it gets the
+        passages of them that match). ``how`` is about the slides and files only. ``pages``: the pages "Read
+        everything" sent in full with this very question, whatever ``how`` says (they are chosen for each question:
+        a "kept" record says them apart, as sent now)."""
+        went = getattr(session, "outgoing", None)
+        pages = int((read or {}).get("relevant") or 0)
+        if not went and not pages:
+            return {}
+        how = "search" if made_by == "local" else "sent" if fresh or hasattr(session, "seed") or not went else "kept"
+        return {**(went or {"video": [], "slides": [], "files": []}), "how": how, "ai": made_by,
+                **({"pages": pages} if pages else {})}
 
     @staticmethod
     def _sent(session: Any, content: list[dict[str, Any]], answer: str) -> None:
@@ -1722,7 +1940,11 @@ class ChatService:
                  f"{dt.datetime.now():%Y-%m-%d %H:%M}.*", "", "---", ""]
         for m in v["messages"]:
             if m["role"] == "user":
-                lines += [f"**You:** {m['text'].strip()}", ""]
+                q = m["text"].strip()      # (one that starts with a quote, "Ask about this", or a list: on lines of its own)
+                lines += ["**You:**", "", q, ""] if QUESTION_BLOCK.match(q) else [f"**You:** {q}", ""]
+                added = [f.get("name") or "" for f in (m["usage"].get("files") or [])]
+                if added:                           # the files added with it, as the chat shows them on it
+                    lines += [f"*Added: {', '.join(added)}*", ""]
             else:              # the app's notices and an error as alert blocks (GitHub and Obsidian draw them)
                 who = ai.PROVIDER_LABELS.get(ai.answered_by(m)) or "AI"
                 notes = [notices.markdown(n) for n in (m["usage"].get("notices") or [])]

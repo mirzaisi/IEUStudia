@@ -27,7 +27,7 @@
     sync: { running: false, message: "", error: "" }, engine: null,
     day: null, dayFind: "", ai: { running: false, text: "", dayKey: null },
     lib: null, search: { q: "", res: null, course: "", kind: "", busy: false, items: [] }, signin: { busy: false, error: "" },
-    chat: { list: null, id: null, data: null, draft: null, input: "", inputs: {}, sending: false, scroll: null }, limits: {},   // inputs: each chat's unsent question
+    chat: { list: null, id: null, data: null, draft: null, input: "", inputs: {}, sending: false, scroll: null, quotes: {}, follow: true }, limits: {},   // inputs: each chat's unsent question; quotes: its "Ask about this" words; follow: the view follows an answer being written
     update: {},      // a new version: updates.status(), plus state/done/total/error while it downloads
   };
   let REAL = false;
@@ -221,10 +221,26 @@
     } else if (e.phase === "error") { S.ai.running = false; if (e.cancelled) toast(t("Stopped."), "info"); else toast(e.message || t("The AI could not finish"), "error"); }
     if (S.view.name === "day") renderNotes();
   }
+  // what went with a question (its slides and files: chatfiles.js says it under the question). It is always kept by
+  // its seq too (questionUsage): an event may come before the page has the question, or, after Try again, while the
+  // page still shows the failed one of the same seq, which the reply then replaces
+  function askedWith(c, seq, sent) {
+    (c.asked = c.asked || {})[seq] = sent;
+    const q = c.messages.find((x) => x.seq === seq && x.role === "user");
+    // (the answer's last event says it again: the question isn't drawn again then, which would close its open list)
+    if (!q || JSON.stringify((q.usage || {}).sent) === JSON.stringify(sent)) return;
+    q.usage = { ...(q.usage || {}), sent };
+    if (S.view.name === "chat" && S.chat.data === c) renderChatMsg(q);
+  }
+  function questionUsage(c, r) {          // (the preview says what went at once: r.sent)
+    const sent = r.sent || (c.asked && c.asked[r.user_seq]);
+    return { ...(r.files && r.files.length ? { files: r.files } : {}), ...(sent ? { sent } : {}) };
+  }
   function onChat(e) {   // every event is a full snapshot of one answer
     if (e.limits && Object.keys(e.limits).length) S.limits = e.limits;
     const c = S.chat.data;
     const here = c && c.id === e.chat_id;
+    if (here && e.asked) askedWith(c, e.asked.seq, e.asked.sent);      // what went with the question (under it)
     if (here) {
       let m = c.messages.find((x) => x.seq === e.seq);
       if (!m) { m = { seq: e.seq, role: "assistant", text: "", status: "streaming", usage: {} }; c.messages.push(m); c.messages.sort((a, b) => a.seq - b.seq); }
@@ -451,7 +467,7 @@
     else if (v.name === "day") { el.innerHTML = dayHTML(); fitDayActions(); }
     else if (v.name === "library") { el.innerHTML = libraryHTML(); renderSearchResults(); }
     else if (v.name === "settings") el.innerHTML = settingsHTML();
-    else if (v.name === "chat") el.innerHTML = chatHTML();
+    else if (v.name === "chat") { el.innerHTML = chatHTML(); watchChatSize(); }   // (its new list and box watched)
     el.classList.toggle("chat-mode", v.name === "chat");
     el.classList.toggle("find-on", v.name === "day" && !!dayFinder());       // finding in a transcript: its text only
     syncChecks();
@@ -1000,10 +1016,11 @@
 
   // ---- Markdown (Claude's answers and notes): escaped first, then our own tags only
   // Citations: "[P2 14:05]", "[L2 P1 05:10]", "[P1 00:18, 06:26; P2 03:00]", "[P1 37:31–37:55]", "(Part 2, 14:05)".
-  // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens.
+  // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens ("[Screen at P2 14:05]" too: a
+  // captured slide that shows no course page, as the chat's material names it).
   const TSP = "\\d{1,2}:\\d{2}(?::\\d{2})?";
   const CITE_TOKEN = new RegExp(`L(\\d+)|P(?:art)?\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
-  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|ve|&amp;)*$/;
+  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|ve|&amp;)*$/;
   function citeBtn(l, p, ts, ts2) {
     const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
     return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
@@ -1026,9 +1043,12 @@
     // `code` first (formulas are never looked for in it), then the formulas ($…$, \(…\), $$…$$, \[…\]); the rest is escaped
     let out = String(s).split(/(`[^`\n]+`)/).map((x, k) => k % 2 ? hold(`<code>${esc(x.slice(1, -1))}</code>`)
       : MathR() ? MathR().split(x).map((p) => typeof p === "string" ? esc(p) : hold(MathR().html(p))).join("") : esc(x)).join("");
-    const emph = (x) => x.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/__([^_\n]+)__/g, "<b>$1</b>")
-      .replace(/(^|[^\w*])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![\w*])/g, "$1<i>$2</i>")
-      .replace(/(^|[^\w])_([^_\s](?:[^_\n]*?[^_\s])?)_(?!\w)/g, "$1<i>$2</i>")
+    // (a student's own question: no bold or italics from underscores, so "what does __init__ do" stays as typed; what
+    // is copied from an answer uses ** and * for them)
+    const under = (x, re, to) => (opts.user ? x : x.replace(re, to));
+    const emph = (x) => under(under(x.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>"), /__([^_\n]+)__/g, "<b>$1</b>")
+      .replace(/(^|[^\w*])\*([^*\s](?:[^*\n]*?[^*\s])?)\*(?![\w*])/g, "$1<i>$2</i>"),
+    /(^|[^\w])_([^_\s](?:[^_\n]*?[^_\s])?)_(?!\w)/g, "$1<i>$2</i>")
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => hold(`<a class="ext" role="link" tabindex="0" data-act="url" data-url="${url}" title="${url}">${emph(txt)}</a>`));
     if (opts.cites) out = out.replace(/\[([^[\]\n]{1,160})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold) ?? m);
@@ -1036,6 +1056,10 @@
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
   }
+  // a lecture slide in study notes (outputs/figures.py slide_ref): its file's page, its moment, or (before 4.3) its
+  // capture's number; and a picture's caption with that source at its end, which shows grey
+  const SLIDE_REF = /^(?:Part\s*\d+\s*,\s*slide\s*\d+|P(?:art)?\s*\d+\s*,?\s*\d{1,2}(?::\d{2}){1,2}|[^()\n]*?\S\s+p\.\s*\d+)$/i;
+  const SLIDE_CAPTION = /^(.*?)\s*(\((?:Part\s*\d+\s*,\s*(?:slide\s*\d+|\d{1,2}(?::\d{2}){1,2})|[^()\n]*?\S\s+p\.\s*\d+)\))?$/i;
   function mdToHtml(md, opts = {}) {
     if (opts.streaming && MathR()) md = MathR().settled(md);           // a formula still being written shows once it is closed
     try { return mdRender(md, opts); } catch (e) { console.error(e); return `<p>${esc(md).replace(/\n/g, "<br>")}</p>`; }
@@ -1060,11 +1084,13 @@
     while (i < lines.length) {
       const raw = lines[i], line = raw.replace(/\s+$/, "");
       let m;
-      if ((m = line.match(/^\s*(```|~~~)/))) {                       // fenced code
+      if ((m = line.match(/^\s*(```|~~~)\s*([\w+-]*)/))) {           // fenced code
         flushAll();
         const buf = [];
         for (i++; i < lines.length && !lines[i].trim().startsWith(m[1]); i++) buf.push(lines[i]);
-        out += `<pre><code>${esc(buf.join("\n"))}</code></pre>`; i++; continue;
+        // (an AI answer's ```svg or ```html: drawn in a sandboxed frame once it is closed, chatdraw.js)
+        const drawn = opts.draw && Studia.drawBlock ? Studia.drawBlock(m[2], buf.join("\n"), i < lines.length, !!opts.streaming) : null;
+        out += drawn != null ? drawn : `<pre><code>${esc(buf.join("\n"))}</code></pre>`; i++; continue;
       }
       if ((m = line.match(/^\s*(\$\$|\\\[|\\begin\{((?:equation|align|alignat|gather|multline)\*?|aligned|gathered|cases|[pbBvV]?matrix)\})/))) {
         // display math: $$ … $$, \[ … \] or an environment, on one line or several (also inside a list item)
@@ -1093,6 +1119,8 @@
         flushPara();
         let j = i + 1; while (j < lines.length && !lines[j].trim()) j++;
         if (!lists.length || j >= lines.length || !(isItem(lines[j]) || /^\s{2,}\S/.test(lines[j]))) closeLists();
+        // a student's question: each empty line after the first stays an empty line (the first is the paragraphs' gap)
+        if (opts.user && !lists.length) { out += "<br>".repeat(Math.max(0, j - i - 1)); i = j; continue; }
         i++; continue;
       }
       if ((m = line.match(/^(#{1,6})\s+(.*)$/))) { flushAll(); const n = Math.min(3, m[1].length); out += `<h${n}>${inline(m[2])}</h${n}>`; i++; continue; }
@@ -1133,13 +1161,15 @@
       if (opts.base && (m = line.match(/^\s*!\[([^\]\n]*)\]\(\s*<?([^)\n>]+?)>?\s*\)\s*$/))) {   // a lecture slide the notes show
         flushPara();                     // (outputs/figures.py): only a picture on this PC, linked from the notes' file
         let url = "";
-        const slide = m[2].match(/^Part\s*(\d+)\s*,\s*slide\s*(\d+)$/i);   // still being written: its caption for now
+        // still being written: its caption for now. A slide by its file's page ("Week06_Student.pdf p.14"), by its
+        // moment ("P2 14:05") or, in notes from before 4.3, by its capture's number ("Part 2, slide 7")
+        const slide = SLIDE_REF.test(m[2].trim()) ? m[2].trim() : "";
         try { if (!slide && /\.(jpe?g|png)$/i.test(m[2]) && !/^[a-z][\w+.-]*:|^[\\/]{2}|\s/i.test(m[2])) url = new URL(m[2], "file:///" + opts.base.replace(/\\/g, "/").replace(/[#?]/g, encodeURIComponent)).href; } catch (e) { url = ""; }
-        const cap = m[1].match(/^(.*?)\s*(\(Part \d+, slide \d+\))?$/i), src = slide ? `(Part ${slide[1]}, slide ${slide[2]})` : cap[2];
+        const cap = m[1].match(SLIDE_CAPTION), src = slide ? `(${slide})` : cap[2];
         out += url || slide ? `<figure class="md-fig">${url ? `<img src="${esc(url)}" alt="" loading="lazy">` : ""}<figcaption>${inline(cap[1])}${src ? ` <span class="dim">${esc(src)}</span>` : ""}</figcaption></figure>` : "";
         i++; continue;
       }
-      para.push(line.trim()); i++;
+      para.push(opts.user ? line : line.trim()); i++;      // (a question's lines keep their indentation: pre-wrap)
     }
     flushAll();
     return out;
@@ -1609,13 +1639,13 @@
     if (!d && (!c || c.id !== S.chat.id)) return `<div class="chat-scroll"><div class="chat-msgs-inner"><div class="dim sm chat-opening">${SPIN()} ${t("Opening the chat…")}</div>${skeleton()}</div></div>`;
     if (off) {
       return `<header class="chat-head" id="chat-head">${chatHeadHTML()}</header>
-        <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div></div>
+        <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div><div class="chat-jump" id="chat-jump"></div></div>
         <div class="composer composer-off">${I("info", "sm")}<span class="grow"><b>${esc(offTitle)}.</b> ${esc(t("You can read this chat; asking more needs the AI."))}</span>
           <button class="btn primary sm" data-act="setup-ai">${I("ai", "sm")} ${esc(offBtn)}</button></div>`;
     }
     return `<header class="chat-head" id="chat-head">${chatHeadHTML()}</header>
-      <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div></div>
-      <form class="composer" data-form="chat">${Studia.chatToolsHTML ? Studia.chatToolsHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div class="composer-inner">
+      <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div><div class="chat-jump" id="chat-jump"></div></div>
+      <form class="composer" data-form="chat">${Studia.chatToolsHTML ? Studia.chatToolsHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div id="chat-quote">${chatQuoteHTML()}</div><div class="composer-inner">
         ${Studia.chatAttachBtn ? Studia.chatAttachBtn() : ""}<textarea id="chat-input" rows="1" placeholder="${esc(composerPlaceholder())}">${esc(S.chat.input)}</textarea>
         ${Studia.effortChip ? Studia.effortChip() : ""}
         <span id="composer-btn">${composerBtnHTML()}</span></div>
@@ -1660,13 +1690,19 @@
   }
   function chatMsgHTML(m) {
     const c = S.chat.data, isLast = !!c && c.messages.length > 0 && c.messages[c.messages.length - 1].seq === m.seq;
-    if (m.role === "user") return `<div class="msg user" data-seq="${m.seq}"><div class="bubble">${esc(m.text)}</div></div>`;
+    if (m.role === "user") {        // the files added with it above its text, what went with it under it (chatfiles.js)
+      const sent = Studia.chatSentHTML ? Studia.chatSentHTML(m) : { top: "", foot: "" };
+      // its text drawn as the answers are (Markdown and formulas, escaped): a question made of pieces copied from an
+      // answer keeps their formatting, and an "Ask about this" quote shows above the question's words
+      // (user: its indentation, its empty lines and words like __init__ as typed; the bubble keeps white-space: pre-wrap)
+      return `<div class="msg user" data-seq="${m.seq}">${sent.top}<div class="bubble md">${mdToHtml(m.text, { cites: true, user: true })}</div>${sent.foot}</div>`;
+    }
     const u = m.usage || {}, streaming = m.status === "streaming", tok = tokensText(u);
     const acts = Studia.actionCards ? Studia.actionCards(m.text, m.seq, streaming, m) : { text: m.text, html: "" };   // buttons the AI suggested, a quiz
     const reading = Studia.chatReadingHTML ? Studia.chatReadingHTML(m) : { body: "", foot: "" };   // "Read everything" (chatfiles.js)
     // before its words come: the reading's progress, else what the AI does now (sending, thinking: waits.js)
     const waiting = streaming && !acts.text && !reading.body && m.wait && Studia.waitHTML ? Studia.waitHTML(m.wait) : "";
-    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, streaming }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
+    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, streaming, draw: true }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
     const notes = Studia.chatNotices ? Studia.chatNotices(m, isLast) : {};    // the app's notices with this answer (notices.js)
     const line = streaming && m.text && m.wait && Studia.waitLine ? Studia.waitLine(m.wait) : "";
     const foot = streaming ? (waiting ? "" : line ? `<span class="dim">${SPIN()} ${line}</span>` : `<span class="dim">${SPIN()} ${(u.reading || {}).total && !m.text ? t.html("{ai} is reading your slides and files…", { ai: aiName() }) : t.html("{ai} is answering…", { ai: aiName() })}</span>`)
@@ -1688,24 +1724,146 @@
   }
   function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
   function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.chatSideRender) Studia.chatSideRender(); }
-  function renderChatMsgs() { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); scrollChatBottom(true); } }
+  // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
+  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
   function renderChatMsg(m) {
     const box = $("#chat-msgs"), node = box && box.querySelector(`.msg[data-seq="${m.seq}"]`);
     if (!node) return false;
-    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
-    node.outerHTML = chatMsgHTML(m);
-    if (near) box.scrollTop = box.scrollHeight;
+    // (an answer with a drawing: changed in place around it, so its frame isn't loaded again with every word: chatdraw.js)
+    const html = chatMsgHTML(m);
+    if (!(Studia.drawKeep && Studia.drawKeep(node, html))) node.outerHTML = html;
+    followChat();
     return true;
   }
   function renderChatMain() {
+    const old = $("#chat-msgs"), keep = old ? old.scrollTop : null;
     const el = $("#chat-main"); if (el) el.innerHTML = chatMainHTML();
     if (Studia.chatSideRender) Studia.chatSideRender();       // "What this chat sees" (chatfiles.js)
     const it = $("#chat-items"); if (it) it.innerHTML = chatItemsHTML();
+    const box = $("#chat-msgs");                               // (drawn again: where the student was, or the bottom)
+    if (box && !S.chat.follow && keep != null) box.scrollTop = keep;
+    followChat();
+    watchChatSize();
   }
-  function scrollChatBottom(force) { const box = $("#chat-msgs"); if (box && (force || box.scrollHeight - box.scrollTop - box.clientHeight < 140)) box.scrollTop = box.scrollHeight; }
+
+  // ---- an answer being written, as in ChatGPT and Claude: the view follows the new words only while it is at the
+  // bottom (or a few pixels from it); scrolled up, it stays exactly where the student put it, and follows again once
+  // they are back at the bottom. Whenever the view isn't at the bottom a round button with an arrow takes it there
+  // (and follows again); while an answer is being written that button says so. Sending a question, and opening a
+  // chat, go to the bottom.
+  const NEAR_BOTTOM = 8;            // px
+  const atBottom = (box) => box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM;
+  const calm = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  let gliding = 0;                  // the timer while the view glides down after the button (its scroll events don't count)
+  // where following last put the view, in which chat: moved up from there since (a wheel over a drawing goes to its
+  // frame, not to the page, so stopFollowing never hears it and its scroll event may come after the next words), the
+  // student is reading, and the next words leave the view where it is
+  let followedTo = null;
+  function followChat() {
+    const box = $("#chat-msgs");
+    if (box && S.chat.follow && !gliding) {
+      const was = followedTo;
+      if (was && was.box === box && was.id === S.chat.id && box.scrollTop < was.top - 4
+          && box.scrollHeight - box.clientHeight >= was.top) S.chat.follow = false;     // (not a list that got shorter)
+      else { box.scrollTop = box.scrollHeight; followedTo = { box, id: S.chat.id, top: box.scrollTop }; }
+    }
+    renderJump();
+  }
+  function jumpHTML(writing) {
+    // (while writing: the words the answer's own line uses, and a name that says what pressing it does as well)
+    const tip = esc(t("Jump to the latest message")), says = t("{ai} is answering…", { ai: aiName() });
+    return writing ? `<button type="button" class="chat-jump-btn writing" data-act="chat-jump" title="${tip}" aria-label="${esc(says)} ${tip}"><span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(says)}</span>${I("arrow-down", "sm")}</button>`
+      : `<button type="button" class="chat-jump-btn" data-act="chat-jump" title="${tip}" aria-label="${tip}">${I("arrow-down", "sm")}</button>`;
+  }
+  function renderJump() {
+    const box = $("#chat-msgs"), el = $("#chat-jump");
+    if (!box || !el) return;
+    const c = S.chat.data, writing = !S.chat.draft && !!c && c.id === S.chat.id && !!c.running;
+    const state = atBottom(box) ? "" : writing ? "writing" : "down";
+    if (el.dataset.state === state) return;             // (not drawn again under the pointer with every word)
+    const focused = !!state && !!document.activeElement && document.activeElement.closest && document.activeElement.closest("#chat-jump") === el;
+    el.dataset.state = state;
+    el.innerHTML = state ? jumpHTML(state === "writing") : "";
+    if (focused) { const b = el.querySelector("button"); if (b) b.focus({ preventScroll: true }); }
+  }
+  function jumpDown(el) {
+    const box = $("#chat-msgs");
+    if (!box) return;
+    const keyboard = !!el && document.activeElement === el;
+    S.chat.follow = true; followedTo = null;
+    clearTimeout(gliding); gliding = 0;
+    if (calm() || !box.scrollTo) box.scrollTop = box.scrollHeight;
+    else {
+      gliding = setTimeout(() => { gliding = 0; followChat(); }, 700) || 0;
+      box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
+    }
+    renderJump();
+    if (keyboard) { const ta = $("#chat-input"); if (ta) ta.focus({ preventScroll: true }); }    // (the button goes)
+  }
+  function onChatScroll(e) {
+    const box = e.target;
+    if (!box || box.id !== "chat-msgs") return;
+    if (gliding) { if (atBottom(box)) { clearTimeout(gliding); gliding = 0; } }
+    else S.chat.follow = atBottom(box);
+    renderJump();
+  }
+  // the student scrolls up (the wheel, a finger, the keys): no longer following, before the next words could pull the
+  // view down again (the scroll event comes a frame later)
+  function stopFollowing(e) {
+    const box = $("#chat-msgs"), on = e.target && e.target.closest ? e.target.closest("#chat-msgs") : null;
+    if (!box || on !== box || box.scrollTop <= 0) return;
+    if (e.type === "wheel" && (e.ctrlKey || !(e.deltaY < 0))) return;          // (Ctrl and the wheel: zoom, no scroll)
+    if (e.type === "keydown" && !/^(PageUp|ArrowUp|Home)$/.test(e.key)) return;
+    clearTimeout(gliding); gliding = 0;
+    S.chat.follow = false;
+  }
+  if (document.addEventListener) {
+    document.addEventListener("scroll", onChatScroll, true);
+    document.addEventListener("wheel", stopFollowing, { capture: true, passive: true });
+    document.addEventListener("touchmove", stopFollowing, { capture: true, passive: true });
+    document.addEventListener("keydown", stopFollowing, true);
+  }
+  // the list or its box changes size without a scroll (a picture or a font comes, the box above the question grows,
+  // the side panel opens): still at the bottom when following
+  let sizeWatch = null;
+  function watchChatSize() {
+    if (typeof ResizeObserver !== "function") return;
+    if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (S.view.name === "chat") followChat(); });
+    sizeWatch.disconnect();
+    [$("#chat-msgs"), $("#chat-msgs-inner")].forEach((x) => { if (x && x.nodeType === 1) sizeWatch.observe(x); });
+  }
   function saveChatScroll() { if (S.view.name === "chat") { const box = $("#chat-msgs"); S.chat.scroll = box ? box.scrollTop : null; } }
-  function restoreChatScroll() { const box = $("#chat-msgs"); if (box) box.scrollTop = S.chat.scroll != null ? S.chat.scroll : box.scrollHeight; S.chat.scroll = null; }
-  function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(200, ta.scrollHeight + 2) + "px"; }
+  function restoreChatScroll() {
+    const box = $("#chat-msgs");
+    if (box) box.scrollTop = S.chat.scroll != null ? S.chat.scroll : box.scrollHeight;
+    S.chat.scroll = null; S.chat.follow = !box || atBottom(box); followedTo = null;
+    renderJump();
+  }
+
+  // ---- "Ask about this" (teach.js's button under words picked in an answer): the words wait above the box as a quote
+  // (their Markdown: math.js), and go with the question as a Markdown quote ("> …") above its words, which is how the
+  // AI reads them and how the sent question shows them
+  const quoteOf = () => (S.chat.id && !S.chat.draft ? S.chat.quotes[S.chat.id] || "" : "");
+  const asQuote = (md) => String(md).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n");
+  function chatQuoteHTML() {
+    const q = quoteOf();
+    if (!q) return "";
+    const x = esc(t("Remove the quote"));
+    return `<div class="chat-quote" role="group" aria-label="${esc(t("Quoted from the answer"))}">${I("quote", "sm")}<div class="cq-text md">${mdToHtml(q, { cites: true })}</div>
+      <button type="button" class="btn ghost icon sm" data-act="chat-quote-x" title="${x}" aria-label="${x}">${I("x", "sm")}</button></div>`;
+  }
+  function renderQuote() { const el = $("#chat-quote"); if (el) el.innerHTML = chatQuoteHTML(); followChat(); }
+  Studia.chatCanAsk = () => S.view.name === "chat" && !!S.chat.id && !S.chat.draft && !!S.chat.data && !!$("#chat-input");
+  Studia.chatQuote = (md) => {
+    md = String(md || "").trim();
+    if (!md || !Studia.chatCanAsk()) return false;
+    S.chat.quotes[S.chat.id] = md;
+    renderQuote();
+    const ta = $("#chat-input");
+    if (ta && ta.focus) { ta.focus(); if (ta.setSelectionRange) ta.setSelectionRange(ta.value.length, ta.value.length); }
+    return true;
+  };
+  function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(200, ta.scrollHeight + 2) + "px"; followChat(); }
   function focusComposer() { setTimeout(() => { const ta = $("#chat-input"); if (ta && S.view.name === "chat") { autosize(ta); ta.focus(); } }, 30); }
 
   async function loadChats() {
@@ -1725,7 +1883,7 @@
   Studia.inputs["chat-filter"] = (el) => { S.chat.filter = el.value; const it = $("#chat-items"); if (it) it.innerHTML = chatItemsHTML(); };
   async function openChat(id) {
     if (S.qpOpen) closePane();     // a chat in the sidebar
-    if (id !== S.chat.id) S.chat.scroll = null;
+    if (id !== S.chat.id) { S.chat.scroll = null; S.chat.follow = true; }     // (another chat: not where the last one was)
     switchInput(id); S.chat.id = id; S.chat.draft = null;
     if (S.view.name !== "chat" || S.view.chatId !== id) { S.view = { name: "chat", chatId: id }; renderSidebar(); renderTop(); }
     if (!$("#chat-main")) renderView(); else renderChatMain();
@@ -1751,7 +1909,7 @@
     if (S.qpOpen) closePane();
     const inChat = S.view.name === "chat" && $("#chat-main");
     switchInput(null, same && !S.chat.id && !!S.chat.draft);
-    S.chat.draft = { tokens: 0, slidesTotal: 0, ...d }; S.chat.id = null; S.chat.data = null; S.chat.scroll = null;
+    S.chat.draft = { tokens: 0, slidesTotal: 0, ...d }; S.chat.id = null; S.chat.data = null; S.chat.scroll = null; S.chat.follow = true;
     S.view = { name: "chat" };          // never keep an older chat's id: Back would reopen it instead of this draft
     renderSidebar(); renderTop();
     if (inChat) renderChatMain(); else { renderView(); loadChats(); }
@@ -1784,14 +1942,18 @@
   }
   async function sendChat(textArg) {
     const box = $("#chat-input");
-    const text = String(textArg != null ? textArg : box ? box.value : "").trim();
-    if (!text || S.chat.sending) return;
-    if (Studia.slashCommand && Studia.slashCommand(text)) {            // "/plan quiz 2", "/ready", … run here, not sent
+    const typed = String(textArg != null ? textArg : box ? box.value : "").trim();
+    if (!typed || S.chat.sending) return;
+    if (Studia.slashCommand && Studia.slashCommand(typed)) {            // "/plan quiz 2", "/ready", … run here, not sent
       S.chat.input = ""; if (box) { box.value = ""; autosize(box); }
       return;
     }
     if (!S.chat.draft && S.chat.data && S.chat.data.running) { toast(t("{ai} is still answering. Wait for it, or press Stop.", { ai: aiName() }), "info"); return; }
-    if (S.chat.draft && Studia.chatUploading && Studia.chatUploading()) { toast(t("Wait until your files are added, then send."), "info"); return; }
+    // the words picked with "Ask about this" go above the question, as a quote (what the box shows above it). Not with
+    // a command ("/quiz 5"): it must start the question to be one (chatquiz.py, chatactions.js), and the quote waits
+    const quote = textArg == null && !typed.startsWith("/") ? quoteOf() : "", text = quote ? `${asQuote(quote)}\n\n${typed}` : typed;
+    // files still being added: they go on this question once they are in (a new chat's, or this chat's: chatfiles.js)
+    if (Studia.chatUploading && Studia.chatUploading(S.chat.draft ? null : S.chat.id)) { toast(t("Wait until your files are added, then send."), "info"); return; }
     // "Read everything" on by itself (the whole course, 4 files and more, files added later) before a large first
     // reading: its cost is shown and asked about once, as when the student turns it on (effort.js)
     const pending = S.chat.draft || (S.chat.data && S.chat.data.id === S.chat.id ? S.chat.data : null);
@@ -1816,19 +1978,21 @@
     S.chat.sending = false;
     if (!r.ok) { toast(r.error, "error"); if (S.view.name === "chat" && S.chat.id === id) { renderChatHead(); renderComposerBtn(); } return; }
     // sent: but keep anything typed meanwhile (in another chat by now: its box, not this one's, is the one shown)
-    if (S.chat.id === id && S.chat.input.trim() === text) S.chat.input = "";
-    else if ((S.chat.inputs[id] || "").trim() === text) delete S.chat.inputs[id];
+    if (S.chat.id === id && S.chat.input.trim() === typed) S.chat.input = "";
+    else if ((S.chat.inputs[id] || "").trim() === typed) delete S.chat.inputs[id];
     const ta = $("#chat-input");
-    if (ta && ta.value.trim() === text) { ta.value = ""; autosize(ta); }
+    if (ta && ta.value.trim() === typed) { ta.value = ""; autosize(ta); }
+    if (quote && S.chat.quotes[id] === quote) { delete S.chat.quotes[id]; if (S.chat.id === id) renderQuote(); }
+    if (S.chat.id === id && Studia.chatFilesSent) Studia.chatFilesSent(r.files);     // they are on the question now
     const c = S.chat.data;
     if (c && c.id === id) {
-      if (!c.messages.some((m) => m.seq === r.user_seq)) c.messages.push({ seq: r.user_seq, role: "user", text, status: "done", usage: {} });
+      if (!c.messages.some((m) => m.seq === r.user_seq)) c.messages.push({ seq: r.user_seq, role: "user", text, status: "done", usage: questionUsage(c, r) });
       if (!c.messages.some((m) => m.seq === r.seq)) c.messages.push({ seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
       c.messages.sort((a, b) => a.seq - b.seq);
       c.running = c.messages.some((m) => m.status === "streaming");
-      if (!c.title) c.title = text.length > 64 ? text.slice(0, 61).trimEnd() + "…" : text;
+      if (!c.title) c.title = typed.length > 64 ? typed.slice(0, 61).trimEnd() + "…" : typed;
     }
-    if (S.view.name === "chat" && S.chat.id === id) { renderChatHead(); renderChatMsgs(); renderComposerBtn(); focusComposer(); }
+    if (S.view.name === "chat" && S.chat.id === id) { renderChatHead(); renderChatMsgs(true); renderComposerBtn(); focusComposer(); }
     loadChats();
   }
 
@@ -2762,15 +2926,22 @@
     },
     "chat-retry": async (el) => {      // replaces the failed answer instead of asking the question twice
       const c = S.chat.data; if (!c || c.running) return;
+      c.asked = {};                    // the failed question's record: the one asked again says its own (askedWith)
       const r = await call("chat_retry", c.id, +el.dataset.seq);
       if (!r.ok) { toast(r.error, "error"); return; }
       if (S.chat.data !== c) return;
       const streamed = c.messages.find((m) => m.seq === r.seq && m.status === "streaming");   // an event may have come first
       c.messages = c.messages.filter((m) => m.seq < r.removed_from);
-      c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: {} },
+      c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: questionUsage(c, r) },
         streamed || { seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
       c.running = true;
-      if (S.view.name === "chat") { renderChatMsgs(); renderComposerBtn(); }
+      if (S.view.name === "chat") { renderChatMsgs(true); renderComposerBtn(); }
+    },
+    "chat-jump": (el) => jumpDown(el),
+    "chat-quote-x": () => {
+      if (S.chat.id) delete S.chat.quotes[S.chat.id];
+      renderQuote();
+      const ta = $("#chat-input"); if (ta) ta.focus();
     },
     "chat-rename": async () => {
       const c = S.chat.data; if (!c) return;
@@ -2883,7 +3054,7 @@
     renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, chatPicker, dayCardHTML,
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
-    otherSection, oddMark, renderChatHead, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff });
+    otherSection, oddMark, renderChatHead, renderChatMsg, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
     if (!r.ok) { toast(r.error, "error"); return; }
@@ -3284,7 +3455,7 @@
         const pid = (location.hash.match(/profile=([\w-]+)/) || [])[1] || "main";
         const profs = mockProfiles.map((x) => ({ ...x, active: x.id === pid }));
         const me = profs.find((x) => x.active) || profs[0];
-        return { ok: true, version: "1.1.0", signed_in: signed, first_run: false, profile: { name: me.name, student_number: me.student_number, username: me.username },
+        return { ok: true, version: "1.1.0", signed_in: signed, first_run: false, draw: true, profile: { name: me.name, student_number: me.student_number, username: me.username },
           profiles: profs, profile_id: me.id,
           settings: { output_dir: "C:\\Users\\student\\Documents\\IEUStudia", model: "large-v3-turbo", device: "auto", theme: location.hash.includes("dark") ? "dark" : "light", capture_slides: true, write_srt: true, keep_audio: false, ask_before_closing: true, min_duration_s: 60, ai_model: "sonnet", first_run_done: true },
           last_sync: new Date(Date.now() - 120000).toISOString(), courses: signed ? courses : [], queue: [],
@@ -3377,7 +3548,8 @@
       },
       chat_send: (id, text) => {
         const c = chats[id]; const seq = c.messages.length + 2;
-        c.messages.push({ seq: seq - 1, role: "user", text, status: "done", usage: {} }, { seq, role: "assistant", text: "", status: "streaming", usage: {} });
+        const sent = Studia.mockSent ? Studia.mockSent(id) : {};        // its files, and what went with it (chatfiles.js)
+        c.messages.push({ seq: seq - 1, role: "user", text, status: "done", usage: sent }, { seq, role: "assistant", text: "", status: "streaming", usage: {} });
         c.updated_at = now();
         let i = 0; const m = c.messages[c.messages.length - 1];
         const rd = readOf(c), parts = rd.on && !c.readDone ? rd.batches : 0;      // "Read everything" first, part by part
@@ -3406,7 +3578,7 @@
           };
           tick(); timers[id] = setInterval(tick, Number(window.__readTick || 1400));
         }
-        return { ok: true, user_seq: seq - 1, seq };
+        return { ok: true, user_seq: seq - 1, seq, files: sent.files || [], ...(sent.sent ? { sent: sent.sent } : {}) };
       },
       chat_stop: (id) => {
         const c = chats[id]; const m = c && c.messages[c.messages.length - 1];

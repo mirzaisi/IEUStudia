@@ -1119,13 +1119,14 @@ class Library:
             out.append(d)
         return out
 
-    def add_chat_message(self, chat_id: str, role: str, text: str, status: str = "done") -> int:
+    def add_chat_message(self, chat_id: str, role: str, text: str, status: str = "done",
+                         usage: Optional[dict[str, Any]] = None) -> int:
         now = _now()
         with self._lock:
             seq = self.db.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_messages WHERE chat_id=?",
                                   (chat_id,)).fetchone()[0]
-            self.db.execute("INSERT INTO chat_messages(chat_id, seq, role, text, status, created_at) VALUES(?,?,?,?,?,?)",
-                            (chat_id, seq, role, text, status, now))
+            self.db.execute("INSERT INTO chat_messages(chat_id, seq, role, text, status, usage, created_at) "
+                            "VALUES(?,?,?,?,?,?,?)", (chat_id, seq, role, text, status, json.dumps(usage or {}), now))
             self.db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now, chat_id))
             if status == "done":
                 self.index.chat(chat_id)
@@ -1145,6 +1146,22 @@ class Library:
                             (text, status, json.dumps(usage or {}), chat_id, seq))
             if status == "done":
                 self.index.chat(chat_id)
+            self.db.commit()
+
+    def merge_chat_message_usage(self, chat_id: str, seq: int, extra: dict[str, Any]) -> None:
+        """Add keys to one message's usage, leaving its text, status and search index as they are (a question's
+        record of what went with it: chat.ChatService._answer)."""
+        with self._lock:
+            row = self.db.execute("SELECT usage FROM chat_messages WHERE chat_id=? AND seq=?",
+                                  (chat_id, seq)).fetchone()
+            if row is None:
+                return
+            try:
+                usage = json.loads(row[0] or "{}")
+            except ValueError:
+                usage = {}
+            self.db.execute("UPDATE chat_messages SET usage=? WHERE chat_id=? AND seq=?",
+                            (json.dumps({**usage, **extra}), chat_id, seq))
             self.db.commit()
 
     # ------------------------------------------------------------------ the student's own marks in transcripts

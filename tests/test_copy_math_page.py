@@ -47,6 +47,9 @@ function elem(tag, attrs) {
   const e = base(1, /^(math|semantics|mrow|mi|mo|mn|msub|msup|annotation|mfrac|mspace|mtext)$/.test(tag) ? tag : tag.toUpperCase());
   e.attrs = attrs; e.tag = tag;
   e.getAttribute = (k) => (k in attrs ? attrs[k] : null);
+  e.setAttribute = (k, v) => { attrs[k] = String(v); };
+  e.cloneNode = (deep) => (deep ? dup(e) : elem(tag, { ...attrs }));     // (what math.js puts around a selection)
+  e.appendChild = (c) => { if (c.nodeType === 11) { [...c.childNodes].forEach((x) => e.append(x)); return c; } return e.append(c); };
   e.classList = { contains: (c) => (attrs.class || "").split(/\s+/).includes(c) };
   Object.defineProperty(e, "outerHTML", { get() { return `<${tag}${Object.entries(attrs).map(([k, v]) => ` ${k}="${v}"`).join("")}>${this.childNodes.map((c) => c.nodeType === 3 ? escT(c.nodeValue) : c.outerHTML).join("")}${VOID.has(tag) ? "" : `</${tag}>`}`; } });
   return e;
@@ -69,6 +72,13 @@ function parse(html) {
   }
   return root;
 }
+// a copy of a node and what is in it (a selection's cloneContents)
+function dup(n) {
+  if (n.nodeType === 3) return text(n.nodeValue);
+  const c = n.nodeType === 11 ? base(11, "#document-fragment") : elem(n.tag, { ...n.attrs });
+  n.childNodes.forEach((x) => c.append(dup(x)));
+  return c;
+}
 const all = (n, sel, out = []) => { for (const c of n.childNodes) { if (matches(c, sel)) out.push(c); all(c, sel, out); } return out; };
 // a copy of what is selected: ``frag`` (cloneContents), from ``start`` to ``end``; the range is grown as the page asks
 function copy(frag, start, end) {
@@ -79,6 +89,18 @@ function copy(frag, start, end) {
   listeners.copy({ clipboardData: { setData: (k, v) => { data[k] = v; } }, preventDefault: () => { prevented = true; } });
   return { data, prevented, grown };
 }
+// a selection inside ``common`` (its commonAncestorContainer) whose copy is ``nodes``, copied (from ``start``)
+function copyIn(common, nodes, start) {
+  const frag = base(11, "#document-fragment");
+  nodes.forEach((n) => frag.append(dup(n)));
+  globalThis.__sel = { isCollapsed: false, rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: common, startContainer: start || common,
+    startOffset: 0, endContainer: common, cloneContents: () => frag }) };
+  const data = {}; let prevented = false;
+  listeners.copy({ clipboardData: { setData: (k, v) => { data[k] = v; } }, preventDefault: () => { prevented = true; } });
+  return { data, prevented };
+}
+// an answer in a chat (its message, .msg)
+const answer = (md) => parse(`<div class="msg ai"><div class="ai-body"><div class="md">${LSRender.md(md, { cites: true })}</div></div></div>`);
 const out = {};
 %(body)s
 console.log(JSON.stringify(out));
@@ -155,3 +177,107 @@ out.empty = M.copyText(parse("<p>a</p><pre><code></code></pre><p>b</p>"));
                                                    "        return v * i  # both\n    return 0\n\nThen more text.")
     assert out["start"] == "        return v * i\n    return 0"        # a selection that starts in the code
     assert out["empty"] == "a\n\nb"
+
+
+ANSWER = r"""## Bayes' rule
+
+The **posterior** is *proportional* to the prior, see `bayes()`, ~~never~~ and [the notes](https://example.com/notes) [L1 P4 09:36].
+
+1. First step
+   - a nested point with $x^2$
+   - another
+2. Second step
+
+> A quote with **bold** and $y$
+
+```python
+def f(x):
+    return x  # kept   as is
+```
+
+| Term | Meaning |
+|---|---|
+| $P(A)$ | the prior |
+| a \| b | either |
+
+$$P(D\mid +) = \frac{a}{b}$$
+
+---
+
+- [x] done
+- [ ] to do
+
+> [!WARNING]
+> Watch the denominator."""
+
+
+@node
+def test_an_answer_copies_as_markdown_that_draws_the_same(tmp_path):
+    """The owner: text copied from an AI answer is formatted when pasted into the question box. Copied from a chat's
+    message, the text is Markdown (headings, bold, italics, lists with their nesting, code, quotes, tables, links,
+    formulas in dollars, lecture moments as references) that draws back into the same answer; the HTML is kept."""
+    out = run(tmp_path, "const md = " + json.dumps(ANSWER) + r""";
+const page = answer(md), box = all(page, ".md")[0];
+out.copied = copyIn(box, box.childNodes);
+out.same = LSRender.md(out.copied.data["text/plain"], { cites: true }) === LSRender.md(md, { cites: true });
+""")
+    c = out["copied"]
+    assert c["prevented"] is True
+    plain = c["data"]["text/plain"]
+    assert plain.startswith("## Bayes' rule\n\nThe **posterior** is *proportional* to the prior, see `bayes()`, ~~never~~ and "
+                            "[the notes](https://example.com/notes) [L1 P4 09:36].\n\n")
+    assert "1. First step\n   - a nested point with $x^2$\n   - another\n2. Second step" in plain
+    assert "> A quote with **bold** and $y$" in plain
+    assert "```\ndef f(x):\n    return x  # kept   as is\n```" in plain               # code blocks untouched
+    assert "| Term | Meaning |\n| --- | --- |\n| $P(A)$ | the prior |\n| a \\| b | either |" in plain
+    assert "$$P(D\\mid +) = \\frac{a}{b}$$" in plain and "\n---\n" in plain
+    assert "- [x] done\n- [ ] to do" in plain and plain.endswith("> [!WARNING] Warning\n> Watch the denominator.")
+    assert out["same"] is True                                       # pasted and sent, it reads as the answer did
+    assert "<ol>" in c["data"]["text/html"] and "<b>posterior</b>" in c["data"]["text/html"]
+
+
+@node
+def test_a_piece_of_an_answer_copies_with_what_it_is_part_of(tmp_path):
+    """A few list items copy as a list, a piece of a bold phrase as bold, lines of a code block as a code block, a
+    piece of a paragraph as its words; the same words outside a chat (a cheatsheet) copy as before."""
+    out = run(tmp_path, r"""
+const page = answer("- alpha\n- beta $b$\n- gamma\n\nThe **posterior odds** grow with the evidence.\n\n```\nx = 1\n    return x\n```");
+const ul = all(page, "ul")[0], [a, b, g] = all(page, "li");
+out.items = copyIn(ul, [b, g]);
+const bold = all(page, "b")[0];
+out.bold = copyIn(bold.childNodes[0], [text("posterior")]).data["text/plain"];
+const code = all(page, "code")[0];
+out.code = copyIn(code.childNodes[0], [text("    return x\n")]).data["text/plain"];
+const para = all(page, "p")[0];
+out.words = copyIn(para, [text("grow with")]).data["text/plain"];
+const sheet = parse('<div class="cs-doc"><ul><li>one ' + StudiaMath.html({ tex: "a", display: false }) + '</li><li><b>two</b></li></ul></div>');
+out.sheet = copyIn(all(sheet, "ul")[0], all(sheet, "li")).data["text/plain"];
+const plainSheet = parse('<div class="cs-doc"><p>Only <b>words</b></p></div>');
+out.plainSheet = copyIn(all(plainSheet, "p")[0], all(plainSheet, "p")[0].childNodes).prevented;
+""")
+    assert out["items"]["data"]["text/plain"] == "- beta $b$\n- gamma"
+    assert out["items"]["data"]["text/html"].startswith("<ul>")
+    assert out["bold"] == "**posterior**"
+    assert out["code"] == "```\n    return x\n```"
+    assert out["words"] == "grow with"
+    assert out["sheet"] == "one $a$\ntwo"                                  # elsewhere: as before
+    assert out["plainSheet"] is False
+
+
+@node
+def test_items_from_the_middle_of_a_numbered_list_keep_their_numbers(tmp_path):
+    """Review: items 2 and 3 of a list copied as "1." and "2.", and a list starting at 3 lost its place: asked about
+    with "Ask about this", the AI read the wrong step. They keep their numbers, in the text and in the HTML."""
+    out = run(tmp_path, r"""
+const one = answer("1. alpha\n2. beta\n3. gamma"), ol = all(one, "ol")[0], [a, b, g] = all(one, "li");
+out.middle = copyIn(ol, [b, g], b.childNodes[0]).data;
+out.first = copyIn(ol, [a, b], a.childNodes[0]).data["text/plain"];
+const three = answer("3. three\n4. four\n5. five"), ol3 = all(three, "ol")[0], li3 = all(three, "li");
+out.later = copyIn(ol3, [li3[1], li3[2]], li3[1].childNodes[0]).data["text/plain"];
+out.same = LSRender.md(out.later, { cites: true });
+""")
+    assert out["middle"]["text/plain"] == "2. beta\n3. gamma"
+    assert out["middle"]["text/html"].startswith('<ol start="2">')
+    assert out["first"] == "1. alpha\n2. beta"
+    assert out["later"] == "4. four\n5. five"
+    assert out["same"].startswith('<ol start="4"><li>four')

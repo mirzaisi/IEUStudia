@@ -176,6 +176,9 @@ def add(target: str, src: Path, name: str) -> dict[str, Any]:
         log.info("Could not read upload %s: %s", name, exc)
         shutil.rmtree(box, ignore_errors=True)
         raise ValueError(t("{name} couldn't be read. Is it damaged or password-protected?", name=name)) from None
+    # added once it is in the chat, not when reading it began: a question asked while a long PDF was read doesn't
+    # list it, so the file must count as newer than that question (chat.ChatService.unsent_files puts it on the next)
+    meta["added"] = time.time()
     (box / "meta.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     return meta
 

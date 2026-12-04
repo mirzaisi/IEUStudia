@@ -423,9 +423,21 @@ def course_doc(s: Any, course_id: str, what: str, notes: bool) -> D.Doc:
 
 
 # ------------------------------------------------------------------ a chat
+def _question_parts(text: str) -> list[str]:
+    """A question's paragraphs (split at its empty lines), a code block with empty lines in it kept as one."""
+    out: list[str] = []
+    for x in text.split("\n\n"):
+        if out and sum(1 for line in out[-1].split("\n") if line.lstrip().startswith(("```", "~~~"))) % 2:
+            out[-1] += "\n\n" + x                       # (still inside a code block)
+        elif x.strip():
+            out.append(x)
+    return [x for x in out if x.strip()]
+
+
 def chat_doc(s: Any, chat_id: str) -> D.Doc:
     """A chat as it went: what you asked, what the AI answered (as it wrote it), the app's notices with it."""
     from . import ai, notices
+    from .chat import QUESTION_BLOCK
     from .chatquiz import readable
     from .outputs.mathmd import dollar_math
 
@@ -461,7 +473,10 @@ def chat_doc(s: Any, chat_id: str) -> D.Doc:
         usage = m.get("usage") or {}
         if m.get("role") == "user":
             blocks.append(D.Para([D.R("You")], style="who"))
-            blocks += [D.Para([D.R(x.strip())], style="question") for x in text.split("\n\n") if x.strip()]
+            # its paragraphs as it typed them; a Markdown block in it (a quote from "Ask about this", a list, code or a
+            # table pasted from an answer) drawn as the answers' are, not with its "> ", "- " and "|" showing
+            blocks += [D.Markdown(dollar_math(x.strip()), top=2) if QUESTION_BLOCK.match(x)
+                       else D.Para([D.R(x.strip())], style="question") for x in _question_parts(text)]
             continue
         who = ai.PROVIDER_LABELS.get(ai.answered_by(m)) or "AI"
         found = [notices.markdown(n) for n in (usage.get("notices") or [])]

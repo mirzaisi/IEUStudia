@@ -97,7 +97,7 @@ otherwise). You can switch in *Settings → Appearance* or on the first screen o
 stay in the language of the lecture, and in a chat the AI answers in the language you ask in.
 
 **Use AI with your own subscription.** With ChatGPT or Claude you can chat about your lectures (answers point to the
-exact moment they come from), write study notes or flashcards (and practise them one at a time), put together an exam
+exact moment or the page of your file they come from, and can draw a diagram or a small demo right in the chat), write study notes or flashcards (and practise them one at a time), put together an exam
 review sheet, have a study pack written (a PDF that teaches everything in the files and lectures you pick, with worked
 examples, diagrams and your slides), make a cheatsheet (every formula, definition and method of what you pick, compact:
 a few weeks fit on one or two A4 pages, a whole term on a few more; each topic says where it was taught, with a star
