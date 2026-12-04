@@ -10,7 +10,8 @@
  * StudiaMath.renderMath(document.body).
  *
  * Copying text with formulas in it (here and in such a page) gives each formula as its TeX in dollars and each
- * reference button as the reference it was written as ([L1 P4 09:36]): pasted into a chat, it is read as meant. */
+ * reference button as the reference it was written as ([L1 P4 09:36]): pasted into a chat, it is read as meant. Copied
+ * from a chat's message, it is Markdown as well (bold, lists, code, quotes, tables…), so it keeps its formatting. */
 (function (root) {
   "use strict";
   // common commands of LaTeX packages KaTeX doesn't have (amssymb's \C, siunitx's units, \eqref): close enough
@@ -161,49 +162,19 @@
   // (a lecture moment, a page) as the reference it was written as ("[L1 P4 09:36]", its data-cite), the rest as text
   // with its lines; the HTML is kept. (The idea of KaTeX's copy-tex, MIT; it copied a formula's MathML and HTML text
   // both, so "b=n+l-1" came out as "b\nb, nodes \nn\nn: b=n+l−1".)
+  // Copied from a chat's message (an AI answer, a question), the text is Markdown too: headings, bold and italics,
+  // lists (nested), code, quotes, tables and links come out as the answer wrote them, so a piece pasted into the
+  // question box keeps its formatting and the question shows it once sent. Copied anywhere else, the text is as before.
   const BLOCK = new Set(["P", "DIV", "LI", "UL", "OL", "H1", "H2", "H3", "H4", "H5", "H6", "TR", "BLOCKQUOTE", "PRE",
     "SECTION", "ARTICLE", "HEADER", "FOOTER", "TABLE", "DETAILS", "SUMMARY", "DT", "DD", "FIGURE", "FIGCAPTION"]);
+  const EMPH = { B: "**", STRONG: "**", I: "*", EM: "*", S: "~~", DEL: "~~", STRIKE: "~~" };
   const has = (n, c) => !!(n && n.classList && n.classList.contains(c));
-  /** The text of a copied piece (a selection's fragment, an element): formulas as $TeX$, references as [ref]; a code
-   * block's text (<pre>) exactly as it is, its indentation and spaces kept. */
-  function copyText(node) {
-    const out = [];
-    const walk = (n, display, pre) => {
-      if (n.nodeType === 3) { out.push(pre ? { pre: n.nodeValue } : n.nodeValue.replace(/\s+/g, " ")); return; }
-      if (n.nodeType !== 1 && n.nodeType !== 11) return;
-      const name = String(n.nodeName || "").toUpperCase();
-      if (n.nodeType === 1) {
-        if (name === "BR") { out.push("\n"); return; }
-        if (name === "SCRIPT" || name === "STYLE" || name === "SVG") return;
-        const ref = n.getAttribute && n.getAttribute("data-cite");
-        if (ref) { out.push(`[${ref}]`); return; }
-        if (has(n, "katex")) {
-          const a = n.querySelector && n.querySelector("annotation");
-          if (a) {
-            const src = String(a.textContent || "").trim(), m = n.querySelector("math");
-            const shown = display || has(n.parentNode, "katex-display") || !!(m && m.getAttribute && m.getAttribute("display") === "block");
-            out.push(shown ? `$$${src}$$` : `$${src}$`);
-            return;
-          }
-        }
-        if (has(n, "katex-display")) display = true;
-      }
-      // a block starts and ends a line (a paragraph or a heading: with an empty line, as the browser copies them)
-      const gap = n.nodeType !== 1 || !BLOCK.has(name) ? 0 : /^(P|H\d)$/.test(name) ? 2 : 1;
-      if (gap) out.push(gap);
-      for (const c of Array.from(n.childNodes || [])) walk(c, display, pre || name === "PRE");
-      if (name === "PRE" && !pre) {        // (a code block's own last line break: the block's break stands for it)
-        for (let k = out.length - 1; k >= 0 && typeof out[k] === "object"; k--) {
-          out[k].pre = out[k].pre.replace(/\n+$/, "");
-          if (out[k].pre) break;
-        }
-      }
-      if (gap) out.push(gap);
-      else if (name === "TD" || name === "TH") out.push("\t");
-    };
-    walk(node, false, false);
-    // breaks next to each other: the biggest of them, none at either end. A code block's text goes in as a mark the
-    // tidying of spaces and line ends doesn't touch, and comes back as it was after it
+  const nameOf = (n) => String((n && n.nodeName) || "").toUpperCase();
+  const kidsOf = (n) => Array.from((n && n.childNodes) || []);
+  // breaks next to each other: the biggest of them, none at either end. A code block's text (and, in Markdown, a
+  // block already laid out: a list, a quote, a table) goes in as a mark the tidying of spaces and line ends doesn't
+  // touch, and comes back as it was after it
+  function tidy(out) {
     let s = "", gap = 0;
     const kept = [];
     for (const x of out) {
@@ -216,13 +187,145 @@
     }
     return s.replace(/[ \t]*\n[ \t]*/g, "\n").replace(/ {2,}/g, " ").trim().replace(/(\d+)/g, (m, i) => kept[+i]);
   }
+  /** The text of a copied piece (a selection's fragment, an element): formulas as $TeX$, references as [ref]; a code
+   * block's text (<pre>) exactly as it is, its indentation and spaces kept. With { markdown: true }, its formatting as
+   * Markdown as well. */
+  function copyText(node, opts) {
+    const md = !!(opts && opts.markdown);
+    const run = (nodes, display, pre) => {
+      const out = [];
+      const walk = (n, display, pre) => {
+        if (n.nodeType === 3) { out.push(pre ? { pre: n.nodeValue } : n.nodeValue.replace(/\s+/g, " ")); return; }
+        if (n.nodeType !== 1 && n.nodeType !== 11) return;
+        const name = nameOf(n);
+        if (n.nodeType === 1) {
+          if (name === "BR") { out.push("\n"); return; }
+          if (name === "SCRIPT" || name === "STYLE" || name === "SVG") return;
+          const ref = n.getAttribute && n.getAttribute("data-cite");
+          if (ref) { out.push(`[${ref}]`); return; }
+          if (has(n, "katex")) {
+            const a = n.querySelector && n.querySelector("annotation");
+            if (a) {
+              const src = String(a.textContent || "").trim(), m = n.querySelector("math");
+              const shown = display || has(n.parentNode, "katex-display") || !!(m && m.getAttribute && m.getAttribute("display") === "block");
+              out.push(shown ? `$$${src}$$` : `$${src}$`);
+              return;
+            }
+          }
+          if (has(n, "katex-display")) display = true;
+          const x = md && !pre ? markdown(n, name, display) : null;
+          if (x != null) {
+            if (typeof x === "string") out.push(x);
+            else out.push(2, { pre: x.text }, 2);
+            return;
+          }
+        }
+        // a block starts and ends a line (a paragraph or a heading: with an empty line, as the browser copies them)
+        const gap = n.nodeType !== 1 || !BLOCK.has(name) ? 0 : /^(P|H\d)$/.test(name) ? 2 : 1;
+        if (gap) out.push(gap);
+        for (const c of kidsOf(n)) walk(c, display, pre || name === "PRE");
+        if (name === "PRE" && !pre) {        // (a code block's own last line break: the block's break stands for it)
+          for (let k = out.length - 1; k >= 0 && typeof out[k] === "object"; k--) {
+            out[k].pre = out[k].pre.replace(/\n+$/, "");
+            if (out[k].pre) break;
+          }
+        }
+        if (gap) out.push(gap);
+        else if (name === "TD" || name === "TH") out.push("\t");
+      };
+      for (const n of nodes) walk(n, display, pre);
+      return tidy(out);
+    };
+    const inner = (n, display, pre) => run(kidsOf(n), display, !!pre);
+    const block = (text) => (text ? { text } : "");
+    const quoted = (s) => block(s && s.split("\n").map((l) => (l ? "> " + l : ">")).join("\n"));
+    // one item of a list: its marker on its first line, the lines after it (a nested list) under its words
+    const item = (li, marker, display) => {
+      const s = inner(li, display).replace(/\n{2,}/g, "\n").replace(/^([☑☐]) /, (m, x) => (x === "☑" ? "[x] " : "[ ] "));
+      const pad = " ".repeat(marker.length);
+      return s ? s.split("\n").map((l, k) => (k ? (l ? pad + l : l) : marker + l)).join("\n") : "";
+    };
+    // an element as Markdown: a string (inline), {text} (a block on lines of its own) or null (its text, as usual)
+    function markdown(n, name, display) {
+      const mark = EMPH[name] || (name === "CODE" ? "`" : "");
+      if (mark) {
+        const raw = String(n.textContent || ""), s = inner(n, display);
+        return s ? (/^\s/.test(raw) ? " " : "") + mark + s + mark + (/\s$/.test(raw) ? " " : "") : "";
+      }
+      if (name === "A") {
+        const url = String((n.getAttribute && (n.getAttribute("data-url") || n.getAttribute("href"))) || ""), s = inner(n, display);
+        return /^https?:\/\//i.test(url) && s ? (s === url ? url : `[${s}](${url})`) : null;
+      }
+      if (/^H[1-6]$/.test(name)) { const s = inner(n, display).replace(/\s*\n\s*/g, " "); return block(s && "#".repeat(+name[1]) + " " + s); }
+      if (name === "HR") return block("---");
+      if (name === "PRE") {
+        const code = inner(n, display, true).replace(/\n+$/, ""), fence = code.includes("```") ? "~~~" : "```";
+        return code ? block(`${fence}\n${code}\n${fence}`) : "";
+      }
+      if (name === "UL" || name === "OL") {
+        let k = name === "OL" ? parseInt(n.getAttribute && n.getAttribute("start"), 10) || 1 : 0;
+        return block(kidsOf(n).filter((c) => c.nodeType === 1).map((li) => item(li, name === "OL" ? `${k++}. ` : "- ", display)).filter(Boolean).join("\n"));
+      }
+      if (name === "LI") return block(item(n, "- ", display));        // an item copied without its list
+      if (name === "BLOCKQUOTE") return quoted(inner(n, display));
+      if (has(n, "md-alert")) {                                          // "> [!WARNING]" (app.js mdAlert)
+        const kind = (/md-alert-(\w+)/.exec(String((n.getAttribute && n.getAttribute("class")) || "")) || [])[1] || "note";
+        const head = kidsOf(n).find((c) => has(c, "md-alert-h")), body = run(kidsOf(n).filter((c) => c !== head), display, false);
+        return quoted(`[!${kind.toUpperCase()}] ${head ? copyText(head) : ""}`.trim() + (body ? "\n" + body : ""));   // (its name as text)
+      }
+      if (name === "TABLE") {                                            // the first row is its head
+        const rows = [];
+        const find = (x) => kidsOf(x).forEach((c) => { const nm = nameOf(c); if (nm === "TR") rows.push(c); else if (c.nodeType === 1 && nm !== "TABLE") find(c); });
+        find(n);
+        const cells = rows.map((r) => kidsOf(r).filter((c) => /^T[DH]$/.test(nameOf(c))).map((c) => inner(c, display).replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|")));
+        const w = Math.max(0, ...cells.map((r) => r.length));
+        const line = (r) => `| ${Array.from({ length: w }, (_, k) => r[k] || "").join(" | ")} |`;
+        return w ? block([line(cells[0]), line(Array(w).fill("---")), ...cells.slice(1).map(line)].join("\n")) : "";
+      }
+      return null;
+    }
+    return run([node], false, false);
+  }
   const outer = (n, c) => { for (let e = n && (n.nodeType === 1 ? n : n.parentNode); e; e = e.parentNode) if (has(e, c)) return e; return null; };
-  /** The selection as copied (``copyText``): a formula it starts or ends in, whole. "" when nothing is selected. */
-  function selectionText(doc) {
+  // what the selected words are part of, so that a piece of a bold phrase copies bold, list items in their list, table
+  // rows in their table and lines of a code block as a code block (a piece of one paragraph or item is just its words)
+  const AROUND = new Set(["B", "STRONG", "I", "EM", "S", "DEL", "STRIKE", "CODE", "A", "TR", "THEAD", "TBODY", "TFOOT"]);
+  const OUTERMOST = new Set(["PRE", "UL", "OL", "TABLE"]);
+  function inContext(range, frag) {
+    let n = range.commonAncestorContainer, out = frag;
+    for (n = n && (n.nodeType === 1 ? n : n.parentNode); n && n.cloneNode; n = n.parentNode) {
+      const name = nameOf(n);
+      if (!AROUND.has(name) && !OUTERMOST.has(name)) break;
+      const c = n.cloneNode(false);
+      if (name === "OL") {             // items 2 and 3 of a list copy as 2. and 3. (not as 1. and 2.)
+        const k = itemsBefore(n, range);
+        if (k && c.setAttribute) c.setAttribute("start", String((parseInt(n.getAttribute && n.getAttribute("start"), 10) || 1) + k));
+      }
+      c.appendChild(out);
+      out = c;
+      if (OUTERMOST.has(name)) break;
+    }
+    return out;
+  }
+  // how many of a list's items come before the one the selection starts in
+  function itemsBefore(list, range) {
+    let x = range.startContainer;
+    if (x === list) x = kidsOf(list)[range.startOffset] || null;
+    while (x && x.parentNode !== list) x = x.parentNode;
+    let k = 0;
+    for (const c of kidsOf(list)) { if (c === x) return k; if (nameOf(c) === "LI") k++; }
+    return 0;
+  }
+  // a selection in a chat's message (.msg) copies as Markdown
+  const inMessage = (range) => !!outer(range.commonAncestorContainer, "msg");
+  /** The selection as copied (``copyText``): a formula it starts or ends in, whole. "" when nothing is selected. With
+   * { markdown: true }, as Markdown (with the list, table or code block it is part of). */
+  function selectionText(doc, opts) {
     const d = doc || root.document;
     const sel = d && (d.getSelection ? d.getSelection() : root.getSelection && root.getSelection());
     if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
-    return copyText(whole(sel.getRangeAt(0)).cloneContents());
+    const r = whole(sel.getRangeAt(0)), md = !!(opts && opts.markdown);
+    return copyText(md ? inContext(r, r.cloneContents()) : r.cloneContents(), opts);
   }
   function whole(range) {
     const r = range.cloneRange ? range.cloneRange() : range;
@@ -235,11 +338,14 @@
     const d = (e && e.target && e.target.ownerDocument) || root.document;
     const sel = d.getSelection ? d.getSelection() : root.getSelection && root.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
-    const frag = whole(sel.getRangeAt(0)).cloneContents();
-    if (!frag.querySelector || !frag.querySelector(".katex, [data-cite]")) return;      // nothing to change: as usual
-    const html = Array.from(frag.childNodes || []).map((n) => (n.nodeType === 3 ? esc(n.nodeValue) : n.outerHTML || "")).join("");
+    const r = whole(sel.getRangeAt(0)), md = inMessage(r);
+    let frag = r.cloneContents();
+    if (md) frag = inContext(r, frag);
+    else if (!frag.querySelector || !frag.querySelector(".katex, [data-cite]")) return;      // nothing to change: as usual
+    const nodes = frag.nodeType === 11 ? kidsOf(frag) : [frag];
+    const html = nodes.map((n) => (n.nodeType === 3 ? esc(n.nodeValue) : n.outerHTML || "")).join("");
     e.clipboardData.setData("text/html", html);
-    e.clipboardData.setData("text/plain", copyText(frag));
+    e.clipboardData.setData("text/plain", copyText(frag, { markdown: md }));
     e.preventDefault();
   }
   if (root.document && typeof root.document.addEventListener === "function" && !root.__studiaCopy) {

@@ -285,3 +285,30 @@ def test_a_picture_the_first_message_could_not_carry_is_not_said_to_have_gone(en
     out = chat_mod._without(went, dropped, later=False)
     assert out["video"][0]["count"] == 1 and names(out["files"]) == ["notes.txt"]
     assert names(chat_mod._without(went, dropped, later=True)["files"]) == ["photo.png", "notes.txt"]   # read as notes
+
+
+def test_an_exported_question_with_a_quote_draws_the_quote(env):
+    """Review: "Ask about this" sends "> the quoted words" above the question. The Markdown export glued its first line
+    to "**You:**" (so it was no quote), and the Word or PDF one printed the "> " and "**". The quote is drawn as a
+    quote now; a plain question is exported as before."""
+    import types
+
+    from studia import exports
+    from studia.outputs import doc as D
+
+    chat = env.svc.create("c", [DAY1])
+    ask(env, chat["id"], "Where is the midterm?")
+    ask(env, chat["id"], "> **Bayes' theorem**: $P(A\\mid B)$\n>\n> - the prior\n\nWhy is it\n  true?")
+    md = env.svc.export(chat["id"]).read_text(encoding="utf-8")
+    assert "**You:** Where is the midterm?\n" in md                     # as before
+    assert "**You:**\n\n> **Bayes' theorem**: $P(A\\mid B)$\n>\n> - the prior\n\nWhy is it\n  true?\n" in md
+    s = types.SimpleNamespace(lib=env.lib, day=env.svc._s.day, chat=env.svc)
+    blocks = exports.chat_doc(s, chat["id"]).blocks
+    asked = [b for b in blocks if isinstance(b, D.Para) and b.style == "question"]
+    assert [D.plain(b.runs) for b in asked] == ["Where is the midterm?", "Why is it\n  true?"]
+    quote = next(b for b in blocks if isinstance(b, D.Markdown) and b.md.startswith(">"))
+    first = quote.blocks()[0]
+    assert isinstance(first, D.Box) and first.kind == "quote"
+    words = first.blocks[0].runs
+    assert D.plain(words).startswith("Bayes' theorem") and words[0].bold and "**" not in D.plain(words)
+    assert exports._question_parts("```\na\n\nb\n```\n\nthen") == ["```\na\n\nb\n```", "then"]

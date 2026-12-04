@@ -38,6 +38,10 @@ from .outputs.writer import atomic_write, course_dir, safe_name
 
 log = logging.getLogger("studia")
 
+# a question that starts with a Markdown block (a quote from "Ask about this", a list, a heading, code, a table or a
+# formula pasted from an answer): an export puts it under "You:", not on that line, so the block is drawn as one
+QUESTION_BLOCK = re.compile(r"\s*(?:>|#{1,6}\s|[-*+]\s|\d+[.)]\s|```|~~~|\||\$\$)")
+
 MAX_CONTEXT_TOKENS = 900_000      # a chat's material at most; each AI's own share of its window comes first
                                   # (chatlimits: 850k on Claude Sonnet and Opus, 160k on Haiku, 80% of ChatGPT's)
 MAX_SLIDES = 500                  # pictures per chat at most (each AI's own limit first: chatlimits.Limits.pictures)
@@ -1849,7 +1853,8 @@ class ChatService:
                  f"{dt.datetime.now():%Y-%m-%d %H:%M}.*", "", "---", ""]
         for m in v["messages"]:
             if m["role"] == "user":
-                lines += [f"**You:** {m['text'].strip()}", ""]
+                q = m["text"].strip()      # (one that starts with a quote, "Ask about this", or a list: on lines of its own)
+                lines += ["**You:**", "", q, ""] if QUESTION_BLOCK.match(q) else [f"**You:** {q}", ""]
                 added = [f.get("name") or "" for f in (m["usage"].get("files") or [])]
                 if added:                           # the files added with it, as the chat shows them on it
                     lines += [f"*Added: {', '.join(added)}*", ""]

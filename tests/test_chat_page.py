@@ -373,7 +373,8 @@ def test_files_move_onto_the_question_they_went_with(tmp_path):
     assert "With your next question: 2 slide files from IEULearn · 1 file you added" in out["before"]
     assert out["q1files"] == ["notes.txt"]
     assert "notes.txt" not in out["rowAfter"]                          # not above the box any more
-    assert 'class="msg-files"' in out["page"] and "notes.txt" in out["page"].split('class="bubble"')[0]
+    assert 'class="msg-files"' in out["page"] and 'class="bubble md"' in out["page"]
+    assert "notes.txt" in out["page"].split('class="bubble md"')[0]
     assert 'data-ref="upload:' in out["q1"]["top"] and 'class="x"' not in out["q1"]["top"]     # opens; no remove on it
     assert "Sent with it: 2 slide files from IEULearn · 1 file you added" in out["q1"]["foot"]
     assert "Week04_Student.pdf" in out["q1"]["foot"] and "What this chat sees" in out["q1"]["foot"]
@@ -508,3 +509,162 @@ def test_clicking_what_goes_shows_those_files_in_the_panel_even_when_it_is_open(
     assert out["first"] == ["slides:flash", "files:flash"] == out["again"]
     assert out["scrolled"] == "slides" and out["focused"] == "slides"
     assert out["plain"] == []
+
+
+# a chat's message list as the page has it: its height grows as an answer's words come (each drawing of a message
+# adds 100 px), its view is scrollTop … scrollTop + clientHeight; the button that goes down sits in #chat-jump
+SCROLLER = """
+  globalThis.katex = require(web + "/vendor/katex/katex.min.js"); require(web + "/math.js");
+  let top = 0;                                           // (as a browser does: never past the bottom)
+  const box = { id: "chat-msgs", scrollHeight: 1000, clientHeight: 400, glides: [],
+    get scrollTop() { return top; }, set scrollTop(v) { top = Math.max(0, Math.min(v, box.scrollHeight - box.clientHeight)); },
+    closest: (s) => (s === "#chat-msgs" ? box : null),
+    querySelector: () => { const n = {}; Object.defineProperty(n, "outerHTML", { set(h) { box.scrollHeight += 100; box.drawn = h; } }); return n; },
+    scrollTo(o) { box.glides.push(o.behavior); box.scrollTop = o.top; } };
+  const jump = { dataset: {}, innerHTML: "", querySelector: () => null };
+  const input = { id: "chat-input", value: "", style: {}, scrollHeight: 20, focus() { input.focused = true; }, setSelectionRange() {} };
+  Object.assign(els, { "#chat-msgs": box, "#chat-jump": jump, "#chat-msgs-inner": {}, "#chat-input": input, "#chat-quote": {}, "#chat-head": {} });
+  const fire = (type, e) => (listeners[type] || []).forEach((f) => f(e));
+  const scrollTo = (top) => { box.scrollTop = top; fire("scroll", { target: box }); };
+  const bottom = () => box.scrollHeight - box.clientHeight;
+  const enter = (text) => { input.value = text; fire("keydown", { key: "Enter", target: input, preventDefault() {} }); };
+  const sent = [];
+  const send = St.Mock.chat_send;
+  St.Mock.chat_send = (id, text) => { sent.push(text); return send(id, text); };
+  const r = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
+  S.view = { name: "home" };                             // (the chat is opened from another page)
+  St.go({ name: "chat", chatId: r.chat.id }); await tick(100);
+  const words = (seq, text, state = "streaming") => window.__lsEvent({ type: "chat", chat_id: r.chat.id, seq, state, text });
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_an_answer_being_written_is_followed_only_while_the_view_is_at_the_bottom(tmp_path):
+    """The owner: while an answer is written the chat jumped to the bottom with every word, so it couldn't be scrolled
+    up. Now it follows only while the view is at the bottom; scrolled up it stays exactly where it is (a round button
+    says the answer is being written and goes down); back at the bottom it follows again. Sending a question and
+    opening a chat go to the bottom."""
+    out = run(tmp_path, SCROLLER + """
+  out.opened = [box.scrollTop, bottom()];
+  enter("What is on the quiz?"); await tick();
+  out.sentDown = box.scrollTop === bottom();
+  words(2, "Bayes"); out.follows = [box.scrollTop === bottom(), jump.dataset.state];
+  fire("wheel", { type: "wheel", deltaY: -120, target: box });    // the wheel turns up: no pull down before the scroll
+  words(2, "Bayes' theorem"); out.wheel = box.scrollTop === bottom();
+  scrollTo(300);
+  words(2, "Bayes' theorem is"); words(2, "Bayes' theorem is on it");
+  out.stays = box.scrollTop; out.writing = [jump.dataset.state, jump.innerHTML];
+  scrollTo(bottom() - 5);                                          // a few pixels from the bottom: following again
+  words(2, "Bayes' theorem is on it, surely"); out.again = [box.scrollTop === bottom(), jump.dataset.state];
+  scrollTo(100);
+  words(2, "Bayes' theorem is on it, surely.", "done");
+  out.done = [box.scrollTop, jump.dataset.state, jump.innerHTML];
+  A["chat-jump"](null);
+  out.jumped = [box.glides, box.scrollTop === bottom(), jump.dataset.state];
+  scrollTo(0);
+  globalThis.matchMedia = (q) => ({ matches: /reduce/.test(q), addEventListener() {} });
+  A["chat-jump"](null);
+  out.calm = [box.glides.length, box.scrollTop === bottom()];
+  scrollTo(50);
+  enter("And question 2?"); await tick();
+  out.sentAgain = [box.scrollTop === bottom(), jump.dataset.state];
+""")
+    assert out["opened"][0] == out["opened"][1]                       # a chat opens at its bottom
+    assert out["sentDown"] and out["follows"] == [True, ""]
+    assert out["wheel"] is False
+    assert out["stays"] == 300                                        # scrolled up: not moved by the new words
+    w = out["writing"][1]                     # (the words of the answer's own line; its name says what it does too)
+    assert out["writing"][0] == "writing" and "<span>AI is answering…</span>" in w and 'data-act="chat-jump"' in w
+    assert 'aria-label="AI is answering… Jump to the latest message"' in w and "is writing" not in w
+    assert out["again"] == [True, ""]
+    assert out["done"][0] == 100 and out["done"][1] == "down"          # written: the round button only
+    assert "is writing" not in out["done"][2] and 'aria-label="Jump to the latest message"' in out["done"][2]
+    assert out["jumped"] == [["smooth"], True, ""]
+    assert out["calm"] == [1, True]                                   # reduced motion: no glide
+    assert out["sentAgain"] == [True, ""]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_sent_question_is_drawn_as_markdown_and_ask_about_this_quotes_above_it(tmp_path):
+    """The owner: copied formatting stays formatted, and "Ask about this" quotes the words picked in an answer above
+    the question box. The quote goes to the AI as a Markdown quote above the question; the sent question shows it
+    drawn (with its formulas), its HTML escaped; a plain question reads as before."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?\\nAnd when?"); await tick();
+  out.plain = els["#chat-msgs-inner"].innerHTML;
+  words(2, "Bayes' theorem.", "done");
+  out.can = St.chatCanAsk();
+  out.quoted = St.chatQuote("**Bayes' theorem**: $P(A\\\\mid B)$\\n\\n- the prior\\n- the posterior");
+  out.card = els["#chat-quote"].innerHTML; out.focused = !!input.focused;
+  A["chat-quote-x"](); out.removed = els["#chat-quote"].innerHTML;
+  St.chatQuote("**Bayes' theorem**: $P(A\\\\mid B)$\\n\\n- the prior\\n- the posterior");
+  enter("Why <b>this</b> one? <img src=x onerror=alert(1)>"); await tick();
+  out.sent = sent;
+  out.page = els["#chat-msgs-inner"].innerHTML;
+  out.after = [els["#chat-quote"].innerHTML, S.chat.quotes[r.chat.id] || null, input.value];
+  S.chat.draft = { labels: [] }; out.draft = St.chatCanAsk(); S.chat.draft = null;
+""")
+    plain = out["plain"]
+    assert '<div class="bubble md"><p>What is on the quiz?<br>And when?</p></div>' in plain
+    assert out["can"] is True and out["quoted"] is True and out["focused"]
+    card = out["card"]
+    assert 'class="chat-quote"' in card and "<b>Bayes&#39; theorem</b>" in card and 'class="katex"' in card
+    assert "<li>the prior</li>" in card and 'data-act="chat-quote-x"' in card and "Remove the quote" in card
+    assert out["removed"] == ""
+    assert out["sent"][1] == ("> **Bayes' theorem**: $P(A\\mid B)$\n>\n> - the prior\n> - the posterior\n\n"
+                              "Why <b>this</b> one? <img src=x onerror=alert(1)>")
+    q = out["page"].split('<div class="msg user"')[-1]
+    assert "<blockquote>" in q and "<b>Bayes&#39; theorem</b>" in q and 'class="katex"' in q and "<li>the posterior</li>" in q
+    assert q.index("</blockquote>") < q.index("Why")                    # the quote above the question's words
+    assert "&lt;b&gt;this&lt;/b&gt;" in q and "<img" not in q and "&lt;img src=x onerror=alert(1)&gt;" in q
+    assert out["after"] == ["", None, ""]                               # sent: the quote and the box are empty
+    assert out["draft"] is False                                        # a new chat has no answer to ask about
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_sent_question_keeps_its_indentation_empty_lines_and_underscores(tmp_path):
+    """Review: drawn as Markdown, a question lost what pre-wrap showed before: the spaces at a line's start (code pasted
+    without fences), extra empty lines, and "__init__" turned bold. They show as typed again; an answer is unchanged."""
+    out = run(tmp_path, SCROLLER + """
+  enter("for i in range(3):\\n    print(i)\\n\\n\\n\\nwhat does __init__ do, or _x_?"); await tick();
+  out.q = els["#chat-msgs-inner"].innerHTML.split('<div class="msg user"').pop();
+  out.answer = LSRender.md("what does __init__ do, or _x_?");
+""")
+    assert ('<div class="bubble md"><p>for i in range(3):<br>    print(i)</p><br><br>'
+            "<p>what does __init__ do, or _x_?</p></div>") in out["q"]
+    assert out["answer"] == "<p>what does <b>init</b> do, or <i>x</i>?</p>"      # (the AI's answers: as before)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_command_is_sent_without_the_quote_which_waits(tmp_path):
+    """Review: with a quote waiting, "/quiz 5" went as "> …\\n\\n/quiz 5": no longer a command (chatquiz.COMMAND and
+    chatactions.js look at the question's start), so no quiz. A command goes as typed and the quote stays."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?"); await tick();
+  words(2, "Bayes' theorem.", "done");
+  St.chatQuote("**Bayes' theorem**");
+  enter("/quiz 5"); await tick();
+  out.sent = sent; out.kept = [S.chat.quotes[r.chat.id] || null, !!els["#chat-quote"].innerHTML];
+""")
+    assert out["sent"][-1] == "/quiz 5"
+    assert out["kept"] == ["**Bayes' theorem**", True]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_the_size_watch_follows_the_page_drawn_again_and_ctrl_wheel_is_no_scroll(tmp_path):
+    """Review: back on a chat from another page, the chat is drawn by renderView: the size watch kept watching the old,
+    removed list, so a picture loading or the box growing no longer kept a following view at the bottom. And Ctrl with
+    the wheel (zoom) stopped following, though the view did not move."""
+    out = run(tmp_path, "globalThis.__watched = [];"
+              "globalThis.ResizeObserver = class { constructor(f) { this.f = f; } observe(x) { __watched.push(x.id || 'inner'); } disconnect() {} };"
+              + SCROLLER + """
+  box.nodeType = 1; els["#chat-msgs-inner"].nodeType = 1;          // (elements: what the watch takes)
+  const before = __watched.length;
+  St.go({ name: "home" }); St.go({ name: "chat", chatId: r.chat.id }); await tick(100);
+  out.rewatched = __watched.slice(before);
+  enter("What is on the quiz?"); await tick();
+  fire("wheel", { type: "wheel", deltaY: -120, ctrlKey: true, target: box });
+  words(2, "Bayes"); out.zoom = box.scrollTop === bottom();
+""")
+    assert "chat-msgs" in out["rewatched"] and "inner" in out["rewatched"]
+    assert out["zoom"] is True                                        # still following
