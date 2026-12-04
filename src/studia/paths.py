@@ -58,6 +58,16 @@ def _local_root() -> Path:
     return Path(local) if local else Path.home() / "AppData" / "Local"
 
 
+# The user's own %LOCALAPPDATA% as the process started. Under pytest the app never uses the data folder there: a
+# test run without the tests' conftest (a script elsewhere) would otherwise change the student's real data.
+_STARTED_IN = _local_root()
+
+
+def _refuse_real_data_in_tests() -> None:
+    if "pytest" in sys.modules and _local_root() == _STARTED_IN:
+        raise RuntimeError(f"A test reached the real data folder; run it inside tests/ or set {HOME_ENV}.")
+
+
 def _legacy_data() -> Path | None:
     """The data folder of an earlier name that still holds a library (the newest such name)."""
     root = _local_root()
@@ -83,6 +93,7 @@ def migrate_legacy_data() -> str:
     Returns "moved", "none", "skipped" or "failed: …"."""
     if _home_override() is not None:
         return "skipped"
+    _refuse_real_data_in_tests()
     new, old = _local_root() / APP_NAME, _legacy_data()
     if old is None or (new / "library.db").exists():
         return "none"
@@ -119,6 +130,7 @@ def app_dir() -> Path:
     override = _home_override()
     if override is not None:
         return _data_dir(override)
+    _refuse_real_data_in_tests()
     return _data_dir(_legacy_in_use() or _local_root() / APP_NAME)
 
 

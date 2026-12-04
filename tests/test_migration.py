@@ -24,6 +24,19 @@ def _real_mode(tmp_path, monkeypatch):
     paths._legacy_in_use.cache_clear()
 
 
+def test_a_test_never_reaches_the_real_data_folder(monkeypatch):
+    """Without STUDIA_HOME (a test file run outside tests/, so without the conftest) the app's folders would be the
+    student's own: under pytest that stops with an error before anything is read, made or moved."""
+    monkeypatch.delenv("STUDIA_HOME", raising=False)
+    paths._legacy_in_use.cache_clear()
+    with pytest.raises(RuntimeError, match="real data folder"):
+        paths.app_dir()
+    with pytest.raises(RuntimeError, match="real data folder"):
+        paths.db_path()
+    with pytest.raises(RuntimeError, match="real data folder"):
+        paths.migrate_legacy_data()
+
+
 def test_data_folder_is_moved_once(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     old = tmp_path / "local" / "LectureScribe"

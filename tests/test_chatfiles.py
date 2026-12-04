@@ -307,6 +307,20 @@ def test_photos_are_turned_upright_and_left_overs_are_cleaned(env, tmp_path):
     assert json.loads(next(chatfiles.folder(chat["id"]).iterdir()).joinpath("meta.json").read_text())["name"] == "a.txt"
 
 
+def test_only_the_library_next_to_the_uploads_tidies_them(env):
+    """At start the chat drops the uploads of chats that are gone, but only with the library in the same folder: a
+    copy or a script's library knows none of the student's chats and would take every upload."""
+    from studia import paths
+
+    gone = chatfiles.root() / "0123456789ab"
+    gone.mkdir(parents=True)
+    env.svc._clean_files()                                    # the fixture's library is tmp/lib.db, not this folder's
+    assert gone.exists()
+    env.mp.setattr(env.lib, "path", paths.db_path())
+    env.svc._clean_files()
+    assert not gone.exists()
+
+
 def test_pdfium_is_used_by_one_thread_at_a_time(tmp_path, monkeypatch):
     """PDFium isn't thread-safe: the viewer's pages (one thread per call), a chat, an upload and a study pack all go
     through one lock, and the same page drawn twice at once doesn't share its file."""
