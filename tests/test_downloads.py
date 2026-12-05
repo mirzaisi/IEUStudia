@@ -60,6 +60,12 @@ def _reference(path):
     return np.concatenate(chunks).astype(np.float32) * np.float32(1.0 / 32768.0)
 
 
+def _same(audio, ref):
+    """The same samples, to one step of the int16 they came from: on arm64 (a Mac) FFmpeg's resampler rounds a few
+    samples at a frame's edge the other way (a handful in a million, never more than 1/32768)."""
+    return len(audio) == len(ref) and float(np.max(np.abs(audio - ref), initial=0.0)) <= 1.0 / 32768.0
+
+
 @pytest.mark.parametrize("name,fmt", [("a.m4a", "mp4"), ("a.aac", "adts")])     # ADTS: no length in a header
 def test_decode_gives_the_same_samples_as_frame_by_frame(tmp_path, name, fmt):
     from studia.audio import decode_audio
@@ -67,7 +73,7 @@ def test_decode_gives_the_same_samples_as_frame_by_frame(tmp_path, name, fmt):
     path = _write(tmp_path / name, fmt)
     audio = decode_audio(path)
     assert audio.dtype == np.float32 and audio.flags.owndata
-    assert np.array_equal(audio, _reference(path))
+    assert _same(audio, _reference(path))
 
 
 def test_decode_only_the_start_of_a_long_recording(tmp_path):
@@ -75,7 +81,7 @@ def test_decode_only_the_start_of_a_long_recording(tmp_path):
 
     path = _write(tmp_path / "a.m4a", "mp4", seconds=40)
     start = decode_audio(path, max_s=7)                      # (a study plan listens to the start of a long video)
-    assert len(start) == 7 * SR and np.array_equal(start, _reference(path)[:7 * SR])
+    assert len(start) == 7 * SR and _same(start, _reference(path)[:7 * SR])
 
 
 def test_decode_goes_on_frame_by_frame_when_the_format_changes(tmp_path, monkeypatch):
@@ -101,7 +107,7 @@ def test_decode_goes_on_frame_by_frame_when_the_format_changes(tmp_path, monkeyp
     path = _write(tmp_path / "a.m4a", "mp4", seconds=20)
     monkeypatch.setattr(audio_mod.av, "AudioFifo", Fifo)
     out = audio_mod.decode_audio(path)
-    assert len(writes) == 40 and np.array_equal(out, _reference(path))
+    assert len(writes) == 40 and _same(out, _reference(path))
 
 
 @pytest.mark.parametrize("cut", [0, 16, 500])

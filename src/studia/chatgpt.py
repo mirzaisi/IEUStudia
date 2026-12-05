@@ -157,10 +157,10 @@ def _unprotect(data: bytes) -> bytes:
 
 
 def _passing(exc: BaseException) -> bool:
-    """A decryption failure that may pass (Linux: the keyring isn't there or is locked right now), not a file that
+    """A decryption failure that may pass (Linux, a Mac: the keyring isn't there or is locked right now), not a file that
     this account can't open any more."""
     return not WINDOWS and isinstance(exc, OSError) and not str(exc).startswith(
-        ("not a file IEUStudia encrypted", "the keyring's key doesn't open"))
+        ("not a file IEUStudia encrypted", "the keyring's key doesn't open", "the Keychain's key doesn't open"))
 
 
 _unsaved: dict[str, dict[str, Any]] = {}       # a renewed sign-in this PC couldn't save (a full disk), by profile folder

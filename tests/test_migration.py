@@ -3,6 +3,7 @@ name once, the stored paths follow them, and nothing is lost."""
 
 import json
 import os
+import sys
 
 import pytest
 
@@ -15,10 +16,16 @@ from studia.services import Services
 from studia.slides import Slide, load_index, save_index
 
 
+# The data folder of an earlier name: Windows and Linux had one, a Mac never did (paths._legacy_data).
+earlier_names = pytest.mark.skipif(sys.platform == "darwin", reason="no Studia or LectureScribe ever ran on a Mac")
+
+
 def _real_mode(tmp_path, monkeypatch):
     monkeypatch.delenv("STUDIA_HOME", raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "local"))     # Linux
+    if sys.platform == "darwin":                                       # a Mac: ~/Library/Application Support
+        monkeypatch.setattr(paths, "_local_root", lambda: tmp_path / "local")
     monkeypatch.setattr(paths, "documents_dir", lambda: tmp_path / "docs")
     monkeypatch.setattr(accounts, "documents_dir", lambda: tmp_path / "docs")
     paths._legacy_in_use.cache_clear()
@@ -37,6 +44,7 @@ def test_a_test_never_reaches_the_real_data_folder(monkeypatch):
         paths.migrate_legacy_data()
 
 
+@earlier_names
 def test_data_folder_is_moved_once(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     old = tmp_path / "local" / "LectureScribe"
@@ -51,6 +59,7 @@ def test_data_folder_is_moved_once(tmp_path, monkeypatch):
     assert paths.migrate_legacy_data() == "none"
 
 
+@earlier_names
 def test_studia_data_folder_wins_over_an_older_one(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     studia, lecturescribe = tmp_path / "local" / "Studia", tmp_path / "local" / "LectureScribe"
@@ -65,6 +74,7 @@ def test_studia_data_folder_wins_over_an_older_one(tmp_path, monkeypatch):
     assert not studia.exists() and lecturescribe.exists() and paths.app_dir() == new
 
 
+@earlier_names
 def test_data_folder_merges_into_a_new_folder_without_library(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     old, new = tmp_path / "local" / "Studia", tmp_path / "local" / "IEUStudia"
@@ -81,6 +91,7 @@ def test_data_folder_merges_into_a_new_folder_without_library(tmp_path, monkeypa
     assert (new / "logs" / "studia.log").read_text() == "new" and (old / "logs" / "studia.log").exists()
 
 
+@earlier_names
 def test_a_new_data_folder_with_only_empty_folders_is_replaced(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     old, new = tmp_path / "local" / "Studia", tmp_path / "local" / "IEUStudia"
@@ -91,6 +102,7 @@ def test_a_new_data_folder_with_only_empty_folders_is_replaced(tmp_path, monkeyp
     assert (new / "library.db").exists() and not old.exists()
 
 
+@earlier_names
 def test_a_merge_that_fails_keeps_the_old_folder_and_is_tried_again(tmp_path, monkeypatch):
     _real_mode(tmp_path, monkeypatch)
     old, new = tmp_path / "local" / "Studia", tmp_path / "local" / "IEUStudia"
@@ -119,6 +131,8 @@ def test_a_merge_that_fails_keeps_the_old_folder_and_is_tried_again(tmp_path, mo
 def test_data_folder_is_not_touched_with_studia_home(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "local"))     # Linux
+    if sys.platform == "darwin":
+        monkeypatch.setattr(paths, "_local_root", lambda: tmp_path / "local")
     (tmp_path / "local" / "Studia").mkdir(parents=True)
     (tmp_path / "local" / "Studia" / "library.db").write_text("db")
     assert paths.migrate_legacy_data() == "skipped"

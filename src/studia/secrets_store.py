@@ -1,8 +1,8 @@
 """Credentials + session cookies, encrypted for the current Windows user with DPAPI.
 
 Only this Windows account on this PC can decrypt ``secrets.bin``; nothing is ever logged. On Linux the file is
-encrypted with a key kept in the desktop's keyring instead (see :mod:`linux_secrets`); without a keyring nothing is
-stored, never in plain text.
+encrypted with a key kept in the desktop's keyring instead (see :mod:`linux_secrets`), on a Mac with one kept in the
+login Keychain (:mod:`mac_secrets`); without either nothing is stored, never in plain text.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from .paths import secrets_path
 
 log = logging.getLogger("studia")
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 _lock = threading.Lock()
 _ENTROPY = b"LectureScribe/secrets/v1"
 CRYPTPROTECT_UI_FORBIDDEN = 0x1
@@ -52,6 +53,10 @@ def _crypt(data: bytes, protect: bool) -> bytes:
 
 
 def protect(data: bytes) -> bytes:
+    if MAC:
+        from .mac_secrets import protect as mac_protect
+
+        return mac_protect(data)
     if not WINDOWS:
         from .linux_secrets import protect as linux_protect
 
@@ -60,6 +65,10 @@ def protect(data: bytes) -> bytes:
 
 
 def unprotect(data: bytes) -> bytes:
+    if MAC:
+        from .mac_secrets import unprotect as mac_unprotect
+
+        return mac_unprotect(data)
     if not WINDOWS:
         from .linux_secrets import unprotect as linux_unprotect
 

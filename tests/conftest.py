@@ -1,3 +1,4 @@
+import functools
 import os
 import sys
 
@@ -46,6 +47,10 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
 
         monkeypatch.setattr(linux_secrets, "_key", lambda: b"k" * 32)
         monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)     # the lock and instance files: in the test's folder
+    if sys.platform == "darwin":                 # a Mac: the same, never the login Keychain (it would make an item)
+        from studia import mac_secrets
+
+        monkeypatch.setattr(mac_secrets, "_key", _fixed_key)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
     monkeypatch.setattr(net, "use_windows_certificates", lambda: None)
     windows = sys.platform == "win32"            # (as the test starts: some tests play Windows on Linux)
@@ -62,6 +67,12 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
 
 
 GUARD_KEY = r"Software\IEUStudiaTests\Guard"
+
+
+@functools.lru_cache(maxsize=1)
+def _fixed_key() -> bytes:
+    """The tests' Keychain key on a Mac (cached like the real one, so ``_key.cache_clear()`` still works)."""
+    return b"k" * 32
 
 
 def _forget_guard_key() -> None:

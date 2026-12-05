@@ -51,6 +51,8 @@ def _home_override() -> Path | None:
 
 
 def _local_root() -> Path:
+    if sys.platform == "darwin":                 # a Mac: ~/Library/Application Support, where apps keep their data
+        return Path.home() / "Library" / "Application Support"
     if sys.platform != "win32":                  # Linux: ~/.local/share (XDG_DATA_HOME)
         data = os.environ.get("XDG_DATA_HOME", "").strip()
         return Path(data) if data else Path.home() / ".local" / "share"
@@ -69,7 +71,10 @@ def _refuse_real_data_in_tests() -> None:
 
 
 def _legacy_data() -> Path | None:
-    """The data folder of an earlier name that still holds a library (the newest such name)."""
+    """The data folder of an earlier name that still holds a library (the newest such name). None on a Mac: no
+    version was ever called Studia or LectureScribe there, so such a folder in Application Support is another app's."""
+    if sys.platform == "darwin":
+        return None
     root = _local_root()
     return next((root / name for name in LEGACY_NAMES if (root / name / "library.db").exists()), None)
 

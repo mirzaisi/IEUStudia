@@ -235,7 +235,7 @@ def test_start_with_windows_registry(monkeypatch):
             pass
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="XDG autostart")
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="XDG autostart")
 def test_start_at_login_on_linux(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     entry = tmp_path / "config" / "autostart" / "ieustudia-helper.desktop"

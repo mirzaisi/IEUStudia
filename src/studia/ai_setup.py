@@ -833,6 +833,8 @@ def unpack_codex(data: bytes, target: str, dest: Path) -> None:
 
 
 def _install_codex(emit: Emit, cancel: Optional[threading.Event] = None) -> None:
+    if sys.platform == "darwin":
+        raise Plain(t("On a Mac, install the Codex CLI yourself (npm install -g @openai/codex), then check again."))
     if sys.platform != "win32":
         raise Plain(t("On Linux, install the Codex CLI yourself (npm install -g @openai/codex), then check again."))
     cancel = cancel or threading.Event()

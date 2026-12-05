@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IEUStudia</title>
   <script>
-    // the window runs on Linux (Qt WebEngine) rather than Windows (WebView2): some texts differ
-    window.LS_LINUX = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+    // the window runs on a Mac (WebKit) or Linux (Qt WebEngine) rather than Windows (WebView2): some texts differ.
+    // A Mac takes Linux's texts (nothing about Windows) except where it says its own (LS_MAC)
+    window.LS_MAC = /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
+    window.LS_LINUX = window.LS_MAC || (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent));
     // apply the theme before first paint (no white flash in dark mode), and the language the app last used (on the
     // very first start, the browser's, which follows Windows), so the start-up line is in it
     (function () {

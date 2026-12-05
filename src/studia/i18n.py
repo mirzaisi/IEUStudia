@@ -40,9 +40,30 @@ _lock = threading.Lock()
 
 
 # ------------------------------------------------------------------ which language
+def _mac_language() -> str:
+    """The Mac's first preferred language ("tr-TR", "en-GB"), lowercase; "" if unknown. An app opened from the Finder
+    gets no LANG, so the setting is read where System Settings keeps it."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True,
+                             timeout=5).stdout
+    except Exception:                            # (any failure: the language comes from elsewhere)
+        return ""
+    for part in out.replace("(", ",").replace(")", ",").split(","):
+        part = part.strip().strip('"').strip()
+        if part:
+            return part.lower()
+    return ""
+
+
 def windows_language() -> str:
     """The language Windows shows its own menus in (the display language, not the regional format): "tr" for
     Turkish, otherwise "en"."""
+    if sys.platform == "darwin":                 # a Mac: the first of System Settings' preferred languages
+        first = _mac_language()
+        if first:
+            return "tr" if first.startswith("tr") else "en"
     if sys.platform != "win32":                  # Linux: the desktop's language (LANGUAGE, LC_ALL, LC_MESSAGES, LANG)
         for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
             value = os.environ.get(var, "")
