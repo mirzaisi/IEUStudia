@@ -204,6 +204,34 @@ What is different from Windows:
 
 Linux support is looked after by the community: the Linux tests run in CI but don't block a change.
 
+### On a Mac
+
+IEUStudia is being brought to macOS step by step. Until there is a `.dmg`, you can try it from its source on a Mac with
+Apple silicon or Intel. You need [uv](https://docs.astral.sh/uv/) (`brew install uv`), and then
+
+```bash
+git clone https://github.com/mirzaisi/IEUStudia.git
+cd IEUStudia
+uv sync
+uv run studia-gui              # the app; `uv run studia --help` lists the command-line version
+```
+
+What works and what doesn't yet:
+
+- **The window** is the Mac's own WebKit (through pywebview's Cocoa backend, installed by `uv sync`).
+- **Your EkoID password** is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access),
+  instead of Windows DPAPI.
+- **Transcribing** runs on the processor (there's no NVIDIA graphics card on a Mac); which speech model suits Apple
+  silicon best is still being measured.
+- **Saving notes as PDF** needs Chrome or Edge to be found on a Mac; that comes in a later step.
+- **Background checks** run without an icon in the menu bar, their notifications come from macOS, and *Start at login*
+  isn't available yet.
+- **Data** is in `~/Library/Application Support/IEUStudia`, transcripts and notes in `~/Documents/IEUStudia`.
+- **Updates**: `git pull` and `uv sync`.
+
+Mac support is looked after by the community: the macOS tests run in CI but don't block a change. If something
+doesn't work on your Mac, please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
+
 ## AI features
 
 AI is optional. Transcripts, heads-ups, search and everything else work without it. There are five choices:
@@ -303,7 +331,8 @@ Claude needs Claude Pro or Max (Claude Code isn't part of the free plan). Everyt
 any subscription, and the offline model, which runs on your PC, is free.
 
 **Does it work on a Mac or on Linux?**
-On Linux, yes, from the source: see [On Linux](#on-linux). Not on a Mac yet.
+On Linux, yes, from the source: see [On Linux](#on-linux). On a Mac it can be tried from the source while it is
+being brought over: see [On a Mac](#on-a-mac).
 
 **Something stopped working after IEULearn changed.**
 That can happen. Please [open an issue](https://github.com/mirzaisi/IEUStudia/issues) and describe what you were

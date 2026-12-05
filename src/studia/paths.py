@@ -51,6 +51,8 @@ def _home_override() -> Path | None:
 
 
 def _local_root() -> Path:
+    if sys.platform == "darwin":                 # a Mac: ~/Library/Application Support, where apps keep their data
+        return Path.home() / "Library" / "Application Support"
     if sys.platform != "win32":                  # Linux: ~/.local/share (XDG_DATA_HOME)
         data = os.environ.get("XDG_DATA_HOME", "").strip()
         return Path(data) if data else Path.home() / ".local" / "share"
