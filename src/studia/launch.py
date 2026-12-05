@@ -81,7 +81,7 @@ def startup_enabled() -> bool:
     """Does Windows start the tray helper at sign-in: the Run entry is there and Windows' own switch for it is on."""
     global _told_off
     if sys.platform != "win32":
-        from .linuxutil import startup_enabled
+        from .osutil import startup_enabled
 
         return startup_enabled()
     import winreg
@@ -105,7 +105,7 @@ def set_startup(on: bool) -> bool:
     now as asked; Windows or an antivirus may refuse the change (an unknown program starting by itself is what they
     watch for): that is logged and False, never an error that would stop the setup."""
     if sys.platform != "win32":
-        from .linuxutil import set_startup as linux_startup
+        from .osutil import set_startup as linux_startup
 
         try:
             linux_startup(on, app_command("--agent", "--at-login"))

@@ -7,6 +7,7 @@ with limits) and recommendations (speech model, whether the GPU is used, which o
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import ctypes.wintypes as wt
 import functools
@@ -31,6 +32,7 @@ MIN_CUDA_DRIVER = 527.0           # CUDA 12 on Windows
 WEBVIEW2_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 GB = 1024 ** 3
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 # no window, and a normal program's priority while the app transcribes below normal (see winutil._NORMAL)
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "NORMAL_PRIORITY_CLASS", 0)
 
@@ -54,8 +56,42 @@ def _meminfo() -> dict[str, float]:
     return out
 
 
+def _sysctl(name: str) -> str:
+    """A Mac's ``sysctl -n`` value ("" if unknown)."""
+    try:
+        return subprocess.run(["sysctl", "-n", name], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _mac_memory() -> tuple[float, float]:
+    """A Mac's (total, available) memory in GB: available is what ``vm_stat`` counts free, inactive or purgeable
+    (what Activity Monitor would hand to a new program), and the file cache macOS gives back when asked."""
+    try:
+        total = int(_sysctl("hw.memsize") or 0) / GB
+    except ValueError:
+        total = 0.0
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return total, 0.0
+    page, pages = 4096, {}
+    for line in out.splitlines():
+        if "page size of" in line:
+            with contextlib.suppress(ValueError, IndexError):
+                page = int(line.split("page size of")[1].split()[0])
+            continue
+        key, _, val = line.partition(":")
+        with contextlib.suppress(ValueError):
+            pages[key.strip()] = int(val.strip().rstrip("."))
+    free = sum(pages.get(k, 0) for k in ("Pages free", "Pages inactive", "Pages purgeable", "File-backed pages"))
+    return total, min(total, free * page / GB) if total else free * page / GB
+
+
 def memory_gb() -> tuple[float, float]:
     """(total, available) physical memory in GB that Windows can use."""
+    if MAC:
+        return _mac_memory()
     if not WINDOWS:
         m = _meminfo()
         return m.get("MemTotal", 0.0), m.get("MemAvailable", 0.0)
@@ -104,7 +140,21 @@ def _reg(root: int, path: str, name: str) -> str:
     return ""
 
 
+def _mac_cpu() -> dict[str, Any]:
+    """A Mac's processor. Apple silicon has no AVX (an x86 instruction set): the speech engine runs on its own vector
+    instructions (NEON) there, so the checks count it as having what AVX and AVX2 stand for on a PC. An Intel Mac
+    says which it has."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    name = _sysctl("machdep.cpu.brand_string") or platform.processor()
+    flags = set() if arm else set((_sysctl("machdep.cpu.features") + " " + _sysctl("machdep.cpu.leaf7_features")).lower()
+                                  .replace("avx1.0", "avx").split())
+    return {"name": " ".join(name.split()), "cores": os.cpu_count() or 1, "avx": arm or "avx" in flags,
+            "avx2": arm or "avx2" in flags, "arch": platform.machine()}
+
+
 def cpu_info() -> dict[str, Any]:
+    if MAC:
+        return _mac_cpu()
     if not WINDOWS:
         name, flags = "", set()
         try:
@@ -140,7 +190,15 @@ def linux_info() -> dict[str, Any]:
             "x64": platform.machine().upper() in ("AMD64", "X86_64", "ARM64", "AARCH64") and sys.maxsize > 2 ** 32}
 
 
+def mac_info() -> dict[str, Any]:
+    """The Mac counterpart of :func:`windows_info` (``linux`` too: what isn't Windows is checked the same way)."""
+    return {"name": "macOS", "build": 0, "version": platform.mac_ver()[0], "edition": "", "linux": True, "mac": True,
+            "x64": platform.machine().upper() in ("X86_64", "ARM64") and sys.maxsize > 2 ** 32}
+
+
 def windows_info() -> dict[str, Any]:
+    if MAC:
+        return mac_info()
     if not WINDOWS:
         return linux_info()
     v = sys.getwindowsversion()
@@ -422,7 +480,9 @@ def _summary(facts: dict[str, Any], cuda: bool) -> list[dict[str, str]]:
     cpu_value = (t("{name} · {n} threads", name=cpu["name"], n=cpu["cores"]) if cpu.get("avx2") else
                  t("{name} · {n} threads · older type, slower", name=cpu["name"], n=cpu["cores"]) if cpu.get("avx") else
                  t("{name} · {n} threads · can't transcribe (no AVX)", name=cpu["name"], n=cpu["cores"]))
-    system = ({"label": t("System"), "value": t("{name} · Linux {version}", name=w["name"], version=w.get("version") or ""),
+    system = ({"label": t("System"), "value": t("macOS {version}", version=w.get("version") or ""),
+               "ok": "yes" if w.get("x64") else "no"} if w.get("mac") else
+              {"label": t("System"), "value": t("{name} · Linux {version}", name=w["name"], version=w.get("version") or ""),
                "ok": "yes" if w.get("x64") else "no"} if w.get("linux") else
               {"label": "Windows", "value": t("{name} {version} (build {build})", name=w["name"],
                                               version=w.get("version") or "", build=w["build"]).replace("  ", " "),

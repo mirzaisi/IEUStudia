@@ -10,11 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30          # a run that hangs fails in minutes, not after GitHub's 6 hours (tests take up to ~18)
-    # Linux support is looked after separately: a red Linux run shows, but never blocks a change
-    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    # Linux and macOS support are looked after separately: a red run there shows, but never blocks a change
+    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6

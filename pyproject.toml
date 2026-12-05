@@ -16,7 +16,7 @@ dependencies = [
     # Linux: the window (Qt WebEngine instead of WebView2) and the keyring that keeps the sign-in (instead of DPAPI)
     "pywebview[qt]>=5.3; sys_platform == 'linux'",
     "secretstorage>=3.3; sys_platform == 'linux'",
-    "cryptography>=42; sys_platform == 'linux'",
+    "cryptography>=42; sys_platform != 'win32'",     # (a Mac's key is in its Keychain: mac_secrets)
 ]
 
 [project.urls]

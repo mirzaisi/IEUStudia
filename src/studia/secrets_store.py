@@ -52,6 +52,10 @@ def _crypt(data: bytes, protect: bool) -> bytes:
 
 
 def protect(data: bytes) -> bytes:
+    if sys.platform == "darwin":
+        from .mac_secrets import protect as mac_protect
+
+        return mac_protect(data)
     if not WINDOWS:
         from .linux_secrets import protect as linux_protect
 
@@ -60,6 +64,10 @@ def protect(data: bytes) -> bytes:
 
 
 def unprotect(data: bytes) -> bytes:
+    if sys.platform == "darwin":
+        from .mac_secrets import unprotect as mac_unprotect
+
+        return mac_unprotect(data)
     if not WINDOWS:
         from .linux_secrets import unprotect as linux_unprotect
 

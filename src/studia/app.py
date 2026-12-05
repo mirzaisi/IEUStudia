@@ -24,6 +24,7 @@ from .osutil import acquire_single_instance, focus_window, set_app_id
 
 ASSETS = Path(__file__).parent / "assets"
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 WEB = Path(__file__).parent / "web"
 HANG_AFTER_S = 45
 log = logging.getLogger("studia")
@@ -276,6 +277,7 @@ def _selftest(out: str) -> int:
     report: dict[str, Any] = {"version": __version__, "frozen": bool(getattr(sys, "frozen", False)), "ok": True,
                               "modules": {}, "files": {}}
     gui = ("webview.platforms.winforms", "studia.tray", "studia.splash") if WINDOWS else \
+        ("webview.platforms.cocoa", "studia.macutil", "studia.mac_secrets") if MAC else \
         ("webview.platforms.qt", "studia.linuxutil", "studia.linux_secrets")
     for mod in ("numpy", "requests", "av", "ctranslate2", "faster_whisper", "onnxruntime", "tokenizers", "pypdfium2",
                 "yt_dlp", "truststore", "threadpoolctl", "webview", "studia.services", "studia.agent", "studia.local_llm",
@@ -839,9 +841,11 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
     if WINDOWS:
         _answer_permissions(webview)             # WebView2's permission questions: answered by IEUStudia itself
     # Qt's developer tools stop pywebview's first call into the page from returning: debug logs only on Linux
+    # (a Mac's window is WebKit through Cocoa; its icon is the app's, so none is given)
     try:
-        webview.start(gui="edgechromium" if WINDOWS else "qt", debug=debug and WINDOWS, private_mode=False,
-                      storage_path=str(app_dir() / "webview"), icon=None if WINDOWS else str(ASSETS / "icon.png"))
+        webview.start(gui="edgechromium" if WINDOWS else "cocoa" if MAC else "qt", debug=debug and WINDOWS,
+                      private_mode=False, storage_path=str(app_dir() / "webview"),
+                      icon=None if WINDOWS or MAC else str(ASSETS / "icon.png"))
     finally:
         if blank is not None:
             blank.remove()
