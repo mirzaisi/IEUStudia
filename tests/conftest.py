@@ -48,7 +48,8 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
         monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)     # the lock and instance files: in the test's folder
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
     monkeypatch.setattr(net, "use_windows_certificates", lambda: None)
-    if sys.platform == "win32":                  # start at login: a test key, never the PC's own Run entry
+    windows = sys.platform == "win32"            # (as the test starts: some tests play Windows on Linux)
+    if windows:                                  # start at login: a test key, never the PC's own Run entry
         from studia import launch
 
         monkeypatch.setattr(launch, "RUN_KEY", GUARD_KEY + r"\Run")
@@ -56,7 +57,7 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     paths.set_profile_dir("")
     yield tmp_path / "home"
     paths.set_profile_dir("")
-    if sys.platform == "win32":
+    if windows:
         _forget_guard_key()
 
 
