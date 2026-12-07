@@ -46,6 +46,25 @@ def _switch(winreg, first_byte):
         winreg.SetValueEx(k, launch.RUN_VALUE, 0, winreg.REG_BINARY, bytes([first_byte]) + bytes(11))
 
 
+def test_a_test_without_its_own_key_never_reaches_the_pcs_run_entry():
+    """Every test's start at login goes to a test key (conftest), so a test that forgets to move it (one written for
+    another system, say) can't leave the PC starting the test's Python at sign-in."""
+    import winreg
+
+    real = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    assert launch.RUN_KEY.startswith(BASE) and launch.APPROVED_KEY.startswith(BASE)
+
+    def stamp():
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, real) as k:
+            return winreg.QueryInfoKey(k)[2]
+
+    before = stamp()
+    assert launch.set_startup(True) is True and launch.startup_enabled()
+    assert stamp() == before
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, launch.RUN_KEY) as k:
+        assert winreg.QueryValueEx(k, launch.RUN_VALUE)[0]
+
+
 def test_windows_own_startup_apps_switch_is_read_and_turned_on_again_when_asked(keys):
     winreg = keys
     assert launch.set_startup(True) is True and launch.startup_enabled()

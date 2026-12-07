@@ -231,10 +231,16 @@ def test_course_counts_follow_your_section_and_heads_ups_from_others_are_labelle
     assert "other_section" not in alerts["items"][0]                               # the cached original is untouched
 
 
-def test_quiet_sync_and_new_recordings_of_your_section(isolated_home):
+def test_quiet_sync_and_new_recordings_of_your_section(isolated_home, monkeypatch):
     from studia.api import Api
+    from studia.ieulearn import IEULearn, NeedLogin
     from studia.services import Services
 
+    def signed_out(self):                                             # as IEULearn answers without a session
+        raise NeedLogin("Sign in")                                    # (not the real site: down for maintenance
+                                                                      # now and then, and then this failed)
+    monkeypatch.setattr(IEULearn, "dashboard", signed_out)
+    monkeypatch.setattr(IEULearn, "is_logged_in", lambda self: False)
     api = Api(Services())
     events = []
     api._push = events.append

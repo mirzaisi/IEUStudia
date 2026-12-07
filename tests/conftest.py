@@ -48,9 +48,38 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
         monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)     # the lock and instance files: in the test's folder
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
     monkeypatch.setattr(net, "use_windows_certificates", lambda: None)
+    windows = sys.platform == "win32"            # (as the test starts: some tests play Windows on Linux)
+    if windows:                                  # start at login: a test key, never the PC's own Run entry
+        from studia import launch
+
+        monkeypatch.setattr(launch, "RUN_KEY", GUARD_KEY + r"\Run")
+        monkeypatch.setattr(launch, "APPROVED_KEY", GUARD_KEY + r"\StartupApproved\Run")
     paths.set_profile_dir("")
     yield tmp_path / "home"
     paths.set_profile_dir("")
+    if windows:
+        _forget_guard_key()
+
+
+GUARD_KEY = r"Software\IEUStudiaTests\Guard"
+
+
+def _forget_guard_key() -> None:
+    """What a test left in the test key goes with it (the next test starts with start at login off)."""
+    import winreg
+
+    from studia import launch
+
+    for sub in (r"\StartupApproved\Run", r"\Run", r"\StartupApproved", ""):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, GUARD_KEY + sub, 0, winreg.KEY_ALL_ACCESS) as k:
+                winreg.DeleteValue(k, launch.RUN_VALUE)
+        except OSError:
+            pass
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, GUARD_KEY + sub)
+        except OSError:
+            pass
 
 
 @pytest.fixture(autouse=True)
