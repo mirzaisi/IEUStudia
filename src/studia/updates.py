@@ -5,11 +5,12 @@ release's SHA256SUMS.txt and run once the window has closed; it installs over th
 Downloaded by the app rather than a browser, the installer carries no "came from the internet" mark, so Windows
 doesn't stop it with a SmartScreen warning. The checksum is what makes sure it is the file that was released.
 
-With that daily look (and only while it is on) comes the one count IEUStudia takes part in, approved by its maker:
-an installed copy downloads the tiny active.txt of its own version's release at most once a calendar day (count_in),
-and only once the student has seen the notice that says so (the setup's first step), so GitHub's download counter of
+The anonymous counts (usage.py, with "Count me in, anonymously" in Settings → About) include this version's tiny
+active.txt: an installed copy downloads it from its own version's release at most once a calendar day (count_in),
+only once the student has seen the notice that says so (the setup's first step), so GitHub's download counter of
 that file shows how many copies of each version are in use (scripts/usage.py prints it). Nothing else goes with it:
-no ID, no cookie, nothing about the student."""
+no ID, no cookie, no login, nothing about the student. The counts' own release ("counts") is a prerelease, which is
+never the latest one (_latest passes over it all the same)."""
 
 from __future__ import annotations
 
@@ -154,6 +155,8 @@ def _latest(s: Any) -> dict[str, Any]:
         d = r.json() if r.status_code == 200 else None
     except ValueError:                                  # a Wi-Fi sign-in page or a network filter, not GitHub
         d = None
+    if isinstance(d, dict) and d.get("prerelease"):     # (GitHub never says one is the latest: the counts' "counts")
+        d = None
     if isinstance(d, dict) and d.get("tag_name"):
         tag = str(d.get("tag_name") or "")
         assets: Optional[dict[str, str]] = {str(a.get("name")): str(a.get("browser_download_url"))
@@ -165,6 +168,8 @@ def _latest(s: Any) -> dict[str, Any]:
         api = r.status_code if isinstance(d, dict) or r.status_code in (404, 410) else 0
         r = s.get(f"{RELEASES}/latest", timeout=(10, 20), allow_redirects=False)
         m = re.search(r"/releases/tag/([^/?#]+)", r.headers.get("Location") or "")
+        if m and m.group(1) in ("counts", "usage"):    # (the counts' files, never a version; "usage": the page's branch)
+            m = None
         if not m:
             if api and r.status_code in (200, 404, 410):
                 # GitHub answered both, but neither says the newest release: its pages (or the project's place) moved
@@ -234,10 +239,27 @@ class _NoCookies(http.cookiejar.CookiePolicy):
         return False
 
 
+class _NoLogin:
+    """The count's "auth": none. Set, it keeps requests from adding a GitHub login it finds in a .netrc/_netrc file on
+    the PC (an Authorization header ties a download to a person); any Authorization header is dropped."""
+
+    def __call__(self, r: Any) -> Any:
+        r.headers.pop("Authorization", None)
+        return r
+
+
 def _count_session() -> Any:
-    """For the count: IEUStudia's name and version (also in the file's address) and nothing else."""
+    """For the count: IEUStudia's name and version (also in the file's address) and nothing else: no cookie and no
+    login, also after GitHub's redirect to its file host (requests looks in .netrc again there). The PC's proxy
+    settings still apply."""
     s = _session()
     s.cookies.set_policy(_NoCookies())
+    s.auth = _NoLogin()
+
+    def rebuild_auth(prepared: Any, response: Any) -> None:
+        prepared.headers.pop("Authorization", None)
+
+    s.rebuild_auth = rebuild_auth
     return s
 
 
@@ -248,20 +270,30 @@ def _today() -> str:
 
 
 def count_in(session: Any = None) -> bool:
-    """The anonymous count of copies in use: at most once a calendar day, with the update check and only while it is
-    on (the app's loop and the background helper call it then), and only once the student has seen the notice that
-    says so (the setup's first step: appconfig's terms_accepted), this version's tiny active.txt is downloaded from
+    """The anonymous count of copies in use: at most once a calendar day, with the other counts (usage.count, which
+    the app's loop and the background helper call) and only while "Count me in, anonymously" is on, and only once the
+    student has seen the notice that says so (the setup's first step: appconfig's terms_accepted), this version's tiny
+    active.txt is downloaded from
     its GitHub release, so the file's download counter there says how many copies of each version are in use. No ID,
     no cookie, nothing about the student. Noted before it goes, so that a failure (offline, or a 404 from an older
     release without the file) waits for the next day in silence: never retried, never in a loop; a note that can't
     be kept (update.json read-only) sends nothing, or every look would count. True if it asked."""
     from . import appconfig
 
-    if not appconfig.load().terms_accepted:
+    cfg = appconfig.load()
+    if not cfg.terms_accepted or not cfg.usage_counts:
         return False
+    import datetime as dt
+
+    from .usage import AHEAD_DAYS, again
+
     with _lock:
         st, today = _load(), _today()
-        if st.get("counted_on") == today:            # (another day noted, a clock set back too: counted again)
+        try:
+            ahead = (dt.date.fromisoformat(today) + dt.timedelta(days=AHEAD_DAYS)).isoformat()
+        except ValueError:
+            ahead = today
+        if not again(today, st.get("counted_on"), ahead):   # (only a later day: a clock set back doesn't count again)
             return False
         st["counted_on"] = today
         st.pop("counted_at", None)

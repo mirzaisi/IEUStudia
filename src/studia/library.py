@@ -1139,6 +1139,20 @@ class Library:
             self.index.chat(chat_id)
             self.db.commit()
 
+    def chat_usages(self) -> list[dict[str, Any]]:
+        """Every chat answer's usage (aiuse.chat_total adds them up: Settings → AI → Advanced)."""
+        with self._lock:
+            rows = self.db.execute("SELECT usage FROM chat_messages WHERE role='assistant'").fetchall()
+        out = []
+        for r in rows:
+            try:
+                u = json.loads(r[0] or "{}")
+            except ValueError:
+                continue
+            if isinstance(u, dict):
+                out.append({"usage": u})
+        return out
+
     def update_chat_message(self, chat_id: str, seq: int, text: str, status: str,
                             usage: Optional[dict[str, Any]] = None) -> None:
         with self._lock:

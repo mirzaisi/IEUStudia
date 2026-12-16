@@ -368,7 +368,7 @@ def test_the_sign_in_says_each_step_what_it_noticed_and_offers_the_less_common_w
     # the actions
     assert 'id="gpt-paste"' in out["pasteDialog"] and 'data-act="ai-login-paste-go"' in out["pasteDialog"]
     assert out["pasteRefused"] == {"err": "Not the address.", "open": True, "disabled": False}
-    assert "whichever comes back first" in out["pasteDialog"] and "failed" not in out["pasteDialog"]
+    assert "keeps waiting for your browser too" in out["pasteDialog"] and "failed" not in out["pasteDialog"]
     # IEUStudia can't listen on this PC: nothing waits for the browser, so the dialog doesn't say it does
     assert 'id="gpt-paste"' in out["pasteListen"] and "keeps waiting for your browser" not in out["pasteListen"]
     assert out["pasteAfterDone"] == {"open": False, "toasts": [["Signed in with ChatGPT.", "success"]]}

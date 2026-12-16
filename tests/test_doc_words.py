@@ -56,14 +56,14 @@ def test_the_words_are_english_outside_a_document_and_turkish_in_a_turkish_one()
 def test_a_turkish_study_pack_has_its_cover_contents_boxes_and_figures_in_turkish():
     body, meta = _pack("Turkish")
     assert meta["span"] == "4–6. haftalar" and meta["date"] == "12 Kas 2026"
-    assert '<div class="sp-kicker">EEE 215 · Konu anlatımı</div>' in body
+    assert '<div class="sp-kicker">EEE 215 · Çalışma notu, tam</div>' in body
     assert "4–6. haftalar · IEUStudia ile 12 Kas 2026 tarihinde hazırlandı" in body
     assert "Dosyalar: Hafta4.pdf" in body and "Dersler: 14 Eki" in body and "yapay zeka yazdı" in body
     assert "<h2>İçindekiler</h2>" in body
     assert "<b>Tanım</b> · Direnç" in body
     assert "<b>Örnek 4</b> · Gerilim bölücü" in body            # the AI's "Örnek 4" isn't said twice
     assert "<b>Not</b>" in body and "<b>Şekil 1.1.</b>" in body and 'alt="Ders slaytı"' in body
-    for english in ("Contents", "Study pack", "Definition", "Example", "Figure", "made with", "Lectures:"):
+    for english in ("Contents", "Study pack", "Study guide", "Definition", "Example", "Figure", "made with", "Lectures:"):
         assert english not in body
     page = studypack.document_html(body, "T", None, meta["language"])
     assert '<html lang="tr">' in page
@@ -72,7 +72,7 @@ def test_a_turkish_study_pack_has_its_cover_contents_boxes_and_figures_in_turkis
 def test_an_english_study_pack_reads_as_before():
     body, meta = _pack("English")
     assert meta["span"] == "Weeks 4–6" and meta["date"] == "12 Nov 2026"
-    assert "EEE 215 · Study pack" in body and "Weeks 4–6 · made with IEUStudia on 12 Nov 2026" in body
+    assert "EEE 215 · Study guide, full" in body and "Weeks 4–6 · made with IEUStudia on 12 Nov 2026" in body
     assert "Files: Hafta4.pdf" in body and "Lectures: 14 Oct" in body and "<h2>Contents</h2>" in body
     assert "<b>Definition</b> · Direnç" in body and "<b>Figure 1.1.</b>" in body and "<b>Note</b>" in body
     assert '<html lang="en">' in studypack.document_html(body, "T")
@@ -123,7 +123,7 @@ def _quiz(language):
 
 def test_a_turkish_practice_quiz_has_its_cover_and_headings_in_turkish():
     body = quizzes.document_body(_quiz("Turkish"))
-    assert "MATH 250 · Deneme sınavı" in body and "3. hafta konularından 2 soru" in body
+    assert "MATH 250 · Quiz" in body and "3. hafta konularından 2 soru" in body
     assert "IEUStudia ile 5 Kas 2026 tarihinde hazırlandı" in body
     assert "Kâğıt üzerinde çöz; cevap anahtarı son sayfalarda." in body and "Tarih:" in body and "Puan:" in body
     assert "Dışarıda kalanlar: yazıya dökülmemiş dersler: 2026-10-21" in body

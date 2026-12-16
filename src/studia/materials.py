@@ -197,9 +197,128 @@ def allow_students(lib: Any, resource_id: str, on: bool = True) -> None:
     lib.set_meta("students-ok-at", str(time.time()))          # (a chat's material is made again: chat._signature)
 
 
+# A course file whose name or title says it holds grades, scores, results or a list of students ("Lab Grades
+# 22.10.26.pdf", "Vize Sonuçları", "Yoklama") is kept away from the AI by its name too, also before it is on this PC:
+# no tool picks it on its own (a chat's course files, Make, study guides, cheatsheets, quizzes, cards, Read
+# everything) and none downloads it for the AI. It goes only when the student adds it by hand (Include anyway).
+# "Notlar" / "Notları" is also "notes" ("Ders Notları", "Hafta 5 Notları"): grades only next to an assessment
+# ("Vize Notları", "Lab Notları"). A "z score" table is study material. A file attached to an announcement is also
+# told by the announcement's title ("Quiz 3 Sonuçları" with "EEE215_Q3.pdf": announcement_title).
+# The words are matched with no letter beside them (a digit may be: "Grades22.10", "Quiz1Scores"), and may be glued to
+# an assessment's name ("FINALGRADES", "midterm1grades").
+_GLUED = r"(?:final|midterm|quiz|qz|exam|lab|hw|homework|vize|odev|sinav)?"
+_PRIVATE_NAME = re.compile(
+    r"(?<![a-z])" + _GLUED + r"(?:grades?|gradebook|gradesheets?|grade sheets?|grading|scores?|results|marks"
+    r"|marksheets?|mark sheets?|scoresheets?|score sheets?"
+    r"|attendance|(?:students?|class) list|roster|participants?"
+    r"|not listesi|not cizelgesi|not dagilimi|not ortalamasi|not tablosu|notlandirma|harf notu|harf notlari"
+    r"|sonuclar|sonuclari|puanlar|puanlari|yoklama|devamsizlik\w*|ogrenci listesi|sinif listesi|katilim listesi"
+    r"|imza listesi)(?![a-z])")
+_NOT_A_SCORE = re.compile(r"(?<![a-z])[ztf] scores?(?![a-z])")
+_NOTES_WORD = re.compile(r"(?<![a-z])not(?:lar|lari|u)(?![a-z])")
+_ASSESSED = re.compile(r"(?<![a-z])(?:vize|final|quiz|kisa sinav|sinav|odev|proje|lab|laboratuvar|deney|butunleme|but"
+                       r"|telafi|make ?up|midterm|exam|homework|hw)")
+
+
+def _fold_name(text: Any) -> str:
+    """A file's name or title as plain lower-case words: "LabGrades_22.10.26.pdf" → "lab grades 22 10 26 pdf",
+    "Vize Sonuçları" → "vize sonuclari", "Quiz1Scores" → "quiz 1 scores"."""
+    import unicodedata
+
+    s = re.sub(r"(?<=[a-zçğıöşü])(?=[A-ZÇĞİÖŞÜ])", " ", str(text or ""))      # "LabGrades": two words
+    s = unicodedata.normalize("NFKD", s.lower().replace("ı", "i"))
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"(?<=[a-z])(?=[0-9])|(?<=[0-9])(?=[a-z])", " ", s)                   # "grades22", "1grades"
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
+
+
+def private_name(*names: Any) -> bool:
+    """Does a file's name or title (or its announcement's title) say it holds grades, scores, results or a list of
+    students (EN and TR)?"""
+    for name in names:
+        s = _NOT_A_SCORE.sub(" ", _fold_name(name))
+        if _PRIVATE_NAME.search(s) or (_NOTES_WORD.search(s) and _ASSESSED.search(s)):
+            return True
+    return False
+
+
+_ANN_FILE_LINK = re.compile(r"https?://[^\s<>\"]+")
+
+
+def announcement_files(course_id: str, anns: Any) -> dict[str, dict[str, Any]]:
+    """The course files attached to announcements, by their resource id (library._merge_announcement_files names
+    them from the links in the announcement's text): {resource id: the announcement}."""
+    import hashlib
+
+    out: dict[str, dict[str, Any]] = {}
+    for a in anns or []:
+        for url in _ANN_FILE_LINK.findall(a.get("body") or ""):
+            url = url.rstrip(").,;:!?'\"]")
+            m = re.search(r"/announcements/(\d+)/file/(\d+)", url)
+            rid = f"ann-{course_id}-{m.group(1)}-{m.group(2)}" if m else \
+                f"ann-{course_id}-{hashlib.sha1(url.encode('utf-8')).hexdigest()[:12]}"
+            out.setdefault(rid, a)
+    return out
+
+
+def announcement_title(lib: Any, m: Any) -> str:
+    """The title of the announcement a course file is attached to ("" for any other file): views.course_detail puts
+    it in a course page's file as "ann_title"; for a material row it is looked up."""
+    if not isinstance(m, dict):
+        return ""
+    if "ann_title" in m:
+        return str(m.get("ann_title") or "")
+    rid = str(m.get("resource_id") or m.get("id") or "")
+    if not rid.startswith("ann-") or lib is None:
+        return ""
+    row = m if m.get("course_id") else (lib.get_material(rid) or {})
+    cid = str(row.get("course_id") or "")
+    if not cid:
+        return ""
+    try:
+        a = announcement_files(cid, lib.announcements(cid, 1000)).get(rid)
+    except Exception:  # noqa: BLE001 - then only its own name says
+        log.debug("No announcement for %s", rid, exc_info=True)
+        return ""
+    return str((a or {}).get("title") or "")
+
+
+def private_file(lib: Any, m: Any) -> bool:
+    """Does this course file's name or title, or its announcement's title, say grades or a class list?"""
+    if not isinstance(m, dict):
+        return False
+    return private_name(m.get("title"), m.get("file_name")) or private_name(announcement_title(lib, m))
+
+
+def names_allowed(lib: Any, resource_id: str) -> bool:
+    """The student said to include this file anyway after the warning about its name ("named-ok:", apart from the
+    warning about what it holds: that check still runs once it is here), or after the one about what it holds."""
+    return lib.get_meta(f"named-ok:{resource_id}") == "1" or students_allowed(lib, resource_id)
+
+
+def allow_named(lib: Any, resource_id: str, on: bool = True) -> None:
+    import time
+
+    lib.set_meta(f"named-ok:{resource_id}", "1" if on else "")
+    lib.set_meta("students-ok-at", str(time.time()))          # (a chat's material is made again: chat._signature)
+
+
+def name_left_out(lib: Any, m: Any) -> bool:
+    """Is this course file (a material row or a course page's file: its "title" and "file_name", its id as
+    "resource_id" or "id") kept away from the AI by its name, the student not having added it by hand?"""
+    if not private_file(lib, m):
+        return False
+    rid = str(m.get("resource_id") or m.get("id") or "")
+    return not (rid and names_allowed(lib, rid))
+
+
 def left_out(lib: Any, resource_id: str, path: str = "") -> bool:
-    """Is this course file kept away from the AI: it lists students and the student hasn't said to include it?"""
-    return lists_students(lib, resource_id, path) and not students_allowed(lib, resource_id)
+    """Is this course file kept away from the AI: its name says grades or a class list (name_left_out, unless
+    included after that warning), or it lists students (unless included after that warning)?"""
+    m = lib.get_material(resource_id) or {}
+    if name_left_out(lib, {**m, "resource_id": resource_id}):
+        return True
+    return not students_allowed(lib, resource_id) and lists_students(lib, resource_id, path)
 
 
 # ------------------------------------------------------------------ text extraction

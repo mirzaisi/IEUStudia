@@ -1,7 +1,7 @@
 """What Claude should know about a course besides the lectures it reads: the learning outcomes, the weekly plan, the
-assessments the lecturer announced and the latest announcements (``course_brief``, a few thousand characters, part of
-a chat's fixed context), and, per question, the passages of the course files (slides, PDFs) and of other lectures
-that match it (``retrieve``).
+quizzes and exams with the weeks each covers (exams.py), what IEUStudia already made for it (made.py) and the latest
+announcements (``course_brief``, a few thousand characters, part of a chat's fixed context), and, per question, the
+passages of the course files (slides, PDFs) and of other lectures that match it (``retrieve``).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ EXCERPT_CHARS = 900
 
 
 def course_brief(lib: Any, settings: Any, course_id: str, max_chars: int = BRIEF_CHARS) -> str:
-    """Learning outcomes, weekly plan, announced assessments and recent announcements of a course, as plain text."""
+    """Assessments, what was made, learning outcomes, weekly plan and recent announcements of a course, as plain text."""
     from .views import course_detail
 
     d = course_detail(lib, settings, course_id)
@@ -24,6 +24,9 @@ def course_brief(lib: Any, settings: Any, course_id: str, max_chars: int = BRIEF
         return ""
     out = [f"Course: {d['code']} — {d['syllabus'].get('name') or d['display_name']}"
            + (f" · lecturer {d['instructor']}" if d.get("instructor") else "") + (f" · {d['term']}" if d.get("term") else "")]
+    now = _changing(lib, d)              # (first: the cut at max_chars never drops it, as the chat counts it as given)
+    if now:
+        out.append(now)
     if d["outcomes_en"]:
         out.append("Learning outcomes (English syllabus):")
         out += [f"  LO{i}: {t}" for i, t in enumerate(d["outcomes_en"], 1)]
@@ -44,11 +47,6 @@ def course_brief(lib: Any, settings: Any, course_id: str, max_chars: int = BRIEF
             topic = " / ".join(t for t in (w["topic_en"], w["topic_tr"]) if t) or ", ".join(u["title"] for u in w["units"])
             when = f" ({w['start']} to {w['end']})" if w["start"] else ""
             out.append(f"  Week {w['no']}{when}{' ← this week' if w['current'] else ''}: {topic}")
-    plan = (d.get("alerts") or {}).get("plan") or []
-    if plan:
-        out.append("Assessments the lecturer announced:")
-        out += [f"  {e['name']}: week {e['week'] or '?'}" + (f", covers LO{', LO'.join(map(str, e['los']))}" if e["los"] else "")
-                for e in plan]
     anns = d.get("announcements") or []
     if anns:
         out.append("Latest announcements (newest first):")
@@ -57,6 +55,25 @@ def course_brief(lib: Any, settings: Any, course_id: str, max_chars: int = BRIEF
             out.append(f"  [{(a.get('posted_at') or '')[:10]}] {a['title']}: {body[:500]}" + ("…" if len(body) > 500 else ""))
     text = "\n".join(out)
     return text if len(text) <= max_chars else text[:max_chars].rsplit("\n", 1)[0] + "\n  …"
+
+
+def _changing(lib: Any, d: dict[str, Any]) -> str:
+    """The part of the brief that changes while a chat is open: the assessments (weeks set or saved, one announced)
+    and what was made."""
+    from . import exams, made
+
+    rows = exams.lines(d, lib)
+    return "\n".join(x for x in ("\n".join(["Assessments (quizzes and exams), with the weeks each covers and where they "
+                                           "come from:", *rows]) if rows else "", made.note(lib, d["id"]) or "") if x)
+
+
+def course_now(lib: Any, settings: Any, course_id: str) -> str:
+    """That part as it is now: a chat whose AI got an older one gets it again with the next question, instead of
+    everything (chat.py)."""
+    from .views import course_detail
+
+    d = course_detail(lib, settings, course_id)
+    return _changing(lib, d) if d else ""
 
 
 def retrieve(lib: Any, course_id: str, question: str, skip_days: Iterable[str] = (), max_chars: int = 7_000,

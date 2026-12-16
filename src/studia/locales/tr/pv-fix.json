@@ -1,0 +1,16 @@
+{
+  "_unit": "5.0 after the look review: the exam page's parts and next step, My study's card set question, Home's Lectures (examroom.js, mystudy.js, home.js, course.js, calendar.js)",
+  "Delete this card set?": "Bu kart seti silinsin mi?",
+  "Its cards go with it.": "Kartları da silinir.",
+  "home|Lectures": "Dersler",
+  "finish the videos, {time}": "videoları bitir, {time}",
+  "finish the videos": "videoları bitir",
+  "What's left": "Kalanlar",
+  "Writing the formulas": "Formüller yazılıyor",
+  "Free after {time}": "{time} sonrası boş",
+  "No classes": "Ders yok",
+  "Exams and deadlines": "Sınavlar ve teslimler",
+  "theme|As the system": "Sistem gibi",
+  "As the system ({name})": "Sistem dili ({name})",
+  "Theme: as the system. Reading text: Normal. The language stays as it is.": "Tema: sistemdeki gibi. Yazı boyutu: Normal. Dil olduğu gibi kalır."
+}

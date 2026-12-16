@@ -59,11 +59,9 @@
   "Copy details": "Ayrıntıları kopyala",
   "A short report without passwords or codes, to send when you ask for help.": "Şifre ya da kod içermeyen kısa bir rapor; yardım isterken gönderebilirsin.",
   "Signs out here, then OpenAI asks again which account and workspace to use.": "Burada çıkış yapar, sonra OpenAI hangi hesabı ve çalışma alanını kullanacağını yeniden sorar.",
-  "After you allow IEUStudia on OpenAI's page, your browser goes to an address that starts with http://127.0.0.1. If it shows an error page there (for example “This site can't be reached”), click its address bar, copy the whole address and paste it here.": "OpenAI'ın sayfasında IEUStudia'ya izin verdikten sonra tarayıcın http://127.0.0.1 ile başlayan bir adrese gider. Orada bir hata sayfası gösterirse (örneğin “Bu siteye ulaşılamıyor”), adres çubuğuna tıkla, adresin tamamını kopyala ve buraya yapıştır.",
   "Finish signing in": "Girişi tamamla",
   "Paste the address first (Ctrl+V).": "Önce adresi yapıştır (Ctrl+V).",
   "Finishing…": "Tamamlanıyor…",
   "Details copied. Paste them into your message when you ask for help.": "Ayrıntılar kopyalandı. Yardım isterken mesajına yapıştır.",
-  "IEUStudia signs out of ChatGPT here and opens OpenAI's page again. There, pick the account and the workspace to use (one with Plus or Pro). If OpenAI signs you straight in to the wrong account, log out on its page first.": "IEUStudia burada ChatGPT'den çıkış yapar ve OpenAI'ın sayfasını yeniden açar. Orada kullanılacak hesabı ve çalışma alanını seç (Plus ya da Pro olanı). OpenAI seni doğrudan yanlış hesaba sokarsa önce onun sayfasında çıkış yap.",
   "Sign out and continue": "Çıkış yap ve devam et"
 }

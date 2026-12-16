@@ -404,7 +404,7 @@ class _PartWaits(aiwait.Wait):
     own retries are (``on_wait``)."""
 
     def __init__(self) -> None:
-        super().__init__(None)
+        super().__init__(None, where="chat reading")      # (its line in the log: aiwait.tracking)
         self.parts: dict[int, Callable[[dict[str, Any]], None]] = {}      # thread → its part's on_wait
 
     def retry(self, why: str, wait: float = 0.0, attempt: int = 0, of: int = 0, status: int = 0) -> None:
@@ -415,7 +415,11 @@ class _PartWaits(aiwait.Wait):
 
     def end(self, ok: bool = True) -> None:          # (a reading's pace is not an answer's: no speeds kept from it)
         with self._lock:
-            self._reqs.pop(threading.get_ident(), None)
+            r = self._reqs.pop(threading.get_ident(), None)
+            if r is not None:                         # (counted for the log's line, as Wait.end does)
+                self.requests += 1
+                self.sent_bytes += r.size
+                self.tokens_out += r.written()
 
 
 def _files(batch: list[Page]) -> list[dict[str, Any]]:

@@ -166,14 +166,17 @@ def test_home_and_the_course_page_say_class_days_and_the_lectures_with_no_speech
   S.courses = [c({ total: 3, done: 3, days: 1, days_done: 1, days_no_sound: 0 })];
   out.one = plain(St.views.home({ name: "home" }));
 """)
-    bar = re.search(r'<span class="cc-bar" title="([^"]*)"><span>.*?</svg>(.*?)</span>.*?width:(\d+)%', out["home"], re.S)
-    assert bar.group(2) == "10/10 lectures transcribed" and bar.group(3) == "100"        # it said 16/25, 64%
-    assert bar.group(1) == "Lectures transcribed in IEUStudia · 4 more have no speech on Panopto"
-    assert "<b>10</b>of 10 lectures transcribed" in out["course"]
-    assert "<b>4</b>lectures have no speech on Panopto" in out["course"]
+    # (preview d: a "Lectures transcribed" label with "n / N" and its bar on the course card)
+    bar = re.search(r'<span class="h-count" title="([^"]*)"><small>(.*?)</small><b>(.*?)</b>.*?width:(\d+)%', out["home"], re.S)
+    assert bar.group(2) == "Lectures transcribed" and bar.group(3) == "10 / 10" and bar.group(4) == "100"   # it said 16/25, 64%
+    assert "no speech" in bar.group(1)                                                   # (its tooltip says why)
+    # 5.0: the counts in a row under the cover (preview d); the lectures with no speech said on it when pointed at
+    assert re.search(r"<span title=\"Panopto[^\"]*no speech[^\"]*\">.*?Lectures transcribed <b>10 / 10</b></span>", out["course"])
     chip = out["course"].split('class="lec ')[1].split('</div>')[0]
-    assert "No speech found" in chip and 'data-act="tx-day"' not in chip              # its Transcribe queued nothing
-    assert "1/1 lecture transcribed" in out["one"]
+    # its Transcribe queued nothing; r5: its quiet "No speech" (a ban, not "waiting"), Try again in its ⋯
+    assert 'class="lec-quiet"' in chip and "No speech" in chip and 'data-act="tx-day"' not in chip
+    assert 'data-act="menu-silent"' in chip and "waiting" not in chip.split(">")[0]
+    assert "<small>Lectures transcribed</small><b>1 / 1</b>" in out["one"]
 
 
 def test_the_exam_room_leaves_a_lecture_without_speech_out_of_what_is_left(tmp_path):
@@ -322,7 +325,7 @@ let seen = new Date(Date.now() - 9 * 60000).toISOString();
 const S = { view: { name: "home" }, sync: {}, boot: { services: { services: [{ id: "panopto", name: "Panopto", state: "ok", seen, parts: [] }], changed: [] } }, update: {} };
 window.Studia = { S, A: {}, I: () => "", esc: (s) => String(s), toast() {}, rel: (iso) => Math.round((Date.now() - new Date(iso)) / 60000) + " min ago",
   call: (name) => { calls.push(name); return Promise.resolve({ ok: true, services: [{ id: "panopto", name: "Panopto", state: "ok", seen, parts: [] }], changed: [] }); },
-  renderView() {}, renderTop() {}, go() {}, mocks: {}, onEvents: {}, settingsMore: () => "" };
+  renderView() {}, renderTop() {}, go() {}, mocks: {}, onEvents: {} };
 require(%(services)s);
 const St = window.Studia, out = {};
 (async () => {
@@ -376,7 +379,7 @@ globalThis.addEventListener = () => {}; globalThis.matchMedia = () => ({ matches
 globalThis.requestAnimationFrame = (f) => f();
 const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0;      // no boot, no polling
-for (const f of ["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js"]) require(web + "/" + f);
+for (const f of ["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js", "home.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
 St.aiName = () => "Claude";
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
@@ -401,105 +404,6 @@ def run(tmp_path, body):
     return json.loads(r.stdout)
 
 
-# ------------------------------------------------------------------ the study pack / cheatsheet dialog
-PACK = """
-  globalThis.setTimeout = later;                         // (the dialog's refresh waits 300 ms)
-  let ready = false, asked = 0;
-  St.mocks.pack_options = (cid) => { asked++; return { ok: true, course: { id: cid, code: "MATH 240" }, model: "sonnet", ai: { available: true },
-    weeks: [{ no: 7, start: "2026-10-26", current: true, past: false, topic: "Bayes", days: [],
-      files: [{ id: "a", name: "Week07_Student.pdf", pages: 12, ext: "pdf", ready: true, downloaded: true },
-              { id: "b", name: "Week07_Teacher.pdf", pages: ready ? 40 : 0, ext: "pdf", ready, downloaded: ready }] }] }; };
-  St.mocks.materials_download = (ids) => ({ ok: true, queued: ids.length });
-  St.mocks.plan_estimate = () => ({ ok: true, estimate: { main_model: "sonnet", main_input: 20000, main_output: 9000, requests: 1, chapters: 1, files: 2, lectures: 0,
-    materials_missing: [], days_missing: [], files_cut: [], minutes: "about 3–6 minutes" } });
-  S.courses = [{ id: "m", code: "MATH 240", display_name: "Probability", days: [], counts: {} }];
-  const box = (id) => (overlay().match(new RegExp('<input[^>]*data-id="' + id + '"[^>]*>')) || [""])[0];
-  const row = (id) => (overlay().split('data-id="' + id + '"')[1] || "").split("</label>")[0].replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
-  await A["pack-new"]({ dataset: { id: "m" } }); await tick();
-  out.before = { box: box("b"), gap: /Download 1/.test(overlay()) };
-"""
-
-
-@node
-def test_a_file_downloaded_from_the_pack_dialog_is_ticked_once_it_is_in(tmp_path):
-    out = run(tmp_path, PACK + """
-  await A["pk-download"](); await tick();
-  out.during = { row: row("b"), gap: /Download 1/.test(overlay()), toasts: told() };
-  ready = true;
-  ev({ type: "material", id: "b", state: "done", pages: 40 }); await tick(450);
-  out.after = { box: box("b"), row: row("b"), gap: /Download 1/.test(overlay()), asked, cost: plain(els["#pk-cost"].innerHTML) };
-  A["pk-item"]({ dataset: { kind: "file", id: "b" }, checked: false }); await tick();        // you untick it:
-  ev({ type: "material", id: "a", state: "done" }); await tick(450);                         // another file in
-  out.kept = box("b");
-  St.closeModal(); els["#overlay .modal.pk"] = null; const n = asked;                       // closed: stays closed
-  ev({ type: "material", id: "b", state: "done" }); await tick(450);
-  out.closed = { asked: asked - n, html: els["#overlay"].innerHTML };
-""")
-    assert "disabled" in out["before"]["box"] and "checked" not in out["before"]["box"] and out["before"]["gap"]
-    assert out["during"]["row"].endswith("downloading…") and not out["during"]["gap"]       # not offered twice
-    assert out["during"]["toasts"] == ["success: Downloading 1 file. It's ticked here once it's on your PC."]
-    assert "checked" in out["after"]["box"] and "disabled" not in out["after"]["box"] and out["after"]["row"].endswith("40 pages")
-    assert not out["after"]["gap"] and out["after"]["asked"] == 2
-    assert "checked" not in out["kept"]
-    assert out["closed"] == {"asked": 0, "html": ""}
-
-
-@node
-def test_a_failed_download_gives_the_pack_dialog_its_button_back(tmp_path):
-    out = run(tmp_path, PACK + """
-  await A["pk-download"](); await tick();
-  ev({ type: "material", id: "b", state: "error", error: "Can't reach learn.ieu.edu.tr.", quiet: true }); await tick();
-  out.after = { row: row("b"), gap: /Download 1/.test(overlay()) };
-""")
-    assert out["after"]["row"].endswith("not on this PC") and out["after"]["gap"]
-
-
-@node
-def test_in_an_exam_week_the_pack_dialog_starts_from_the_last_week_with_material(tmp_path):
-    out = run(tmp_path, """
-  const week = (no, files, extra = {}) => ({ no, start: "2026-10-" + (no + 10), current: no === 8, past: no < 8, topic: no === 8 ? "Midterm" : "Week " + no, days: [], files, ...extra });
-  const f = (id, ready) => ({ id, name: id + ".pdf", pages: 9, ext: "pdf", ready, downloaded: ready });
-  St.mocks.plan_estimate = () => ({ ok: true, estimate: { main_input: 1, main_output: 1, requests: 9, chapters: 3, files_cut: [], minutes: "" } });
-  S.courses = [{ id: "e", code: "EEE 215", display_name: "Circuits", days: [], counts: {} }];
-  const picked = () => [...overlay().matchAll(/class="pk-wk on[^"]*" data-act="pk-week" data-no="(\\d+)"/g)].map((m) => +m[1]);
-  St.mocks.pack_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, weeks: [week(6, [f("w6", true)]), week(7, [f("w7", true)]), week(8, [])] });
-  await A["pack-new"]({ dataset: { id: "e" } }); await tick();
-  out.empty = picked();
-  St.mocks.pack_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, weeks: [week(7, [f("w7", true)]), week(8, [f("w8", false)])] });
-  await A["pack-new"]({ dataset: { id: "e" } }); await tick();
-  out.newFile = picked();             // week 8's new slides are listed: it is picked, with its Download
-""")
-    assert out["empty"] == [7] and out["newFile"] == [8]
-
-
-@node
-def test_in_an_exam_week_the_plan_dialog_picks_the_weeks_the_exam_covers_and_never_plans_from_nothing(tmp_path):
-    out = run(tmp_path, """
-  const week = (no, exam, current) => ({ no, start: "2026-09-" + String(no + 10).padStart(2, "0"), end: "", current, past: !current && no < 15, topic: exam ? "Midterm" : "Topic " + no,
-    exam, files: exam ? 0 : 1, files_ready: exam ? 0 : 1, missing: [], lectures: exam ? 0 : 1, lectures_done: exam ? 0 : 1, todo_days: [] });
-  S.courses = [{ id: "e", code: "EEE 215", display_name: "Circuits", days: [], counts: {} }];
-  St.mocks.plan_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, assessments: [],
-    weeks: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => week(n, n === 8, n === 8)) });
-  await A["plan-new"]({ dataset: { id: "e" } }); await tick();
-  const go = () => (overlay().match(/<button class="btn primary" data-act="pd-go"[^>]*>/) || [""])[0];
-  out.midterm = { weeks: (overlay().match(/(\\d+) picked/) || [])[1], go: go() };
-  A["pd-thisweek"](); await tick();
-  out.alone = { go: go(), note: overlay().includes("An exam week has no files or lectures of its own: pick the weeks the exam covers.") };
-  St.mocks.plan_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, assessments: [],
-    weeks: [6, 7, 8, 9, 10, 11, 12].map((n) => week(n, n === 8 || n === 12, n === 12)) });
-  await A["plan-new"]({ dataset: { id: "e" } }); await tick();
-  out.final = (overlay().match(/(\\d+) picked/) || [])[1];
-  St.mocks.plan_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, assessments: [],
-    weeks: [7, 8, 9].map((n) => ({ ...week(n, n === 8, n === 8), files: 1 })) });
-  await A["plan-new"]({ dataset: { id: "e" } }); await tick();
-  out.withFiles = { weeks: (overlay().match(/(\\d+) picked/) || [])[1], go: go() };      // an exam week with a file of its own
-""")
-    assert out["midterm"]["weeks"] == "7" and "disabled" not in out["midterm"]["go"]     # weeks 1-7, not week 8 alone
-    assert "disabled" in out["alone"]["go"] and out["alone"]["note"]
-    assert out["final"] == "3"                                                        # after the midterm: weeks 9-11
-    assert out["withFiles"]["weeks"] == "1" and "disabled" not in out["withFiles"]["go"]
-
-
 # ------------------------------------------------------------------ typing while the page is drawn again
 @node
 def test_a_box_being_typed_in_keeps_its_focus_and_caret_when_the_page_is_drawn_again(tmp_path):
@@ -518,7 +422,7 @@ def test_a_box_being_typed_in_keeps_its_focus_and_caret_when_the_page_is_drawn_a
   St.renderView();
   out.button = fresh.focused;                          // only boxes to type in
   St.inputs["yt-q"]({ value: "3blue1brown" });         // the YouTube channel search keeps what is typed
-  out.yt = { q: S.yt.q, card: St.settingsMore().includes('data-act="yt-q" value="3blue1brown"') };
+  out.yt = { q: S.yt.q, card: St.ytCard().includes('data-act="yt-q" value="3blue1brown"') };
 """)
     assert out["kept"] == {"focused": 1, "range": [3, 3]} and out["button"] == 0
     assert out["yt"] == {"q": "3blue1brown", "card": True}
@@ -550,7 +454,7 @@ def test_counts_in_the_chat_and_dialog_sentences_take_their_plural(tmp_path):
   out.tr = St.inRequests(3);
 """)
     assert (out["one"], out["three"], out["tr"]) == ("in 1 request", "in 3 requests", "3 istekte")
-    assert "about 900k tokens in 1 request before the answer" in out["big"]
+    assert "about 1,385 pages before the answer" in out["big"]
 
 
 def test_no_count_is_put_before_a_plural_noun_without_its_singular():
@@ -566,15 +470,6 @@ def test_no_count_is_put_before_a_plural_noun_without_its_singular():
                    "{ai} got {sent} of the {total} video slides",    # (the most pictures a chat takes)
                    "{ai} sees formulas, figures and handwriting as they are (PDF files). Up to {n} pictures per chat")
     assert [b for b in bad if not b.startswith(always_many)] == []
-
-
-@node
-def test_the_pack_dialog_s_cost_line_says_one_request_and_one_chapter(tmp_path):
-    out = run(tmp_path, PACK + """
-  await tick(400);                                     // (its estimate: plan_estimate above says 1 request, 1 chapter)
-  out.cost = plain(els["#pk-cost"].innerHTML).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ");
-""")
-    assert "About 29.0k tokens in 1 request (1 chapter), about 3–6 minutes." in out["cost"]
 
 
 # ------------------------------------------------------------------ the look

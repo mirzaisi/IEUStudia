@@ -1,0 +1,8 @@
+{
+  "_unit": "A chat's jump lines (one for each question) and its find bar, Ctrl+F (chatnav.js)",
+  "Your questions": "Soruların",
+  "Find in this chat": "Bu sohbette ara",
+  "{n} of {total}": "{n}/{total}",
+  "Previous match (Shift+Enter)": "Önceki eşleşme (Shift+Enter)",
+  "Next match (Enter)": "Sonraki eşleşme (Enter)"
+}

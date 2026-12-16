@@ -32,6 +32,40 @@
   const BASE_CSS = "html{background:#fff;color:#1a1a1a;color-scheme:light;font:14px/1.5 \"Segoe UI\",system-ui,sans-serif}" +
     "html,body{height:auto!important;min-height:0!important}body{margin:8px}body.svg{text-align:center}" +
     "svg{max-width:100%;height:auto}body.big.svg>svg{width:100%}";
+  /** A line drawn as a path, a polyline or a line with no fill of its own (nor from a group around it) is filled black
+   * by SVG's default: two dashed guides to a point became a black triangle. Such a line gets fill="none", and a
+   * stroke in the text's colour when it has none either (else it would not show). An explicit fill (an attribute, a
+   * style, a group's, a class's from a <style>: an attribute loses to those) stays; so does an arrowhead's in a
+   * <marker>, and a closed shape with neither fill nor stroke (it is meant filled). Runs in the frame (RUN). */
+  function paintDefaults(root) {
+    var own = function (el, prop) {
+      if (el.hasAttribute(prop)) return true;
+      var st = el.getAttribute("style") || "";
+      return new RegExp("(^|;)\\s*" + prop + "\\s*:", "i").test(st);
+    };
+    var given = function (el, prop) {
+      for (var p = el; p && p.nodeType === 1; p = p.parentNode) {
+        if (own(p, prop)) return true;
+        if (String(p.nodeName).toLowerCase() === "svg") break;
+      }
+      return false;
+    };
+    var inMarker = function (el) {
+      for (var p = el.parentNode; p && p.nodeType === 1; p = p.parentNode) {
+        if (/^(marker|pattern|clippath|mask|symbol)$/i.test(String(p.nodeName))) return true;
+      }
+      return false;
+    };
+    var els = root.querySelectorAll("path, polyline, line");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], name = String(el.nodeName).toLowerCase();
+      if (given(el, "fill") || inMarker(el)) continue;
+      var stroke = given(el, "stroke");
+      if (!stroke && name === "path" && /z/i.test(el.getAttribute("d") || "")) continue;
+      el.setAttribute("fill", "none");
+      if (!stroke) el.setAttribute("stroke", "currentColor");
+    }
+  }
   const RUN = "(function(){" +
     // WebRTC reaches the network past any CSP: gone before the drawing's own code runs
     "['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCSctpTransport'].forEach(function(k){" +
@@ -47,6 +81,8 @@
     "for(var p=s.parentNode;p;p=p.parentNode)if(p.nodeName==='svg')return;" +
     "var w=s.getAttribute('width')||'',h=s.getAttribute('height')||'';" +
     "if(!s.hasAttribute('viewBox')&&px.test(w)&&px.test(h))s.setAttribute('viewBox','0 0 '+parseFloat(w)+' '+parseFloat(h));});" +
+    // a line with no fill: not a black shape (paintDefaults)
+    "try{(" + paintDefaults.toString() + ")(f);}catch(e){}" +
     "bd.appendChild(f);" +
     // its height for the page (a number, nothing else), with room for a scrollbar across its foot; a height that keeps
     // growing by a small step is one that grows with the frame (made to fill its window): no more after a few
@@ -189,5 +225,5 @@
 
   St.drawBlock = drawBlock;
   St.drawKeep = drawKeep;
-  St.draw = { doc, inert, drawBlock, drawKeep, morph, onMessage, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
+  St.draw = { doc, inert, drawBlock, drawKeep, morph, onMessage, paintDefaults, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
 })();

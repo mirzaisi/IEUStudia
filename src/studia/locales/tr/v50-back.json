@@ -1,0 +1,10 @@
+{
+  "_unit": "v50-back: 4.3 things brought back in sight (a plan's covered line, the chat box's / hint, the last check's time)",
+  "{ask} (type / for more)": "{ask} (daha fazlası için / yaz)",
+  "{n} on video": "{n} tanesi videoda",
+  "{n} in written notes": "{n} tanesi yazılı notlarda",
+  "{n} in your lectures": "{n} tanesi kendi derslerinde",
+  "Covers the one point {goal} needs.": "{goal} için gereken tek maddeyi kapsıyor.",
+  "Covers all {n} points {goal} needs.": "{goal} için gereken {n} maddenin hepsini kapsıyor.",
+  "Covers {k} of the {n} points {goal} needs.": "{goal} için gereken {n} maddenin {k} tanesini kapsıyor."
+}

@@ -1,0 +1,10 @@
+{
+  "_unit": "5.0: a sent chat question can be edited and asked again; the questions after it go (chatedit.js, chat.py edit)",
+  "Edit": "Düzenle",
+  "Edit this question": "Bu soruyu düzenle",
+  "Edit your question": "Sorunu düzenle",
+  "Send the edited question?": "Düzenlenen soru gönderilsin mi?",
+  "The question after it and its answer will be removed.": "Ondan sonraki soru ve cevabı silinecek.",
+  "The {n} questions after it and their answers will be removed.": "Ondan sonraki {n} soru ve cevapları silinecek.",
+  "This question can't be edited.": "Bu soru düzenlenemez."
+}

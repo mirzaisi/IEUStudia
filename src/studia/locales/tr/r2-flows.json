@@ -1,0 +1,21 @@
+{
+  "_unit": "5.0 round 2, the flows: the exam page's queued line, the quiz's end, the Study tab, the calendar, My study, Make's week marks",
+  "{n} lecture being transcribed": "{n} ders yazıya dökülüyor",
+  "{n} lecture queued": "{n} ders sırada",
+  "Takes the waiting ones off the queue": "Bekleyenleri sıradan çıkarır",
+  "Transcribe missing lectures": "Eksik dersleri yazıya dök",
+  "Download missing files": "Eksik dosyaları indir",
+  "Export or print": "Dışa aktar veya yazdır",
+  "Print or save as PDF": "Yazdır veya PDF olarak kaydet",
+  "{n} right": "{n} doğru",
+  "{n} partly right": "{n} kısmen doğru",
+  "{n} wrong": "{n} yanlış",
+  "Score: {score} of {total}": "Puanın: {total} üzerinden {score}",
+  "Try the {n} wrong one again": "{n} yanlışı yeniden dene",
+  "Try the {n} partly right one again": "Kısmen doğru {n} soruyu yeniden dene",
+  "Try these {n} again": "Bu {n} soruyu yeniden dene",
+  "No videos, guides or cheatsheets yet": "Henüz video, çalışma notu ya da formül kâğıdı yok",
+  "All transcripts": "Tüm ders metinleri",
+  "Open its page": "Sayfasını aç",
+  "The day you set on its page": "Sayfasında seçtiğin gün"
+}

@@ -9,23 +9,23 @@
 .cx-wk .cx-dates { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .cx-wk .pill { flex: none; }
 .cx-none { padding: 12px; }
-.modal.cx .btn.ghost.on { background: var(--accent-soft); color: var(--accent-text); }
+.modal.cx .btn.ghost.on { background: var(--strong); color: var(--on-strong); }
 
 /* what goes in */
 .cx-incs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cx-inc { display: grid; grid-template-columns: 18px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 9px 11px;
   border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--surface); }
 .cx-inc:hover { border-color: var(--border-strong); }
-.cx-inc.on { border-color: color-mix(in srgb, var(--blue) 45%, var(--border)); background: var(--accent-soft); }
+.cx-inc.on { border-color: var(--strong); background: var(--accent-soft); }
 .cx-inc > .i { margin-top: 1px; color: var(--text-3); }
-.cx-inc.on > .i { color: var(--accent-text); }
+.cx-inc.on > .i { color: var(--text); }
 .cx-inc-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cx-inc-t b { font-size: 13px; font-weight: 600; }
 .cx-inc-t span { font-size: 12px; color: var(--text-3); line-height: 1.4; }
 .cx-dl { align-items: flex-start; margin: 4px 0 6px; }
 .cx-dl > .i { margin-top: 2px; }
 .cx-radio { display: flex; gap: 6px; align-items: center; margin-top: 6px; cursor: pointer; font-size: 13px; }
-.cx-radio input { accent-color: var(--blue); margin: 0; }
+.cx-radio input { accent-color: var(--strong); margin: 0; }
 
 /* while it works */
 .cx-run { padding: 6px 0 4px; }
@@ -49,7 +49,7 @@
 
 /* "For" and the exam kit (kit.py): the note under For, the first message, the prompts to copy */
 .cx-for { margin-top: 6px; line-height: 1.45; }
-.cx-first { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--border-strong); background: var(--surface);
+.cx-first { margin-top: 6px; padding: 8px 10px; background: var(--surface);
   border-radius: 6px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); user-select: text; overflow-wrap: anywhere;
   max-height: 110px; overflow-y: auto; }
 .cx-kit { margin-top: 10px; }

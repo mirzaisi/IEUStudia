@@ -168,6 +168,10 @@ class _Req:
         self.line_open = False         # the page's last thinking line is this summary's (it grows in place)
         self.retry: Optional[dict[str, Any]] = None
 
+    def written(self) -> int:
+        """Its answer's tokens: as the AI reported them, else guessed from its characters (the log's line)."""
+        return self.tokens or int(self.chars / 3.5)
+
     @property
     def phase(self) -> str:
         if self.retry and self.retry.get("until", 0) > _now() - 1:
@@ -205,6 +209,8 @@ class Wait:
         self._said = 0.0
         self._read: Optional[int] = None
         self._hint: tuple[int, int, str] = (0, 0, "")   # what the next request carries in all (expect)
+        # the run's requests in all, for its line in the log (tracking): how many, bytes sent, tokens written
+        self.requests, self.sent_bytes, self.tokens_out = 0, 0, 0
 
     # ---------------------------------------------------------------- the owner (the run)
     def phase(self, name: str) -> None:
@@ -353,6 +359,9 @@ class Wait:
             r = self._reqs.pop(threading.get_ident(), None)
             if r is None:
                 return
+            self.requests += 1
+            self.sent_bytes += r.size
+            self.tokens_out += r.written()
             if not self._reqs:
                 self._phase, self._phase_at = "between", _now()
             now = _now()
@@ -534,14 +543,37 @@ def _stay_awake(on: bool) -> None:
 
 @contextlib.contextmanager
 def tracking(cancel: threading.Event, wait: Wait) -> Iterator[Wait]:
-    """Requests made with ``cancel`` report to ``wait`` while this lasts (and the PC stays awake)."""
+    """Requests made with ``cancel`` report to ``wait`` while this lasts (and the PC stays awake). The run gets a
+    line in the log as it starts and one as it ends: what it makes, the AI and model, its requests, the bytes sent,
+    the tokens written and its time (never what was asked or answered, nor any name)."""
     with _reg:
         _waits[cancel] = wait
     _stay_awake(True)
+    begun, how = time.monotonic(), "failed"
+    log.info("AI job started: %s with %s", _what(wait), _model(wait) or "the chosen AI")
     try:
         yield wait
+        how = "stopped" if cancel.is_set() else "done"
+    except BaseException as exc:
+        how = "stopped" if cancel.is_set() or exc.__class__.__name__ == "Cancelled" else "failed"
+        raise
     finally:
         _stay_awake(False)
         with _reg:
             if _waits.get(cancel) is wait:
                 del _waits[cancel]
+        log.info("AI job %s: %s with %s in %.1f s, %d request%s, %.0f KB sent, %d tokens written", how, _what(wait),
+                 _model(wait) or "?", time.monotonic() - begun, getattr(wait, "requests", 0),
+                 "" if getattr(wait, "requests", 0) == 1 else "s", getattr(wait, "sent_bytes", 0) / 1024,
+                 getattr(wait, "tokens_out", 0))
+
+
+def _what(wait: Any) -> str:
+    return str(getattr(wait, "where", "") or getattr(wait, "kind", "") or "AI run")
+
+
+def _model(wait: Any) -> str:
+    """"chatgpt gpt-5 (medium)": the AI, its model and reasoning level, as far as the run knows them."""
+    bits = [str(getattr(wait, k, "") or "") for k in ("provider", "model")]
+    level = str(getattr(wait, "level", "") or "")
+    return " ".join(b for b in bits if b) + (f" ({level})" if level else "")

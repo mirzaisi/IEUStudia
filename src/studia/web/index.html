@@ -20,30 +20,35 @@
     })();
   </script>
   <style>
-    /* start-up screen: inline so it shows on the very first paint, before any script or stylesheet */
-    html, body { margin: 0; height: 100%; background: #fafafa; }
-    :root[data-theme="dark"], :root[data-theme="dark"] body { background: #0b0b0b; }
-    .splash { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 12px; background: #fafafa; color: #3d3d3d; user-select: none;
-      font: 13px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; transition: opacity .25s ease; }
-    :root[data-theme="dark"] .splash { background: #0b0b0b; color: #c6c6c6; }
+    /* start-up screen: inline so it shows on the very first paint, before any script or stylesheet. The same card as the
+       start-up window (splash.py) that shows before it, on the app's own ground, so the start reads as one */
+    html, body { margin: 0; height: 100%; background: #efefef; }
+    :root[data-theme="dark"], :root[data-theme="dark"] body { background: #050505; }
+    .splash { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #efefef; color: #4f4f4f;
+      user-select: none; font: 13.5px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; transition: opacity .25s ease; }
+    :root[data-theme="dark"] .splash { background: #050505; color: #b4b4b4; }
     .splash.out { opacity: 0; pointer-events: none; }
-    .splash-logo { width: 72px; height: 72px; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .2));
-      animation: splash-pop .45s cubic-bezier(.2, .9, .3, 1.2) both; }
+    .splash-card { box-sizing: border-box; width: min(400px, calc(100vw - 40px)); min-height: 250px; padding: 34px 30px 28px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+      border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 10px 26px -14px rgba(0, 0, 0, .2); }
+    :root[data-theme="dark"] .splash-card { background: #1c1c1c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 26px -16px rgba(0, 0, 0, .7); }
+    .splash-logo { width: 64px; height: 64px; margin-bottom: 8px; animation: splash-pop .45s cubic-bezier(.2, .9, .3, 1.2) both; }
     :root[data-theme="dark"] .splash-logo { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .5)); }   /* a hairline so the black tile shows */
-    .splash-name { font: 600 22px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em;
-      color: #0a0a0a; margin-top: 4px; }
-    :root[data-theme="dark"] .splash-name { color: #f0f0f0; }
-    .splash-bar { width: 176px; height: 3px; border-radius: 2px; background: rgba(128, 128, 128, .2); overflow: hidden; margin-top: 8px; }
-    .splash-bar i { display: block; width: 38%; height: 100%; border-radius: 2px; background: #0a0a0a;
+    .splash-name { font: 600 23px/30px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; color: #0a0a0a; }
+    :root[data-theme="dark"] .splash-name { color: #f4f4f4; }
+    .splash-bar { width: 200px; height: 4px; border-radius: 2px; background: #e5e5e5; overflow: hidden; margin: 14px 0 4px; }
+    :root[data-theme="dark"] .splash-bar { background: #363636; }
+    .splash-bar i { display: block; width: 36%; height: 100%; border-radius: 2px; background: #0a0a0a;
       animation: splash-slide 1.15s ease-in-out infinite; }
     :root[data-theme="dark"] .splash-bar i { background: #f4f4f4; }
-    .splash-status { min-height: 20px; max-width: 420px; text-align: center; padding: 0 20px; }
-    .splash-error { max-width: 460px; text-align: center; color: #dc2626; padding: 0 20px; user-select: text; }
-    :root[data-theme="dark"] .splash-error { color: #f87171; }
-    .splash-actions { display: flex; gap: 8px; margin-top: 4px; }
-    @keyframes splash-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(270%); } }
+    .splash-status { min-height: 20px; }
+    .splash-status:empty { display: none; }
+    .splash-error { color: #c7362a; user-select: text; margin-top: 6px; }
+    :root[data-theme="dark"] .splash-error { color: #f0786c; }
+    .splash-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+    @keyframes splash-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(290%); } }
     @keyframes splash-pop { from { opacity: 0; transform: scale(.9); } }
+    @media (prefers-reduced-motion: reduce) { .splash-logo { animation: none; } .splash-bar i { animation-duration: 2.4s; } }
   </style>
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="styles.css">
@@ -54,18 +59,39 @@
   <link rel="stylesheet" href="notices.css">
   <link rel="stylesheet" href="chatfiles.css">
   <link rel="stylesheet" href="chatdraw.css">
+  <link rel="stylesheet" href="chatnav.css">
+  <link rel="stylesheet" href="chatedit.css">
+  <link rel="stylesheet" href="chatauto.css">
+  <link rel="stylesheet" href="chatmore.css">
   <link rel="stylesheet" href="export.css">
   <link rel="stylesheet" href="services.css">
   <link rel="stylesheet" href="calendar.css">
+  <link rel="stylesheet" href="themecards.css">
   <link rel="stylesheet" href="practice.css">
   <link rel="stylesheet" href="mistakes.css">
   <link rel="stylesheet" href="checks.css">
   <link rel="stylesheet" href="player.css">
   <link rel="stylesheet" href="examroom.css">
+  <link rel="stylesheet" href="create.css">
+  <link rel="stylesheet" href="pages5.css">
+  <link rel="stylesheet" href="pv-exam.css">
+  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="home5.css">
+  <link rel="stylesheet" href="pv-study.css">
+  <link rel="stylesheet" href="entry.css">
+  <link rel="stylesheet" href="rs-lecture.css">
+  <link rel="stylesheet" href="rs-plan.css">
+  <link rel="stylesheet" href="rs-dialogs.css">
+<link rel="stylesheet" href="flows5.css">
+  <link rel="stylesheet" href="ui5.css">
+  <link rel="stylesheet" href="datetime5.css">
+<link rel="stylesheet" href="txvoice.css">
+  <link rel="stylesheet" href="study5.css">
+  <link rel="stylesheet" href="chatpanel.css">
 </head>
 <body>
   <div id="root">
-    <div class="splash" id="splash" role="status" aria-live="polite">
+    <div class="splash" id="splash" role="status" aria-live="polite"><div class="splash-card">
       <!-- the mark from assets/logo.svg, inlined so it paints before any file loads -->
       <svg class="splash-logo" viewBox="0 0 256 256" aria-hidden="true">
         <path fill="#000" d="M56 0h144a56 56 0 0 1 56 56v144a56 56 0 0 1-56 56H56a56 56 0 0 1-56-56V56A56 56 0 0 1 56 0Z"/>
@@ -76,14 +102,18 @@
       <div class="splash-bar"><i></i></div>
       <div class="splash-status" id="splash-status">Starting…</div>
       <script>if (document.documentElement.lang === "tr") document.getElementById("splash-status").textContent = "Açılıyor…";</script>
-    </div>
+    </div></div>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <div id="overlay"></div>
   <script src="i18n.js"></script>
   <script src="match.js"></script>
   <script src="icons.js"></script>
+  <script src="covers.js"></script>
+  <script src="entryart.js"></script>
   <script src="app.js"></script>
+  <script src="ui5.js"></script>
+  <script src="datetime5.js"></script>
   <script src="contact.js"></script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="vendor/katex/contrib/mhchem.min.js"></script>
@@ -102,22 +132,30 @@
   <script src="setup.js"></script>
   <script src="chatactions.js"></script>
   <script src="chatdraw.js"></script>
-  <script src="slidepick.js"></script>
+  <script src="chatnav.js"></script>
+  <script src="chatedit.js"></script>
   <script src="notices.js"></script>
   <script src="waits.js"></script>
   <script src="failsafe.js"></script>
   <script src="youtube.js"></script>
   <script src="quickvideos.js"></script>
   <script src="chatfiles.js"></script>
+  <script src="chatauto.js"></script>
+  <script src="mic.js"></script>
+  <script src="chatpanel.js"></script>
   <script src="export.js"></script>
   <script src="exportmenu.js"></script>
   <script src="services.js"></script>
   <script src="practice.js"></script>
   <script src="mistakes.js"></script>
   <script src="examroom.js"></script>
+  <script src="mystudy.js"></script>
   <script src="checks.js"></script>
   <script src="kit.js"></script>
   <script src="player.js"></script>
   <script src="settings.js"></script>
+  <script src="create.js"></script>
+  <script src="home.js"></script>
+  <script src="places.js"></script>
 </body>
 </html>

@@ -1,0 +1,61 @@
+/* IEUStudia 5.0: the app's own day and time pickers (datetime5.js), in the look of ui5.css's dropdowns. Tokens are
+ * styles.css's; loaded after ui5.css. */
+
+/* ------------------------------------------------------------------ the box in the page (the input is under it) */
+.dt5 { position: relative; display: block; width: 100%; min-width: 0; }
+.dt5 > .dt5-held { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; z-index: -1; }
+.dt5-face { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-weight: 500; color: var(--text);
+  background-color: var(--card); cursor: pointer; transition: border-color .12s, box-shadow .12s, background-color .12s; }
+.dt5-face:hover:not(:disabled) { border-color: var(--text-3); }
+.dt5-face.dt5-open { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+.dt5-face:disabled { cursor: default; opacity: .55; }
+.dt5-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt5-face.empty .dt5-txt { color: var(--text-3); font-weight: 400; }
+.dt5-ico { flex: none; display: inline-grid; color: var(--text-3); }
+.dt5-ico .i, .dt5-clock .i { width: 16px; height: 16px; }
+/* a time: typed, the clock beside it */
+.dt5-tface { cursor: text; padding-right: 38px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.dt5-tface::placeholder { color: var(--text-3); font-weight: 400; }
+.dt5-clock { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-3); cursor: pointer; }
+.dt5-clock:hover { background: var(--soft); color: var(--text); }
+.dt5.off .dt5-clock { pointer-events: none; opacity: .55; }
+
+/* ------------------------------------------------------------------ the month and the times, on top of everything */
+.dt5-pop { position: fixed; z-index: 96; padding: 10px; background: var(--card); border-radius: var(--r-tile); box-shadow: var(--shadow-3);
+  color: var(--text); font-size: 13.5px; animation: dd-in .1s ease-out; user-select: none; }
+.dt5-pop.up { animation-name: dd-up; }
+:root[data-theme="dark"] .dt5-pop { background: var(--soft); }
+.dt5-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.dt5-title { flex: 1; text-align: center; font-weight: 650; font-size: 14px; }
+.dt5-nav { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 9px; background: transparent; color: var(--text); cursor: pointer; }
+.dt5-nav:hover:not(:disabled) { background: var(--soft); }
+:root[data-theme="dark"] .dt5-nav:hover:not(:disabled) { background: var(--soft-2); }
+.dt5-nav:disabled { opacity: .3; cursor: default; }
+.dt5-nav .i { width: 17px; height: 17px; }
+.dt5-grid { display: grid; gap: 2px; }
+.dt5-row { display: grid; grid-template-columns: repeat(7, 38px); gap: 2px; }
+.dt5-wd { height: 26px; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.dt5-day { width: 38px; height: 34px; border: 0; border-radius: 9px; background: transparent; color: var(--text); font: inherit; cursor: pointer;
+  font-variant-numeric: tabular-nums; }
+.dt5-day:hover:not(.off) { background: var(--soft); }
+:root[data-theme="dark"] .dt5-day:hover:not(.off) { background: var(--soft-2); }
+.dt5-day.out { color: var(--text-3); }
+.dt5-day.today { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.dt5-day.on, .dt5-day.on:hover { background: var(--strong); color: var(--on-strong); font-weight: 650; box-shadow: none; }
+.dt5-day.off { color: var(--text-3); opacity: .4; cursor: default; text-decoration: line-through; }
+.dt5-pop button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.dt5-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+/* the times: hours and minutes side by side */
+.dt5-time-pop { display: flex; gap: 6px; padding: 6px; }
+.dt5-col { position: relative; display: flex; flex-direction: column; gap: 2px; width: 62px; max-height: 236px; overflow-y: auto;
+  overscroll-behavior: contain; scrollbar-width: thin; }
+.dt5-col + .dt5-col { border-left: 1px solid var(--line); padding-left: 6px; }
+.dt5-t { flex: none; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit;
+  font-variant-numeric: tabular-nums; cursor: pointer; }
+.dt5-pop .dt5-t:focus-visible { outline-offset: -2px; }
+.dt5-t:hover { background: var(--soft); }
+:root[data-theme="dark"] .dt5-t:hover { background: var(--soft-2); }
+.dt5-t.on, .dt5-t.on:hover { background: var(--strong); color: var(--on-strong); font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .dt5-pop { animation: none; } }
+@media print { .dt5-pop { display: none !important; } }

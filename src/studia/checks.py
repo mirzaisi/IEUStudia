@@ -23,6 +23,7 @@ from typing import Any, Optional
 from . import numcheck
 from .i18n import t
 from .practice import _ai_ready, _bump, _safe, attempts, kept_answer
+from .callpool import spawn
 
 log = logging.getLogger("studia")
 MOST = 1500                     # characters of one answer or model answer sent for marking
@@ -257,7 +258,7 @@ class ChecksApi:
                 return {"ok": False, "error": t("{ai} is already working on something.", ai=ai_name())}
             self._ai_cancel = cancel
         try:
-            threading.Thread(target=run, name="quizmark", daemon=True).start()
+            spawn(run, "quizmark")      # (callpool: no wait for the loader)
         except BaseException:
             self._ai_cancel = None
             raise

@@ -1,7 +1,7 @@
 [project]
 name = "studia"
-version = "4.3.0"
-description = "IEUStudia: an unofficial study app for IEU students. IEULearn courses and Panopto lectures transcribed on your PC, heads-ups about quizzes and exams, study plans and optional AI."
+version = "5.0.0"
+description = "IEUStudia: an unofficial study app for İzmir University of Economics students. IEULearn courses, lectures transcribed on your PC, quiz and exam pages, and optional AI with your own plan."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11,<3.14"

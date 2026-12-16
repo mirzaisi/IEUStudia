@@ -1473,8 +1473,8 @@ def one_shot(system_prompt: str, content: list[dict[str, Any]], model: str = "so
              on_wait: Optional[Callable[[dict[str, Any]], None]] = None) -> dict[str, Any]:
     """One streamed request on the user's ChatGPT plan: {"text", "usage", "seconds", "model"}. ``effort``: the
     reasoning level (effort.py; "" = the one the app's old model level meant, "haiku" / "sonnet" / "opus" -> low /
-    medium / high); the ChatGPT model is the one chosen in Settings,
-    else the account's first listed one. ``cache_key``: OpenAI's prompt-cache key (default: from how the request
+    medium / high); the ChatGPT model is ``model`` when it is a model's slug the account lists (a chat's own), else
+    the one chosen in Settings, else the account's first listed one. ``cache_key``: OpenAI's prompt-cache key (default: from how the request
     begins). ``drops``: how many times a connection that dropped before any of the answer came is asked again (a
     reading in parts asks again itself: 0); ``on_wait``: told before each wait for another try ({"why": "dropped" or
     "service", "status", "wait" seconds, "try": the next one's number}), so a page can say it."""
@@ -1496,7 +1496,9 @@ def one_shot(system_prompt: str, content: list[dict[str, Any]], model: str = "so
             aierrors.wait(wait, cancel)
         except requests.RequestException as exc:
             raise _unreachable(exc) from exc
-    slug = chosen if chosen and any(m["slug"] == chosen for m in listed) else (listed[0]["slug"] if listed else "")
+    own = model if model and model not in EFFORT else ""     # a chat's own model (ai.own_model), else Settings'
+    slug = next((c for c in (own, chosen) if c and any(m["slug"] == c for m in listed)),
+                listed[0]["slug"] if listed else "")
     if not slug:
         raise RuntimeError(t("ChatGPT lists no models for your account."))
     turns: list[dict[str, Any]] = []

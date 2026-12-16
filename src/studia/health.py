@@ -63,7 +63,7 @@ WHAT = {
     "claude.answers": N_("IEUStudia can't read Claude's answers right now."),
     "claude.signin": N_("IEUStudia can't tell whether Claude Code is signed in right now."),
     "codex.answers": N_("IEUStudia can't read the Codex CLI's answers right now."),
-    "youtube.videos": N_("IEUStudia can't find or read YouTube videos for study plans right now: the part of IEUStudia "
+    "youtube.videos": N_("IEUStudia can't find or read YouTube videos right now: the part of IEUStudia "
                          "that reads YouTube needs an update."),
     "huggingface.models": N_("IEUStudia can't download speech or offline AI models right now."),
     "github.releases": N_("IEUStudia can't look for its new versions right now."),
@@ -119,10 +119,10 @@ def safe_text() -> str:
 def todo_text(service: str = "") -> str:
     if service == "github":          # (the update check is what doesn't work: the way to the new version is the page)
         return t("Download the newest IEUStudia from its page on GitHub ({url}) and install it over this one: your "
-                 "library stays. If there's none yet, the developer can fix it: Settings → Services → Copy details "
-                 "gives them what they need, with nothing personal in it.", url=RELEASES)
+                 "library stays. If there's none yet, the developer can fix it: Settings → About → Advanced → "
+                 "Copy details gives them what they need, with nothing personal in it.", url=RELEASES)
     return t("Check for an IEUStudia update in Settings → About. If there's none yet, the developer can fix it: "
-             "Settings → Services → Copy details gives them what they need, with nothing personal in it.")
+             "Settings → About → Advanced → Copy details gives them what they need, with nothing personal in it.")
 
 
 # ----------------------------------------------------------------------------- what is known (services.json)

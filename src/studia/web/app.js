@@ -86,7 +86,9 @@
         if (!S.queue.length) S.engine = null;            // the speech model is downloaded or loaded only for a lecture
         S.batch = e.batch || {}; S.batch._at = performance.now();
         if (!!e.paused !== !!S.paused) S.pausedAt = e.paused ? performance.now() : 0;
-        S.paused = !!e.paused; renderQueue(); break;
+        S.paused = !!e.paused; renderQueue();
+        if (Studia.onEvents.queue) Studia.onEvents.queue(e);       // (an exam page's "1 lecture queued": examroom.js)
+        break;
       }
       case "engine":                                    // (a download's pace, for its time left: engDetail)
         if (e.phase !== "download") S.engDl = null;
@@ -102,9 +104,9 @@
       case "content": onContent(e); break;
       case "system":
         S.system = { ...S.system, ...e }; if (S.view.name === "settings") renderView(); renderTop();
-        renderSidebar();                                    // "Ask {ai}": the start-up snapshot may name another AI
         if (S.view.name === "day") renderDayActions();
         if (S.view.name === "chat" && !$("#chat-input")) renderView();   // Claude availability is now known
+        else if (panelOn() && !$("#chat-input")) renderChatMain();         // (the same beside a page: chatpanel.js)
         break;
       case "toast": toast(e.message, e.level, e.action); break;     // (a reminder's: Open)
       case "open": openTarget(e.target); break;
@@ -230,12 +232,27 @@
     // (the answer's last event says it again: the question isn't drawn again then, which would close its open list)
     if (!q || JSON.stringify((q.usage || {}).sent) === JSON.stringify(sent)) return;
     q.usage = { ...(q.usage || {}), sent };
-    if (S.view.name === "chat" && S.chat.data === c) renderChatMsg(q);
+    if (chatOn() && S.chat.data === c) renderChatMsg(q);
   }
   function questionUsage(c, r) {          // (the preview says what went at once: r.sent)
     const sent = r.sent || (c.asked && c.asked[r.user_seq]);
-    return { ...(r.files && r.files.length ? { files: r.files } : {}), ...(sent ? { sent } : {}) };
+    return { ...(r.files && r.files.length ? { files: r.files } : {}), ...(sent ? { sent } : {}), ...(r.offer ? { offer: r.offer } : {}) };
   }
+  // Try again and Edit (chatedit.js) replace messages: the reply says from which seq on (removed_from), and the new
+  // question's and answer's. The answer's events may come before the reply (a request the app answers itself does at
+  // once, so may a quick failure), onto the message the page still has at that seq: kept then, whatever its state,
+  // without what the old answer had (its quiz card, the jobs it started) unless an event said it again; else a new
+  // one waits for them. mark: chatMark() before the call
+  let chatEvents = 0;                     // (every event counted: those that came while the call was out)
+  function askedAgain(c, r, mark) {
+    const ev = c.messages.find((x) => x.seq === r.seq && x.role === "assistant" && (x.at || 0) > mark);
+    const kept = ev && { ...ev, usage: (ev.usageAt || 0) > mark ? ev.usage : ev.status === "error" && ev.usage && ev.usage.error ? { error: ev.usage.error } : {} };
+    c.messages = c.messages.filter((x) => x.seq < r.removed_from);
+    c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: questionUsage(c, r) },
+      kept || { seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
+    c.running = !kept || kept.status === "streaming";
+  }
+  Studia.chatMark = () => chatEvents;
   function onChat(e) {   // every event is a full snapshot of one answer
     if (e.limits && Object.keys(e.limits).length) S.limits = e.limits;
     const c = S.chat.data;
@@ -246,18 +263,23 @@
       if (!m) { m = { seq: e.seq, role: "assistant", text: "", status: "streaming", usage: {} }; c.messages.push(m); c.messages.sort((a, b) => a.seq - b.seq); }
       m.text = e.text || ""; m.status = e.state;
       m.wait = e.state === "streaming" ? e.wait || m.wait || null : null;      // what the AI does now (waits.js)
-      if (e.usage) m.usage = e.usage;
+      m.at = ++chatEvents;                                                     // (askedAgain)
+      if (e.usage) { m.usage = e.usage; m.usageAt = m.at; }
       if (e.error) m.usage = { ...(m.usage || {}), error: e.error };
       c.running = e.state === "streaming";
-      if (S.view.name === "chat") {
+      // a clear request ("make a video plan for this") starts with its finished answer, once (chatactions.js); first,
+      // so the answer is drawn starting, not "Not started"
+      if (e.state === "done" && Studia.chatAnswered) Studia.chatAnswered(e, c);
+      if (chatOn()) {                    // (on Ask, or in the panel beside another page: it goes on being written there)
         if (!renderChatMsg(m)) renderChatMsgs();
         if (e.state !== "streaming") { renderComposerBtn(); renderChatHead(); }
       }
     }
     if (e.state !== "streaming") {
-      if (e.state === "error" && !(here && S.view.name === "chat")) toast(e.error || t("{ai} could not answer", { ai: aiName() }), "error");
+      if (e.state === "error" && !(here && chatOn())) toast(e.error || t("{ai} could not answer", { ai: aiName() }), "error");
       loadChats();
     }
+    if (!here && e.state === "done" && Studia.chatAnswered) Studia.chatAnswered(e, null);     // (another chat's)
   }
 
   // ------------------------------------------------------------------ start-up screen (markup lives in index.html)
@@ -269,7 +291,7 @@
     requestAnimationFrame(() => { sp.classList.add("out"); setTimeout(() => sp.remove(), 320); });
   }
   function startupError(msg, logs = true) {
-    const sp = $("#splash");
+    const sp = $("#splash .splash-card") || $("#splash");
     if (!sp) { $("#root").innerHTML = `<div class="signin"><div class="card signin-card"><h3>${t("Something went wrong")}</h3><p>${esc(msg)}</p></div></div>`; return; }
     sp.querySelector(".splash-bar").remove();
     setSplash("");
@@ -290,6 +312,7 @@
   // ------------------------------------------------------------------ shell
   function render() {
     applyTheme();
+    panelClass(false);                              // (the panel beside the page: drawn again with it, renderPanel)
     const root = $("#root");
     if (S.mode === "loading") { if (!$("#splash")) root.innerHTML = `<div class="signin"><div class="empty">${SPIN()}</div></div>`; return; }
     dismissSplash();
@@ -310,6 +333,7 @@
           <section class="view" id="view"></section>
           <footer class="queuebar hidden" id="queue"></footer>
         </main>
+        <aside class="chat-panel" id="chat-panel" aria-label="${t("Ask")}" hidden></aside>
       </div>`;
     renderSidebar(); renderTop(); renderView(); renderQueue();
   }
@@ -324,11 +348,19 @@
   function setCourses(list) { S.courses = (list || []).filter((c) => !c.inactive); S.earlier = (list || []).filter((c) => c.inactive); }
   const findCourse = (id) => S.courses.find((x) => x.id === id) || (S.earlier || []).find((x) => x.id === id);
 
+  // the pages the sidebar's first group stands for: My study holds what was made and practised, Home the week's news
+  const STUDY_VIEWS = ["study", "plan"], HOME_VIEWS = ["home", "new", "digest"];
   function renderSidebar() {
     const nav = $("#nav"); if (!nav) return;
     const v = S.view;
     const nn = S.courses.reduce((n, c) => n + courseNew(c), 0);
-    let h = `<button class="nav-item ${v.name === "home" || v.name === "new" ? "active" : ""}" data-act="go" data-view="home">${I("home")}<span class="label"><span class="code">${t("Home")}</span></span>${nn ? `<span class="count new">${nn}</span>` : ""}</button>`;
+    const due = ((S.practice || {}).summary || {}).due || 0, making = (S.plans || []).some((p) => ["running", "queued"].includes(p.status));
+    const top = (view, icon, label, on, extra = "") => `<button class="nav-item ${on ? "active" : ""}" data-act="go" data-view="${view}" ${on ? 'aria-current="page"' : ""}>${I(icon)}<span class="label"><span class="code">${label}</span></span>${extra}</button>`;
+    let h = top("home", "home", t("Home"), HOME_VIEWS.includes(v.name), nn ? `<span class="count new" title="${t("New recordings, materials and announcements")}">${nn}</span>` : "")
+      + top("chat", "chat", t("Ask"), v.name === "chat")
+      + top("study", "layers", t("My study"), STUDY_VIEWS.includes(v.name), making ? `<span class="count">${SPIN()}</span>`
+        : due ? `<span class="count new" title="${esc(t.n(due, "{n} flashcard due today", "{n} flashcards due today"))}">${due}</span>` : "")
+      + top("calendar", "calendar-days", t("Calendar"), v.name === "calendar");
     h += `<div class="nav-section">${t("Courses")}</div>`;
     if (!S.courses.length) h += `<div class="nav-item" style="cursor:default"><span class="label"><span class="sub">${S.sync.running ? t("Loading your courses…") : t("No courses yet")}</span></span></div>`;
     const item = (c, dim) => {
@@ -337,20 +369,13 @@
       const badge = n ? `<span class="count new" title="${t("New recordings, materials and announcements")}">${n}</span>` : "";
       const sub = courseSub(c);
       const twin = S.courses.filter((x) => x.code === c.code).length > 1;      // (its second line tells them apart)
-      return `<button class="nav-item ${active ? "active" : ""} ${dim ? "earlier" : ""} ${twin ? "twin" : ""}" data-act="go" data-view="course" data-id="${esc(c.id)}" title="${esc(c.code + " — " + sub)}">
-        <span class="label"><span class="code">${esc(c.code)}</span><span class="sub">${esc(sub)}</span></span>${badge}</button>`;
+      const cv = window.Covers;
+      return `<button class="nav-item tone ${active ? "active" : ""} ${dim ? "earlier" : ""} ${twin ? "twin" : ""}" data-act="go" data-view="course" data-id="${esc(c.id)}" title="${esc(c.code + " — " + sub)}"${cv ? cv.tone(c) : ""}>
+        ${cv ? cv.pic(c) : ""}<span class="label"><span class="code">${esc(c.code)}</span><span class="sub">${esc(sub)}</span></span>${badge}</button>`;
     };
     h += S.courses.map((c) => item(c, false)).join("");
     if ((S.earlier || []).length) h += `<div class="nav-section" title="${t("No longer on your IEULearn dashboard. What you saved from them stays here.")}">${t("Earlier courses")}</div>` + S.earlier.map((c) => item(c, true)).join("");
-    // the Study group stays in view at the bottom when many courses make the list scroll; "Ask ChatGPT" once the AI is
-    // known (the start-up snapshot names the one chosen now), a quiet bar until then, never a name that then changes
-    const askLabel = aiKnown() ? t.html("Ask {ai}", { ai: aiName() }) : `<span class="skel ai-skel" aria-hidden="true"></span>`;
-    h += `<div class="nav-study"><button class="nav-more" data-act="nav-more" hidden>${I("chevron-down", "sm")}<span></span></button><div class="nav-section">${t("Study")}</div>
-      <button class="nav-item ${v.name === "chat" ? "active" : ""}" data-act="go" data-view="chat">${I("chat")}<span class="label"><span class="code">${askLabel}</span></span></button>
-      ${Studia.navExtra ? Studia.navExtra(v) : ""}
-      <button class="nav-item ${v.name === "library" ? "active" : ""}" data-act="go" data-view="library">${I("search")}<span class="label"><span class="code">${t("Search")}</span></span></button></div>`;
     nav.innerHTML = h;
-    navMore();
     const p = S.profile || {};
     const others = S.profiles.filter((x) => !x.active).length;
     $("#sfoot").innerHTML = `
@@ -361,54 +386,61 @@
       <button class="btn ghost icon ${v.name === "settings" ? "on" : ""}" data-act="go" data-view="settings" title="${t("Settings")}">${I("settings")}</button>`;
   }
 
-  // courses hidden under the Study group (a short window, many courses): its top edge says how many; a click shows them
-  function navMore() {
-    const nav = $("#nav");
-    if (!nav || !nav.querySelector) return;               // (a page without the sidebar's real elements)
-    const study = nav.querySelector(".nav-study"), more = study && study.querySelector && study.querySelector(".nav-more");
-    if (!more || !study.getBoundingClientRect) return;
-    const top = study.getBoundingClientRect().top;
-    const under = [...nav.querySelectorAll(".nav-item[data-view=course]")].filter((b) => b.getBoundingClientRect().bottom > top + 2);
-    if (under.length) more.lastElementChild.textContent = t.n(under.length, "{n} more course", "{n} more courses");
-    if (more.hidden === under.length > 0) {          // shown or hidden: counted again where the group sticks then
-      more.hidden = !under.length;
-      (window.requestAnimationFrame || setTimeout)(() => navMore());
-    }
-  }
-  if (typeof document.addEventListener === "function") document.addEventListener("scroll", (e) => { if (e.target && e.target.id === "nav") navMore(); }, true);
-  if (typeof window.addEventListener === "function") window.addEventListener("resize", () => navMore());
-  function revealCourse() {   // the course just opened is not left hidden under the sidebar's Study group
-    const nav = $("#nav"), on = nav && nav.querySelector(".nav-item.active[data-view=course]"), study = nav && nav.querySelector(".nav-study");
-    if (on && study) { const over = on.getBoundingClientRect().bottom - study.getBoundingClientRect().top; if (over > 0) nav.scrollTop += over + 8; }
+  function revealCourse() {   // the course just opened is not left below the sidebar's fold (many courses)
+    const nav = $("#nav"), on = nav && nav.querySelector && nav.querySelector(".nav-item.active[data-view=course]");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
   }
 
   function crumbs() {
     const v = S.view;
     if (v.name === "new") return `${I("sparkle")} ${t("New recordings")}`;
-    if (v.name === "home") return `${I("home")} ${t("Home")}`;
-    if (v.name === "library") return `${I("search")} ${t("Search")}`;
+    if (v.name === "home" && !(Studia.crumbs && Studia.crumbs.home)) return `${I("home")} ${t("Home")}`;     // (home.js says hello)
+    if (v.name === "library") return v.as === "transcripts" ? `${I("library")} ${t("All transcripts")}` : `${I("search")} ${t("Search")}`;   // (as My study's link says it)
     if (Studia.crumbs && Studia.crumbs[v.name]) return Studia.crumbs[v.name](v);
     if (v.name === "settings") return `${I("settings")} ${t("Settings")}`;
-    if (v.name === "chat") return `${I("chat")} ${t.html("Ask {ai}", { ai: aiName() })}`;
-    if (v.name === "course") { const c = findCourse(v.courseId); return c ? `${esc(c.code)} <span class="dim">· ${esc(c.display_name)}</span>` : ""; }
-    if (v.name === "day" && S.day) return `<button class="btn ghost sm" data-act="back">${I("arrow-left", "sm")} ${t("Back")}</button> ${esc(S.day.title)} <span class="dim">· ${esc(S.day.date_label)}</span>`;
+    if (v.name === "chat") return `${I("chat")} ${t("Ask")}`;
+    if (v.name === "course") {         // (opened from My study's Go over them: Back to it)
+      const c = findCourse(v.courseId), back = v.from ? `<button class="btn ghost sm" data-act="back">${I("arrow-left", "sm")} ${t("Back")}</button> ` : "";
+      return c ? `${back}${esc(c.code)} <span class="dim">· ${esc(c.display_name)}</span>` : "";
+    }
+    if (v.name === "day" && S.day) return `<button class="btn ghost sm" data-act="back">${I("arrow-left", "sm")} ${t("Back")}</button>`;     // (its title is the page's heading)
     return "";
   }
 
+  // the one status in the top bar: waiting for the connection, checking IEULearn, lectures being transcribed, a
+  // problem, or up to date (its tooltip says when it last looked)
+  function topStatus() {
+    const step = S.sync.running ? S.sync : S.content || {};
+    const problems = [S.sync.error, S.sync.changed].filter(Boolean).join(" ");
+    const jobs = S.queue || [], b = S.batch || {};
+    const checked = S.lastSync ? t("Checked {when}", { when: rel(S.lastSync) }) : "";
+    if (step.offline) return { cls: "warn", html: `${I("wifi-off", "sm")} ${step.why === "internet" ? t("IEULearn doesn't answer…") : t("Waiting for the internet…")}`, title: step.message || "" };
+    if (S.sync.running) return { cls: "busy", html: `${SPIN()} ${esc(S.sync.message || t("Syncing…"))}`, title: "" };
+    if (S.content && S.content.message) return { cls: "busy", html: `${SPIN()} ${esc(S.content.message)}`, title: "" };
+    if (jobs.length) {
+      // (lectures, not their parts: the batch's count, else the lectures in the queue)
+      const total = b.total > 1 ? b.total : new Set(jobs.map((j) => j.day || j.id)).size, n = b.total > 1 ? Math.min(total, (b.finished || 0) + 1) : 1;
+      const label = S.paused ? t("Paused") : total > 1 ? t("Transcribing {n} of {total}", { n, total }) : t("Transcribing a lecture");
+      return { cls: "busy", html: `${S.paused ? I("pause", "sm") : SPIN()} ${label}`, title: checked };
+    }
+    if (problems) return { cls: "warn", html: `${I("alert-circle", "sm")} ${S.sync.partial ? t("Synced with problems") : t("Couldn't check IEULearn")}`, title: problems };
+    // (when it last looked, in sight as in 4.3: "Up to date · 5 min ago")
+    return { cls: "", html: `${I("check", "sm")} ${S.lastSync ? `${t("Up to date")} <span class="dim">· ${esc(rel(S.lastSync))}</span>` : t("Not checked yet")}`, title: checked };
+  }
+  const topStatusHTML = () => { const s = topStatus(); return `<span class="top-status ${s.cls}" id="top-status" role="status" title="${esc(s.title)}">${s.html}</span>`; };
+  function renderTopStatus() {           // (the queue's events: only the status changes, the buttons stay)
+    const el = $("#top-status"); if (!el) return;
+    const s = topStatusHTML(); if (el.outerHTML !== s) el.outerHTML = s;
+  }
   function renderTop() {
     const top = $("#top"); if (!top) return;
     const g = S.system.gpu;
-    // the graphics card transcribes: a short plain chip (all is normal, so it gives way in a narrow window: styles.css)
-    const gpu = g == null ? "" : gpuUsed(g) ? `<span class="chip ok gpu-chip" title="${t.html("Transcribes on the graphics card ({name}): much faster than on the processor.", { name: g.name })}"><span class="dot"></span>${t("Graphics card")}</span>`
-      : gpuFits(g) && !g.libraries && S.settings.device !== "cpu" ? `<span class="chip" title="${t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again.")}"><span class="dot"></span>${t("Graphics card not set up")}</span>` : "";
-    // waiting for the connection (for the recordings, or the files and announcements after them): a short label (the
-    // reason is on Home and in the tooltip) and a way to stop waiting
+    // the graphics card: said only when it could transcribe but isn't set up (all is normal otherwise)
+    const gpu = g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu" ? `<span class="chip gpu-chip" title="${t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again.")}"><span class="dot"></span>${t("Graphics card not set up")}</span>` : "";
+    // waiting for the connection (for the recordings, or the files and announcements after them): the status says it
+    // (the reason is on Home and in the tooltip), with a way to stop waiting
     const step = S.sync.running ? S.sync : S.content || {};
     const waiting = !!step.offline;
-    const syncLabel = waiting ? `${I("wifi-off", "sm")} ${step.why === "internet" ? t("IEULearn doesn't answer…") : t("Waiting for the internet…")}`
-      : S.sync.running ? `${SPIN()} ${esc(S.sync.message || t("Syncing…"))}`
-      : S.content && S.content.message ? `${SPIN()} ${esc(S.content.message)}`
-      : S.sync.error || S.sync.changed ? `${I("alert-circle", "sm")} ${S.sync.partial ? t("Synced with problems") : t("Sync failed: retry")}` : `${I("refresh", "sm")} ${S.lastSync ? t("Synced {when}", { when: rel(S.lastSync) }) : t("Not synced yet")}`;
     const problems = [S.sync.error, S.sync.changed].filter(Boolean).join(" ");
     const stopWaiting = !waiting ? "" : S.stopping ? `<button class="btn ghost sm" disabled>${SPIN()} ${t("Stopping…")}</button>`
       : `<button class="btn ghost sm" data-act="sync-stop" title="${esc(step.message || "")}">${I("stop", "sm")} ${t("Stop waiting")}</button>`;
@@ -419,10 +451,11 @@
     top.innerHTML = `<div class="crumbs">${crumbs()}</div>
       ${Studia.downloadChip ? Studia.downloadChip() : ""}${Studia.waitChip ? Studia.waitChip() : ""}
       ${up.available ? `<button class="btn sm update-btn" data-act="update-open" title="${t.html("IEUStudia {version} is available: see what's new and update", { version: up.version })}">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>` : ""}
-      ${bgOff}
-      <button class="btn ghost sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} title="${waiting ? esc(step.message || "") : problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("Check IEULearn now for new lectures, files and announcements (F5)")}">${syncLabel}</button>${stopWaiting}
-      <button class="btn ghost sm" data-act="full-sync" ${S.catchup && S.catchup.running ? "disabled" : ""} title="${t("Sync every course, then transcribe all your untranscribed lectures and download the materials (asks first)")}">${S.catchup && S.catchup.running ? SPIN() : I("zap", "sm")} ${t("Full sync")}</button>
-      ${gpu}
+      ${bgOff}${gpu}
+      ${topStatusHTML()}${stopWaiting}
+      <button class="btn ghost sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("New lectures, files and announcements (F5)")}">${I("refresh", "sm")}<span class="tb-lbl"> ${t("Check for new")}</span></button>
+      <button class="btn ghost sm" data-act="full-sync" ${S.catchup && S.catchup.running ? "disabled" : ""} title="${t("Transcribe every lecture not done yet and download the files (asks first)")}">${S.catchup && S.catchup.running ? SPIN() : I("zap", "sm")}<span class="tb-lbl"> ${t("Get lectures ready")}</span></button>
+      ${Studia.chatPanel && S.view.name !== "chat" ? Studia.chatPanel.topBtn() : ""}
       <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>`;
   }
   setInterval(() => { if (!S.sync.running) renderTop(); refreshAppConfig(); }, 30000);
@@ -453,6 +486,7 @@
   const viewKey = (v) => [v.name, v.courseId || "", v.tab || "", v.chatId || "", v.planId || "", v.dayKey || ""].join("|");
   function renderView() {
     const el = $("#view"); if (!el) return;
+    if (S.view.name === "chat") renderPanel();       // (the panel's chat put away first: one #chat-main at a time)
     const v = S.view, same = drawn === viewKey(v);
     let again = "", caret = null;
     try {
@@ -460,6 +494,7 @@
       if (a && el.contains(a) && a.matches(TYPING)) { again = focusKey(a); caret = [a.selectionStart, a.selectionEnd]; }
       else if (a && el.contains(a) && same) again = focusKey(a);    // a button: the same one after the page is drawn again
     } catch (e) { /* nothing focused that keeps a caret */ }
+    const chatAt = v.name === "chat" && same && $("#chat-msgs") ? $("#chat-msgs").scrollTop : null;
     drawn = viewKey(v);
     if (Studia.views[v.name]) el.innerHTML = Studia.views[v.name](v);   // home, course pages, plans (course.js …)
     else if (v.name === "course") el.innerHTML = courseHTML(findCourse(v.courseId));
@@ -467,7 +502,11 @@
     else if (v.name === "day") { el.innerHTML = dayHTML(); fitDayActions(); }
     else if (v.name === "library") { el.innerHTML = libraryHTML(); renderSearchResults(); }
     else if (v.name === "settings") el.innerHTML = settingsHTML();
-    else if (v.name === "chat") { el.innerHTML = chatHTML(); watchChatSize(); }   // (its new list and box watched)
+    else if (v.name === "chat") {
+      el.innerHTML = chatHTML(); watchChatSize();          // (its new list and box watched)
+      const list = $("#chat-msgs"); if (list && chatAt != null && !S.chat.follow) list.scrollTop = chatAt;      // (where the student was)
+      if (Studia.chatNav) Studia.chatNav.draw();           // (its find bar: before the focus is put back)
+    }
     el.classList.toggle("chat-mode", v.name === "chat");
     el.classList.toggle("find-on", v.name === "day" && !!dayFinder());       // finding in a transcript: its text only
     syncChecks();
@@ -478,16 +517,24 @@
     }
     if (Studia.after[v.name]) Studia.after[v.name](v);
     if (Studia.views[v.name] && Studia.renderMath) Studia.renderMath(el);   // formulas in plans, review sheets, study packs, course pages
+    renderPanel();                                    // Ask beside this page: drawn once, then left alone (chatpanel.js)
   }
 
   function go(view) {
+    // a page another one took the place of (5.0: Study plans and Practice are My study): its old links open the new one
+    if (Studia.redirect && Studia.redirect[view.name]) view = Studia.redirect[view.name](view) || view;
     if (S.qpOpen) closePane();     // a sidebar or toast button: the page is not drawn under the pane
     saveChatScroll();
     if (S.view.name === "day" && view.name !== "day") S.day = null;
     // ticked recordings belong to the page they were ticked on (another course's "Transcribe 2 selected" queued these)
     if (view.name !== S.view.name || view.courseId !== S.view.courseId) S.selected.clear();
-    if (view.name === "chat" && view.chatId) { switchInput(view.chatId); S.chat.id = view.chatId; S.chat.draft = null; }
+    if (view.name === "chat" && view.chatId) {
+      if (view.chatId !== S.chat.id) { S.chat.scroll = null; S.chat.follow = true; }         // (as openChat: not where the last one was)
+      switchInput(view.chatId); S.chat.id = view.chatId; S.chat.draft = null;
+    }
     S.view = view;
+    // (the anonymous counts, usage.py: that the page was opened this week, only its key)
+    if (view.name === "calendar" || view.name === "exam") call("usage_used", view.name === "exam" ? "exam-page" : "calendar");
     $("#view").scrollTo({ top: 0, behavior: "instant" });   // before rendering (an after-hook may scroll elsewhere); not animated
     renderSidebar(); renderTop(); renderView();
     revealCourse();
@@ -495,7 +542,9 @@
     if (view.name === "library") loadLibrary();
     if (view.name === "chat") {
       loadChats();
-      if (S.chat.id && !S.chat.draft && (!S.chat.data || S.chat.data.id !== S.chat.id)) openChat(S.chat.id);
+      // (the same chat again too when the AI changed in Settings meanwhile: its model, its levels are the new AI's)
+      const cm = S.chat.data && S.chat.data.chat_models, aiNow = (S.system.ai || {}).provider;
+      if (S.chat.id && !S.chat.draft && (!S.chat.data || S.chat.data.id !== S.chat.id || (cm && cm.provider && cm.provider !== aiNow))) openChat(S.chat.id);
       else { restoreChatScroll(); focusComposer(); }
     }
   }
@@ -518,7 +567,7 @@
     }
     if (r.duplicate) return `<span class="pill">${t("Duplicate")}</span>`;
     if (r.too_short) return `<span class="pill">${t("Too short")}</span>`;
-    if (r.is_new) return `<span class="pill new">${I("sparkle")}${t("NEW")}</span>`;
+    if (r.is_new) return `<span class="pill new">${t("New")}</span>`;
     return `<span class="detail">${t("Not transcribed")}</span>`;
   }
   // sound, but no speech in it (only noise or music): not "the microphone was off" (its error, in either language)
@@ -572,7 +621,8 @@
   // a class day whose recordings have no speech on Panopto: settled, nothing to transcribe (views.py "no_sound")
   const silentTip = (n = 1) => t.n(n, "Panopto's recording of this lecture has no speech in it (the microphone was probably off), so there is nothing to transcribe.",
     "Panopto's recordings of these lectures have no speech in them (the microphone was probably off), so there is nothing to transcribe.");
-  const silentPill = () => `<span class="pill processing" title="${esc(silentTip())}">${I("ban")}${t("No speech found")}</span>`;
+  // its own quiet state (r5): not a warning, nor "not transcribed"; Try again is in the lecture tile's ⋯ (course.js)
+  const silentPill = () => `<span class="lec-quiet" title="${esc(silentTip())}">${I("ban", "xs")}${t("No speech")}</span>`;
   function dayCardHTML(d, c) {
     const dt = new Date(d.date + "T00:00:00");
     const selIds = d.recordings.filter(selectable).map((r) => r.id);
@@ -591,7 +641,7 @@
           <div class="s">${t.n(d.parts, "{n} part", "{n} parts")} · ${fmtDur(d.duration_s)}${d.mine === false ? ` · ${t("other section")}` : ""}</div></div>
         <div class="day-actions">
           ${d.any_done ? `<button class="btn sm" data-act="open-day" data-day="${esc(d.day_key)}">${I("file-text", "sm")} ${t("Open transcript")}</button>` : ""}
-          ${todo.length ? `<button class="btn sm ${d.any_done ? "" : "primary"}" data-act="tx-day" data-day="${esc(d.day_key)}">${I("wave", "sm")} ${d.any_done ? t("Transcribe rest") : t("Transcribe day")}</button>` : ""}
+          ${todo.length ? `<button class="btn sm" data-act="tx-day" data-day="${esc(d.day_key)}">${I("wave", "sm")} ${d.any_done ? t("Transcribe rest") : t("Transcribe day")}</button>` : ""}
         </div>
       </div>
       ${d.recordings.filter((r) => !others.includes(r)).map((r) => recHTML(r, d)).join("")}
@@ -615,7 +665,7 @@
         <span class="spacer"></span>
         ${c.counts.new ? `<button class="btn ghost sm" data-act="mark-seen" data-id="${c.id}">${t("Mark as seen")}</button>` : ""}
         <button class="btn sm" data-act="select-new" data-id="${c.id}" ${c.counts.new ? "" : "disabled"}>${I("list-checks", "sm")} ${t("Select new")}</button>
-        <button class="btn primary sm" data-act="tx-selected" id="tx-sel" disabled>${I("wave", "sm")} ${t("Transcribe selected")}</button>
+        <button class="btn ${opts.bare ? "" : "primary "}sm" data-act="tx-selected" id="tx-sel" disabled>${I("wave", "sm")} ${t("Transcribe selected")}</button>
       </div>`;
     if (!c.days.length) h += emptyHTML("inbox", S.sync.running ? t("Looking for recordings…") : t("No recordings yet"), t("New lectures appear here after Panopto has processed them."));
     h += days.map((d) => dayCardHTML(d, c)).join("");
@@ -628,7 +678,7 @@
   function heroHTML(c) {
     const code = esc(c.code).replace(" ", "<br>");
     const ai = S.system.ai || {};
-    const ask = (c.counts.done_any ?? c.counts.done) ? `<button class="btn grad sm" data-act="ask-course" data-id="${c.id}" ${aiBtn(ai.available)} title="${ai.available ? t.html("Chat with {ai} about this course's lectures", { ai: aiName() }) : aiHint()}">${I("chat", "sm")} ${t.html("Ask {ai}", { ai: aiName() })}</button>` : "";
+    const ask = (c.counts.done_any ?? c.counts.done) ? `<button class="btn grad sm" data-act="ask-course" data-id="${c.id}" ${aiBtn(ai.available)} title="${ai.available ? t.html("Chat with {ai} about this course's lectures", { ai: aiName() }) : aiHint()}">${I("chat", "sm")} ${t("Ask")}</button>` : "";
     return `<div class="card hero"><div class="badge">${code}</div><div class="grow">
       <h1>${esc(c.display_name)}</h1>
       <div class="meta">${c.instructor ? `<span>${I("user", "sm")}${esc(c.instructor)}</span>` : ""}${c.term ? `<span>${I("calendar", "sm")}${esc(c.term)}</span>` : ""}${(c.my_section || c.section) ? `<span>${I("users", "sm")}${t.html("Section {tag}", { tag: c.available_sections.length && c.my_section ? c.my_section : c.section })}</span>` : ""}</div>
@@ -676,7 +726,7 @@
       const days = groups.reduce((n, g) => n + g.days.filter((d) => d.recordings.some((r) => ids.includes(r.id))).length, 0);
       return `<div class="toolbar" style="margin-top:4px"><span class="spacer"></span><button class="btn ghost sm" data-act="mark-seen">${t("Mark all as seen")}</button>
           ${ids.length ? `<button class="btn primary sm" data-act="tx-new" title="${t.n(ids.length, "{n} recording", "{n} recordings")}">${I("wave", "sm")} ${days > 1 ? t("Transcribe all {n} class days", { n: days }) : t("Transcribe all")}</button>` : ""}</div>
-        <div class="card new-days">${groups.map((g) => `<div class="nd-course"><span class="pill new">${esc(g.c.code)}</span> ${esc(g.c.display_name)}
+        <div class="card new-days">${groups.map((g) => `<div class="nd-course"><span class="pill code">${esc(g.c.code)}</span> ${esc(g.c.display_name)}
           ${g.others ? `<span class="dim sm">· ${t.n(g.others, "+{n} class day of other sections on the course page", "+{n} class days of other sections on the course page")}</span>` : ""}</div>
           ${g.days.map((d) => newDayRowHTML(d, g.c)).join("")}`).join("")}</div>`;
     }
@@ -684,13 +734,12 @@
         ${groups.length ? `<button class="btn ghost sm" data-act="mark-seen">${t("Mark all as seen")}</button>
         <button class="btn sm" data-act="select-new">${I("list-checks", "sm")} ${t("Select all new")}</button>` : ""}
         <button class="btn primary sm" data-act="tx-selected" id="tx-sel" disabled>${I("wave", "sm")} ${t("Transcribe selected")}</button></div>`;
-    let h = `<div class="view-inner"><div class="card hero"><div class="badge">${I("sparkle", "lg")}</div><div class="grow">
-      <h1>${t("New recordings")}</h1><div class="meta"><span>${t("Recordings that appeared since your last visit. Nothing is transcribed until you choose it.")}</span></div></div></div>
-      ${tools}`;
+    // (the top bar says "New recordings": no second title here)
+    let h = `<div class="view-inner">${tools}`;
     if (!groups.length) h += emptyHTML("check-circle", S.sync.running ? t("Checking for new recordings…") : t("You're all caught up"),
       t("Recordings that appear on Panopto after this sync show up here. Pick a course on the left to browse everything already there."));
     for (const g of groups) {
-      h += `<div class="course-group-title"><span class="pill new">${esc(g.c.code)}</span> ${esc(g.c.display_name)}</div>`;
+      h += `<div class="course-group-title"><span class="pill code">${esc(g.c.code)}</span> ${esc(g.c.display_name)}</div>`;
       h += g.days.map((d) => dayCardHTML(d, g.c)).join("");
     }
     return h + `</div>`;
@@ -746,27 +795,29 @@
   }
   function skeleton() {
     return `<div class="skel" style="height:34px;width:45%;margin-bottom:10px"></div><div class="skel" style="height:16px;width:30%;margin-bottom:24px"></div>` +
-      Array.from({ length: 6 }, () => `<div class="skel" style="height:18px;margin:12px 0;width:${60 + Math.random() * 38}%"></div>`).join("");
+      [92, 74, 86, 63, 81, 70].map((w) => `<div class="skel" style="height:18px;margin:12px 0;width:${w}%"></div>`).join("");   // (the same each time: drawn again, nothing jumps)
   }
   function dayHTML() {
     const d = S.day; if (!d) return `<div class="view-inner">${skeleton()}</div>`;
     const en = d.languages.en || 0, tr = d.languages.tr || 0;
     const warns = d.parts.flatMap((p) => p.warnings.filter((w) => w.level !== "info").map((w) => ({ ...w, part: p.index })));
+    // (5.0: the lecture's picture in its course's colours, as on the course page; rs-lecture.css)
+    const pic = window.Covers && Covers.lecture ? `<span class="rl-pic">${Covers.lecture(findCourse(d.course.id) || d.course, 0)}</span>` : "";
     let h = `<div class="view-inner">
-      <div class="tx-head"><div style="flex:1;min-width:0"><h1>${esc(d.title)} · ${esc(d.date_label)}</h1>
+      <div class="tx-head rl-head">${pic}<div style="flex:1;min-width:0"><h1>${esc(d.title)} · ${esc(d.date_label)}</h1>
         <div class="sub">${esc(d.subtitle)}</div>
-        <div class="langs" style="margin-top:8px">${(en || tr) ? `<span class="langbar"><i class="en" style="width:${en * 100}%"></i><i class="tr" style="width:${tr * 100}%"></i></span>
-          ${t("English {pct}", { pct: pctText(en) })}${tr ? ` · <span style="color:var(--teal)">${t("Turkish {pct}", { pct: t.pct(Math.max(1, Math.round(tr * 100)) / 100) })}</span>` : ""}` : ""}
-          · ${t.n(d.parts.length, "{n} part", "{n} parts")}</div>${taughtChipsHTML(d)}</div>
-        <div class="find-box"><input class="input find" type="search" placeholder="${t("Find in transcript  (Ctrl+F)")}" data-act="find" value="${esc(S.dayFind)}" aria-label="${t("Find in transcript")}" autocomplete="off" spellcheck="false">
+        <div class="langs" style="margin-top:8px">${[en || tr ? t("English {pct}", { pct: pctText(en) }) : "", tr ? t("Turkish {pct}", { pct: t.pct(Math.max(1, Math.round(tr * 100)) / 100) }) : "",
+          t.n(d.parts.length, "{n} part", "{n} parts")].filter(Boolean).join(" · ")}</div>${taughtChipsHTML(d)}</div>
+        <div class="find-box"><input class="input find" type="search" placeholder="${t("Find in transcript")}" title="Ctrl+F" aria-keyshortcuts="Control+F" data-act="find" value="${esc(S.dayFind)}" aria-label="${t("Find in transcript")}" autocomplete="off" spellcheck="false">
           <span class="find-count" id="find-count" aria-live="polite">${findCountHTML()}</span>${screensToggleHTML(d)}</div></div>
       <div class="toolbar" id="day-actions">${dayActionsHTML()}</div>`;
-    if (warns.length) h += `<div class="callout warning">${I("alert")}<div><b>${warns.some((w) => w.code === "not_written") ? t("Notes") : t("Transcript quality")}</b><ul>${warns.map((w) => `<li>${t("Part {n}", { n: w.part })}: ${esc(w.message)}</li>`).join("")}</ul></div></div>`;
     const odd = new Map();          // each note once, with the parts it is about
     d.parts.forEach((p) => (p.anomalies || []).forEach((a) => { if (!odd.has(a.text)) odd.set(a.text, []); if (!odd.get(a.text).includes(p.index)) odd.get(a.text).push(p.index); }));
     const partsLabel = (ns) => ns.length === 1 ? t("Part {n}", { n: ns[0] })
       : ns.every((n, i) => !i || n === ns[i - 1] + 1) ? t("Parts {a}–{b}", { a: ns[0], b: ns[ns.length - 1] }) : t("Parts {list}", { list: t.list(ns) });
-    if (odd.size) h += `<div class="callout warning">${I("alert-circle")}<div><b>${t("Worth checking")}</b><ul>${[...odd].map(([text, ns]) => `<li>${partsLabel(ns)}: ${esc(text)}</li>`).join("")}</ul></div></div>`;
+    // the transcript's quality warnings and the odd things about its recordings: one quiet box (5.0), each line kept
+    const checks = [...warns.map((w) => `<li>${t("Part {n}", { n: w.part })}: ${esc(w.message)}</li>`), ...[...odd].map(([text, ns]) => `<li>${partsLabel(ns)}: ${esc(text)}</li>`)];
+    if (checks.length) h += `<div class="callout warning rl-check">${I("alert")}<div><b>${warns.some((w) => w.code === "not_written") ? t("Notes") : t("Worth checking")}</b><ul>${checks.join("")}</ul></div></div>`;
     h += `<div id="notes-slot">${notesHTML()}</div><div id="marks-slot">${marksHTML()}</div>`;
     h += `<div id="hl-slot">${highlightsHTML()}</div>`;
     for (const p of d.parts) {
@@ -804,7 +855,7 @@
     const at = para.slide_t0 != null ? para.slide_t0 : para.t;
     const play = Studia.player && Studia.player.open ? `<button class="btn ghost sm" data-act="scr-play" data-part="${p.index}" data-t="${at}">${I("play", "sm")} ${t("Play from here")}</button>` : "";
     return `<figure class="slide-fig"><div class="slide" data-act="zoom" data-src="${esc(para.slide_image)}" tabindex="0" role="button" title="${t("Show it larger")}"><img loading="lazy" src="${esc(para.slide_image)}"${size} alt="${esc(cap)}"></div>
-      <figcaption class="slide-cap"><span class="ttl">${esc(cap)}</span>${play}<button class="btn ghost sm" data-act="ts" data-url="${esc(p.viewer_url)}" data-t="${at}">${I("external", "sm")} ${t("Open in Panopto at this moment")}</button></figcaption></figure>`;
+      <figcaption class="slide-cap"><span class="ttl">${esc(cap)}</span>${play}<button class="btn ghost sm" data-act="ts" data-url="${esc(p.viewer_url)}" data-t="${at}" title="${t("Open in Panopto at this moment")}">${I("external", "sm")} ${t("Open in Panopto")}</button></figcaption></figure>`;
   }
   // the Screens filter: only the screens, each with what was said while it was on (a click reads it in the transcript)
   const screensOnly = (d) => !!S.screensOnly && d.parts.some((p) => p.slides);
@@ -836,8 +887,8 @@
     const d = S.day; if (!d) return;
     const c = findCourse(d.course.id), n = c ? c.days.filter((x) => x.any_done).length : 0;
     modal(`<h2>${I("monitor")} ${t("Capture the screens again?")}</h2>
-      <p class="lead">${t("IEUStudia downloads the lecture's screen recording from Panopto again, only the frames it needs (about a third of it, usually 25 to 95 MB a lecture), and finds its slides and board afresh. This newer capture misses fewer slides, mostly where a slide filled only part of the screen.")}</p>
-      <div class="callout info">${I("info")}<div>${t("It runs in the background, a minute or two a lecture, and the transcript shows the new pictures when it's done. Your transcript, notes and marks stay as they are.")}</div></div>
+      <p class="lead">${t("Downloads the screen recording again (25 to 95 MB) and finds more slides.")}</p>
+      <div class="callout info">${I("info")}<div>${t("A minute or two a lecture. Your notes and marks stay.")}</div></div>
       <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
         ${n > 1 ? `<button class="btn" data-act="scr-again-go" data-all="1">${t.n(n, "All {n} lecture of {course}", "All {n} lectures of {course}", { course: d.course.code || d.course.name })}</button>` : ""}
         <button class="btn primary" data-act="scr-again-go" autofocus>${t("This lecture")}</button></div>`);
@@ -926,24 +977,34 @@
     const d = S.day; if (!d) return "";
     const ai = S.system.ai || {};
     const hasText = d.parts.some((p) => p.paragraphs.length);
-    // with ChatGPT or Claude in the app, "Quiz me" is the lecture's first button (practice.js's quiz dialog, set to
-    // this lecture) and Copy for AI, an icon beside the files, takes its room (the row stays one line at 1024 px);
-    // without, Copy for AI stays first
-    const quiz = !!(Studia.practice && Studia.practice.quizDialog) && ai.available && ai.can_plans !== false;
-    const copy = quiz ? `<button class="btn ghost sm" data-act="menu-copy" ${hasText ? "" : "disabled"} title="${esc(t("Copy for AI"))}" aria-label="${esc(t("Copy for AI"))}">${I("copy", "sm")}${I("chevron-down", "sm caret")}</button>`
-      : `<button class="btn primary sm" data-act="menu-copy" ${hasText ? "" : "disabled"}>${I("copy", "sm")} ${t("Copy for AI")} ${I("chevron-down", "sm caret")}</button>`;
-    return `${quiz ? `<button class="btn primary sm" data-act="day-quiz" ${hasText ? "" : "disabled"} title="${esc(t("Practice questions on this lecture and its slides, written by {ai}: scored and saved to Practice", { ai: aiName() }))}">${I("list-checks", "sm")} ${t("Quiz me")}</button>` : copy}
-      ${Studia.exportBtn ? Studia.exportBtn("day", d.day_key, false, !hasText) : ""}
-      ${Studia.player && Studia.player.btn ? Studia.player.btn(!d.parts.length) : ""}
-      <button class="btn grad sm" data-act="ask-day" ${aiBtn(hasText && ai.available)} title="${ai.available ? t.html("Chat with {ai} about this lecture ({plan})", { ai: aiName(), plan: aiPlan() }) : aiHint()}">${I("chat", "sm")} ${t.html("Ask {ai}", { ai: aiName() })}</button>
-      <button class="btn sm" data-act="claude" ${hasText && ai.available && S.ai.running && S.ai.dayKey !== d.day_key ? whyOff(t("{ai} is still writing for another lecture. Try again when it's done.", { ai: aiName() })) : aiBtn(hasText && ai.available && !S.ai.running)} title="${ai.available ? t.html("Write study notes with {plan}", { plan: aiPlan() }) : aiHint()}">${I("ai", "sm")} ${t("Study notes")}</button>
-      <span class="spacer"></span>${quiz ? copy : ""}
-      ${d.files.pdf ? `<button class="btn ghost sm" data-act="file" data-what="pdf" title="PDF" aria-label="PDF">${I("file", "sm")}<span class="tb-lbl"> PDF</span></button>` : ""}
-      <button class="btn ghost sm" data-act="file" data-what="md" ${d.files.md ? "" : "disabled"} title="${t("The transcript as a text file (Markdown) in your IEUStudia folder")}" aria-label="${esc(t("Text file"))}">${I("file-text", "sm")}<span class="tb-lbl"> ${t("Text file")}</span></button>
-      <button class="btn ghost sm" data-act="file" data-what="folder" title="${esc(t("Folder"))}" aria-label="${esc(t("Folder"))}">${I("folder-open", "sm")}<span class="tb-lbl"> ${t("Folder")}</span></button>`;
+    // (5.0: one black button, Ask; Copy for AI beside it, named (black itself with no AI in the app); Play, Quiz me,
+    // Study notes, Export and the lecture's files in its ⋯)
+    return `<button class="btn${ai.available ? " primary" : ""} sm" data-act="ask-day" ${aiBtn(hasText && ai.available)} title="${ai.available ? t.html("Chat with {ai} about this lecture ({plan})", { ai: aiName(), plan: aiPlan() }) : aiHint()}">${I("chat", "sm")} ${t("Ask")}</button>
+      <button class="btn${ai.available ? "" : " primary"} sm" data-act="menu-copy" aria-haspopup="menu" ${hasText ? "" : "disabled"} title="${esc(t("The transcript and a prompt, to paste into ChatGPT or Claude"))}">${I("copy", "sm")} ${t("Copy for AI")} ${I("chevron-down", "sm caret")}</button>
+      <span class="spacer"></span>
+      <button class="btn ghost icon sm" data-act="menu-day" data-place="day" data-id="${esc(d.day_key)}" aria-haspopup="menu" title="${t("More")}" aria-label="${t("More")}">${I("more", "sm")}</button>`;
   }
-  // the lecture's buttons stay on one line: when they would wrap (Turkish at 1024 px wide, or with a PDF), the file
-  // buttons on the right show only their icons, each with its name as a tooltip
+  // the lecture's ⋯: what is not its two buttons (a choice that can't be used now says why when picked)
+  function dayMenu(el) {
+    const d = S.day; if (!d) return;
+    const ai = S.system.ai || {}, hasText = d.parts.some((p) => p.paragraphs.length);
+    const quiz = !!(Studia.practice && Studia.practice.quizDialog) && ai.available && ai.can_plans !== false && hasText;
+    const writing = S.ai.running && S.ai.dayKey === d.day_key;          // (its notes card says so, with Stop)
+    const notes = () => (S.ai.running ? toast(t("{ai} is still writing for another lecture. Try again when it's done.", { ai: aiName() }), "info") : A.claude());
+    const file = (what) => () => A.file({ dataset: { what } });
+    const items = [
+      ...(Studia.player && d.parts.length ? [{ id: "play", icon: "play", label: t("Play"), run: () => A["lp-play"]() }] : []),
+      ...(quiz ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me"), run: () => A["day-quiz"]() }] : []),
+      // (without an AI in the app it stays, and says how to connect one)
+      ...(hasText && !writing ? [{ id: "notes", icon: "ai", label: t("Study notes"), run: ai.available ? notes : () => aiOffAsk(false) }] : []),
+      ...(Studia.exportBtn && hasText ? [{ id: "export", icon: "download", label: t("Export"), run: () => A["menu-export"](el) }] : []),
+      "-",
+      ...(d.files.pdf ? [{ id: "pdf", icon: "file", label: "PDF", run: file("pdf") }] : []),
+      ...(d.files.md ? [{ id: "md", icon: "file-text", label: t("Text file"), run: file("md") }] : []),
+      { id: "folder", icon: "folder-open", label: t("Folder"), run: file("folder") }];
+    (Studia.menu || menu)(el, items[0] === "-" ? items.slice(1) : items);
+  }
+  // the lecture's buttons stay on one line: when they would wrap (a narrow window), closer together
   function fitDayActions() {
     const el = $("#day-actions"); if (!el || !el.classList || !el.firstElementChild) return;
     el.classList.remove("tight");
@@ -1021,11 +1082,26 @@
   const TSP = "\\d{1,2}:\\d{2}(?::\\d{2})?";
   const CITE_TOKEN = new RegExp(`L(\\d+)|P(?:art)?\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
   const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|ve|&amp;)*$/;
-  function citeBtn(l, p, ts, ts2) {
-    const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0);
-    return `<button class="cite" data-act="cite" data-l="${l || ""}" data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${ts}${ts2 ? `–${ts2}` : ""}" title="${t("Open the transcript at this moment")}">${I("play", "xs")}${l ? `L${l} · ` : ""}${t("Part {n}", { n: p })} · ${ts}${ts2 ? `–${ts2}` : ""}</button>`;
+  // a chat's lecture by its number (L2: the chat's second class day, in date order): its date, for the chip. ``keys``:
+  // the lectures as they were numbered for that answer (usage.days, chat.py): Add week may have numbered them anew
+  // (a chat's message drawn beside another page counts too: drawingMsg, chatMsgHTML; a lecture's own notes there don't)
+  let drawingMsg = 0;
+  const citeDay = (l, keys) => {
+    const c = (S.view.name === "chat" || drawingMsg > 0) && S.chat && S.chat.data; if (!c || !l) return null;
+    const key = Array.isArray(keys) ? keys[+l - 1] : null;
+    const d = key ? (c.days || []).find((x) => x.key === key) : Array.isArray(keys) ? null : (c.days || [])[+l - 1];
+    return d && !d.gone ? d : null;
+  };
+  function citeBtn(l, p, ts, ts2, keys) {
+    const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0), day = citeDay(l, keys), at = `${ts}${ts2 ? `–${ts2}` : ""}`;
+    // (what "L2 · Part 1" means, said: the lecture's date on the chip, its words in the tooltip)
+    const lec = l ? (day ? day.label : t("Lecture {n}", { n: l })) : "";
+    const tip = l ? t("{lecture}, recording part {p}, at {at}. Opens the transcript there.", { lecture: day ? t("Lecture of {date}", { date: day.label }) : t("Lecture {n}", { n: l }), p, at })
+      : t("Recording part {p}, at {at}. Opens the transcript there.", { p, at });
+    const key = l && Array.isArray(keys) ? keys[+l - 1] || "" : "";
+    return `<button class="cite" data-act="cite" data-l="${l || ""}"${key ? ` data-key="${esc(key)}"` : ""} data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${at}" title="${esc(tip)}">${I("play", "xs")}${lec ? `${esc(lec)} · ` : ""}${t("Part {n}", { n: p })} · ${at}</button>`;
   }
-  function citeGroup(content, hold) {
+  function citeGroup(content, hold, keys) {
     let l = "", p = "", last = 0, out = "", n = 0, located = false, m;
     CITE_TOKEN.lastIndex = 0;
     while ((m = CITE_TOKEN.exec(content))) {
@@ -1033,9 +1109,27 @@
       last = CITE_TOKEN.lastIndex;
       if (m[1]) { l = m[1]; p = ""; located = true; }
       else if (m[2]) { p = m[2]; located = true; }
-      else { out += (n++ ? " " : "") + hold(citeBtn(l, p || "1", m[3], m[4])); }
+      else { out += (n++ ? " " : "") + hold(citeBtn(l, p || "1", m[3], m[4], keys)); }
     }
     return n && located && CITE_FILLER.test(content.slice(last)) ? out : null;
+  }
+  // A file's page, as the chat's material labels it: "[Week11_Student.pdf p.2]", "[notes.pdf pp.3–4]", "[A.pdf p.2;
+  // B.pptx p.5]", "[Week06_Student.pdf p.14 (on screen at P2 14:05)]". A chip that opens the file at that page (the
+  // chat's file viewer, chatfiles.js); the moment in brackets stays a play chip. The text is escaped already.
+  const FILE_CITE = /^(.{1,120}?\.(?:pdf|pptx?|docx?|txt|md))(?:\s*,?\s*(?:pp?\.|pages?|s\.|sayfa|slides?|slayt)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?)?(?:\s*\(([^()]{1,80})\))?$/i;
+  const unescText = (s) => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  function fileCites(content, hold, keys) {
+    const out = [];
+    for (const piece of content.split(/\s*;\s*/)) {
+      const m = FILE_CITE.exec(piece.trim());
+      if (!m) return null;
+      const name = m[1].trim(), page = +(m[2] || 1), pages = m[3] ? `${m[2]}–${m[3]}` : m[2] || "";
+      const tip = esc(t("Open {name} at page {page}", { name: unescText(name), page }));
+      out.push(hold(`<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${tip}">${I("file-text", "xs")}${name}${pages ? ` · ${m[3] ? "pp." : "p."}${pages}` : ""}</button>`));
+      const at = m[4] ? citeGroup(m[4], hold, keys) : null;            // "(on screen at P2 14:05)": its moment too
+      if (at) out.push(at);
+    }
+    return out.length ? out.join(" ") : null;
   }
   function mdInline(s, opts) {
     const keep = [];
@@ -1051,7 +1145,8 @@
     /(^|[^\w])_([^_\s](?:[^_\n]*?[^_\s])?)_(?!\w)/g, "$1<i>$2</i>")
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => hold(`<a class="ext" role="link" tabindex="0" data-act="url" data-url="${url}" title="${url}">${emph(txt)}</a>`));
-    if (opts.cites) out = out.replace(/\[([^[\]\n]{1,160})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold) ?? m);
+    if (opts.cites) out = out.replace(/\[([^[\]\n]{1,240})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold, opts.days)
+      ?? (a != null && opts.files ? fileCites(a, hold, opts.days) : null) ?? m);
     out = emph(out);
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
@@ -1252,13 +1347,13 @@
       ? `<button class="sr-chip-x" data-act="search-forget" data-q="${esc(q)}" title="${t("Remove")}" aria-label="${t.html("Remove {q}", { q })}">${I("x", "xs")}</button>` : ""}</span>`).join("")}</div>`;
     let h = recent.length ? `<div class="sr-box"><div class="sr-label">${t("Recent searches")}<span class="spacer"></span><button class="btn ghost sm" data-act="search-forget" data-q="">${t("Clear")}</button></div>${chips(recent, true)}</div>` : "";
     h += `<div class="sr-box"><div class="sr-label">${t("Try")}</div>${chips(["quiz 1", "ara sınav", "ödev 2", "\"final exam\""], false)}
-      <p class="sr-help">${t("Every form of a word is found, in English and Turkish (exam: exams, sınav, sınavda), and numbers however they are written (quiz one: Quiz 1, 1. quiz, first quiz). Put words in quotes to find them together.")}</p></div>`;
+      <p class="sr-help">${t("Put words in quotes to find them together.")}</p></div>`;
     h += `<div class="section-title">${I("library")} ${t("Your transcribed lectures")}</div>`;
     if (S.lib == null) h += skeleton();
     else if (!S.lib.length) h += emptyHTML("library", t("No transcripts yet"), t("Transcribed lectures appear here, grouped by course."));
     else for (const c of S.lib) {
-      const ask = (S.system.ai || {}).available ? `<span class="spacer"></span><button class="btn ghost sm" data-act="ask-course" data-id="${esc(c.course_id)}">${I("chat", "sm")} ${t.html("Ask {ai}", { ai: aiName() })}</button>` : "";
-      h += `<div class="course-group-title"><span class="pill new">${esc(c.code)}</span> ${esc(c.name)}${ask}</div><div class="lib-grid">` +
+      const ask = (S.system.ai || {}).available ? `<span class="spacer"></span><button class="btn ghost sm" data-act="ask-course" data-id="${esc(c.course_id)}">${I("chat", "sm")} ${t("Ask")}</button>` : "";
+      h += `<div class="course-group-title"><span class="pill code">${esc(c.code)}</span> ${esc(c.name)}${ask}</div><div class="lib-grid">` +
         c.days.map((d) => `<div class="card lib-day" data-act="open-day" data-day="${esc(d.day_key)}" tabindex="0" role="button"><div class="t">${esc(d.label)}</div>
           <div class="s">${esc(d.kind_label)} · ${t.n(d.parts, "{n} part", "{n} parts")} · ${fmtDur(d.duration_s)} ${d.transcribed ? "" : `· ${t("partly")}`}</div></div>`).join("") + `</div>`;
     }
@@ -1364,7 +1459,7 @@
     else if (it.kind === "note") openDay(it.day_key, false, { find: q, some: !it.every, notes: it.note_kind });
     else if (it.kind === "announcement") go({ name: "course", courseId: it.course_id, tab: "announcements", annFocus: it.id });
     else if (it.kind === "week") go({ name: "course", courseId: it.course_id, tab: "weeks", jumpWeek: it.week });
-    else if (it.kind === "chat") go({ name: "chat", chatId: it.chat_id });          // (go opens it)
+    else if (it.kind === "chat") { if (Studia.chatNav) Studia.chatNav.findIn(it.chat_id, q); go({ name: "chat", chatId: it.chat_id }); }   // (go opens it)
     else if (it.kind === "file") {
       if (it.downloaded) { Studia.said(call("material_open", it.resource_id)); return; }
       const r = await call("materials_download", [it.resource_id]);      // on its course's Files, where it shows coming in
@@ -1407,7 +1502,9 @@
     const res = QS.res;
     QS.items = [];
     const rows = res ? (res.top || []).map((it) => itemHTML(it, QS.items, true)).join("") : "";
-    pop.innerHTML = (!res ? `<div class="qs-wait">${SPIN()} ${t("Searching…")}</div>`
+    const places = Studia.placesHTML ? Studia.placesHTML(QS.q) : "";      // pages, features and settings by name (places.js)
+    pop.innerHTML = places + (!res ? `<div class="qs-wait">${SPIN()} ${t("Searching…")}</div>`
+      : !rows && places ? ""
       : rows || `<div class="qs-none">${t.html("Nothing found for “{q}”", { q: QS.q.trim() })}${res.fixed ? ` <button class="link" data-act="qs-fix" data-q="${esc(res.fixed)}">${t.html("Did you mean {q}?", { q: res.fixed })}</button>` : ""}</div>`)
       + `<button class="qs-all" data-act="qs-all">${I("search", "sm")}<span>${t.html("All results for “{q}”", { q: QS.q.trim() })}</span><span class="spacer"></span><kbd>Enter</kbd></button>`;
     const rowsNow = $$("#qs-pop .sr-hit, #qs-pop .qs-all");
@@ -1441,39 +1538,40 @@
   }
 
   // ---- settings
-  function settingsHTML() {
+  // Settings' sections (settings.js draws them, one at a time; St.settingsGo finds a row's): every setting has a
+  // place, the rarer ones under each section's Advanced
+  function settingsSections() {
     const s = S.settings, sys = S.system, p = S.profile || {};
     const slowHere = (id) => sys.gpu && !gpuUsed(sys.gpu) && id !== "small";      // hours per lecture on a processor
     const small = ((sys.presets || []).find((x) => x.id === "small") || { label: "Small" }).label;   // its name as its card shows it
+    const fast = (sys.presets || []).find((x) => x.id === "large-v3-turbo");
+    // Medium picked where the graphics card transcribes: its text says plainly that Fast & accurate is better here
+    const better = (id) => id === "medium" && id === s.model && !!fast && !!sys.gpu && gpuUsed(sys.gpu);
     const presets = (sys.presets || []).map((x) => `<button class="preset ${x.id === s.model ? "on" : ""}" data-act="set" data-key="model" data-val="${x.id}" aria-pressed="${x.id === s.model}">
-      <div class="n">${esc(x.label)} <span class="sz">${t.num(+(x.size_mb / 1000).toFixed(1), 1)} GB</span></div><div class="d">${esc(x.description)}</div>
-      ${x.downloaded ? `<div class="d ok-txt">${I("check", "xs")} ${t("on this PC")}</div>` : ""}
+      <div class="n">${esc(x.label)} <span class="sz">${x.size_mb >= 1024 ? `${t.num(x.size_mb / 1024, 1, false)} GB` : `${t.num(x.size_mb, 0, false)} MB`}</span></div><div class="d">${better(x.id) ? t.html("On this PC {model} is quicker and better.", { model: fast.label }) : esc(x.description)}</div>
+      ${x.downloaded ? `<div class="d ok-txt">${I("check", "xs")} ${t("on this PC")}</div>` : `<div class="d">${I("download", "xs")} ${t("Downloads on first use")}</div>`}
       ${slowHere(x.id) ? `<div class="d warn-txt">${I("alert", "xs")} ${t.html("Very slow on this PC (no NVIDIA graphics card in use): {model} is the one for it.", { model: small })}</div>` : ""}</button>`).join("");
     const g = sys.gpu;
     const row = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`;
     const sw = (key, label) => `<input type="checkbox" class="switch" data-act="set-bool" data-key="${key}" ${s[key] ? "checked" : ""} aria-label="${esc(label)}">`;
     const rb = (group) => (Studia.resetBtn ? Studia.resetBtn(group) : "");       // "Back to the defaults" (settings.js)
     const profs = S.profiles.length ? S.profiles : [{ id: "main", main: true, active: true, has_login: true, ...p }];
-    const sections = [["set-profiles", t("Profiles")], ["set-look", t("Appearance")], ["set-tx", t("Transcription")], ["set-files", t("Files")], ["set-ai", t("AI")],
-      ...(Studia.practiceCard ? [["set-practice", t("Practice")]] : []), ...(Studia.yt ? [["set-yt", "YouTube"]] : []),
-      ["set-bg", t("Notifications")], ["set-storage", t("Storage")], ["set-about", t("About")], ...(Studia.services ? [["set-services", t("Services")]] : [])];
-    return `<div class="view-inner" style="max-width:820px">
-      <nav class="set-nav" aria-label="${esc(t("Settings"))}">${sections.map(([id, l]) => `<button class="btn ghost sm" data-act="set-jump" data-id="${id}">${l}</button>`).join("")}</nav>
-      <div class="card set-card" id="set-profiles"><h3>${t("Profiles")} <span class="dim sm">${t("one per IEULearn account")}</span></h3>
-        ${profs.map((x) => `<div class="set-row prof-row"><div class="avatar">${esc(initials(x.name || x.username))}</div>
+    const P = Studia.settingsParts || {}, part = (k) => (P[k] ? P[k]() : "");
+    const profiles = `<div id="set-profiles">${profs.map((x) => `<div class="set-row prof-row"><div class="avatar">${esc(initials(x.name || x.username))}</div>
           <div class="txt"><div class="t">${esc(x.name || x.username || t("New profile"))} ${x.active ? `<span class="pill">${t("This profile")}</span>` : ""}</div>
             <div class="d">${esc([x.student_number, x.username].filter(Boolean).join(" · ") || t("Not signed in yet"))}${x.active ? ` · ${t("password stored encrypted on this PC")}` : x.has_login ? "" : ` · ${t("signed out")}`}</div></div>
           <div class="prof-acts">${x.active ? `<button class="btn danger sm" data-act="signout">${I("logout", "sm")} ${t("Sign out")}</button>`
             : `<button class="btn sm" data-act="profile-switch" data-id="${esc(x.id)}">${t("Switch")}</button>${x.main ? "" : `<button class="btn ghost icon sm" data-act="profile-remove" data-id="${esc(x.id)}" title="${t("Remove this profile from this PC")}">${I("x", "sm")}</button>`}`}</div></div>`).join("")}
-        ${row(t("Add another account"), t("Someone else uses this PC, or you have a second IEULearn account? Each profile keeps its own courses, transcripts, notes and settings; switch from the menu at the bottom left."),
-          `<button class="btn sm" data-act="profile-add">${I("plus", "sm")} ${t("Add account")}</button>`)}</div>
-      <div class="card set-card" id="set-look"><h3>${t("Appearance")}${rb("appearance")}</h3>
-        ${row(t.lang() === "en" ? "Language" : `${t("Language")} · Language`, t("IEUStudia starts in the language Windows uses. Pick one here to keep it."), langSeg())}
-        ${row(t("Theme"), t("System follows Windows: light or dark, as you set it there."), `<div class="seg">${[["system", t.c("theme", "System")], ["light", t.c("theme", "Light")], ["dark", t.c("theme", "Dark")]].map(([v, l]) => `<button class="${s.theme === v ? "on" : ""}" data-act="set" data-key="theme" data-val="${v}">${l}</button>`).join("")}</div>`)}
-        ${row(t("Reading text"), t("Transcripts, notes and chat. Ctrl and + or − change it too, anywhere in IEUStudia."), `<div class="seg">${TEXT_SIZES().map(([v, l]) => `<button class="${+(s.text_size || 100) === v ? "on" : ""}" data-act="set-size" data-val="${v}">${l}</button>`).join("")}</div>`)}
-      </div>
-      <div class="card set-card" id="set-tx"><h3>${t("Transcription")}${rb("transcription")}</h3>
-        <div class="set-lead">${t("Speech model: faster or more accurate. One that isn't on this PC yet is downloaded the first time it transcribes.")}</div>
+        ${row(t("Add another account"), t("A second IEULearn account, with its own courses and notes."),
+          `<button class="btn sm" data-act="profile-add">${I("plus", "sm")} ${t("Add account")}</button>`)}</div>`;
+    // the theme: a small window drawn in each look (themecards.css), a course's cover in it; As Windows shows both
+    const cv = (S.courses || [])[0] || { code: "MATH 240", display_name: "Probability" }, th = s.theme || "system";
+    const win = (k) => `<span class="th-win ${k}"><i></i><span class="tone"${window.Covers ? window.Covers.tone(cv) : ""}>${window.Covers ? window.Covers.art(cv, true) : ""}</span><b></b><b></b><b></b></span>`;
+    const themes = `<div class="th-cards" role="radiogroup" aria-label="${esc(t("Theme"))}">${[["light", t.c("theme", "Light")], ["dark", t.c("theme", "Dark")], ["system", window.LS_MAC || window.LS_LINUX ? t.c("theme", "As the system") : t.c("theme", "As Windows")]].map(([v, l]) => `<button class="th-card ${th === v ? "on" : ""}" data-act="set" data-key="theme" data-val="${v}" role="radio" aria-checked="${th === v}" tabindex="${th === v ? 0 : -1}">
+          ${v === "system" ? `<span class="th-both">${win("light")}${win("dark")}</span>` : win(v)}<span class="th-name">${l}<span class="th-radio">${I("check", "sm")}</span></span></button>`).join("")}</div>`;
+    const look = `<div id="set-look">${themes}${row(t.lang() === "en" ? "Language" : `${t("Language")} · Language`, "", langSeg())}
+        ${row(t("Reading text"), t("Transcripts, notes and chat."), `<div class="seg">${TEXT_SIZES().map(([v, l]) => `<button class="${+(s.text_size || 100) === v ? "on" : ""}" data-act="set-size" data-val="${v}">${l}</button>`).join("")}</div>`)}</div>`;
+    const tx = `<div id="set-tx"><div class="set-lead">${t("Speech model: faster or more accurate.")}</div>
         <div class="presets">${presets || `<div class="skel" style="height:70px"></div>`}</div>
         ${row(t("Transcribe with"), !g ? t("Checking…") : s.device === "cpu" && g.available ? t.html("Processor only, as chosen here: your {name} is not used.", { name: g.name || t("NVIDIA graphics card") })
             : gpuUsed(g) ? t.html("Your NVIDIA graphics card: {name} ({mb} MB)", { name: g.name, mb: g.vram_mb })
@@ -1483,55 +1581,52 @@
             : g.available ? t.html("Your {name} can't transcribe (too little graphics memory or an old driver): the processor does it, slower.", { name: g.name || t("NVIDIA graphics card") })
             : t("No NVIDIA graphics card found: the processor transcribes (slower)."),
           `<select class="input" style="width:170px" data-act="set-sel" data-key="device">${["auto", "cuda", "cpu"].map((v) => `<option value="${v}" ${s.device === v ? "selected" : ""}>${{ auto: t("Automatic"), cuda: t("Graphics card"), cpu: t("Processor only") }[v]}</option>`).join("")}</select>`)}
-        ${row(t("Languages"), t("English with Turkish passages: each passage is transcribed in the language actually spoken and tagged [TR]."), `<span class="set-val">${t("English + Turkish")}</span>`)}
-        ${row(t("Capture slides"), t("Takes the slides and board from Panopto's screen recording and shows them next to the transcript (adds about a minute of downloading per lecture)."), sw("capture_slides", t("Capture slides")))}
-        ${row(t("Ask before closing"), t("Asks first when you close IEUStudia while lectures are being transcribed or the AI is writing something for you. Lectures go on where they stopped next time."), sw("ask_before_closing", t("Ask before closing")))}
-        ${row(t("Hide very short recordings"), t("Recordings shorter than this (usually started by mistake) are greyed out."), `<select class="input" style="width:110px" data-act="set-sel" data-key="min_duration_s" aria-label="${esc(t("Hide very short recordings"))}">${[30, 60, 120, 300].map((v) => `<option value="${v}" ${+s.min_duration_s === v ? "selected" : ""}>${v < 60 ? t("{n} s", { n: v }) : t("{m} min", { m: v / 60 })}</option>`).join("")}</select>`)}
-      </div>
-      <div class="card set-card" id="set-files"><h3>${t("Files")}${rb("files")}</h3>
-        ${row(t("Save transcripts and notes in"), `<span class="path">${esc(s.output_dir)}</span>`, `<div style="display:flex;gap:6px"><button class="btn sm" data-act="pick-folder">${t("Change…")}</button><button class="btn ghost sm" data-act="open-output" title="${esc(t("Open IEUStudia folder"))}" aria-label="${esc(t("Open IEUStudia folder"))}">${I("folder-open", "sm")}</button></div>`)}
-        ${row(t("Subtitles (.srt)"), t("Also write a subtitle file per recording."), sw("write_srt", t("Subtitles (.srt)")))}
-        ${row(t("Keep downloaded audio"), t("Keep the audio files (≈40 MB per hour) after transcription."), sw("keep_audio", t("Keep downloaded audio")))}
-      </div>
-      <div class="card set-card" id="set-ai"><h3>${t("AI (optional)")}${rb("ai")}</h3>
-        ${Studia.settingsAI ? Studia.settingsAI() : ""}
-        ${Studia.aiLevelsHTML ? Studia.aiLevelsHTML(sys, s) : ""}
-        ${Studia.docLangRow ? Studia.docLangRow() : ""}
-      </div>
-      ${Studia.practiceCard ? Studia.practiceCard() : ""}
-      ${Studia.settingsMore ? Studia.settingsMore() : ""}</div>`;
+        ${row(t("Capture slides"), t("Slides and board beside the transcript. About a minute more per lecture."), sw("capture_slides", t("Capture slides")))}</div>`;
+    const txMore = `${row(t("Languages"), t("Each passage in the language spoken, Turkish ones marked [TR]."), `<span class="set-val">${t("English + Turkish")}</span>`)}
+        ${row(t("Hide very short recordings"), t("Shorter recordings are greyed out."), `<select class="input" style="width:110px" data-act="set-sel" data-key="min_duration_s" aria-label="${esc(t("Hide very short recordings"))}">${[30, 60, 120, 300].map((v) => `<option value="${v}" ${+s.min_duration_s === v ? "selected" : ""}>${v < 60 ? t("{n} s", { n: v }) : t("{m} min", { m: v / 60 })}</option>`).join("")}</select>`)}`;
+    const files = `<div id="set-files">${row(t("Save transcripts and notes in"), `<span class="path">${esc(s.output_dir)}</span>`, `<div style="display:flex;gap:6px"><button class="btn sm" data-act="pick-folder">${t("Change…")}</button><button class="btn ghost sm" data-act="open-output" title="${esc(t("Open IEUStudia folder"))}" aria-label="${esc(t("Open IEUStudia folder"))}">${I("folder-open", "sm")}</button></div>`)}</div>`;
+    const filesMore = `${row(t("Subtitles (.srt)"), t("Also write a subtitle file per recording."), sw("write_srt", t("Subtitles (.srt)")))}
+        ${row(t("Keep downloaded audio"), t("About 40 MB per hour of lecture."), sw("keep_audio", t("Keep downloaded audio")))}${part("removable")}`;
+    const lv = (x) => (Studia.aiLevelsHTML ? Studia.aiLevelsHTML(sys, s, x) : "");
+    return [
+      { id: "sec-general", icon: "settings", label: t("General"), main: part("background") + row(t("Ask before closing"), t("When you close it during a transcription or an AI task."), sw("ask_before_closing", t("Ask before closing"))),
+        adv: Studia.checkEveryRow ? Studia.checkEveryRow() : "", reset: rb("general") },
+      { id: "sec-look", icon: "eye", label: t("Appearance"), main: look, reset: rb("appearance") },
+      { id: "sec-tx", icon: "wave", label: t("Lectures"), main: tx, adv: txMore, reset: rb("transcription") },
+      { id: "sec-ai", icon: "ai", label: t("AI"), main: `<div id="set-ai">${Studia.settingsAI ? Studia.settingsAI() : ""}${lv("main")}</div>`,
+        adv: lv("adv") + (Studia.docLangRow ? Studia.docLangRow() : "") + aiUseHTML(row), reset: rb("ai") },
+      { id: "sec-study", icon: "target", label: t("Study"), main: Studia.practiceRows ? Studia.practiceRows() : "", adv: Studia.ytCard ? Studia.ytCard() : "", reset: rb("practice") },
+      { id: "sec-notify", icon: "clock", label: t("Reminders"), main: part("notify"), reset: rb("notifications") },
+      { id: "sec-files", icon: "folder-open", label: t("Files and storage"), main: files + part("storage"), adv: filesMore, reset: rb("files") },
+      { id: "sec-account", icon: "user", label: t("Account"), main: profiles },
+      { id: "sec-about", icon: "info", label: t("About"), main: part("about"), adv: part("aboutMore") + (Studia.svcCard ? Studia.svcCard() : "") },
+    ].filter((x) => x.main || x.adv);
+  }
+  function settingsHTML() { return Studia.settingsFrame ? Studia.settingsFrame(settingsSections()) : ""; }
+  // Settings → AI → Advanced: the AI's tokens on this PC, shown when asked (aiuse.py; nothing leaves the PC)
+  function aiUseHTML(row = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`) {
+    const u = S.aiUse, AIS = { claude: "Claude", chatgpt: "ChatGPT", codex: "Codex", local: t("Offline AI") };
+    const cell = (x) => (x && (x.read || x.wrote) ? `<span title="${esc(tokLine(x))}">${t("{read} read · {wrote} written", { read: fmtK(x.read), wrote: fmtK(x.wrote) })}</span>` : `<span class="dim">–</span>`);
+    const by = (x) => Object.entries((x && x.by) || {}).map(([k, v]) => `${esc(AIS[k] || k)}: ${t("{read} read · {wrote} written", { read: fmtK(v.read), wrote: fmtK(v.wrote) })}`).join(" · ");
+    const box = !u ? "" : u.error ? `<div class="d warn-txt">${esc(u.error)}</div>`
+      : `<div class="ai-use">${[[t("Today"), u.today], [t("Last 7 days"), u.week], [t("Last 30 days"), u.month],
+          [u.since ? t("Since {date}", { date: shortDate(u.since) }) : t("All"), u.all]].map(([l, x]) => `<div class="ai-use-row" title="${esc(by(x))}"><span>${l}</span>${cell(x)}</div>`).join("")}
+        <div class="ai-use-row" title="${esc(t("Every chat's answers and their reading, also from before this count began"))}"><span>${t("All your chats")}</span>${cell(u.chats)}</div>
+        <div class="d">${t("Tokens are the small pieces of text AI plans count, a word or part of a word each. Text read again from earlier in a chat counts much less.")}</div></div>`;
+    return `<div id="set-aiuse">${row(t("AI use on this PC"), t("How much the AI read and wrote, in tokens."),
+      `<button class="btn sm" data-act="ai-use-show">${u ? t("Refresh") : t("Show")}</button>`)}${box}</div>`;
   }
 
   const TEXT_SIZES = () => [[90, t("Smaller")], [100, t("Normal")], [115, t("Larger")], [130, t("Largest")]];   // a function: labels in the current language
   // "" follows Windows; the names of the languages are in their own language
-  const langSeg = () => `<div class="seg">${[["", t("As Windows ({name})", { name: t.windows() === "tr" ? "Türkçe" : "English" })], ["en", "English"], ["tr", "Türkçe"]]
+  const sysLang = (name) => (window.LS_MAC || window.LS_LINUX ? t("As the system ({name})", { name }) : t("As Windows ({name})", { name }));     // (Windows only says Windows)
+  const langSeg = () => `<div class="seg">${[["", sysLang(t.windows() === "tr" ? "Türkçe" : "English")], ["en", "English"], ["tr", "Türkçe"]]
     .map(([v, l]) => `<button class="${t.setting() === v ? "on" : ""}" data-act="set-lang" data-val="${v}">${esc(l)}</button>`).join("")}</div>`;
   Studia.langSeg = langSeg;
 
   // ---- chat with Claude
-  // functions, not arrays: the text is in the language of the moment. A suggestion becomes the student's own question
-  // when clicked (the AI answers in the language it is asked in). [label, sent]: the practice questions are a "/quiz",
-  // a quiz to play, score and keep (chatactions.js), when the AI can write one (not the offline model)
-  const quizzable = () => { const ai = S.system.ai || {}; return !!ai.available && ai.can_plans !== false; };
-  const SUGGEST_ONE = () => [
-    t("What will most likely be on the quiz or exam from this lecture?"),
-    t("What did the lecturer emphasise the most?"),
-    t("Summarise this lecture in 10 bullet points."),
-    t("Were any homework, deadlines or announcements mentioned?"),
-    t("Explain the hardest part of this lecture step by step."),
-    quizzable() ? [t("Quiz me on this lecture: 5 scored questions."), "/quiz 5"] : t("Give me 5 practice questions with answers."),
-  ];
-  const SUGGEST_MANY = () => [
-    t("What are the likely quiz topics, based on these lectures?"),
-    t("List every announcement about quizzes, exams and homework."),
-    t("Which topics did the lecturer stress the most?"),
-    t("Make a one-page revision sheet of these lectures."),
-    t("In which order should I study these topics, and why?"),
-    quizzable() ? [t("Quiz me on these lectures: 8 scored questions."), "/quiz 8"] : t("Give me 8 practice questions in the lecturer's style."),
-  ];
   const MODELS = () => [["haiku", "Haiku", t("lightest")], ["sonnet", "Sonnet", t("recommended")], ["opus", "Opus", t("best, uses the most")]];
   const aiName = () => ((S.system.ai || {}).label || t("AI"));          // ChatGPT, Claude or Offline model
-  const aiKnown = () => !!(S.system.ai || {}).provider;                // (not before the first snapshot or look)
   // a noun phrase that sentences take as {plan} (the Turkish ones keep it in the nominative)
   const aiPlan = () => ({ chatgpt: t("your own ChatGPT plan"), claude: t("your own Claude plan"), codex: t("your own ChatGPT plan"), local: t("the offline model on this PC") }[(S.system.ai || {}).provider] || t("the AI you chose"));
   const aiHint = () => { const ai = S.system.ai || {};   // why an AI button is greyed out
@@ -1550,13 +1645,12 @@
   const whyOff = (why) => (why ? `aria-disabled="true" data-why="${esc(why)}"` : "");
   async function aiOffAsk(plans) {
     const ai = S.system.ai || {};
-    const text = plans && ai.available ? t("This needs ChatGPT or Claude: the offline model is too small for it. You can choose one in Settings → AI.")
-      : ai.provider === "local" ? t("The offline model isn't downloaded yet. Download it in Settings → AI to use this.")
-      : ai.label && ai.provider && ai.provider !== "none" ? t("{ai} isn't connected yet. Connect it in Settings → AI to use this.", { ai: ai.label })
-      : t("AI is off. To use this, choose ChatGPT, Claude or the offline model in Settings → AI. It only runs when you ask.");
+    const text = plans && ai.available ? t("This needs ChatGPT or Claude; the offline model is too small.")
+      : ai.provider === "local" ? t("The offline model isn't downloaded yet.")
+      : ai.label && ai.provider && ai.provider !== "none" ? t("{ai} isn't connected yet.", { ai: ai.label })
+      : t("AI is off. Choose ChatGPT, Claude or the offline model.");
     if (!(await Studia.ask({ title: t("AI isn't set up yet"), text, ok: t("Set up AI"), cancel: t("Not now") }))) return;
-    go({ name: "settings" });
-    const card = $("#set-ai"); if (card) card.scrollIntoView({ block: "start", behavior: "instant" });
+    Studia.settingsGo("set-ai");
   }
   // ChatGPT ("Continue with ChatGPT" or the Codex CLI) has no model names to pick from, only how much it reasons (effort.js)
   const isChatGPT = (ai) => ["chatgpt", "codex"].includes((ai || S.system.ai || {}).provider);
@@ -1566,6 +1660,10 @@
   const modelsFor = () => (isChatGPT() ? [] : MODELS());
   const dec = (x, digits) => t.num(+x.toFixed(digits), digits);    // rounded as toFixed rounds, written the language's way: 11.4 · 11,4
   const fmtK = (n) => (n >= 1000 ? t("{n}k", { n: dec(n / 1000, n >= 100000 ? 0 : 1) }) : t.num(Math.round(n || 0)));   // 31.2k · 31,2 bin
+  // what the AI reads or writes, in pages (one: about 650 tokens): "1 page", "78 pages"
+  const pagesOf = (n) => { const p = Math.max(1, Math.round((n || 0) / 650)); return t.n(p, "{n} page", "{n} pages", { n: t.num(p) }); };
+  // the same size in pages with its exact tokens, for a hover text: "12 pages · ≈7,800 tokens"
+  const pagesTok = (n) => `${pagesOf(n)} · ${t("≈{n} tokens", { n: t.num(Math.round(n || 0)) })}`;
   const shortDate = (iso) => t.date(iso, "short");      // Wed 14 Oct · 14 Eki Çar
   function resetAt(ts) {                                 // 14:05, or Wed 14:05 · Çar 14:05 on another day
     if (!ts) return "";
@@ -1589,18 +1687,32 @@
     return `<span class="limits" title="${esc(tip)}">${I("zap", "sm")}${parts.join("")}</span>`;
   }
   function tokensText(u) {
-    const cached = u.cache_read_input_tokens || 0;
-    const read = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + cached;
+    const read = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
     if (!read && !u.output_tokens) return "";
-    const p = { k: fmtK(read), out: fmtK(u.output_tokens || 0), pct: t.pct(Math.round((cached / read) * 100) / 100) };
-    return cached ? t("{k} read ({pct} from cache) · {out} written", p) : t("{k} read · {out} written", p);
+    return t("≈{k} read · {out} written", { k: pagesOf(read), out: pagesOf(u.output_tokens || 0) });
+  }
+  // the exact tokens, for whoever wants them: an answer's (its hover text), a chat's (its ⋯ menu), all of them (Settings)
+  const tokSplit = (u) => {
+    const again = u.cache_read_input_tokens || 0;
+    return { read: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + again, again, wrote: u.output_tokens || 0 };
+  };
+  const tokLine = (x) => (x.again
+    ? t("{read} tokens read ({again} of them again from earlier in the chat, which counts much less) · {wrote} tokens written", { read: t.num(x.read), again: t.num(x.again), wrote: t.num(x.wrote) })
+    : t("{read} tokens read · {wrote} tokens written", { read: t.num(x.read), wrote: t.num(x.wrote) }));
+  function chatTokens(c) {
+    const tot = { read: 0, again: 0, wrote: 0 };
+    for (const m of (c && c.messages) || []) {
+      const u = m.usage || {};
+      for (const x of [tokSplit(u), tokSplit((u.read && u.read.usage) || {})]) { tot.read += x.read; tot.again += x.again; tot.wrote += x.wrote; }
+    }
+    return tot;
   }
 
   const chatFilterHTML = () => ((S.chat.list || []).length >= 6 || S.chat.filter
     ? `<label class="list-filter">${I("search", "sm")}<input class="input sm" type="search" data-act="chat-filter" value="${esc(S.chat.filter || "")}" placeholder="${t("Find a chat")}" aria-label="${t("Find a chat")}" autocomplete="off" spellcheck="false"></label>` : "");
   function chatHTML() {
     return `<div class="chat-layout"><aside class="chat-list">
-        <button class="btn grad sm block" data-act="chat-new" ${aiBtn((S.system.ai || {}).available)}>${I("plus", "sm")} ${t("New chat")}</button>
+        <button class="btn sm block" data-act="chat-new" ${aiBtn((S.system.ai || {}).available)}>${I("plus", "sm")} ${t("New chat")}</button>
         <div id="chat-filter-slot">${chatFilterHTML()}</div>
         <div class="chat-items" id="chat-items">${chatItemsHTML()}</div></aside>
       <section class="chat-main" id="chat-main">${chatMainHTML()}</section>${Studia.chatSideHTML ? Studia.chatSideHTML() : ""}</div>`;
@@ -1609,7 +1721,7 @@
   function chatItemsHTML() {
     const all = S.chat.list, f = (S.chat.filter || "").trim();
     if (all == null) return `<div class="skel" style="height:46px;margin:8px 2px"></div><div class="skel" style="height:46px;margin:8px 2px"></div>`;
-    if (!all.length) return `<div class="chat-none">${t("Your chats appear here.")}</div>`;
+    if (!all.length) return `<div class="chat-none"></div>`;
     const about = (c) => [c.title, c.course_code, c.scope_label, c.first_question].filter(Boolean).join(" · ");
     const q = f.length >= 2 ? Match.query(f, all.map(about)) : null;
     const l = q ? all.filter((c) => q.match(about(c)).every) : all;
@@ -1617,7 +1729,7 @@
     const title = (c) => { const m = q && q.match(c.title || ""); return m && m.marks.length ? Match.html(c.title, m.marks) : esc(c.title || t("New chat")); };
     // the whole title on hover, and cut with "…" in its own box (the row is a flex box: it was cut mid-letter)
     return l.map((c) => `<button class="chat-item ${S.chat.id === c.id && !S.chat.draft ? "on" : ""}" data-act="chat-open" data-id="${esc(c.id)}" title="${esc(c.title || t("New chat"))}">
-      <span class="t">${c.running ? SPIN() : ""}<span class="tt">${title(c)}</span></span><span class="s"><b>${esc(c.course_code)}</b> · ${esc(c.scope_label)}</span>
+      <span class="t">${c.running ? SPIN() : ""}<span class="tt">${title(c)}</span></span><span class="s">${c.course_code ? `<b>${esc(c.course_code)}</b> · ` : ""}${esc(c.scope_label)}</span>
       <span class="s">${esc(rel(c.updated_at))} · ${esc((S.system.ai || {}).provider === "local" ? aiName() : isChatGPT() && Studia.effortName ? Studia.effortName(c.effort) : levelLabel(c.model))}</span></button>`).join("");
   }
   function chatMainHTML() {
@@ -1630,10 +1742,10 @@
     if (off && (d || !S.chat.id)) {
       return `<div class="chat-scroll">${emptyHTML("chat", offTitle, offText)}<div style="text-align:center"><button class="btn primary" data-act="setup-ai">${I("ai", "sm")} ${offBtn}</button></div></div>`;
     }
-    if (!d && !S.chat.id) {
-      return `<div class="chat-scroll"><div class="chat-empty"><div class="art">${I("chat")}</div><h3>${t.html("Ask {ai} about your lectures", { ai: aiName() })}</h3>
-        <div class="sub">${t.html("Pick one lecture or several and ask anything: likely quiz topics, explanations, practice questions… It uses {plan}, only when you ask. AI can make mistakes: check important answers.", { plan: aiPlan() })}</div>
-        <button class="btn grad" data-act="chat-new">${I("plus", "sm")} ${t("New chat")}</button>${limitsHTML() ? `<div class="limits-row">${limitsHTML()}</div>` : ""}</div></div>`;
+    // Ask: an empty chat at once (chatauto.js), with or without a course or a transcribed lecture (r4-chat: no dead end)
+    if (!d && !S.chat.id && Studia.askNew) {
+      setTimeout(() => { if (!S.chat.draft && !S.chat.id && chatOn()) Studia.askNew(); }, 0);
+      return `<div class="chat-scroll"><div class="chat-msgs-inner">${skeleton()}</div></div>`;
     }
     // (a whole course's chat takes some seconds to open: its lectures and files are gathered again)
     if (!d && (!c || c.id !== S.chat.id)) return `<div class="chat-scroll"><div class="chat-msgs-inner"><div class="dim sm chat-opening">${SPIN()} ${t("Opening the chat…")}</div>${skeleton()}</div></div>`;
@@ -1645,77 +1757,68 @@
     }
     return `<header class="chat-head" id="chat-head">${chatHeadHTML()}</header>
       <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div><div class="chat-jump" id="chat-jump"></div></div>
-      <form class="composer" data-form="chat">${Studia.chatToolsHTML ? Studia.chatToolsHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div id="chat-quote">${chatQuoteHTML()}</div><div class="composer-inner">
+      <form class="composer" data-form="chat">${Studia.readingLineHTML ? Studia.readingLineHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div id="chat-quote">${chatQuoteHTML()}</div><div class="composer-inner">
         ${Studia.chatAttachBtn ? Studia.chatAttachBtn() : ""}<textarea id="chat-input" rows="1" placeholder="${esc(composerPlaceholder())}">${esc(S.chat.input)}</textarea>
-        ${Studia.effortChip ? Studia.effortChip() : ""}
-        <span id="composer-btn">${composerBtnHTML()}</span></div>
-        <div class="composer-note">${t.html("Enter to send · Shift+Enter for a new line · uses {plan} · AI can make mistakes", { plan: aiPlan() })}</div></form>`;
+        ${Studia.chatModelBtn ? Studia.chatModelBtn() : ""}${Studia.effortChip ? Studia.effortChip() : ""}
+        ${Studia.micBtn ? Studia.micBtn() : ""}<span id="composer-btn">${composerBtnHTML()}</span></div>
+        <div class="composer-note">${t.html("Uses {plan}", { plan: aiPlan() })}</div></form>`;
   }
   function chatHeadHTML() {
     const d = S.chat.draft, c = S.chat.data, x = d || c;
-    const days = d ? d.labels : c.days;
-    const chips = days.slice(0, 6).map((day) => `<button class="day-chip ${day.gone ? "gone" : ""}" data-act="chat-day" data-key="${esc(day.key)}" title="${esc(t("{day}: open the transcript", { day: day.long || day.label }))}">${days.length > 1 ? `<b>L${day.n}</b>` : ""}${esc(day.label)} · ${esc(day.kind)}</button>`).join("")
-      + (days.length > 6 ? `<span class="dim">${t("+{n} more", { n: days.length - 6 })}</span>` : "");
-    // the model: its name on a button, each model with what it is for in its menu (a <select> is as wide as its longest
-    // option, "Opus · best, uses the most", and cut the chat's name short)
-    const [, mName, mHint] = modelsFor().find(([v]) => v === (x.model || "sonnet")) || ["", x.model || "", ""];
-    const sel = isChatGPT() ? "" : `<button type="button" class="btn ghost sm model-btn" data-act="chat-model" aria-haspopup="menu" title="${esc(t("Model"))}: ${esc(mName)}${mHint ? ` · ${esc(mHint)}` : ""}">${esc(mName)}${I("chevron-down", "xs")}</button>`;
-    // the video's slides that go: next to the chosen slide files, fewer than were captured (chatfiles.js reads it)
-    const fit = d && (d.slides && d.videoFit != null ? d.videoFit : Math.min(d.slidesTotal, 60));
-    const slides = d ? (d.slidesTotal ? `<label class="mini-toggle" title="${esc(t("Attach the slide images (≈{k} more tokens)", { k: fmtK(fit * 800) }))}"><input type="checkbox" class="switch sm" data-act="draft-slides" ${d.slides ? "checked" : ""}>${t("Slides ({n})", { n: fit })}</label>` : "")
-      : (c.slides ? `<span class="pill">${I("monitor", "sm")}${t.n(c.images, "{n} slide", "{n} slides")}</span>` : "");
-    const rd = x.read || {};
-    const focus = (x.focus === "highlights" ? `<span class="pill processing">${I("star", "sm")}${t("Highlights only")}</span>`
-      : x.focus === "course" ? `<span class="pill processing">${I("library", "sm")}${t("Whole course")}</span>`
-      : x.focus === "teach" ? `<span class="pill processing" title="${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}">${I("ai", "sm")}${t("Teach me this")}</span>` : "")
-      + (rd.on && rd.pages ? `<span class="pill" title="${esc(t.n(rd.pages, "{ai} goes through {n} page that doesn't fit whole before it answers (Read everything).", "{ai} goes through the {n} pages that don't fit whole before it answers (Read everything).", { ai: aiName() }))}">${I("list-checks", "sm")}${t("Reads everything")}</span>` : "");
-    const tokens = d ? d.tokens : c.context_tokens;
-    const title = d || !c.title ? t("New chat") : c.title;
-    return `<div class="ch-top"><div class="ch-title"><h2 title="${esc(title)}">${esc(title)}</h2>${d ? "" : `<button class="btn ghost icon sm" data-act="chat-rename" title="${esc(t("Rename"))}">${I("pencil", "sm")}</button>`}</div>
-        ${sel}${Studia.chatSideBtn ? Studia.chatSideBtn() : ""}${d ? `<button class="btn ghost sm" data-act="draft-change">${I("list-checks", "sm")} ${t("Change…")}</button>` : `${Studia.exportBtn ? Studia.exportBtn("chat", c.id, true, !c.messages.length) : ""}<button class="btn ghost icon sm" data-act="chat-menu" title="${esc(t("More"))}">${I("more")}</button>`}</div>
-      <div class="ch-scope"><span class="pill new">${esc(x.course_code || "")}</span>${chips}${focus}${slides}
-        ${tokens ? `<span class="ch-meta" title="${esc(t("{ai} reads this with your first question", { ai: aiName() }))}">${t("~{k} tokens", { k: fmtK(tokens) })}</span>` : ""}<span class="spacer"></span>${limitsHTML()}</div>`;
+    // title, course and menu; what the chat reads is one line above the box, the model in the box (chatauto.js)
+    const name = d || !c.title ? t("New chat") : c.title;
+    // (a Teach me this chat has no line with Change above its box: "What this chat sees" opens its pages and minutes)
+    const teach = x.focus === "teach" ? `<span class="pill processing" title="${esc(t("It reads only the pages and lecture minutes the words you picked point to"))}">${I("ai", "sm")}${t("Teach me this")}</span>${Studia.chatSideBtn ? Studia.chatSideBtn() : ""}` : "";
+    // (a chat's own Make, filled from what it knows, and what was made in it: chatactions.js, r4-chat)
+    return `<div class="ch-top"><div class="ch-title"><h2 title="${esc(name)}">${esc(name)}</h2>${d ? "" : `<button class="btn ghost icon sm" data-act="chat-rename" title="${esc(t("Rename"))}">${I("pencil", "sm")}</button>`}</div>
+        ${x.course_code ? `<span class="pill code">${esc(x.course_code)}</span>` : ""}${teach}<span class="spacer"></span>${limitsHTML()}
+        ${d ? "" : `${Studia.chatMakeBtn ? Studia.chatMakeBtn(c) : ""}${Studia.exportBtn ? Studia.exportBtn("chat", c.id, true, !c.messages.length) : ""}<button class="btn ghost icon sm" data-act="chat-menu" title="${esc(t("More"))}">${I("more")}</button>`}</div>
+        ${d || !Studia.chatMadeStrip ? "" : Studia.chatMadeStrip(c)}`;
   }
   function chatMsgsHTML() {
     const c = S.chat.data, d = S.chat.draft;
     const msgs = d ? [] : c.messages;
-    if (!msgs.length) {
-      const multi = (d ? d.labels : c.days).length > 1;
-      return `<div class="chat-empty"><div class="art">${I("chat")}</div><h3>${multi ? t("Ask anything about these lectures") : t("Ask anything about this lecture")}</h3>
-        <div class="sub">${multi ? t.html("{ai} reads the transcripts with your first question; follow-up questions build on them and cost much less.", { ai: aiName() })
-          : t.html("{ai} reads the transcript with your first question; follow-up questions build on it and cost much less.", { ai: aiName() })}</div>
-        <div class="suggest">${(multi ? SUGGEST_MANY() : SUGGEST_ONE()).map((s) => { const [label, sent] = Array.isArray(s) ? s : [s, s]; return `<button data-act="chat-suggest" data-text="${esc(sent)}">${esc(label)}</button>`; }).join("")}</div></div>`;
-    }
-    return msgs.map((m) => chatMsgHTML(m)).join("");
+    if (!msgs.length && d && d.auto && Studia.autoEmptyHTML) return Studia.autoEmptyHTML();   // the starters (chatauto.js)
+    if (!msgs.length) return "";
+    // (what was made in the Make window from this chat, under the message it came after: chatactions.js, r4-chat)
+    return msgs.map((m) => chatMsgHTML(m) + (Studia.chatMadeAfter ? Studia.chatMadeAfter(c, m.seq) : "")).join("");
   }
-  function chatMsgHTML(m) {
+  function chatMsgHTML(m) { drawingMsg++; try { return msgHTML(m); } finally { drawingMsg--; } }
+  function msgHTML(m) {
     const c = S.chat.data, isLast = !!c && c.messages.length > 0 && c.messages[c.messages.length - 1].seq === m.seq;
     if (m.role === "user") {        // the files added with it above its text, what went with it under it (chatfiles.js)
       const sent = Studia.chatSentHTML ? Studia.chatSentHTML(m) : { top: "", foot: "" };
       // its text drawn as the answers are (Markdown and formulas, escaped): a question made of pieces copied from an
       // answer keeps their formatting, and an "Ask about this" quote shows above the question's words
       // (user: its indentation, its empty lines and words like __init__ as typed; the bubble keeps white-space: pre-wrap)
-      return `<div class="msg user" data-seq="${m.seq}">${sent.top}<div class="bubble md">${mdToHtml(m.text, { cites: true, user: true })}</div>${sent.foot}</div>`;
+      // Edited (chatedit.js): a box with its words in its place; else its pencil beside it
+      const box = Studia.chatEditBox ? Studia.chatEditBox(m) : "";
+      if (box) return `<div class="msg user ce-on" data-seq="${m.seq}">${sent.top}${box}</div>`;
+      const pen = Studia.chatEditBtn ? Studia.chatEditBtn(m) : "", bubble = `<div class="bubble md">${mdToHtml(m.text, { cites: true, files: true, user: true })}</div>`;
+      return `<div class="msg user" data-seq="${m.seq}">${sent.top}${pen ? `<div class="ce-line">${pen}${bubble}</div>` : bubble}${sent.foot}</div>`;
     }
     const u = m.usage || {}, streaming = m.status === "streaming", tok = tokensText(u);
     const acts = Studia.actionCards ? Studia.actionCards(m.text, m.seq, streaming, m) : { text: m.text, html: "" };   // buttons the AI suggested, a quiz
     const reading = Studia.chatReadingHTML ? Studia.chatReadingHTML(m) : { body: "", foot: "" };   // "Read everything" (chatfiles.js)
     // before its words come: the reading's progress, else what the AI does now (sending, thinking: waits.js)
     const waiting = streaming && !acts.text && !reading.body && m.wait && Studia.waitHTML ? Studia.waitHTML(m.wait) : "";
-    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, streaming, draw: true }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
+    const body = acts.text || acts.html ? (acts.text ? mdToHtml(acts.text, { cites: true, files: true, streaming, draw: true, days: u.days }) : "") + acts.html : reading.body || waiting || (streaming ? `<div class="typing"><i></i><i></i><i></i></div>` : "");
     const notes = Studia.chatNotices ? Studia.chatNotices(m, isLast) : {};    // the app's notices with this answer (notices.js)
     const line = streaming && m.text && m.wait && Studia.waitLine ? Studia.waitLine(m.wait) : "";
     const foot = streaming ? (waiting ? "" : line ? `<span class="dim">${SPIN()} ${line}</span>` : `<span class="dim">${SPIN()} ${(u.reading || {}).total && !m.text ? t.html("{ai} is reading your slides and files…", { ai: aiName() }) : t.html("{ai} is answering…", { ai: aiName() })}</span>`)
-      : `${m.status === "stopped" ? `<span class="pill">${t("Stopped")}</span>` : ""}${tok ? `<span class="tok" title="${esc(t("How much text this answer read and wrote, in tokens (a word or part of a word each). Text it already read recently in this chat counts much less."))}">${tok}</span>` : ""}${reading.foot}${m.text && !acts.noCopy ? `<button class="btn ghost sm" data-act="chat-copy" data-seq="${m.seq}">${I("copy", "sm")} ${t("Copy")}</button>` : ""}`;
+      : `${m.status === "stopped" ? `<span class="pill">${t("Stopped")}</span>` : ""}${tok ? `<span class="tok" title="${esc(`${t("How much this answer read and wrote")}: ${tokLine(tokSplit(u))}`)}">${tok}</span>` : ""}${reading.foot}${m.text && !acts.noCopy ? `<button class="btn ghost sm" data-act="chat-copy" data-seq="${m.seq}">${I("copy", "sm")} ${t("Copy")}</button>` : ""}`;
     const retry = isLast && (S.system.ai || {}).available !== false ? `<div style="margin-top:8px"><button class="btn sm" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button></div>` : "";
     const err = m.status === "error" ? notes.error || `<div class="callout error">${I("alert-circle")}<div>${esc(u.error || t("{ai} could not answer.", { ai: aiName() }))}${retry}</div></div>` : "";
-    return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div></div></div>`;
+    return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div>${Studia.chatOfferHTML ? Studia.chatOfferHTML(m) : ""}</div></div>`;
   }
-  function composerPlaceholder() {
+  // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)
+  function composerPlaceholder() { return t("{ask} (type / for more)", { ask: composerAsk() }); }
+  function composerAsk() {
     const d = S.chat.draft, c = S.chat.data;
-    const multi = d ? d.labels.length > 1 : !!(c && c.days.length > 1);
     if (c && !d && c.messages.length) return t("Ask a follow-up question…");
-    return multi ? t("Ask anything about these lectures…") : t("Ask anything about this lecture…");
+    // (it reads the whole course, asked from a lecture with that lecture first: chatauto.js; no course: anything)
+    if (!(d || c || {}).course_id) return t("Ask anything…");
+    return d && d.from && d.from.kind === "day" ? t("Ask anything about this lecture…") : t("Ask anything about this course…");
   }
   function composerBtnHTML() {
     const c = S.chat.data;
@@ -1723,7 +1826,7 @@
     return `<button type="submit" class="btn grad sm" ${S.chat.sending ? "disabled" : ""}>${S.chat.sending ? SPIN() : I("arrow-right", "sm")} ${t("Send")}</button>`;
   }
   function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
-  function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.chatSideRender) Studia.chatSideRender(); }
+  function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.readingRender) Studia.readingRender(); if (Studia.chatSideRender) Studia.chatSideRender(); renderPanelBar(); }
   // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
   function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
   function renderChatMsg(m) {
@@ -1744,7 +1847,35 @@
     if (box && !S.chat.follow && keep != null) box.scrollTop = keep;
     followChat();
     watchChatSize();
+    renderPanelBar();
   }
+
+  // ---- Ask beside a page (r7-panel, chatpanel.js): the same chat (S.chat) in a panel at the window's right while
+  // another page is open, so a lecture or a plan stays in sight. One chat is on screen at a time, the Ask page's or
+  // the panel's: #chat-main and the ids in it exist once, and whatever draws the chat draws the one shown (chatOn).
+  // The panel is outside #view, so going from page to page leaves it as it is: the box's words, where it is
+  // scrolled, an answer being written. Its setting (open, its width) is kept with the others (config.py)
+  function panelOn() { return S.mode === "app" && !!S.settings.chat_panel && S.view.name !== "chat" && !!$("#chat-panel"); }
+  function chatOn() { return S.view.name === "chat" || panelOn(); }
+  function renderPanel() {
+    const host = $("#chat-panel"); if (!host) return;
+    const on = panelOn(), P = Studia.chatPanel;
+    panelClass(on);
+    if (!on) {
+      if (host.innerHTML) host.innerHTML = "";        // (where it was scrolled: kept by go, saveChatScroll)
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    if (!$("#chat-main", host)) {
+      host.innerHTML = `${P ? P.shell() : ""}<section class="chat-main" id="chat-main">${chatMainHTML()}</section>`;
+      watchChatSize(); restoreChatScroll();
+    }
+    if (P) P.shown();
+  }
+  // (the body's class says the panel is shown: chatpanel.css; a page test's stand-in body may have no classList)
+  function panelClass(on) { const cl = document.body && document.body.classList; if (cl && typeof cl.toggle === "function") cl.toggle("cp-on", !!on); }
+  function renderPanelBar() { if (Studia.chatPanel && panelOn()) Studia.chatPanel.bar(); }
 
   // ---- an answer being written, as in ChatGPT and Claude: the view follows the new words only while it is at the
   // bottom (or a few pixels from it); scrolled up, it stays exactly where the student put it, and follows again once
@@ -1759,8 +1890,29 @@
   // frame, not to the page, so stopFollowing never hears it and its scroll event may come after the next words), the
   // student is reading, and the next words leave the view where it is
   let followedTo = null;
+  // where a jump to a question or a found word put the view (chatnav.js): kept there while the answer grows, even at
+  // the bottom, until the student scrolls; going: while it glides there, until it arrives (a long
+  // glide takes over 0.8 s in Edge; the timer is for one that never does: the list got shorter meanwhile)
+  const GLIDE_MAX_MS = 1500;
+  let heldAt = null, going = 0;
+  const arrived = () => { clearTimeout(going); going = 0; };
+  const letGo = () => { arrived(); heldAt = null; };
+  function chatGo(top) {
+    const box = $("#chat-msgs");
+    if (!box) return;
+    clearTimeout(gliding); gliding = 0; letGo();
+    S.chat.follow = false; followedTo = null;
+    heldAt = Math.max(0, Math.min(Math.round(top), box.scrollHeight - box.clientHeight));
+    if (calm() || !box.scrollTo || Math.abs(heldAt - box.scrollTop) > 3 * box.clientHeight) box.scrollTop = heldAt;
+    else {
+      going = setTimeout(arrived, GLIDE_MAX_MS) || 0;
+      box.scrollTo({ top: heldAt, behavior: "smooth" });
+    }
+    renderJump();
+  }
   function followChat() {
     const box = $("#chat-msgs");
+    if (S.chat.follow) letGo();
     if (box && S.chat.follow && !gliding) {
       const was = followedTo;
       if (was && was.box === box && was.id === S.chat.id && box.scrollTop < was.top - 4
@@ -1777,8 +1929,10 @@
   }
   function renderJump() {
     const box = $("#chat-msgs"), el = $("#chat-jump");
+    if (Studia.chatNav) Studia.chatNav.sync();          // the jump lines and the find bar (chatnav.js)
     if (!box || !el) return;
     const c = S.chat.data, writing = !S.chat.draft && !!c && c.id === S.chat.id && !!c.running;
+    if (box.classList) box.classList.toggle("answering", writing);       // (no pencil on the questions meanwhile: chatedit.js)
     const state = atBottom(box) ? "" : writing ? "writing" : "down";
     if (el.dataset.state === state) return;             // (not drawn again under the pointer with every word)
     const focused = !!state && !!document.activeElement && document.activeElement.closest && document.activeElement.closest("#chat-jump") === el;
@@ -1804,17 +1958,21 @@
     const box = e.target;
     if (!box || box.id !== "chat-msgs") return;
     if (gliding) { if (atBottom(box)) { clearTimeout(gliding); gliding = 0; } }
-    else S.chat.follow = atBottom(box);
+    else if (heldAt != null && Math.abs(box.scrollTop - heldAt) < 2) arrived();           // where the jump put it
+    else if (heldAt != null && going) { /* on its way there */ }
+    else { heldAt = null; S.chat.follow = atBottom(box); }
     renderJump();
   }
   // the student scrolls up (the wheel, a finger, the keys): no longer following, before the next words could pull the
-  // view down again (the scroll event comes a frame later)
+  // view down again (the scroll event comes a frame later). While a jump glides, down counts too: it lets go at once
   function stopFollowing(e) {
     const box = $("#chat-msgs"), on = e.target && e.target.closest ? e.target.closest("#chat-msgs") : null;
-    if (!box || on !== box || box.scrollTop <= 0) return;
+    if (!box || on !== box) return;
+    if (going && (e.type === "wheel" ? !e.ctrlKey && e.deltaY : e.type !== "keydown" || /^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End| )$/.test(e.key))) letGo();
+    if (box.scrollTop <= 0) return;
     if (e.type === "wheel" && (e.ctrlKey || !(e.deltaY < 0))) return;          // (Ctrl and the wheel: zoom, no scroll)
     if (e.type === "keydown" && !/^(PageUp|ArrowUp|Home)$/.test(e.key)) return;
-    clearTimeout(gliding); gliding = 0;
+    clearTimeout(gliding); gliding = 0; letGo();
     S.chat.follow = false;
   }
   if (document.addEventListener) {
@@ -1828,43 +1986,69 @@
   let sizeWatch = null;
   function watchChatSize() {
     if (typeof ResizeObserver !== "function") return;
-    if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (S.view.name === "chat") followChat(); });
+    if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (chatOn()) followChat(); });
     sizeWatch.disconnect();
     [$("#chat-msgs"), $("#chat-msgs-inner")].forEach((x) => { if (x && x.nodeType === 1) sizeWatch.observe(x); });
   }
-  function saveChatScroll() { if (S.view.name === "chat") { const box = $("#chat-msgs"); S.chat.scroll = box ? box.scrollTop : null; } }
+  // (the panel's list is narrower than the Ask page's: at its bottom it comes back at the bottom, not at a pixel)
+  function saveChatScroll() {
+    if (!chatOn()) return;
+    const box = $("#chat-msgs");
+    S.chat.scroll = box && !(S.view.name !== "chat" && atBottom(box)) ? box.scrollTop : null;
+  }
   function restoreChatScroll() {
     const box = $("#chat-msgs");
     if (box) box.scrollTop = S.chat.scroll != null ? S.chat.scroll : box.scrollHeight;
-    S.chat.scroll = null; S.chat.follow = !box || atBottom(box); followedTo = null;
+    S.chat.scroll = null; S.chat.follow = !box || atBottom(box); followedTo = null; letGo();
     renderJump();
   }
 
   // ---- "Ask about this" (teach.js's button under words picked in an answer): the words wait above the box as a quote
   // (their Markdown: math.js), and go with the question as a Markdown quote ("> …") above its words, which is how the
   // AI reads them and how the sent question shows them
-  const quoteOf = () => (S.chat.id && !S.chat.draft ? S.chat.quotes[S.chat.id] || "" : "");
+  // Up to QUOTES_MAX of them wait together (the owner: picking another one keeps the first), each with its own ×; one
+  // more says so and is not added. They go as one Markdown quote each, in the order picked.
+  const QUOTES_MAX = 5;
+  const quotesOf = (id) => { const q = S.chat.quotes[id]; return Array.isArray(q) ? q : q ? [q] : []; };
+  const quoteList = () => (S.chat.id && !S.chat.draft ? quotesOf(S.chat.id) : []);
   const asQuote = (md) => String(md).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n");
+  const quoteOf = () => quoteList().map(asQuote).join("\n\n");          // (all of them, as the question starts)
   function chatQuoteHTML() {
-    const q = quoteOf();
-    if (!q) return "";
+    const qs = quoteList();
+    if (!qs.length) return "";
     const x = esc(t("Remove the quote"));
-    return `<div class="chat-quote" role="group" aria-label="${esc(t("Quoted from the answer"))}">${I("quote", "sm")}<div class="cq-text md">${mdToHtml(q, { cites: true })}</div>
-      <button type="button" class="btn ghost icon sm" data-act="chat-quote-x" title="${x}" aria-label="${x}">${I("x", "sm")}</button></div>`;
+    return qs.map((q, i) => `<div class="chat-quote" role="group" aria-label="${esc(t("Quoted from the answer"))}">${I("quote", "sm")}<div class="cq-text md">${mdToHtml(q, { cites: true, files: true })}</div>
+      <button type="button" class="btn ghost icon sm" data-act="chat-quote-x" data-i="${i}" title="${x}" aria-label="${x}">${I("x", "sm")}</button></div>`).join("");
   }
   function renderQuote() { const el = $("#chat-quote"); if (el) el.innerHTML = chatQuoteHTML(); followChat(); }
-  Studia.chatCanAsk = () => S.view.name === "chat" && !!S.chat.id && !S.chat.draft && !!S.chat.data && !!$("#chat-input");
+  Studia.chatCanAsk = () => chatOn() && !!S.chat.id && !S.chat.draft && !!S.chat.data && !!$("#chat-input");
   Studia.chatQuote = (md) => {
     md = String(md || "").trim();
     if (!md || !Studia.chatCanAsk()) return false;
-    S.chat.quotes[S.chat.id] = md;
+    const qs = quotesOf(S.chat.id);
+    if (!qs.includes(md)) {                          // (the same words picked twice: once)
+      if (qs.length >= QUOTES_MAX) {
+        toast(t("Up to {n} quotes go with one question. Remove one to add another.", { n: QUOTES_MAX }), "warning");
+        return false;
+      }
+      S.chat.quotes[S.chat.id] = [...qs, md];
+    }
     renderQuote();
-    const ta = $("#chat-input");
-    if (ta && ta.focus) { ta.focus(); if (ta.setSelectionRange) ta.setSelectionRange(ta.value.length, ta.value.length); }
+    // the box takes the typing at once, the caret at its end (again a moment later: the button just pressed and the
+    // picked words going can take the focus back)
+    const into = () => { const ta = $("#chat-input"); if (ta && ta.focus && document.activeElement !== ta) { ta.focus(); if (ta.setSelectionRange) ta.setSelectionRange(ta.value.length, ta.value.length); } };
+    into(); setTimeout(into, 0);
     return true;
   };
   function autosize(ta) { ta.style.height = "auto"; ta.style.height = Math.min(200, ta.scrollHeight + 2) + "px"; followChat(); }
-  function focusComposer() { setTimeout(() => { const ta = $("#chat-input"); if (ta && S.view.name === "chat") { autosize(ta); ta.focus(); } }, 30); }
+  // (beside a page: only while the student is in the panel, never taken from the page: chatpanel.js mayFocus)
+  function focusComposer() {
+    setTimeout(() => {
+      const ta = $("#chat-input"); if (!ta) return;
+      if (S.view.name === "chat") { autosize(ta); if (!(Studia.chatNav && Studia.chatNav.typing())) ta.focus(); }
+      else if (panelOn()) { autosize(ta); if (Studia.chatPanel && Studia.chatPanel.mayFocus()) ta.focus({ preventScroll: true }); }
+    }, 30);
+  }
 
   async function loadChats() {
     const r = await call("chat_list");
@@ -1875,7 +2059,7 @@
     const c = S.chat.data, row = c && S.chat.list.find((x) => x.id === c.id);
     if (row && row.title && row.title !== c.title) {
       c.title = row.title;
-      if (S.view.name === "chat" && S.chat.id === c.id && !S.chat.draft) renderChatHead();
+      if (chatOn() && S.chat.id === c.id && !S.chat.draft) renderChatHead();
     }
     const el = $("#chat-items"); if (el) el.innerHTML = chatItemsHTML();
     const slot = $("#chat-filter-slot"); if (slot && !slot.querySelector("input")) slot.innerHTML = chatFilterHTML();   // (many chats now)
@@ -1885,62 +2069,80 @@
     if (S.qpOpen) closePane();     // a chat in the sidebar
     if (id !== S.chat.id) { S.chat.scroll = null; S.chat.follow = true; }     // (another chat: not where the last one was)
     switchInput(id); S.chat.id = id; S.chat.draft = null;
-    if (S.view.name !== "chat" || S.view.chatId !== id) { S.view = { name: "chat", chatId: id }; renderSidebar(); renderTop(); }
-    if (!$("#chat-main")) renderView(); else renderChatMain();
+    // (Ask open beside a page: the chat opens there, the page stays; else the Ask page opens with it)
+    const side = panelOn();
+    if (!side && (S.view.name !== "chat" || S.view.chatId !== id)) { S.view = { name: "chat", chatId: id }; renderSidebar(); renderTop(); }
+    if (!$("#chat-main")) { if (side) renderPanel(); else renderView(); } else renderChatMain();
     const r = await call("chat_get", id);
     if (S.chat.id !== id) return;
     if (!r.ok) {
       toast(r.error, "error"); S.chat.id = null; S.chat.data = null;
-      if (S.view.name === "chat") { S.view = { name: "chat" }; renderChatMain(); }
+      if (S.view.name === "chat") { S.view = { name: "chat" }; renderChatMain(); } else if (panelOn()) renderChatMain();
       loadChats(); return;
     }
     S.chat.data = r.chat;
     if (r.chat.limits && Object.keys(r.chat.limits).length) S.limits = r.chat.limits;
-    if (S.view.name === "chat") { renderChatMain(); restoreChatScroll(); focusComposer(); }
+    if (chatOn()) { renderChatMain(); restoreChatScroll(); focusComposer(); }
   }
-  // a question typed and not sent stays with its chat: another chat, or a new one, starts with its own (a new chat's
-  // goes with it, except when its lectures are changed: same: true)
-  function switchInput(next, same) {
-    if (same) return;
+  // a question typed and not sent stays with its chat: another chat, or a new one, starts with its own
+  function switchInput(next) {
     if (S.chat.id) S.chat.inputs[S.chat.id] = S.chat.input;
     S.chat.input = (next && S.chat.inputs[next]) || "";
   }
-  function startDraft(d, same) {
+  function startDraft(d) {
     if (S.qpOpen) closePane();
-    const inChat = S.view.name === "chat" && $("#chat-main");
-    switchInput(null, same && !S.chat.id && !!S.chat.draft);
+    const side = panelOn(), inChat = chatOn() && $("#chat-main");     // (beside a page: the new chat is made there)
+    switchInput(null);
     S.chat.draft = { tokens: 0, slidesTotal: 0, ...d }; S.chat.id = null; S.chat.data = null; S.chat.scroll = null; S.chat.follow = true;
-    S.view = { name: "chat" };          // never keep an older chat's id: Back would reopen it instead of this draft
+    if (!side) S.view = { name: "chat" };          // never keep an older chat's id: Back would reopen it instead of this draft
     renderSidebar(); renderTop();
-    if (inChat) renderChatMain(); else { renderView(); loadChats(); }
+    if (inChat) renderChatMain(); else if (side) { renderPanel(); loadChats(); } else { renderView(); loadChats(); }
     focusComposer(); estimateDraft();
   }
-  // a model picked in the header's menu: a new chat's (each model holds its own amount: estimated again), or this
+  // a model picked in the composer's menu: a new chat's (each model holds its own amount: estimated again), or this
   // chat's next answers (one too big for it is refused: the model kept)
+  // ChatGPT's and the offline model's own model is the chat's ``pick`` ("" = Settings'), Claude's its ``model``
   async function chatModel(v) {
-    const d = S.chat.draft, c = S.chat.data;
-    const back = () => { const b = $('#chat-head [data-act="chat-model"]'); if (b) b.focus({ preventScroll: true }); };   // (as the menu's Escape)
-    if (d) { d.model = v; renderChatHead(); back(); estimateDraft(); return; }
-    if (!c || v === c.model) { back(); return; }
+    const d = S.chat.draft, c = S.chat.data, claude = (S.system.ai || {}).provider === "claude";
+    const key = claude ? "model" : "pick";
+    const back = () => { const b = $("#ca-model"); if (b) b.focus({ preventScroll: true }); };   // (as the menu's Escape)
+    // the one it runs with now (a chat following Settings: Settings' model, ticked) picked again: nothing changes, so
+    // the chat keeps following Settings
+    const x = d || c, now = x && (Studia.chatModelNow ? Studia.chatModelNow(x) : x[key] || (claude ? "sonnet" : ""));
+    if (!x || v === now) { back(); return; }
+    if (d) { d[key] = v; renderChatHead(); back(); estimateDraft(); return; }
     const r = await call("chat_update", c.id, { model: v });
     if (!r.ok) { toast(r.error, "error"); back(); return; }
-    c.model = r.chat.model; renderChatHead(); back(); loadChats();
-    if (c.messages.length) toast(t("Next answers use {model}. {ai} reads the lectures again once.", { model: levelLabel(v), ai: aiName() }), "info");
+    // (another model may take other levels: the level shown is the nearest it takes, as the next question's)
+    Object.assign(c, { model: r.chat.model, pick: r.chat.pick || "", effort: r.chat.effort, chat_models: r.chat.chat_models || c.chat_models });
+    renderChatHead(); back(); loadChats();
+    const name = Studia.chatModelName ? Studia.chatModelName(v) : v;
+    if (c.messages.length) toast(claude ? t("Next answers use {model}. {ai} reads the lectures again once.", { model: levelLabel(v), ai: aiName() })
+      : t("Next answers use {model}.", { model: name }), "info");
   }
+  Studia.chatModel = chatModel;              // (the composer's model and reasoning menu, chatauto.js)
+  const modelArg = (d) => (Studia.chatModelArg ? Studia.chatModelArg(d) : d.model || "");   // (chatauto.js)
   async function estimateDraft() {
     const d = S.chat.draft; if (!d) return;
-    const r = await call("chat_estimate", d.course_id, d.days, d.focus, d.slides, d.send, d.uploads || "", d.model || "", d.read_all == null ? null : d.read_all);
+    if (d.auto) { if (Studia.autoPreview) Studia.autoPreview(d); return; }      // picked by the app (chatauto.js)
+    const r = await call("chat_estimate", d.course_id, d.days, d.focus, d.slides, d.send, d.uploads || "", modelArg(d), d.read_all == null ? null : d.read_all);
     if (r.ok && S.chat.draft === d) { d.tokens = r.tokens; d.slidesTotal = r.slides_total; d.read = r.read; renderChatHead(); }
   }
   // "Send without reading": Read everything off for this chat (a new chat: when it is made)
   async function readOff(x) {
-    if (x === S.chat.draft) { x.read_all = false; x.read = { ...(x.read || {}), on: false }; return true; }
+    if (x === S.chat.draft) {
+      x.read_all = false; x.read = { ...(x.read || {}), on: false };
+      if (x.auto) x.change = { ...(x.change || {}), read_all: false };      // (a picked chat is made from its change: chatauto.js)
+      return true;
+    }
     const r = await call("chat_update", x.id, { read_all: false });
     if (!r.ok) { toast(r.error, "error"); return false; }
     Object.assign(x, { read_all: r.chat.read_all, read: r.chat.read, context_tokens: r.chat.context_tokens });
     return true;
   }
-  async function sendChat(textArg) {
+  // ``opts.answer``: the question card's picks that ``textArg`` says (chatactions.js), kept with its answer only when
+  // the question goes. Returns chat_send's result when it went, else nothing (so a card stays to answer)
+  async function sendChat(textArg, opts) {
     const box = $("#chat-input");
     const typed = String(textArg != null ? textArg : box ? box.value : "").trim();
     if (!typed || S.chat.sending) return;
@@ -1951,200 +2153,60 @@
     if (!S.chat.draft && S.chat.data && S.chat.data.running) { toast(t("{ai} is still answering. Wait for it, or press Stop.", { ai: aiName() }), "info"); return; }
     // the words picked with "Ask about this" go above the question, as a quote (what the box shows above it). Not with
     // a command ("/quiz 5"): it must start the question to be one (chatquiz.py, chatactions.js), and the quote waits
-    const quote = textArg == null && !typed.startsWith("/") ? quoteOf() : "", text = quote ? `${asQuote(quote)}\n\n${typed}` : typed;
+    const quote = textArg == null && !typed.startsWith("/") ? quoteOf() : "", text = quote ? `${quote}\n\n${typed}` : typed;
+    const quoted = quote ? quoteList() : null;
     // files still being added: they go on this question once they are in (a new chat's, or this chat's: chatfiles.js)
     if (Studia.chatUploading && Studia.chatUploading(S.chat.draft ? null : S.chat.id)) { toast(t("Wait until your files are added, then send."), "info"); return; }
-    // "Read everything" on by itself (the whole course, 4 files and more, files added later) before a large first
-    // reading: its cost is shown and asked about once, as when the student turns it on (effort.js)
+    // "Read everything" on by itself: decided quietly (the line above the box says it, Change turns it off); asked
+    // once only before a huge reading (effort.js)
     const pending = S.chat.draft || (S.chat.data && S.chat.data.id === S.chat.id ? S.chat.data : null);
+    // (a plain request to make something, "make a quiz on week 6", reads nothing: the app starts it, chat.make_answer)
+    const makes = async () => { const d = S.chat.draft; const r = d ? await call("chat_is_make", d.course_id, text, d.focus || "", "", d.uploads || "") : await call("chat_is_make", "", text, "", pending.id || ""); return !!(r && r.ok && r.make); };
     if (pending && pending.read && pending.read.on && Studia.confirmRead) {
       S.chat.sending = true;                          // no second send while the question is open
-      const go = await Studia.confirmRead(pending.read, { send: true });
-      S.chat.sending = false;
-      if (go === null) return;                        // closed: nothing sent, the question stays in the box
-      if (go === false && !(await readOff(pending))) return;
+      if (!((opts && opts.answer) || quote) && await makes()) S.chat.sending = false;
+      else {
+        const go = await Studia.confirmRead(pending.read, { send: true });
+        S.chat.sending = false;
+        if (go === null) return;                      // closed: nothing sent, the question stays in the box
+        if (go === false && !(await readOff(pending))) return;
+      }
     }
     S.chat.sending = true; renderComposerBtn();
     let id = S.chat.id;
     if (S.chat.draft) {
       const d = S.chat.draft;
-      const r = await call("chat_create", d.course_id, d.days, d.focus, d.slides, d.model, d.effort || "", d.send, d.uploads || "", d.read_all == null ? null : d.read_all);
+      const r = d.auto ? await call("chat_start", d.course_id, typed, d.from || null, modelArg(d), d.effort || "", d.uploads || "", d.change || null)
+        : await call("chat_create", d.course_id, d.days, d.focus, d.slides, modelArg(d), d.effort || "", d.send, d.uploads || "", d.read_all == null ? null : d.read_all);
       if (S.chat.draft !== d) { S.chat.sending = false; return; }          // navigated away meanwhile
       if (!r.ok) { S.chat.sending = false; renderComposerBtn(); toast(r.error, "error"); return; }
       S.chat.draft = null; S.chat.id = id = r.chat.id; S.chat.data = r.chat;
       if (S.view.name === "chat") S.view = { name: "chat", chatId: id };
     }
-    const r = await call("chat_send", id, text);
+    const answer = opts && opts.answer;
+    const r = answer ? await call("chat_send", id, text, answer) : await call("chat_send", id, text);
     S.chat.sending = false;
-    if (!r.ok) { toast(r.error, "error"); if (S.view.name === "chat" && S.chat.id === id) { renderChatHead(); renderComposerBtn(); } return; }
+    if (!r.ok) { toast(r.error, "error"); if (chatOn() && S.chat.id === id) { renderChatHead(); renderComposerBtn(); } return; }
     // sent: but keep anything typed meanwhile (in another chat by now: its box, not this one's, is the one shown)
     if (S.chat.id === id && S.chat.input.trim() === typed) S.chat.input = "";
     else if ((S.chat.inputs[id] || "").trim() === typed) delete S.chat.inputs[id];
     const ta = $("#chat-input");
     if (ta && ta.value.trim() === typed) { ta.value = ""; autosize(ta); }
-    if (quote && S.chat.quotes[id] === quote) { delete S.chat.quotes[id]; if (S.chat.id === id) renderQuote(); }
+    if (quoted && S.chat.quotes[id] === quoted) { delete S.chat.quotes[id]; if (S.chat.id === id) renderQuote(); }
     if (S.chat.id === id && Studia.chatFilesSent) Studia.chatFilesSent(r.files);     // they are on the question now
     const c = S.chat.data;
     if (c && c.id === id) {
+      const card = r.answered && c.messages.find((m) => m.seq === r.answered.seq);       // (its picks, kept as it went)
+      if (card) card.usage = { ...(card.usage || {}), answered: r.answered.answered };
       if (!c.messages.some((m) => m.seq === r.user_seq)) c.messages.push({ seq: r.user_seq, role: "user", text, status: "done", usage: questionUsage(c, r) });
       if (!c.messages.some((m) => m.seq === r.seq)) c.messages.push({ seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
       c.messages.sort((a, b) => a.seq - b.seq);
       c.running = c.messages.some((m) => m.status === "streaming");
       if (!c.title) c.title = typed.length > 64 ? typed.slice(0, 61).trimEnd() + "…" : typed;
     }
-    if (S.view.name === "chat" && S.chat.id === id) { renderChatHead(); renderChatMsgs(true); renderComposerBtn(); focusComposer(); }
+    if (chatOn() && S.chat.id === id) { renderChatHead(); renderChatMsgs(true); renderComposerBtn(); focusComposer(); }
     loadChats();
-  }
-
-  async function chatPicker(courseId, preset) {
-    const cr = await call("chat_courses");
-    if (!cr.ok) { toast(cr.error, "error"); return; }
-    if (cr.limits && Object.keys(cr.limits).length) S.limits = cr.limits;
-    if (!cr.courses.length) { toast(t("Transcribe a lecture first, then you can ask {ai} about it.", { ai: aiName() }), "info"); return; }
-    const st = { course: cr.courses.some((c) => c.id === courseId) ? courseId : cr.courses[0].id, scope: null,
-      sel: new Set(preset ? preset.days : []), focus: (preset && preset.focus) || "full", slides: !!(preset && preset.slides),
-      model: (preset && preset.model) || S.settings.ai_model || "sonnet", keep: !!preset,
-      read: preset && preset.read_all != null ? preset.read_all : null };          // "Read everything": null = as the chat's size says
-    const daysOf = () => (st.scope ? st.scope.days : []);
-    const whole = () => st.focus === "course";              // every lecture's full transcript + the course files (what doesn't fit whole is read in parts first)
-    const chosen = () => daysOf().filter((d) => whole() || st.sel.has(d.day_key));
-    const tokOf = (d) => (st.focus === "highlights" ? d.hl_tokens : d.tokens);
-    const slideCount = () => chosen().reduce((n, d) => n + d.slides, 0);
-    const maxSlides = () => (st.scope && st.scope.max_slides) || 60;          // what the chosen AI takes in one request
-    const maxTokens = () => (st.scope && ((st.scope.limits || {})[st.model] || st.scope.max_tokens)) || 150000;
-    const readOn = () => (st.read != null ? st.read : whole() && (S.system.ai || {}).provider !== "local");
-    const textTotal = () => 3000 + chosen().reduce((n, d) => n + tokOf(d), 0);
-    // the slide pictures get only the room the text leaves (chat.context): they never make a chat too big
-    const picTokens = () => Math.min(Math.min(maxSlides(), slideCount()) * 800, Math.max(0, maxTokens() - textTotal()));
-    // what is chosen, for the app's own count of it (chat_estimate)
-    const choice = () => JSON.stringify([st.course, st.focus, chosen().map((d) => d.day_key), !!(st.slides && slideCount() > 0), st.model, st.read]);
-    // the first question's size: the app's count once it comes, until then this page's (the whole course fits: what
-    // doesn't fit whole is read in parts)
-    const total = () => {
-      if (st.tok && st.tok.key === choice()) return st.tok.tokens;
-      const n = textTotal() + (st.slides ? picTokens() : 0);
-      return whole() ? Math.min(maxTokens(), n) : n;
-    };
-    // too much for one chat: only the text of the chosen days can be (the whole course is read in parts)
-    const over = () => !whole() && textTotal() > maxTokens();
-    const costHTML = (tot) => ((S.system.ai || {}).provider === "local" ? t("<b>≈{k} tokens</b> on your first question · runs on this PC", { k: fmtK(tot) })
-      : t.html("<b>≈{k} tokens</b> on your first question · from your {ai} plan", { k: fmtK(tot), ai: aiName() }));
-    const bigNote = (tot) => ((S.system.ai || {}).provider === "local" ? "" : Studia.effortBig.chat(tot, whole()));
-    const pickDefault = () => {   // newest days, as many as fit comfortably
-      st.sel = new Set(); let sum = 0;
-      for (const d of daysOf()) { if (st.sel.size && sum + tokOf(d) > 60000) break; st.sel.add(d.day_key); sum += tokOf(d); }
-    };
-    const draw = () => {
-      const old = $(".cp-days"), keepScroll = old ? old.scrollTop : 0;
-      const oldBody = $(".cp-scroll"), keepBody = oldBody ? oldBody.scrollTop : 0;
-      const ai = S.system.ai || {}, who = aiName();
-      const max = maxTokens(), tot = total(), tooBig = over(), sc = slideCount(), ms = maxSlides();
-      const images = ai.can_images !== false && ai.provider !== "local";
-      const modes = [["full", "file-text", t("Chosen class days"), t("Full transcripts of the days you pick. Best for questions about specific lectures.")],
-        ["highlights", "star", t("Highlights only"), t("Only what the lecturer stressed, from the days you pick. Lightest.")],
-        ["course", "library", t("Whole course"), t("Every lecture's full transcript, plus your slides and files. What doesn't fit in one request is read in parts first.")]];
-      const days = daysOf(), code = (cr.courses.find((c) => c.id === st.course) || {}).code;
-      const list = st.scope == null ? `<div class="skel" style="height:120px;margin:6px"></div>`
-        : !days.length ? `<div class="chat-none">${t("No transcribed class days in this course yet.")}</div>`
-        : `<div class="cp-days">${days.map((d) => { const on = st.sel.has(d.day_key); return `<label class="cp-day ${on ? "on" : ""}"><input type="checkbox" class="check" data-act="cp-day" data-key="${esc(d.day_key)}" ${on ? "checked" : ""}>
-            <span class="cp-d"><b>${esc(d.label)}</b> <span class="dim">· ${esc(d.kind_label)} · ${t.n(d.parts, "{n} part", "{n} parts")}</span></span>
-            <span class="cp-meta">${d.stars ? `<span title="${esc(t("Moments the lecturer stressed"))}">${I("star", "xs")} ${d.stars}</span>` : ""}<span title="${esc(t("How much text {ai} reads for this day", { ai: who }))}">${t("≈{k} tokens", { k: fmtK(tokOf(d)) })}</span></span></label>`; }).join("")}</div>`;
-      const models = modelsFor();
-      const used = limitsHTML();
-      modal(`<div class="cp-scroll">
-        <h2>${I("chat")} ${t.html("Ask {ai} about your lectures", { ai: who })}</h2>
-        <p class="lead">${t.html("Pick a course and what {ai} should read. It reads it once, with your first question; follow-up questions build on it. Sizes are in tokens: the small pieces of text AI plans count, a word or part of a word each.", { ai: who })}</p>
-        <div class="field"><label>${t("Course")}</label><select class="input" data-act="cp-course">${cr.courses.map((c) => `<option value="${esc(c.id)}" ${c.id === st.course ? "selected" : ""}>${esc(c.code)} · ${esc(c.name)} (${t.n(c.days, "{n} transcribed day", "{n} transcribed days")})</option>`).join("")}</select></div>
-        <div class="field"><label>${t.html("What {ai} reads", { ai: who })}</label><div class="cp-modes">${modes.map(([v, ic, name, d]) => `<button type="button" class="cp-mode ${st.focus === v ? "on" : ""}" data-act="cp-focus" data-val="${v}">
-            <span class="cp-mode-t">${I(ic, "sm")} ${name}</span><span class="cp-mode-d">${d}</span></button>`).join("")}</div></div>
-        ${whole() ? `<div class="cp-whole">${I("check-circle", "sm")}<div>${code
-            ? t.n(days.length, "<b>All {n} transcribed class day</b> of {course}, plus its learning outcomes, weekly plan, announced quizzes and latest announcements.", "<b>All {n} transcribed class days</b> of {course}, plus its learning outcomes, weekly plan, announced quizzes and latest announcements.", { course: esc(code) })
-            : t.n(days.length, "<b>All {n} transcribed class day</b> of this course, plus its learning outcomes, weekly plan, announced quizzes and latest announcements.", "<b>All {n} transcribed class days</b> of this course, plus its learning outcomes, weekly plan, announced quizzes and latest announcements.")}</div></div>`
-          : `<div class="field"><label class="cp-label">${t("Class days")} <span class="dim sm">${t("{n} of {total} picked", { n: st.sel.size, total: days.length })}</span><span class="cp-tools"><button type="button" class="btn ghost sm" data-act="cp-last">${t("Last 3")}</button><button type="button" class="btn ghost sm" data-act="cp-all">${t("All")}</button><button type="button" class="btn ghost sm" data-act="cp-none">${t("None")}</button></span></label>${list}</div>`}
-        <div class="cp-opts">
-          ${ai.provider === "local" ? `<div class="cp-opt"><div class="t">${I("cpu", "xs")} ${t("Offline model")}</div><div class="d">${t("Runs on this PC. For each question it reads the parts of these lectures that match it.")}</div></div>`
-            : isChatGPT(ai) ? "" : `<div class="cp-opt"><div class="t">${t("Model")}</div><div class="seg">${models.map(([v, l, h]) => `<button class="${st.model === v ? "on" : ""}" data-act="cp-model" data-val="${v}" title="${h}">${l}</button>`).join("")}</div></div>`}
-          ${Studia.effortField ? Studia.effortField("cp", "chat", preset && preset.effort, { big: bigNote(tot) }) : ""}
-          ${images ? `<label class="cp-opt cp-switch"><div><div class="t">${t("Include slide images")}</div><div class="d">${sc ? t.n(Math.min(ms, sc), "{n} slide · formulas and figures · ≈{k} more tokens", "{n} slides · formulas and figures · ≈{k} more tokens", { k: fmtK(picTokens()) }) : t("No slides were captured for these days.")}</div></div>
-            <input type="checkbox" class="switch" data-act="cp-slides" ${st.slides && sc ? "checked" : ""} ${sc ? "" : "disabled"}></label>` : ""}
-          <label class="cp-opt cp-switch"><div><div class="t">${t("Read everything")}</div><div class="d">${ai.provider === "local"
-            ? t("Before it answers, the offline model goes through your chosen slides and files in small parts and keeps notes of them. Slow on this PC; off unless you turn it on.")
-            : t.html("Before it answers, {ai} goes through every slide and file that doesn't fit whole in one request, in parts, and keeps notes of them. On for the whole course or 4 files and more; the first reading uses more of your plan, later questions reuse the notes.", { ai: who })}
-            <div class="cp-read-cost" id="cp-read-cost">${readCost()}</div></div></div>
-            <input type="checkbox" class="switch" data-act="cp-read" ${(st.read == null && st.est ? st.est.on : readOn()) ? "checked" : ""}></label></div>
-        ${tooBig ? `<div class="callout error">${I("alert-circle")}<div>${t("That is more than one chat can hold (≈{k} tokens). Pick fewer days, or Highlights only.", { k: fmtK(max) })}</div></div>` : ""}
-        </div>
-        <div class="cp-foot"><div class="cp-cost"><div id="cp-cost-line">${costHTML(tot)}</div>
-          ${used ? `<div class="cp-limits">${used}</div>` : ""}<div class="dim sm">${I("info", "xs")} ${t("Nothing is sent until you ask. AI can make mistakes: check important answers.")}</div></div>
-          <div class="cp-btns"><button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn grad" data-act="cp-go" ${chosen().length && !tooBig ? "" : "disabled"}>${I("chat", "sm")} ${t("Start chat")}</button></div></div>`);
-      $(".modal").classList.add("cp");
-      const nl = $(".cp-days"); if (nl) nl.scrollTop = keepScroll;
-      const nb = $(".cp-scroll"); if (nb) nb.scrollTop = keepBody;
-      if (st.scope) estimate();
-    };
-    // what "Read everything" would read with this choice (the files of a chat being changed count too): its tokens and
-    // requests next to its switch, and the same warning as for a heavy reasoning level when that is a lot
-    const readCost = () => {
-      const rd = st.est;
-      if (!rd || !rd.on || !chosen().length || (S.system.ai || {}).provider === "local") return "";
-      if (!rd.pages) return esc(t("With this choice everything fits whole: nothing is read first."));
-      const line = rd.batches ? t.n(rd.pages, "With this choice: {n} page read first, about {k} tokens {requests}.", "With this choice: {n} pages read first, about {k} tokens {requests}.", { k: fmtK(rd.tokens || 0), requests: inRequests(rd.batches) })
-        : t.n(rd.pages, "With this choice: {n} page, read before: its notes are used again.", "With this choice: {n} pages, read before: their notes are used again.");
-      const warn = Studia.effortBig && Studia.effortBig.read ? Studia.effortBig.read(rd) : "";
-      return `<b>${esc(line)}</b>${warn ? `<div class="callout warning eff-note">${I("alert")}<div>${warn}</div></div>` : ""}`;
-    };
-    let estTimer = 0, estSeq = 0;
-    const estimate = () => {
-      clearTimeout(estTimer);
-      estTimer = setTimeout(async () => {
-        const list = chosen();
-        if (!list.length || !$(".modal.cp")) return;
-        const n = ++estSeq, key = choice();
-        const r = await call("chat_estimate", st.course, list.map((d) => d.day_key), st.focus, st.slides && slideCount() > 0,
-          (preset && preset.send) || null, (preset && preset.uploads) || "", st.model, st.read);
-        if (n !== estSeq || !r.ok || !$(".modal.cp")) return;          // a later choice, or the dialog closed
-        st.est = r.read || null;
-        const el = $("#cp-read-cost"); if (el) el.innerHTML = readCost();
-        const sw = $('[data-act="cp-read"]'); if (sw && st.read == null && st.est) sw.checked = !!st.est.on;
-        if (typeof r.tokens === "number" && key === choice()) {      // the first question's real size, said in place
-          st.tok = { key, tokens: r.tokens };
-          const line = $("#cp-cost-line"); if (line) line.innerHTML = costHTML(r.tokens);
-          if (Studia.effortNote) Studia.effortNote("cp", bigNote(r.tokens));
-        }
-      }, 250);
-    };
-    const load = async () => {
-      const course = st.course;
-      st.scope = null; draw();
-      const r = await call("chat_scope", course);
-      if (st.course !== course) return;                 // the course was changed again meanwhile
-      st.scope = r.ok ? r : { days: [], max_tokens: 150000 };
-      if (st.keep) st.keep = false; else pickDefault();
-      if ($(".modal.cp")) draw();                      // still open
-    };
-    window.__cp = {
-      course: (v) => { st.course = v; st.keep = false; st.slides = false; load(); },
-      day: (k, on) => { if (on) st.sel.add(k); else st.sel.delete(k); draw(); },
-      all: () => { st.sel = new Set(daysOf().map((d) => d.day_key)); draw(); },
-      last: () => { st.sel = new Set(daysOf().slice(0, 3).map((d) => d.day_key)); draw(); },
-      none: () => { st.sel = new Set(); draw(); },
-      focus: (v) => { st.focus = v; draw(); },
-      slides: (v) => { st.slides = v; draw(); },
-      read: (v) => { st.read = v; draw(); },
-      model: (v) => { st.model = v; draw(); },
-      go: () => {
-        const list = chosen().sort((a, b) => a.start.localeCompare(b.start));
-        if (!list.length) { toast(t("Pick at least one transcribed class day."), "info"); return; }
-        if (over()) { toast(t("That is more than one chat can hold (≈{k} tokens). Pick fewer days, or Highlights only.", { k: fmtK(maxTokens()) }), "error"); return; }
-        const course = cr.courses.find((c) => c.id === st.course) || {};
-        closeModal();
-        startDraft({ course_id: st.course, course_code: course.code, days: list.map((d) => d.day_key),
-          labels: list.map((d, i) => ({ key: d.day_key, n: i + 1, label: d.label, kind: d.kind_label, long: d.label })),
-          focus: st.focus, slides: st.slides && slideCount() > 0, model: st.model, effort: Studia.effortPick ? Studia.effortPick("cp") : "",
-          read_all: st.read, uploads: (preset && preset.uploads) || "" }, !!preset && preset === S.chat.draft);   // Change…: the files added and the question typed stay with the new chat
-      },
-    };
-    await load();
+    return r;
   }
 
   // ---- queue bar
@@ -2164,7 +2226,7 @@
     const el = $("#queue"); if (!el) return;
     if (whilePressed(el, renderQueue)) return;
     requestAnimationFrame(() => document.body.style.setProperty("--queue-h", el.classList.contains("hidden") ? "0px" : `${el.offsetHeight}px`));
-    renderPane();
+    renderPane(); renderTopStatus();
     qpClock();
     const jobs = S.queue || [];
     const eng = engNow();
@@ -2276,7 +2338,9 @@
   }
   const deviceText = (d) => (d === "cuda" ? t("on the graphics card") : d === "cpu" ? t("on the processor") : "");
   const qpAge = (j) => t("{time} so far", { time: mmss(ageNow(j)) });
-  const qpMeta = (j) => [j.model ? t("Speech model: {model}", { model: j.model }) : "", deviceText(j.device)].filter(Boolean).join(" · ");
+  // (the model by the name Settings gives it: "Fast & accurate", as the student picked it)
+  const modelName = (id) => ((S.system.presets || []).find((x) => x.id === id) || { label: id }).label;
+  const qpMeta = (j) => [j.model ? t("Speech model: {model}", { model: modelName(j.model) }) : "", deviceText(j.device)].filter(Boolean).join(" · ");
   const qpNotesHTML = (j) => (j.notes || []).map((n) => `<div class="qp-note">${I("info", "xs")}<span>${esc(n)}</span></div>`).join("")
     + (j.anomalies || []).map((a) => `<div class="qp-anom">${I("alert", "xs")}<span>${esc(a.text)}</span></div>`).join("");
   function qpJobHTML(j) {
@@ -2393,7 +2457,7 @@
       ${row(t("Total time"), esc(mmss(x.age_s || 0)))}
       ${row(t("Audio length"), x.audio_s ? esc(fmtDur(x.audio_s)) : "")}
       ${row(t("Speed"), speed ? esc(t("{x}× real time", { x: t.num(speed, 1) }) + " · " + t("transcribing took {time}", { time: mmss(x.transcribe_s) })) : "")}
-      ${row(t("Speech model"), x.model ? esc([x.model, dev].filter(Boolean).join(" · ")) : "")}
+      ${row(t("Speech model"), x.model ? esc([modelName(x.model), dev].filter(Boolean).join(" · ")) : "")}
       ${row(t("Passages"), x.passages ? esc(t("{done} of {n}", { done: x.passages[0], n: x.passages[1] })) : "")}
       ${row(t("Finished"), esc(t.date(x.ended, "time")))}</dl>
       <div class="qp-notes">${qpNotesHTML(x)}</div>`;
@@ -2475,9 +2539,11 @@
     const s = S.signin;
     const others = (S.profiles || []).filter((x) => !x.active && x.has_login);
     const user = s.user != null ? s.user : (S.profile || {}).username || "";      // what you typed stays after an error
-    return `<div class="signin"><div class="card signin-card"><form data-form="signin" autocomplete="on">
-      <div class="brand"><img class="logo-img" src="../assets/logo.svg" alt="">IEUStudia</div>
-      <p class="lead">${t("Sign in with your IEULearn (EkoID) account. IEUStudia finds your courses and their Panopto recordings.")}</p>
+    return `<div class="signin"><div class="card signin-card">
+      <div class="si-pic">${window.Covers && Covers.entry ? Covers.entry("signin") : ""}<div class="brand"><img class="logo-img" src="../assets/logo.svg" alt="">IEUStudia</div></div>
+      <form data-form="signin" autocomplete="on">
+      <h1>${t("Welcome")}</h1>
+      <p class="lead">${t("Sign in with your IEULearn (EkoID) account.")}</p>
       <div class="field"><label for="si-user">${t("EkoID / username")}</label><input id="si-user" class="input" name="username" autocomplete="username" value="${esc(user)}"></div>
       <div class="field"><label for="si-pass">${t("Password")}</label><div class="input-wrap"><input id="si-pass" class="input" type="password" name="password" autocomplete="current-password">
         <button type="button" class="btn ghost icon sm" data-act="peek" title="${esc(t("Show password"))}">${I("eye", "sm")}</button></div>
@@ -2485,8 +2551,8 @@
       ${s.error ? `<div class="err">${I("alert-circle", "sm")}<span>${esc(s.error)}</span></div>` : ""}
       ${s.error && s.openSite ? `<button type="button" class="btn block" data-act="url" data-url="https://learn.ieu.edu.tr/login">${I("external", "sm")} ${t("Open learn.ieu.edu.tr in your browser")}</button>` : ""}
       <button class="btn primary block" type="submit" ${s.busy ? "disabled" : ""}>${s.busy ? signinBusy() : t("Sign in")}</button>
-      <div class="note">${I("lock", "sm")}<span>${window.LS_MAC ? t("Your password is sent only to learn.ieu.edu.tr. On this Mac it is stored encrypted with a key in your Keychain, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : window.LS_LINUX ? t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with a key in your desktop's keyring, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with Windows' own protection, so only your Windows account can read it. It never goes to any other server: IEUStudia has none.")}</span></div>
-      <div class="note">${I("info", "sm")}<span>${t("IEUStudia is an independent student project, not affiliated with İzmir University of Economics, IEULearn or Panopto. Use it at your own risk.")}</span></div>
+      <div class="si-notes"><div class="note">${I("lock", "sm")}<span>${window.LS_MAC ? t("Your password is sent only to learn.ieu.edu.tr. On this Mac it is stored encrypted with a key in your Keychain, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : window.LS_LINUX ? t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with a key in your desktop's keyring, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with Windows' own protection, so only your Windows account can read it. It never goes to any other server: IEUStudia has none.")}</span></div>
+      <div class="note">${I("info", "sm")}<span>${t("IEUStudia is an independent student project, not affiliated with İzmir University of Economics, IEULearn or Panopto. Use it at your own risk.")}</span></div></div>
       ${others.length ? `<div class="si-others"><div class="lbl">${t("Or open another profile on this PC")}</div>${others.map((x) => `<button type="button" class="si-prof" data-act="profile-switch" data-id="${esc(x.id)}">
         <span class="avatar">${esc(initials(x.name || x.username))}</span><span class="who"><b>${esc(x.name || x.username)}</b><span>${esc(x.student_number || x.username)}</span></span>${I("chevron-right", "sm")}</button>`).join("")}</div>` : ""}
     </form>${Studia.contact ? Studia.contact.line() : ""}</div></div>`;     // (how to reach the maker: outside the form, its buttons send nothing)
@@ -2496,7 +2562,7 @@
   function addAccountDialog(err = "", busy = false, user = "", openSite = false) {
     modal(`<form data-form="add-account" autocomplete="off">
       <h2>${t("Add another account")}</h2>
-      <p class="lead">${t("Sign in with another IEULearn (EkoID) account. It gets a profile of its own, with its own courses, transcripts, notes and settings, and you can switch between profiles from the menu at the bottom left.")}</p>
+      <p class="lead">${t("Another IEULearn (EkoID) account, with its own courses and settings.")}</p>
       <div class="field"><label for="aa-user">${t("EkoID / username")}</label><input id="aa-user" class="input" name="username" autocomplete="off" value="${esc(user)}"></div>
       <div class="field"><label for="aa-pass">${t("Password")}</label><div class="input-wrap"><input id="aa-pass" class="input" type="password" name="password" autocomplete="new-password">
         <button type="button" class="btn ghost icon sm" data-act="peek" data-for="aa-pass" title="${esc(t("Show password"))}">${I("eye", "sm")}</button></div></div>
@@ -2513,7 +2579,7 @@
     if (!r.ok) {
       if (r.busy) {          // a transcription (or the setup's download) still runs: switching stops it
         const yes = await Studia.ask({ title: t("Switch profiles anyway?"), danger: true, ok: t("Switch anyway"),
-          text: r.ask || t("A transcription is still running. Switching stops it; when you open this profile again, IEUStudia offers to go on where it stopped.") });
+          text: r.ask || t("Switching stops the transcription. It can go on later.") });
         return yes ? switchProfile(x, true) : false;
       }
       toast(r.error || t("Could not switch profiles"), "error");
@@ -2521,9 +2587,9 @@
     }
     if (r.same) return false;
     closeMenu(); closeModal();
-    $("#overlay").innerHTML = `<div class="switching" role="status"><img class="logo-img" src="../assets/logo.svg" alt="">
+    $("#overlay").innerHTML = `<div class="switching" role="status"><div class="splash-card"><img class="logo-img" src="../assets/logo.svg" alt="">
       <div class="t">${x.name || x.username ? t.html("Opening {name}…", { name: x.name || x.username }) : t("Opening the profile…")}</div><div class="d">${t("IEUStudia restarts with this account's courses and transcripts.")}</div>
-      <div class="splash-bar"><i></i></div></div>`;
+      <div class="splash-bar"><i></i></div></div></div>`;
     if (!REAL) setTimeout(() => { location.hash = "profile=" + x.id; location.reload(); }, 900);   // browser preview
     return true;
   }
@@ -2549,19 +2615,98 @@
     if (to) to.focus({ preventScroll: true });
     return to;
   }
-  function modal(html) {
-    const old = $("#overlay .modal"), inside = !!old && old.contains(document.activeElement);
-    const again = inside ? focusKey(document.activeElement) : "";
+  // ---- dialogs. One that is drawn again (a week ticked, its options in) changes in place: the same backdrop and box,
+  // scrolled to where it was, with the focus and the caret, and no opening animation. ``key`` says which dialog it is:
+  // the same key is the same dialog; without one, the same heading is. Any other dialog takes the open one's place in
+  // the same box and starts at the top, as does one opened anew (``fresh``: its first drawing, before its data is in).
+  let dlg = { key: "", n: 0, want: null };       // the open one; n: which opening; want: the control that had the focus before
+  // where an element is in a dialog, to find it again in its next drawing: by id, data attributes or class
+  function placeOf(m, el) {
+    const data = Object.entries(el.dataset || {}).filter(([k]) => k !== "label");
+    const sel = el.id ? `#${CSS.escape(el.id)}` : data.length ? el.tagName + data.map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}="${CSS.escape(v)}"]`).join("")
+      : el.tagName + (el.classList && el.classList[0] ? `.${CSS.escape(el.classList[0])}` : "");
+    const all = [...m.querySelectorAll(sel)];
+    return { sel, i: all.indexOf(el), n: all.length };
+  }
+  function atPlace(m, p) {
+    const all = p ? m.querySelectorAll(p.sel) : [];
+    return (all.length === p.n ? all[p.i] : p.n === 1 ? all[0] : null) || null;
+  }
+  // what the student did to the dialog on screen: where they scrolled, what they opened, where they type
+  function keepDialog(m, inside) {
+    const at = document.activeElement, all = [...m.querySelectorAll("*")];
+    const k = { top: m.scrollTop, areas: all.filter((x) => x.scrollTop || x.scrollLeft).map((x) => ({ at: placeOf(m, x), top: x.scrollTop, left: x.scrollLeft })),
+      open: all.filter((x) => x.tagName === "DETAILS" && x.open).map((x) => placeOf(m, x)),
+      focus: inside && at !== m ? placeOf(m, at) : dlg.want, caret: null };
+    if (inside && at !== m) try { if (at.selectionStart != null) k.caret = [at.selectionStart, at.selectionEnd]; } catch (e) { /* no caret in it */ }
+    return k;
+  }
+  function putBack(m, k) {
+    k.open.forEach((p) => { const x = atPlace(m, p); if (x) x.open = true; });
+    m.scrollTop = k.top;
+    k.areas.forEach((a) => { const x = atPlace(m, a.at); if (x) { x.scrollTop = a.top; x.scrollLeft = a.left; } });
+  }
+  function modal(html, o = {}) {
+    const over = $("#overlay"), old = $("#overlay .modal"), inside = !!old && old.contains(document.activeElement);
+    const key = o.key || ((/<h2[^>]*>([\s\S]*?)<\/h2>/.exec(html) || [])[1] || "").trim();
+    const same = !!old && !!key && key === dlg.key;
+    const box = old && old.isConnected === true && old.parentElement && old.parentElement.parentElement === over ? old : null;
+    const kept = same && box ? keepDialog(box, inside) : null;
+    const again = !kept && inside ? focusKey(document.activeElement) : "";
+    const loose = !old || inside || (!!box && document.activeElement === document.body);      // (not while a question over it is answered)
     if (!old) modalFrom = document.activeElement;
-    $("#overlay").innerHTML = `<div class="backdrop" data-act="modal-bg"><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
-    const m = $("#overlay .modal"), same = again ? m.querySelectorAll(again) : [];
-    const el = m.querySelector("[autofocus]") || (same.length === 1 ? same[0] : null);
+    if (!same || o.fresh) dlg.n++;
+    dlg.key = key; dlg.want = null;
+    if (box) { if (!same) box.className = "modal"; box.innerHTML = html; }
+    else over.innerHTML = `<div class="backdrop" data-act="modal-bg"><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
+    const m = box || $("#overlay .modal");
+    if (Studia.picker) Studia.picker.scan(m);      // its day and time boxes now (not a moment later): the focus finds them
+    if (kept && !o.fresh) putBack(m, kept); else if (box) m.scrollTop = 0;
+    const auto = m.querySelector("[autofocus]");
+    if (kept) {                          // drawn again: the control they are on, else the one to go on with
+      const was = kept.focus ? atPlace(m, kept.focus) : null, can = was && !was.disabled;
+      if (kept.focus && !can) dlg.want = kept.focus;            // (away while it loads or works: back with the next drawing)
+      if (!loose) return;
+      const el = can ? was : auto;
+      (el || m).focus({ preventScroll: true });
+      if (can && kept.caret) try { was.setSelectionRange(kept.caret[0], kept.caret[1]); } catch (e) { /* not every kind of box has a caret */ }
+      return;
+    }
+    const twin = again ? m.querySelectorAll(again) : [];
+    const el = auto || (twin.length === 1 ? twin[0] : null);
     if (el) el.focus({ preventScroll: true });
-    else if (!old || inside) m.focus({ preventScroll: true });     // Tab goes on inside the dialog, not in the page behind
+    else if (loose) m.focus({ preventScroll: true });     // Tab goes on inside the dialog, not in the page behind
+  }
+  // a dialog that waits for its data: ``const still = modalOpen()`` before asking; still() is false once it was closed,
+  // opened anew or another one took its place, and then the answer is left alone (it would open it again)
+  function modalOpen() {
+    const n = dlg.n;
+    return () => dlg.n === n && !!$("#overlay .modal");
+  }
+  // ---- the line in a dialog that says what it would use of the AI plan, for every such dialog: asked a moment after
+  // the last change; the last number stays, greyed, until the new one is in; an answer to an earlier choice, or to a
+  // dialog closed meanwhile, is left alone; one that failed leaves the line empty (not "Estimating…" for ever).
+  // ``st`` is the dialog's state: st.est holds the answer, st.estFailed that there is none. ``html`` says the line,
+  // ``ask`` asks (none: nothing to ask about), ``done`` runs after an answer that counts
+  function costLine(st, { id, html, ask, done, ms = 250 }) {
+    const n = st.estN = (st.estN || 0) + 1, still = modalOpen();
+    clearTimeout(st.estTimer);
+    st.estFailed = false;
+    const paint = (wait) => { const el = $(`#${id}`); if (el) { el.innerHTML = html(); el.classList.toggle("wait", wait); } };
+    paint(!!ask && !!st.est);
+    if (!ask) return;
+    st.estTimer = setTimeout(async () => {
+      const r = await Promise.resolve(ask()).catch(() => null);
+      if (n !== st.estN || !still()) return;
+      st.est = (r && r.ok && r.estimate) || null; st.estFailed = !st.est;
+      paint(false);
+      if (done) done(st.est);
+    }, ms);
   }
   function closeModal() {
     const had = $("#overlay").innerHTML;
     $("#overlay").innerHTML = "";
+    dlg.n++; dlg.key = ""; dlg.want = null;
     if (had) refocus(modalFrom);
     modalFrom = null;
     const hook = Studia.onModalClose; Studia.onModalClose = null;   // a dialog waiting for an answer: closed = "no"
@@ -2659,7 +2804,7 @@
     const u = S.update || {};
     const pc = updatePc(u);
     const body = u.state === "installing"
-      ? `<div class="callout info">${I("info")}<div>${t("Installing. IEUStudia closes now and opens again by itself in about a minute.")}</div></div>`
+      ? `<div class="callout info">${I("info")}<div>${t("Installing. IEUStudia restarts by itself in about a minute.")}</div></div>`
       : u.state === "downloading"
         ? `<div class="bar up-bar ${u.total ? "" : "indet"}"><i style="width:${pc}%"></i></div>
            <div class="dim sm up-txt" style="margin-top:6px">${updateText(u, pc)}</div>`
@@ -2667,7 +2812,7 @@
            ${u.notes ? `<div class="update-notes md">${mdToHtml(u.notes)}</div>` : ""}`;
     const busy = u.state === "downloading" || u.state === "installing";
     modal(`<div id="update-modal"><h2>${t.html("IEUStudia {version} is available", { version: u.version })}</h2>
-      <p class="lead">${t.html("You have {version}. Updating keeps your courses, transcripts and settings, and takes about a minute.", { version: u.current || (S.boot || {}).version || "" })}</p>
+      <p class="lead">${t.html("You have {version}. About a minute; everything stays.", { version: u.current || (S.boot || {}).version || "" })}</p>
       ${body}
       <div class="actions">${busy ? (u.state === "downloading" ? `<button class="btn" data-act="update-cancel">${t("Cancel")}</button>` : "")
         : `<button class="btn ghost" data-act="update-page">${I("external", "sm")} ${t("Release page")}</button><span class="spacer"></span>
@@ -2715,30 +2860,29 @@
     const d = S.day; if (!d) return;
     const ai = S.system.ai || {}, local = ai.provider === "local";
     const images = ai.can_images !== false && !local;          // the offline model reads text only
-    let tpl = "notes", slides = false;
+    let tpl = "notes", slides = false, asked = 0, still = null;
     const draw = async () => {
+      const n = ++asked;
       const est = await call("ai_estimate", d.day_key, slides && images);
+      if (n !== asked || (still && !still())) return;          // a later choice, or it was closed meanwhile
       const e = est.ok ? est.estimate : { input: 0, output: 0, images: 0 };
       const have = (d.notes || []).find((n) => n.kind === tpl);
       const how = local ? `<div><b>${t("Offline model")}</b><span>${t("runs on this PC")}</span></div>`
         : isChatGPT(ai) ? "" : `<div><b>${esc(levelLabel(S.settings.ai_model || "sonnet"))}</b><span>${t("model (Settings → AI)")}</span></div>`;
       modal(`<h2>${I("ai")} ${t.html("Study notes with {ai}", { ai: aiName() })}</h2>
-        <p class="lead">${t.html("Uses {plan}. Nothing runs until you press Generate. AI can make mistakes: check the notes against the lecture.", { plan: aiPlan() })}</p>
+        <p class="lead">${t.html("Uses {plan}. Nothing runs until you press Generate.", { plan: aiPlan() })}</p>
         <div class="field"><label>${t("What should it write?")}</label><div class="seg">
           ${NOTE_KINDS().map(([k, l]) => `<button class="${tpl === k ? "on" : ""}" data-act="cl-tpl" data-val="${k}">${l}</button>`).join("")}</div></div>
+        ${Studia.effortField || images ? `<details class="rd-more"><summary>${t("Options")}</summary>
         ${Studia.effortField ? `<div class="cp-opts">${Studia.effortField("notes", "chat", "", { big: local ? "" : Studia.effortBig.notes(e.input) })}</div>` : ""}
-        ${images ? `<div class="set-row" style="border:0;padding:6px 0"><div class="txt"><div class="t">${t("Include slide images")}</div><div class="d">${t("Lets the AI read the slides and board (more accurate formulas, uses more of your plan).")}</div></div>
-          <input type="checkbox" class="switch" data-act="cl-slides" ${slides ? "checked" : ""} ${d.parts.some((p) => p.slides) ? "" : "disabled"}></div>` : ""}
-        <div class="est">${local ? "" : `<div><b>~${t("{n}k", { n: dec(e.input / 1000, 1) })}</b><span>${t("tokens it reads")}</span></div><div><b>~${t("{n}k", { n: dec(e.output / 1000, 1) })}</b><span>${t("tokens it writes")}</span></div>`}${how}</div>
-        <div class="callout info">${I("info")}<div>${have ? { notes: t("This lecture already has study notes. Generating them again replaces the saved ones."),
-              exam: t("This lecture already has exam-focus notes. Generating them again replaces the saved ones."),
-              flashcards: t("This lecture already has flashcards. Generating them again replaces the saved ones.") }[tpl]
-          : local ? t("The offline model works on this PC: a lecture takes a few minutes with an NVIDIA graphics card, longer on the processor. The notes are saved next to the transcript.")
-          : slides && images && e.slides > e.images ? t("Kept small to save your plan: a short instruction and a compact text version of the transcript, plus smaller copies of {n} of the {total} slides, spread over the lecture. Tokens are the small pieces of text AI plans count, a word or part of a word each. The notes are saved next to the transcript.", { n: e.images, total: e.slides })
-          : slides && images ? t("Kept small to save your plan: a short instruction and a compact text version of the transcript, plus {n} smaller copies of the slides. Tokens are the small pieces of text AI plans count, a word or part of a word each. The notes are saved next to the transcript.", { n: e.images })
-          : t("Kept small to save your plan: a short instruction and a compact text version of the transcript. Tokens are the small pieces of text AI plans count, a word or part of a word each. The notes are saved next to the transcript.")}</div></div>
+        ${images ? `<div class="set-row" style="border:0;padding:6px 0"><div class="txt"><div class="t">${t("Include slide images")}</div><div class="d">${t("Better formulas; uses more of your plan.")}</div></div>
+          <input type="checkbox" class="switch" data-act="cl-slides" ${slides ? "checked" : ""} ${d.parts.some((p) => p.slides) ? "" : "disabled"}></div>` : ""}</details>` : ""}
+        <div class="est">${local || !est.ok ? "" : `<div><b>≈${pagesOf(e.input)}</b><span>${t("to read")}</span></div><div><b>≈${pagesOf(e.output)}</b><span>${t("to write")}</span></div>`}${how}</div>
+        ${have || local ? `<div class="callout info">${I("info")}<div>${have ? t("Generating again replaces the saved ones.")
+          : t("Runs on this PC: a few minutes a lecture with an NVIDIA card.")}</div></div>` : ""}
         <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button>${have ? `<button class="btn" data-act="cl-open">${I("file-text", "sm")} ${t("Show them")}</button>` : ""}
-          <button class="btn grad" data-act="cl-go">${I("ai", "sm")} ${have ? t("Generate again") : t("Generate")}</button></div>`);
+          <button class="btn primary" data-act="cl-go">${I("ai", "sm")} ${have ? t("Generate again") : t("Generate")}</button></div>`, { key: "notes" });
+      still = still || modalOpen();
     };
     window.__cl = { set tpl(v) { tpl = v; draw(); }, set slides(v) { slides = v; draw(); },
       open: () => { closeModal(); S.notesKind = tpl; renderNotes(); const el = $("#notes-slot"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); },
@@ -2752,7 +2896,6 @@
   const A = {
     "open-target": (el) => { S.navigated = true; openTarget(el.dataset.target); },     // what a reminder is about
     go: (el) => { S.navigated = true; go(el.dataset.view === "course" ? { name: "course", courseId: el.dataset.id, tab: el.dataset.tab || undefined } : { name: el.dataset.view }); },
-    "nav-more": () => { const nav = $("#nav"); if (nav) nav.scrollTo({ top: nav.scrollHeight, behavior: "smooth" }); },   // the courses under the Study group
     back: () => {               // where you came from, scrolled where you were
       const f = S.view.from || { name: "home" };
       go({ ...f, jumpWeek: false });
@@ -2802,16 +2945,12 @@
     "qp-close": () => closePane(),
     "qp-open": (el) => { closePane(); openDay(el.dataset.day); },
     "qp-fin": (el) => qpFinToggle(el),
-    "bg-settings": () => {
-      go({ name: "settings" });
-      const c = $("#set-bg"), nav = $(".set-nav");
-      if (!c) return;
-      if (nav) c.style.scrollMarginTop = `${nav.offsetHeight + 8}px`;     // the tabs wrap onto two rows when narrow
-      c.scrollIntoView({ block: "start" });
-    },
+    "bg-settings": () => Studia.settingsGo("set-bg"),        // (Settings: General)
+    "usage-settings": () => Studia.settingsGo("set-usage"),  // (Settings: About, the counts' switch)
     "open-day": (el) => openDay(el.dataset.day),
     "sr-open": (el) => openHit(S.search.items[+el.dataset.i], +el.dataset.m, S.search.q),
     "qs-open": (el) => { const q = QS.q; const it = QS.items[+el.dataset.i]; quickAllClear(); openHit(it, +el.dataset.m, q); },
+    "qs-place": (el) => { const p = Studia.placeAt(+el.dataset.i); quickAllClear(); if (p) p.run(); },     // (places.js)
     "qs-all": () => quickAll(),
     "qs-fix": (el) => { const inp = $("#qs-input"); if (inp) { inp.value = el.dataset.q; inp.focus(); } runQuick(el.dataset.q); },
     "search-again": (el) => { const box = $("#search-q"); if (box) box.value = el.dataset.q; rememberSearch(el.dataset.q); runSearch(el.dataset.q, true); if (box) box.focus(); },
@@ -2909,39 +3048,46 @@
     },
     "ask-day": () => {
       const d = S.day; if (!d) return;
+      if (Studia.askDraft) { Studia.askDraft(d.course, { kind: "day", day_key: d.day_key }); return; }     // (chatauto.js)
       const iso = d.day_key.split("|")[1] || "";
       startDraft({ course_id: d.course.id, course_code: d.course.code, days: [d.day_key], focus: "full", slides: false,
         labels: [{ key: d.day_key, n: 1, label: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? shortDate(iso) : d.date_label, kind: d.kind === "lab" ? t("Lab") : t("Lecture"), long: d.date_label }],
         model: S.settings.ai_model || "sonnet" });
     },
-    "ask-course": (el) => chatPicker(el.dataset.id),
-    "chat-new": () => chatPicker((S.chat.data && S.chat.data.course_id) || (S.chat.draft && S.chat.draft.course_id) || null),
+    "ask-course": (el) => Studia.askNew && Studia.askNew(el.dataset.id),
+    "chat-new": () => Studia.askNew && Studia.askNew(),
     "chat-open": (el) => openChat(el.dataset.id),
     "chat-suggest": (el) => sendChat(el.dataset.text),
     "chat-stop": () => { if (S.chat.data) call("chat_stop", S.chat.data.id); },
-    "chat-day": (el) => { if (el.classList.contains("gone")) toast(t("That class day is no longer in your library."), "warning"); else openDay(el.dataset.key); },
     "chat-copy": async (el) => {
       const m = S.chat.data && S.chat.data.messages.find((x) => x.seq === +el.dataset.seq); if (!m) return;
       copied(await call("copy_text", m.text), m.text, t("Answer copied (as Markdown)."));
     },
     "chat-retry": async (el) => {      // replaces the failed answer instead of asking the question twice
-      const c = S.chat.data; if (!c || c.running) return;
+      const c = S.chat.data; if (!c || c.running || S.chat.sending) return;
       c.asked = {};                    // the failed question's record: the one asked again says its own (askedWith)
+      const mark = chatEvents;
+      S.chat.sending = true; renderComposerBtn();      // (no question from the box meanwhile: chat.py holds the chat too)
       const r = await call("chat_retry", c.id, +el.dataset.seq);
-      if (!r.ok) { toast(r.error, "error"); return; }
-      if (S.chat.data !== c) return;
-      const streamed = c.messages.find((m) => m.seq === r.seq && m.status === "streaming");   // an event may have come first
-      c.messages = c.messages.filter((m) => m.seq < r.removed_from);
-      c.messages.push({ seq: r.user_seq, role: "user", text: r.question, status: "done", usage: questionUsage(c, r) },
-        streamed || { seq: r.seq, role: "assistant", text: "", status: "streaming", usage: {} });
-      c.running = true;
-      if (S.view.name === "chat") { renderChatMsgs(true); renderComposerBtn(); }
+      S.chat.sending = false;
+      if (!r.ok) { toast(r.error, "error"); if (chatOn()) renderComposerBtn(); return; }
+      if (S.chat.data !== c) { if (chatOn()) renderComposerBtn(); return; }
+      askedAgain(c, r, mark);          // (an event of the new answer may have come first)
+      if (chatOn()) { renderChatMsgs(true); renderComposerBtn(); }
     },
     "chat-jump": (el) => jumpDown(el),
-    "chat-quote-x": () => {
-      if (S.chat.id) delete S.chat.quotes[S.chat.id];
+    "chat-quote-x": (el) => {                        // (its own ×: that one goes, the others stay)
+      if (S.chat.id) {
+        const i = el && el.dataset && el.dataset.i != null ? +el.dataset.i : -1, rest = quotesOf(S.chat.id).filter((_, j) => i >= 0 && j !== i);
+        if (rest.length) S.chat.quotes[S.chat.id] = rest; else delete S.chat.quotes[S.chat.id];
+      }
       renderQuote();
       const ta = $("#chat-input"); if (ta) ta.focus();
+    },
+    "ai-use-show": async () => {
+      const r = (await call("ai_usage")) || { ok: false };
+      S.aiUse = r.ok ? r : { error: r.error || t("Could not read it.") };
+      const el = $("#set-aiuse"); if (el) el.outerHTML = aiUseHTML();
     },
     "chat-rename": async () => {
       const c = S.chat.data; if (!c) return;
@@ -2950,39 +3096,37 @@
       if (!r.ok) { toast(r.error, "error"); return; }
       c.title = r.chat.title; renderChatHead(); loadChats();
     },
-    "chat-model": (el) => {
-      const x = S.chat.draft || S.chat.data, now = (x && x.model) || "sonnet";
-      if (x) menu(el, modelsFor().map(([v, l, h]) => ({ id: v, icon: v === now ? "check" : "ai", label: l, desc: h, run: () => chatModel(v) })));
-    },
-    "draft-slides": (el) => { const d = S.chat.draft; if (d) { d.slides = el.checked; estimateDraft(); } },
-    "draft-change": () => { const d = S.chat.draft; if (d) chatPicker(d.course_id, d); },
     "chat-menu": (el) => menu(el, [
       { id: "rename", icon: "pencil", label: t("Rename"), run: () => A["chat-rename"]() },
+      ...((x) => (x.read || x.wrote ? [{ id: "tokens", icon: "zap", label: t("Tokens in this chat"),
+        desc: t("{read} read · {wrote} written", { read: fmtK(x.read), wrote: fmtK(x.wrote) }),
+        run: () => toast(`${t("This chat so far")}: ${tokLine(x)}`, "info") }] : []))(chatTokens(S.chat.data)),
       "-",
       { id: "delete", icon: "x", label: t("Delete chat"), run: async () => {
         if (!(await Studia.ask({ title: t("Delete this chat?"), text: t("This cannot be undone."), ok: t("Delete"), danger: true }))) return;
         const r = await call("chat_delete", S.chat.data.id);
         if (!r.ok) { toast(r.error, "error"); return; }
         delete S.chat.inputs[S.chat.id]; S.chat.input = "";
-        S.chat.id = null; S.chat.data = null; S.view = { name: "chat" }; renderChatMain(); loadChats();
+        S.chat.id = null; S.chat.data = null; if (S.view.name === "chat") S.view = { name: "chat" };
+        renderChatMain(); loadChats();
       } },
     ]),
+    // a file's page in an answer ("[Week11_Student.pdf p.2]"): the chat's file viewer, at that page (chatfiles.js)
+    "cite-file": (el) => { if (Studia.chatOpenCite) Studia.chatOpenCite(el.dataset.name || "", +el.dataset.page || 1); },
     cite: async (el) => {
       const sec = +el.dataset.t, part = +el.dataset.p || 1, L = +el.dataset.l || 1;
-      if (S.view.name === "day") { closeModal(); jumpTo(part, sec); return; }   // timestamps in study notes and flashcards
+      const side = !!(el.closest && el.closest("#chat-panel"));        // an answer in the panel beside the page
+      if (S.view.name === "day" && !side) { closeModal(); jumpTo(part, sec); return; }   // timestamps in study notes and flashcards
       const c = S.chat.data; if (!c) return;
-      const day = c.days[L - 1] || c.days[0];
+      // (the lecture the answer meant, when it was saved with it: Add week may have numbered them anew since)
+      const day = el.dataset.key ? c.days.find((x) => x.key === el.dataset.key) : c.days[L - 1] || c.days[0];
       if (!day || day.gone) { toast(t("That class day is no longer in your library."), "warning"); return; }
+      // (that lecture is the page beside the panel: its transcript, or its player, goes there; the chat stays)
+      if (side && S.view.name === "day" && S.day && S.day.day_key === day.key) { jumpTo(part, sec); return; }
+      if (side && S.view.name === "player" && S.view.dayKey === day.key && Studia.player && Studia.player.open) { Studia.player.open(day.key, part, sec); return; }
       await openDay(day.key); setTimeout(() => jumpTo(part, sec), 60);
     },
-    "cp-course": (el) => window.__cp.course(el.value),
-    "cp-day": (el) => window.__cp.day(el.dataset.key, el.checked),
-    "cp-all": () => window.__cp.all(), "cp-last": () => window.__cp.last(), "cp-none": () => window.__cp.none(),
-    "cp-focus": (el) => window.__cp.focus(el.dataset.val),
-    "cp-slides": (el) => window.__cp.slides(el.checked),
-    "cp-read": (el) => window.__cp.read(el.checked),
-    "cp-model": (el) => window.__cp.model(el.dataset.val),
-    "cp-go": () => window.__cp.go(),
+    "menu-day": (el) => dayMenu(el),
     "menu-copy": (el) => menu(el, [
       { id: "notes", icon: "book", label: t("Study notes prompt + transcript"), desc: t("Paste into ChatGPT or Claude"), run: () => copyAI("notes") },
       { id: "exam", icon: "star", label: t("Exam focus prompt + transcript"), run: () => copyAI("exam") },
@@ -2994,6 +3138,7 @@
     "menu-more": (el) => menu(el, [
       { id: "file", icon: "file-audio", label: t("Transcribe a file from this PC…"), desc: t("Any audio/video file"), run: async () => { const r = await call("transcribe_local_file"); if (r.ok && r.queued) toast(t.n(r.queued, "{n} file added to the queue", "{n} files added to the queue")); } },
       { id: "out", icon: "folder-open", label: t("Open IEUStudia folder"), run: () => A["open-output"]() },
+      ...(A["cx-open"] ? [{ id: "export", icon: "archive", label: t("Export for AI chat"), desc: t("All your courses, as a zip"), run: () => A["cx-open"]({ dataset: { id: "" } }) }] : []),
       { id: "set", icon: "settings", label: t("Settings"), run: () => go({ name: "settings" }) },
     ]),
     set: async (el) => saveSetting({ [el.dataset.key]: el.dataset.val }),
@@ -3009,7 +3154,6 @@
       try { sessionStorage.setItem("studia-view", JSON.stringify(S.view)); } catch (e) { /* storage may be unavailable */ }
       location.reload();
     },
-    "set-jump": (el) => { const card = $("#" + el.dataset.id); if (card) card.scrollIntoView({ block: "start", behavior: "smooth" }); },
     "set-bool": async (el) => saveSetting({ [el.dataset.key]: el.checked }),
     "set-sel": async (el) => saveSetting({ [el.dataset.key]: el.dataset.key === "min_duration_s" ? +el.value : el.value }),
     "my-section": async (el) => { const r = await call("set_course_prefs", el.dataset.id, { my_section: el.value, show_mode: "mine" }); if (r.ok) { setCourses(r.courses); renderView(); } },
@@ -3026,7 +3170,7 @@
         desc: [x.student_number, x.active ? t("open now") : x.has_login ? "" : t("signed out")].filter(Boolean).join(" · "), run: () => switchProfile(x) })),
       ...(S.profiles.length ? ["-"] : []),
       { id: "add", icon: "plus", label: t("Add another account…"), desc: t("Its courses and transcripts stay separate"), run: () => addAccountDialog() },
-      { id: "manage", icon: "users", label: t("Manage profiles"), run: () => go({ name: "settings" }) },
+      { id: "manage", icon: "users", label: t("Manage profiles"), run: () => Studia.settingsGo("set-profiles") },
       { id: "signout", icon: "logout", label: t("Sign out"), run: () => A.signout() },
     ]),
     "profile-add": () => addAccountDialog(),
@@ -3050,20 +3194,22 @@
     "modal-bg": (el, e) => { if (e.target === el) closeModal(); },
   };
   // what the other UI files may use (their actions go into A, their views into Studia.views)
-  Object.assign(Studia, { S, call, esc, I, SPIN, fmtDur, rel, pct, toast, modal, closeModal, ask, menu, go, render,
-    renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, chatPicker, dayCardHTML,
-    newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, limitsHTML, isReal: () => REAL,
+  Object.assign(Studia, { S, call, esc, I, SPIN, fmtDur, rel, pct, toast, modal, modalOpen, costLine, closeModal, chatGo, chatHeld: () => heldAt != null, ask, menu, go, render,
+    renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, dayCardHTML,
+    newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
-    otherSection, oddMark, renderChatHead, renderChatMsg, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff });
+    otherSection, oddMark, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
+    newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
     if (!r.ok) { toast(r.error, "error"); return; }
     S.settings = r.settings; applyTheme();
+    if (r.note) toast(r.note, "info");          // (a speech model chosen while a lecture runs with another: api._model_note)
     if (S.view.name === "settings") renderView();
   }
   async function copyAI(template, scope) {
     const r = await call("copy_for_ai", scope || S.day.day_key, template);   // (refused: its text comes back to copy by hand)
-    copied(r, r.text || "", t("Copied {chars} characters (~{k}k tokens). Paste it into ChatGPT or Claude.", { chars: t.num(r.chars || 0), k: dec((r.tokens || 0) / 1000, 1) }));
+    copied(r, r.text || "", t("Copied {chars} characters. Paste it into ChatGPT or Claude.", { chars: t.num(r.chars || 0), k: dec((r.tokens || 0) / 1000, 1) }));
   }
   // a copy: said done, or, when the clipboard refused it, the Copy failed dialog with the text to copy by hand
   // (setup.js, as the connection steps have it); without the text, its error
@@ -3101,7 +3247,7 @@
     if (!el) return;
     // dropdowns act on "change" only: handling their click re-rendered the page and closed the list
     if (el.tagName === "SELECT" || el.tagName === "OPTION") return;
-    if (el.tagName === "INPUT" && el.type !== "button" && !["sel", "sel-day", "set-bool", "cl-slides", "cp-day", "cp-slides", "draft-slides", "pd-week", "plan-mark", "cu-pick", "cu-mats", ...(Studia.inputActs || [])].includes(el.dataset.act)) return;
+    if (el.tagName === "INPUT" && el.type !== "button" && !["sel", "sel-day", "set-bool", "cl-slides", "draft-slides", "plan-mark", "cu-pick", "cu-mats", ...(Studia.inputActs || [])].includes(el.dataset.act)) return;
     if (el.dataset.aiOff) { aiOffAsk(el.dataset.aiOff === "plans"); return; }        // an AI button without its AI (aiBtn)
     if (el.dataset.why) { toast(el.dataset.why, "info"); return; }                   // greyed out for another reason (whyOff)
     const fn = A[el.dataset.act];
@@ -3159,7 +3305,7 @@
     if (f.dataset.form === "add-account") {
       e.preventDefault();
       const u = f.username.value.trim(), p = f.password.value;
-      if (!u || !p) { addAccountDialog(t("Enter the username and password."), false, u); return; }
+      if (!u || !p) { addAccountDialog(!u && !p ? t("Enter the username and password.") : !u ? t("Enter the username.") : t("Enter the password."), false, u); return; }
       addAccountDialog("", true, u);
       const slow = setTimeout(() => {                // (it ends by itself, with a reason)
         const b = $("form[data-form='add-account'] button[type='submit']");
@@ -3179,7 +3325,8 @@
     if (f.dataset.form !== "signin") return;
     e.preventDefault();
     const u = f.username.value.trim(), p = f.password.value;
-    if (!u || !p) { S.signin = { busy: false, error: t("Enter your username and password."), user: u }; render(); return; }
+    // (say what is missing: only the password, only the username, or both)
+    if (!u || !p) { S.signin = { busy: false, error: !u && !p ? t("Enter your username and password.") : !u ? t("Enter your username.") : t("Enter your password."), user: u }; render(); return; }
     S.signin = { busy: true, error: "", user: u }; render();
     const slow = setTimeout(() => {                  // only the button: what is typed stays as it is
       S.signin.slow = true;
@@ -3207,14 +3354,24 @@
     toast(t("Reading text: {size} (Settings → Appearance)", { size }), "info");
   }
   function trapTab(e, m) {         // Tab and Shift+Tab go round inside an open dialog
+    // (not what Tab never stops at: tabindex -1, e.g. the day and time inputs held under datetime5.js's boxes)
     const items = $$("button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])", m)
-      .filter((x) => x.offsetParent !== null);
+      .filter((x) => x.offsetParent !== null && x.tabIndex >= 0 && !x.classList.contains("dt5-held"));
     if (!items.length) { e.preventDefault(); m.focus(); return; }
     const first = items[0], last = items[items.length - 1], at = document.activeElement;
     if (!m.contains(at) || at === m) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
     else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
   }
+  // the theme cards are one radio group: the arrow keys pick the next one (Settings is drawn again: focus follows)
+  document.addEventListener("keydown", (e) => {
+    const b = e.target && e.target.closest && e.target.closest(".th-cards .th-card");
+    if (!b || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const all = [...b.parentElement.querySelectorAll(".th-card")], to = all[(all.indexOf(b) + (["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : all.length - 1)) % all.length];
+    const val = to.dataset.val;
+    Promise.resolve(A.set(to)).then(() => { const now = $(`.th-cards .th-card[data-val="${val}"]`); if (now) now.focus(); });
+  });
   // Caps Lock on while the password is typed: said under the field (a refused password is often only that)
   const capsLock = (e) => {
     const note = $("#si-caps");
@@ -3294,6 +3451,23 @@
     else if (S.boot && S.boot.updated_from) whatsNew();
     else if ((S.update || {}).failed) updateModal();        // the last update's installer didn't finish: why, what now
     ((S.boot && S.boot.notes) || []).forEach((m) => toast(m, "error"));   // e.g. settings that couldn't be read
+    // once, for a copy from before 5.0: the counts now include which parts are used (api.py: _usage_note)
+    if (S.boot && S.boot.usage_note) { S.boot.usage_note = false; usageNote(); }
+  }
+  // It stays (What's New may be open at the same moment) until OK or Settings is pressed: only then is it noted as
+  // said, and only from then on does anything count. Not pressed: it comes back at the next start.
+  function usageNote() {
+    const host = $("#toasts");
+    if (!host) return;
+    const box = document.createElement("div");
+    box.className = "toast info usage-note";
+    box.innerHTML = `${I("info")}<div>${esc(t("IEUStudia now also counts which parts are used, without any ID. Settings → About to turn it off."))}
+      <div class="xp-acts"><button class="btn sm" data-act="usage-settings">${esc(t("Settings"))}</button><button class="btn sm" data-usage-ok>${esc(t("OK"))}</button></div></div>`;
+    box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      box.remove();
+      call("app_config", { usage_notice: "told" }).then((r) => { if (r.ok) S.boot.app = r.app; });
+    }));
+    host.appendChild(box);
   }
   function whatsNew() {             // the first start after an update
     const u = S.update || {}, v = S.boot.version;
@@ -3351,6 +3525,23 @@
   start();
 
   // ------------------------------------------------------------------ mock (browser preview)
+  // the made-up data's one plan, so every screen's mock says the same (Home, the course pages, the exam page, the
+  // chat's starters, My study, the Calendar, the digest): MATH 240's Quiz 3 in four days at 13:00 on weeks 3–4,
+  // EEE 242's Lab 3 in two days, the flashcards due today
+  Studia.mockPlan = (() => {
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    return { day, exam: { cid: "17933", code: "MATH 240", key: "quiz:3", name: "Quiz 3", date: day(4), time: "13:00", weeks: [3, 4] },
+      lab: { cid: "17653", code: "EEE 242", title: "Lab 3", date: day(2), time: "15:40", url: "https://learn.ieu.edu.tr/student" },
+      cards: [["17933", "MATH 240", 5], ["19226", "EEE 215", 2]] };
+  })();
+  // the models a chat can pick in the preview (ai.chat_models): made-up ChatGPT ones, the two offline ones
+  const ALL5 = ["low", "medium", "high", "xhigh", "max"];
+  const mockModels = (p) => ({ provider: p, ...(p === "chatgpt" ? { default: "gpt-6.1-sol", models: [{ id: "gpt-6.1-sol", label: "GPT-6.1 Sol", levels: ALL5 },
+    { id: "gpt-6-luna", label: "GPT-6 Luna", levels: ["low", "medium", "high"] }, { id: "gpt-6-mini", label: "GPT-6 Mini", levels: ["low", "medium"] }] }
+    : p === "codex" ? { default: "", models: [{ id: "", label: "", levels: ALL5 }, { id: "gpt-6.1-sol", label: "GPT-6.1 Sol", levels: ALL5 }, { id: "gpt-6-luna", label: "GPT-6 Luna", levels: ["low", "medium", "high"] }] }
+    : p === "local" ? { default: "qwen3-1.7b", models: [{ id: "qwen3-1.7b", label: t("Basic"), levels: ["off", "on"] }, { id: "qwen3-4b", label: t("Better"), levels: ["off", "on"] }] }
+    : { default: "", models: ["haiku", "sonnet", "opus"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1), levels: id === "haiku" ? ["low", "medium", "high"] : ALL5 })) }) });
+  Studia.mockModels = mockModels;
   const Mock = (() => {
     const today = new Date();
     const iso = (d) => d.toISOString().slice(0, 10);
@@ -3374,9 +3565,12 @@
     };
     const course = (id, code, name, inst, days, o = {}) => {
       const all = days.flatMap((d) => d.recordings.filter((r) => !r.duplicate && !r.too_short));
+      // (as views.py counts them: your section's class days, the unit Transcribe missing lectures counts too)
+      const own = days.filter((d) => d.parts && !(o.sections && d.mine === false));
       return { id, code, name, display_name: name, instructor: inst, term: "2026-2027 Fall Undergrad", section: o.section || "1", has_panopto: o.has_panopto !== false, cover: "", lms_progress: o.progress ?? null,
         show_mode: o.sections ? "mine" : "all", my_section: o.sections ? "1" : null, available_sections: o.sections || [],
-        counts: { total: all.length, new: all.filter((r) => r.is_new).length, done: all.filter((r) => r.status === "done").length, done_any: all.filter((r) => r.status === "done").length, processing: all.filter((r) => r.status === "processing").length }, days };
+        counts: { total: all.length, new: all.filter((r) => r.is_new).length, done: all.filter((r) => r.status === "done").length, done_any: all.filter((r) => r.status === "done").length, processing: all.filter((r) => r.status === "processing").length,
+          days: own.length, days_done: own.filter((d) => d.transcribed).length, days_no_sound: 0 }, days };
     };
     const quiet = [{ level: "warning", message: "There is a lot of background noise; the transcript may contain errors." }];
     const mockProfiles = [
@@ -3399,13 +3593,13 @@
         day("17933", addDays(-6), "lecture", [rec(addDays(-6), "08:28", 47, { status: "done" }), rec(addDays(-6), "09:33", 29, { status: "done" }), rec(addDays(-6), "10:25", 40, { status: "done" })]),
         day("17933", addDays(-13), "lecture", [rec(addDays(-13), "08:30", 46), rec(addDays(-13), "09:28", 40), rec(addDays(-13), "10:21", 37)]),
       ], { progress: 40 }),
-      course("16988", "MATH 250", "Linear Algebra for Engineers", "Zubeyir Turkoglu", [
+      course("16988", "MATH 250", "Linear Algebra for Engineers", "Dr. Ece Kaya", [
         day("16988", addDays(-4), "lecture", [rec(addDays(-4), "10:17", 46, { new: true }), rec(addDays(-4), "11:18", 10, { new: true }), rec(addDays(-4), "12:00", 37, { new: true })]),
       ], { progress: 46 }),
-      course("17855", "FENG 495", "Double Major Graduation Project I", "Izzet Murat Aksit", [], { section: "1", progress: 0 }),
-      course("19456", "FENG 495", "Double Major Graduation Project I", "Murat Askar", [], { section: "3", progress: 0 }),
+      course("17855", "FENG 495", "Double Major Graduation Project I", "Dr. Can Demir", [], { section: "1", progress: 0 }),
+      course("19456", "FENG 495", "Double Major Graduation Project I", "Dr. Selin Aydın", [], { section: "3", progress: 0 }),
     ];
-    const slideSvg = (n) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'><rect width='1600' height='900' fill='#fff'/><rect x='80' y='70' width='1440' height='120' rx='14' fill='#7c3aed'/><text x='120' y='150' font-size='56' font-family='Segoe UI' fill='#fff'>Bayes' theorem — slide ${n}</text><text x='120' y='330' font-size='44' font-family='Cambria Math' fill='#111'>P(A | B) = P(B | A) · P(A) / P(B)</text><path d='M200 520 C 400 420, 600 640, 900 500' stroke='#6d28d9' stroke-width='8' fill='none'/><text x='980' y='560' font-size='48' fill='#6d28d9' font-family='Segoe Print'>= 396 / 3384</text></svg>`);
+    const slideSvg = (n) => "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900'><rect width='1600' height='900' fill='#fff'/><rect x='80' y='70' width='1440' height='120' rx='14' fill='#7c3aed'/><text x='120' y='150' font-size='56' font-family='Segoe UI' fill='#fff'>Bayes' theorem: slide ${n}</text><text x='120' y='330' font-size='44' font-family='Cambria Math' fill='#111'>P(A | B) = P(B | A) · P(A) / P(B)</text><path d='M200 520 C 400 420, 600 640, 900 500' stroke='#6d28d9' stroke-width='8' fill='none'/><text x='980' y='560' font-size='48' fill='#6d28d9' font-family='Segoe Print'>= 396 / 3384</text></svg>`);
     const P = (at, text, o = {}) => ({ t: at, ts: `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(Math.floor(at % 60)).padStart(2, "0")}`, text, lang: o.tr ? "tr" : "en", tag: o.tr ? "TR" : "", star: !!o.star, tags: o.star ? ["exam"] : [], uncertain: !!o.unc, slide: o.slide || null, slide_image: o.slide ? slideSvg(o.slide) : null });
     const detail = {
       day_key: "17933|x|lecture", title: "MATH 240 · Lecture", date_label: "Wednesday, 14 October 2026", subtitle: "Probability for Engineers · Dr. Cem Yıldız",
@@ -3446,11 +3640,11 @@
       });
     }
     return {
-      get_bootstrap: () => { setTimeout(() => emit({ type: "system", gpu: { available: true, name: "NVIDIA GeForce RTX 4070 Laptop GPU", vram_mb: 8188, libraries: true, used: true, fits: true }, ai: { available: true, version: "2.1.287", provider: (location.hash.match(/ai=(\w+)/) || [])[1] || "claude", label: { chatgpt: "ChatGPT", codex: "ChatGPT", local: "Offline model" }[(location.hash.match(/ai=(\w+)/) || [])[1]] || "Claude", can_plans: !location.hash.includes("ai=local"), can_images: !location.hash.includes("ai=local") },
-        presets: [{ id: "large-v3-turbo", label: "Fast & accurate", description: "Nearly the best quality, and fast with an NVIDIA graphics card.", size_mb: 1620, downloaded: true },
-          { id: "large-v3", label: "Maximum accuracy", description: "The best quality for hard audio and long Turkish passages; the slowest, even with an NVIDIA graphics card.", size_mb: 3090, downloaded: true },
-          { id: "medium", label: "Medium", description: "More accurate than Small, but very slow without an NVIDIA GPU (hours per lecture). With one, Fast & accurate is both quicker and more accurate.", size_mb: 1530, downloaded: false },
-          { id: "small", label: "Small", description: "The one for PCs without an NVIDIA GPU: fast enough on the processor, a bit less accurate.", size_mb: 484, downloaded: false }] }), 300);
+      get_bootstrap: () => { setTimeout(() => emit({ type: "system", gpu: { available: true, name: "NVIDIA GeForce RTX 4070 Laptop GPU", vram_mb: 8188, libraries: true, used: true, fits: true }, ai: { available: true, version: "2.1.287", provider: (location.hash.match(/ai=(\w+)/) || [])[1] || "claude", label: { chatgpt: "ChatGPT", codex: "ChatGPT", local: "Offline model" }[(location.hash.match(/ai=(\w+)/) || [])[1]] || "Claude", can_plans: !location.hash.includes("ai=local"), can_images: !location.hash.includes("ai=local"), chat_models: mockModels((location.hash.match(/ai=(\w+)/) || [])[1] || "claude") },
+        presets: [{ id: "large-v3-turbo", label: t("Fast & accurate"), description: t("Nearly the best quality, and fast with an NVIDIA graphics card."), size_mb: 1620, downloaded: true },
+          { id: "large-v3", label: t("Maximum accuracy"), description: t("Best for hard audio and long Turkish passages; the slowest."), size_mb: 3090, downloaded: true },
+          { id: "medium", label: t("Medium"), description: t("Very slow without an NVIDIA card; with one, pick Fast & accurate."), size_mb: 1530, downloaded: false },
+          { id: "small", label: t("Small"), description: t("For PCs without an NVIDIA card: fast enough, a bit less accurate."), size_mb: 484, downloaded: false }] }), 300);
         const signed = !location.hash.includes("signin");
         const pid = (location.hash.match(/profile=([\w-]+)/) || [])[1] || "main";
         const profs = mockProfiles.map((x) => ({ ...x, active: x.id === pid }));
@@ -3488,7 +3682,7 @@
       queue_first: () => ({ ok: true }), queue_resume: () => ({ ok: true, queued: 3 }), queue_forget: () => ({ ok: true }),
       copy_text: () => ({ ok: true }),
       open_file: () => ({ ok: true }), open_output: () => ({ ok: true }), open_course_folder: () => ({ ok: true }),
-      open_url: () => ({ ok: true }), open_logs: () => ({ ok: true }),
+      open_url: () => ({ ok: true }), open_logs: () => ({ ok: true }), usage_used: () => ({ ok: true }),
       update_check: () => ({ ok: true, current: "2.3.0", available: location.hash.includes("update"), version: "2.4.0", can_install: true,
         notes: "**Transcription**\n- Faster on laptops without a graphics card.\n- The time left is shown for the whole queue.", checked_at: Date.now() / 1000, error: "" }),
       update_install: () => { [0, 25, 60, 100].forEach((p, i) => setTimeout(() => emit({ type: "update", state: p < 100 ? "downloading" : "installing", done: p * 750000, total: 75000000 }), 500 * i)); return { ok: true }; },
@@ -3520,19 +3714,22 @@
       { day_key: "17933|x|lecture", date: "2026-10-14", label: "Wed 14 Oct", kind: "lecture", kind_label: "Lecture", parts: 3, stars: 4, slides: 3, tokens: 23800, hl_tokens: 2100, start: "2026-10-14T08:28:00" },
       { day_key: "17933|y|lecture", date: "2026-10-07", label: "Wed 7 Oct", kind: "lecture", kind_label: "Lecture", parts: 3, stars: 2, slides: 0, tokens: 21400, hl_tokens: 1300, start: "2026-10-07T08:30:00" }] };
     const chats = {};
-    const answer = "Based on the lecture, these are the most likely quiz topics:\n\n1. **Bayes' theorem** — the lecturer said *\"this is exactly the kind of question I will ask in the midterm\"* [P1 18:41].\n   - Watch the denominator: $P(+) = 3384/100000$.\n2. **Conditional probability** and the multiplication rule $P(A\\cap B)=P(A\\mid B)\\,P(B)$ [P1 00:31].\n3. The screening example (posterior ≈ 11.7%) [P2 05:40, P2 06:10].\n\n| Topic | Emphasised | Where |\n|---|---|---|\n| Bayes' theorem | ⭐⭐ | [P1 18:41] |\n| Multiplication rule | ⭐ | [P1 00:31] |\n\n> **My prediction:** a two-step screening question like the one at [P2 05:05].\n\nIn Turkish he added *\"bu konu sınavda çıkacak\"* — “this topic will be on the exam” (Part 2, 05:05).\n\n$$P(D\\mid +) = \\frac{P(+\\mid D)\\,P(D)}{P(+)} = \\frac{0.99 \\cdot 0.004}{0.03384} \\approx 0.117$$\n\nAlso check: $A = \\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}$, $\\det A = -2$, $x_{1}^2 + \\sqrt{x_2} \\le \\bar{X}$, $v \\in \\mathbb{R}^n$.";
-    const label = (c) => (c.days.length === 1 ? `${c.days[0].label} · ${c.days[0].kind}` : `${c.days.length} class days`) + (c.focus === "highlights" ? " · highlights only" : "");
-    const summary = (c) => ({ id: c.id, course_id: c.course_id, course_code: c.course_code, title: c.title || (c.messages[0] ? c.messages[0].text.slice(0, 64) : ""), scope_label: label(c), model: c.model, updated_at: c.updated_at, n_messages: c.messages.length, running: c.messages.some((m) => m.status === "streaming") });
+    const answer = "Based on the lecture, these are the most likely quiz topics:\n\n1. **Bayes' theorem** — the lecturer said *\"this is exactly the kind of question I will ask in the midterm\"* [P1 18:41].\n   - Watch the denominator: $P(+) = 3384/100000$ [Week04_Student.pdf p.3].\n2. **Conditional probability** and the multiplication rule $P(A\\cap B)=P(A\\mid B)\\,P(B)$ [P1 00:31].\n3. The screening example (posterior ≈ 11.7%) [P2 05:40, P2 06:10].\n\n| Topic | Emphasised | Where |\n|---|---|---|\n| Bayes' theorem | ⭐⭐ | [P1 18:41] |\n| Multiplication rule | ⭐ | [P1 00:31] |\n\n> **My prediction:** a two-step screening question like the one at [P2 05:05].\n\nIn Turkish he added *\"bu konu sınavda çıkacak\"* — “this topic will be on the exam” (Part 2, 05:05).\n\n$$P(D\\mid +) = \\frac{P(+\\mid D)\\,P(D)}{P(+)} = \\frac{0.99 \\cdot 0.004}{0.03384} \\approx 0.117$$\n\nAlso check: $A = \\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}$, $\\det A = -2$, $x_{1}^2 + \\sqrt{x_2} \\le \\bar{X}$, $v \\in \\mathbb{R}^n$.";
+    const label = (c) => { if (!c.course_id) return t("General chat"); const l = c.days.length === 1 ? `${c.days[0].label} · ${c.days[0].kind}` : t.n(c.days.length, "{n} class day", "{n} class days"); return c.focus === "highlights" ? t("{label} · highlights only", { label: l }) : l; };
+    // (ChatGPT's and the offline model's own model, kept in ``model`` here: the app keeps it in the chat's scope)
+    const mockPick = (m) => { const p = (S.system.ai || {}).provider; return p === "claude" ? m || "sonnet" : ["haiku", "sonnet", "opus"].includes(m) ? "" : m || ""; };
+    const summary = (c) => ({ id: c.id, course_id: c.course_id, course_code: c.course_code, title: c.title || (c.messages[0] ? c.messages[0].text.slice(0, 64) : ""), scope_label: label(c), model: ["haiku", "sonnet", "opus"].includes(c.model) ? c.model : "sonnet", pick: mockPick(c.model), effort: c.effort || "", updated_at: c.updated_at, n_messages: c.messages.length, running: c.messages.some((m) => m.status === "streaming") });
     // "Read everything": 15 pages of the slides don't fit whole (chatfiles.js's preview says the same)
     const readOf = (c) => ({ on: c.read_all != null ? !!c.read_all : c.focus === "course", auto: c.read_all == null, pages: 15, total: 48, local: false,
       batches: c.readDone ? 0 : 2, tokens: c.readDone ? 0 : 61500, output: 3300, cached: c.readDone ? 15 : 0, pictures: 15 });
     const view = (c) => ({ ...summary(c), days: c.days, focus: c.focus, slides: c.slides, context_tokens: c.tokens, images: c.slides ? 3 : 0, course_name: "MATH 240 – Probability for Engineers", messages: JSON.parse(JSON.stringify(c.messages)), limits,
-      read: readOf(c), read_all: c.read_all == null ? null : c.read_all });
+      read: readOf(c), read_all: c.read_all == null ? null : c.read_all, reading: ((Studia.mocks.__readings || {})[c.id]) || null, made: JSON.parse(JSON.stringify(c.made || [])),
+      chat_models: (S.system.ai || {}).chat_models || mockModels((S.system.ai || {}).provider || "claude") });   // (as chat.py's view)
     Studia.mockReadOf = readOf;
+    Studia.mockChats = chats;           // (chatactions.js keeps a started line with its answer here, as the app does)
     const timers = {};
     return {
       chat_courses: () => ({ ok: true, courses: [{ id: "17933", code: "MATH 240", name: "Probability for Engineers", days: 2 }], limits }),
-      chat_scope: (cid) => ({ ok: true, course: { id: cid, code: "MATH 240", name: "Probability for Engineers" }, days: scope[cid] || [], max_tokens: 150000, max_slides: 60 }),
       chat_estimate: (cid, days, focus, slides, send, uploads, model, readAll) => ({ ok: true, tokens: (focus === "highlights" ? 2100 : 23800) * days.length + 700 + (slides ? 2400 : 0), images: slides ? 3 : 0, slides_total: 3, days: days.length,
         read: readOf({ focus, read_all: readAll }) }),
       chat_list: () => ({ ok: true, chats: Object.values(chats).filter((c) => c.messages.length).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(summary), limits }),
@@ -3541,24 +3738,34 @@
         const id = "m" + Math.random().toString(36).slice(2, 8);
         if (uploads && Studia.mocks.chat_adopt) Studia.mocks.chat_adopt(uploads, id);     // the new chat's files become its own
         const known = scope[cid] || [];
-        const ds = days.map((k, i) => { const d = known.find((x) => x.day_key === k) || { label: "Wed 14 Oct", kind_label: "Lecture" }; return { key: k, n: i + 1, label: d.label, kind: d.kind_label, long: d.label, gone: false }; });
-        chats[id] = { id, course_id: cid, course_code: "MATH 240", title: "", days: ds, focus, slides, model: model || "sonnet", effort: effort || "", tokens: 23800 * days.length, messages: [], updated_at: now(),
-          read_all: readAll == null ? null : !!readAll };
+        const ds = days.map((k, i) => { const d = known.find((x) => x.day_key === k) || { label: "Wed 14 Oct", kind_label: "Lecture" }; const label = t.date(d.date || "2026-10-14", "short"); return { key: k, n: i + 1, label, kind: t("Lecture"), long: label, gone: false }; });
+        chats[id] = { id, course_id: cid, course_code: cid ? "MATH 240" : "", title: "", days: cid ? ds : [], focus, slides, model: model || "sonnet", effort: effort || "", tokens: 23800 * days.length, messages: [], updated_at: now(),
+          read_all: readAll == null ? null : !!readAll, made: [] };
         return { ok: true, chat: view(chats[id]) };
       },
-      chat_send: (id, text) => {
-        const c = chats[id]; const seq = c.messages.length + 2;
+      chat_send: (id, text, card) => {
+        const c = chats[id];
+        // a question card's picks (chat.py's _claim_answer): kept with its answer only as this question goes, once
+        let answered = null;
+        if (card) {
+          const m = c.messages[c.messages.length - 1], a = { ...((m && m.usage || {}).answered || {}) };
+          if (!m || m.seq !== card.seq || m.role !== "assistant" || m.status !== "done" || a[card.i]) return { ok: false, error: "This question was already answered." };
+          a[card.i] = card.picks; m.usage = { ...(m.usage || {}), answered: a }; answered = { seq: m.seq, answered: a };
+        }
+        const seq = c.messages.length + 2;
         const sent = Studia.mockSent ? Studia.mockSent(id) : {};        // its files, and what went with it (chatfiles.js)
         c.messages.push({ seq: seq - 1, role: "user", text, status: "done", usage: sent }, { seq, role: "assistant", text: "", status: "streaming", usage: {} });
         c.updated_at = now();
         let i = 0; const m = c.messages[c.messages.length - 1];
         const rd = readOf(c), parts = rd.on && !c.readDone ? rd.batches : 0;      // "Read everything" first, part by part
         let part = 0, read = null;
+        // (made up: a video plan asked for in words starts at once; a quiz's topics end with next steps: chatactions.js)
+        const said = Studia.mockActAnswer ? Studia.mockActAnswer(text) : "", reply = said || answer;
         const stream = () => {
           timers[id] = setInterval(() => {
-            i += 28; m.text = answer.slice(0, i);
-            const done = i >= answer.length;
-            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}) }; }
+            i += 28; m.text = reply.slice(0, i);
+            const done = i >= reply.length;
+            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}), ...(said ? { all_weeks: true, acts: 2 } : {}) }; }
             emit({ type: "chat", chat_id: id, seq, state: m.status, text: m.text, usage: m.usage, limits });
           }, 70);
         };
@@ -3578,7 +3785,7 @@
           };
           tick(); timers[id] = setInterval(tick, Number(window.__readTick || 1400));
         }
-        return { ok: true, user_seq: seq - 1, seq, files: sent.files || [], ...(sent.sent ? { sent: sent.sent } : {}) };
+        return { ok: true, user_seq: seq - 1, seq, files: sent.files || [], ...(sent.sent ? { sent: sent.sent } : {}), ...(answered ? { answered } : {}) };
       },
       chat_stop: (id) => {
         const c = chats[id]; const m = c && c.messages[c.messages.length - 1];
@@ -3590,9 +3797,16 @@
         }
         return { ok: true };
       },
-      chat_update: (id, patch) => { Object.assign(chats[id], patch.title != null ? { title: patch.title } : {}, patch.model ? { model: patch.model } : {}, patch.effort ? { effort: patch.effort } : {}, "read_all" in patch ? { read_all: patch.read_all } : {}); return { ok: true, chat: view(chats[id]) }; },
+      chat_update: (id, patch) => { Object.assign(chats[id], patch.title != null ? { title: patch.title } : {}, typeof patch.model === "string" ? { model: patch.model } : {}, patch.effort ? { effort: patch.effort } : {}, "read_all" in patch ? { read_all: patch.read_all } : {}); return { ok: true, chat: view(chats[id]) }; },
       chat_delete: (id) => { delete chats[id]; return { ok: true }; },
+      ai_usage: () => {
+        const u = (read, again, wrote) => ({ read, again, wrote, by: { claude: { read, again, wrote } } });
+        return { ok: true, since: "2026-12-16", today: u(48200, 31000, 3100), week: u(312400, 228000, 19800), month: u(312400, 228000, 19800),
+          all: u(312400, 228000, 19800), chats: { read: 1284000, again: 902000, wrote: 61200 } };
+      },
       chat_export: () => ({ ok: true, path: "chat.md" }),
+      // what was made from a chat in the Make window (chat.py's note_made)
+      chat_made: (id, rec) => { const c = chats[id]; if (!c) return { ok: false, error: "This chat no longer exists." }; c.made = [...(c.made || []).filter((x) => !rec.id || x.id !== rec.id), rec].slice(-30); return { ok: true, made: JSON.parse(JSON.stringify(c.made)) }; },
     };
   }
 })();

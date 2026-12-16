@@ -1,7 +1,7 @@
 /* IEUStudia — the mistake loop (mistakes.js): a quiz's answers opened beside the right ones, where a question was
  * taught (its slide, the words around it, a clip in the player), the Practice tab's Mistakes and "Where you lose
- * points", a missed question asked again in the flashcards, and the quiz dialog's "My weak spots". The app's colours:
- * green right, red wrong, amber partly, blue for what you pick. */
+ * points", and a missed question asked again in the flashcards. The app's colours: green right, red
+ * wrong, amber partly, blue for what you pick. */
 
 /* ---- an answer's row: the end screen and the lists */
 .qz-results li.mq, .mq-list li.mq { display: block; padding: 0; }
@@ -23,12 +23,12 @@
 .mq-more { display: flex; flex-direction: column; gap: 8px; padding: 4px 4px 12px 28px; font-size: 13px; }
 .mq-cmp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
 .mq-box { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); min-width: 0; }
-.mq-box.ok { background: var(--green-soft); box-shadow: inset 3px 0 0 var(--green); }
-.mq-box.no { background: var(--red-soft); box-shadow: inset 3px 0 0 var(--red); }
-.mq-box.half { background: var(--amber-soft); box-shadow: inset 3px 0 0 var(--amber); }
+.mq-box.ok { background: var(--green-soft); }
+.mq-box.no { background: var(--red-soft); }
+.mq-box.half { background: var(--amber-soft); }
 .mq-box .md p { margin: 2px 0; }
 .mq-box .qz-steps, .mq-box .qz-points { margin: 4px 0; }
-.mq-lab { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); margin-bottom: 3px; }
+.mq-lab { font-size: 12px; color: var(--text-3); margin-bottom: 3px; }
 .mq-typed { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mq-why b { font-weight: 600; }
 .mq-why.no b { color: var(--red); }
@@ -36,7 +36,7 @@
 .mq-acts { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 /* the end screen: the missed questions that joined the cards, with Undo */
 .mq-carded { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 0; color: var(--text-2); }
-.mq-carded > .i { color: var(--accent-text); flex: none; }
+.mq-carded > .i { color: var(--text-2); flex: none; }
 
 /* ---- where it was taught */
 .modal.mq-mom-modal { width: min(780px, calc(100vw - 40px)); }
@@ -49,18 +49,18 @@
 .mq-mom > .actions { position: sticky; bottom: -22px; margin: 14px -24px -22px; padding: 12px 24px 18px; background: var(--surface);
   border-radius: 0 0 14px 14px; flex-wrap: wrap; }
 .mq-line { display: flex; gap: 10px; padding: 4px 6px; border-radius: 6px; font-size: calc(13px * var(--read, 1)); line-height: 1.5; }
-.mq-line.at { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--blue); }
+.mq-line.at { background: var(--accent-soft); }
 .mq-ts { flex: none; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* ---- the player playing a clip */
 .lp-clip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--radius);
   background: var(--accent-soft); font-size: 13px; flex: none; }
 .lp-clip .grow { flex: 1; min-width: 180px; }
-.lp-clip > .i { color: var(--accent-text); flex: none; }
+.lp-clip > .i { color: var(--text-2); flex: none; }
 
 /* ---- the Practice tab: Mistakes, Where you lose points */
 .mq-card .pr-h .btn { margin-left: 0; }
-.mq-sub { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); margin: 12px 2px 4px; }
+.mq-sub { font-size: 12px; color: var(--text-3); margin: 12px 2px 4px; }
 .mq-skills { display: flex; flex-direction: column; container-type: inline-size; }
 .mq-skill { border-top: 1px solid var(--border); }
 .mq-skill:first-child { border-top: 0; }
@@ -91,18 +91,8 @@ button.mq-skill-h:not(:disabled):hover { background: var(--surface-2); }
 /* (its buttons stay in view as every card's do: practice.css) */
 .mq-ed { width: 100%; resize: vertical; font: inherit; height: auto; padding: 8px 12px; line-height: 1.5; }
 
-/* ---- the quiz dialog's "My weak spots" */
-.modal.qz-dlg .cp-modes.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-/* five of them (missed questions and picked moments): the last one, what it was opened for, the whole width */
-.modal.qz-dlg .cp-modes.four > .cp-mode:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.mq-weakbox { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius); background: var(--accent-soft);
-  font-size: 13px; }
-.mq-weakbox > .i { color: var(--accent-text); flex: none; margin-top: 2px; }
-.mq-weakbox .sm { margin-top: 3px; }
-
 @media (max-width: 760px) {
   .mq-cmp { grid-template-columns: 1fr; }
-  .modal.qz-dlg .cp-modes.four { grid-template-columns: 1fr; }
   .mq-meta { display: none; }
   .mq-skill-h { flex-wrap: wrap; }
 }

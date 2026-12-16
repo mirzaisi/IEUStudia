@@ -53,7 +53,7 @@ def fit_name(folder: Path, stem: str, ext: str = "", limit: int = 150, spare: in
     if room < MIN_STEM:
         raise PathTooLong(t("{folder} is too deep a folder for Windows: there is no room left in it for the name of "
                             "{name} (a whole path can have at most {n} characters). Choose a shorter folder in "
-                            "Settings → Files, for example one right in Documents.", folder=str(folder),
+                            "Settings → Files and storage, for example one right in Documents.", folder=str(folder),
                             name=(stem + ext).strip(), n=MAX_PATH_CHARS))
     return safe_name(stem, room) + ext
 

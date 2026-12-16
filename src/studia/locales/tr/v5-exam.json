@@ -1,0 +1,14 @@
+{
+  "_unit": "5.0, the exam track: an exam's weeks saved from a chat, exams kept as typed, Claude's reasoning raised once",
+  "Claude now thinks a bit longer before answering. Change it in Settings.": "Claude artık yanıtlamadan önce biraz daha uzun düşünüyor. Ayarlar'dan değiştirebilirsin.",
+  "{name} covers {weeks}": "{name} kapsamı: {weeks}",
+  "The weeks {name} covers are not known.": "{name} hangi haftaları kapsıyor, bilinmiyor.",
+  "Every tool then uses these weeks.": "Bundan sonra her araç bu haftaları kullanır.",
+  "Change the weeks of {name}?": "{name} haftaları değiştirilsin mi?",
+  "You set {mine}. This chat says {weeks}.": "Senin seçtiğin: {mine}. Bu sohbete göre: {weeks}.",
+  "Keep mine": "Benimkiler kalsın",
+  "{name} isn't in this course's plan, so nothing was saved.": "{name} bu dersin planında yok, bu yüzden bir şey kaydedilmedi.",
+  "{name} isn't in this course's plan yet.": "{name} henüz bu dersin planında yok.",
+  "from your chat": "sohbetinden",
+  "It covers {weeks}, from your chat.": "Kapsamı: {weeks}, sohbetinden alındı."
+}

@@ -288,6 +288,19 @@ def test_the_exam_room_says_how_far_class_got_and_what_it_did_not_show(lib):
     assert part["suggest"] is None
 
 
+def test_a_grades_sheet_of_a_later_week_is_no_file_not_taught_yet(lib):
+    """(r5-chat review) A week-tagged "Lab Grades" was listed as a file class hadn't reached: told by its name now,
+    as a class list is by what it holds. (A made-up name.)"""
+    _three_lectures(lib)
+    now = dt.datetime(2026, 10, 20, 12, 0)
+    d = _course(lib, now)
+    week3 = next(w for w in d["weeks"] if w["no"] == 3)
+    week3["units"][0]["materials"].append({"id": "g3", "title": "Lab Grades 07.10.26", "file_name": "LabGrades.pdf",
+                                           "pages": 1, "text": "done", "gone": False})
+    part = taught.exam_part(lib, Settings(), d, MIDTERM, {"date": "2026-10-14"}, now.date())
+    assert part["not_shown"] == [{"id": "w3", "name": "Week03_Notes", "week": 3}]
+
+
 def test_use_weeks_is_offered_for_a_midterm_whose_last_class_was_recorded_whole(lib):
     _three_lectures(lib)
     _lecture(lib, "r4", dt.datetime(2026, 10, 7, 9, 0), 110, _shown("w2", 4, 5))   # (week 3: still on week 2's file)

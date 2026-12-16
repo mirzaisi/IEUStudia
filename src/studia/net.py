@@ -104,13 +104,14 @@ def plain_error(exc: BaseException, url: str = "") -> str:
     if isinstance(exc, OSError) and (getattr(exc, "winerror", None) == 206 or exc.errno == errno.ENAMETOOLONG or (
             len(long_path) >= 260 and getattr(exc, "winerror", None) in (2, 3))):
         if sys.platform != "win32":                # (there: one name longer than 255 bytes, not Windows' path limit)
-            return (t("{path} is too long a name for this computer. Choose a shorter folder in Settings → Files.",
-                      path=long_path) if long_path else
-                    t("A name is too long for this computer. Choose a shorter folder in Settings → Files."))
+            return (t("{path} is too long a name for this computer. Choose a shorter folder in Settings → Files and "
+                      "storage.", path=long_path) if long_path else
+                    t("A name is too long for this computer. Choose a shorter folder in Settings → Files and storage."))
         return (t("{path} is too long for Windows (a whole path can have at most 259 characters). Choose a shorter "
-                  "folder in Settings → Files, for example one right in Documents.", path=long_path) if long_path else
+                  "folder in Settings → Files and storage, for example one right in Documents.",
+                  path=long_path) if long_path else
                 t("A path is too long for Windows (a whole path can have at most 259 characters). Choose a shorter "
-                  "folder in Settings → Files, for example one right in Documents."))
+                  "folder in Settings → Files and storage, for example one right in Documents."))
     if getattr(exc, "winerror", None) in (3, 21, 53, 67):        # path, drive, network path or name not found
         where = str(getattr(exc, "filename", "") or "")
         return (t("{where} can't be reached: is the drive (or the network) connected, and is the folder still there?",

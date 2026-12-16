@@ -1,8 +1,8 @@
 /* IEUStudia — clear warnings: the alert blocks an AI writes ("> [!WARNING]", drawn by app.js's Markdown) and the app's
- * own notices in chats and plans (notices.js). Amber: a warning, red: an error or caution, blue: a note, green: a tip,
+ * own notices in chats and plans (notices.js). Amber: a warning, red: an error or caution, grey: a note, green: a tip,
  * violet: important. Each has its icon and its name or title in words, so the colour is never the only sign. */
-.md-alert, .ntc { --c: var(--blue); --bg: var(--blue-soft); border-radius: var(--radius); background: var(--bg); color: var(--text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent), inset 3px 0 0 var(--c); }
+.md-alert, .ntc { --c: var(--text-2); --bg: var(--soft); border-radius: var(--radius); background: var(--bg); color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 30%, transparent); }
 .md-alert { margin: 12px 0; padding: 10px 14px 10px 15px; }
 .md-alert-h { display: flex; align-items: center; gap: 7px; color: var(--c); font-size: 13px; margin-bottom: 4px; }
 .md-alert-h b { font-weight: 650; }
@@ -35,8 +35,7 @@
 .aw-body { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .aw-now { color: var(--text); font-weight: 550; overflow-wrap: anywhere; }
 .aw ul.aw-lines { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 1px; }
-.aw ul.aw-lines li { margin: 0; color: var(--text-3); font-size: 12.5px; line-height: 1.45; padding-left: 10px;
-  border-left: 2px solid var(--border); overflow-wrap: anywhere; }
+.aw ul.aw-lines li { margin: 0; color: var(--text-3); font-size: 12.5px; line-height: 1.45; padding-left: 10px; overflow-wrap: anywhere; }
 .aw ul.aw-lines li.now { color: var(--text-2); border-left-color: var(--violet); }
 .aw-t { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .aw-slow { color: var(--warning); }

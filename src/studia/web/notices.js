@@ -43,8 +43,7 @@
   const PLAIN_SERVICE = /had a problem on its side|asked IEUStudia to slow down|kendi tarafında bir sorun|yavaşlamasını istedi/i;
   const reason = (msg) => (PLAIN_SERVICE.test(msg || "") ? "server" : (RX.find(([, rx]) => rx.test(msg || "")) || ["other"])[0]);
   const signIn = () => ({ label: t("Open Settings → AI"), icon: "settings", key: "signin", run: () => {
-    go({ name: "settings" });
-    setTimeout(() => { const c = document.getElementById("set-ai"); if (c) c.scrollIntoView({ block: "start" }); }, 60);
+    if (St.settingsGo) St.settingsGo("set-ai"); else go({ name: "settings" });
   } });
   // { title, text, actions } for an error message; ``again``: the button that tries again (chat), or none (a plan:
   // its Resume is in the page's header); ``answered``: the AI that failed when the message doesn't name it
@@ -52,7 +51,7 @@
     const ai = ((String(msg || "").match(/\b(ChatGPT|Claude|Codex)\b/) || [])[1] || answered || St.aiName()), r = reason(msg);   // the one that failed (t.html escapes it)
     const n = {
       limit: { title: t.html("You've reached {ai}'s usage limit", { ai }), actions: [again] },
-      server: { title: t.html("{ai}'s servers had a problem", { ai }), text: t.html("This is on {ai}'s side, not yours or your PC's. Wait a minute, then try again.", { ai }), actions: [again] },
+      server: { title: t.html("{ai}'s servers had a problem", { ai }), text: t.html("This is on {ai}'s side. Wait a minute, then try again.", { ai }), actions: [again] },
       offline: { title: t.html("IEUStudia couldn't reach {ai}", { ai }), actions: [again] },
       signin: { title: t.html("{ai} needs you to sign in again", { ai }), actions: [signIn(), again] },
       setup: { title: t.html("{ai} isn't set up on this PC", { ai }), actions: [signIn()] },
@@ -74,44 +73,53 @@
   // the AI that answered (chat.py keeps it with the notices: usage.notices_ai); older answers: the one chosen now
   const answeredBy = (u) => ({ chatgpt: "ChatGPT", codex: "ChatGPT", claude: "Claude", local: t("Offline model") })[u.notices_ai] || "";
   const chatCourse = () => ((S.chat && S.chat.data) || {}).course_id || "";
+  // files named in a notice: "Week06.pdf, Week07.pdf and 2 more" (escaped; "" with none)
+  function namesOf(names, total) {
+    const shown = (names || []).filter(Boolean).map((x) => esc(String(x)));
+    if (!shown.length) return "";
+    const more = Math.max(0, (+total || 0) - shown.length);
+    return more ? t("{list} and {n} more", { list: shown.join(", "), n: t.num(more) }) : t.list(shown);
+  }
+  St.namesOf = namesOf;
   function chatNotice(n, seq, i, answered) {
     const ai = esc(answered || St.aiName()), key = `c${seq}:${i}`;
     switch (n.code) {
-      case "days_gone": return { kind: "warning", title: t.n(n.n, "{n} class day of this chat is no longer in IEUStudia, so {ai} couldn't read it.", "{n} class days of this chat are no longer in IEUStudia, so {ai} couldn't read them.", { ai }) };
+      case "days_gone": return { kind: "warning", title: t.n(n.n, "{n} class day of this chat is gone, so {ai} couldn't read it.", "{n} class days of this chat are gone, so {ai} couldn't read them.", { ai }) };
       case "not_transcribed": {
         const dates = (n.dates || []).map((d) => esc(St.shortDate(d)));
-        return { kind: "warning", title: t.n(n.n, "{n} recording of these lectures isn't transcribed yet, so {ai} didn't get it.", "{n} recordings of these lectures aren't transcribed yet, so {ai} didn't get them.", { ai }),
+        return { kind: "warning", title: t.n(n.n, "{n} recording isn't transcribed yet, so {ai} didn't get it.", "{n} recordings aren't transcribed yet, so {ai} didn't get them.", { ai }),
           text: `${dates.length ? t.list(dates) + ". " : ""}${t.n(n.n, "Once it's transcribed, a new chat about these lectures includes it.", "Once they're transcribed, a new chat about these lectures includes them.")}`,
           actions: [{ label: t("Transcribe…"), icon: "wave", key, run: () => St.runAction && St.runAction(dates.length === 1 ? { action: "transcribe", date: n.dates[0] } : { action: "sync_course" }, chatCourse()) }] };
       }
+      // (named before the Download button gets them: the first few, "and 6 more")
       case "files_missing": return { kind: "warning", title: t.n(n.n, "{n} chosen slide file isn't on this PC, so {ai} didn't get it.", "{n} chosen slide files aren't on this PC, so {ai} didn't get them.", { ai }),
-        text: t.n(n.n, "Download it, then start a new chat about these lectures to include it.", "Download them, then start a new chat about these lectures to include them."),
+        text: (namesOf(n.names, n.n) ? `<span class="ntc-names">${namesOf(n.names, n.n)}</span><br>` : "") + t.n(n.n, "Download it, then start a new chat about these lectures to include it.", "Download them, then start a new chat about these lectures to include them."),
         actions: (n.ids || []).length ? [{ label: t.n(n.ids.length, "Download {n} file", "Download {n} files"), icon: "download", key, run: () => download(n.ids) }] : [] };
       case "files_cut": return { kind: "warning", title: t.html("The chosen slide files were too long, so {ai} got only their first part.", { ai }), text: t("To send them whole, choose fewer files under Slides.") };
       case "slides_trimmed": return { kind: "info", title: n.files   // the chosen slide files' pictures went first
-        ? t.html("{ai} got {sent} of the {total} video slides: the chosen slide files used the other {files} of the {max} pictures one chat can take.", { ai, sent: n.sent, total: n.total, files: n.files, max: n.max || 60 })
-        : t.html("{ai} got {sent} of the {total} slide pictures from the videos: the most one chat can take.", { ai, sent: n.sent, total: n.total }) };
+        ? t.html("{ai} got {sent} of the {total} video slides; your files used the rest.", { ai, sent: n.sent, total: n.total, files: n.files, max: n.max || 60 })
+        : t.html("{ai} got {sent} of the {total} video slides: one chat's limit.", { ai, sent: n.sent, total: n.total }) };
       case "no_pictures": return { kind: "info", title: t.html("{ai} can't read pictures, so the slides went as text only.", { ai }) };
-      case "pages_unreadable": return { kind: "warning", title: t.n(n.n, "{n} page of the slide files couldn't be turned into a picture, so {ai} got only its text.", "{n} pages of the slide files couldn't be turned into pictures, so {ai} got only their text.", { ai }) };
-      case "uploads_unreadable": return { kind: "warning", title: t.n(n.n, "{n} page or photo of your own files couldn't be sent as a picture, so {ai} didn't see it.", "{n} pages or photos of your own files couldn't be sent as pictures, so {ai} didn't see them.", { ai }) };
+      case "pages_unreadable": return { kind: "warning", title: t.n(n.n, "{n} slide page couldn't become a picture; {ai} got its text.", "{n} slide pages couldn't become pictures; {ai} got their text.", { ai }) };
+      case "uploads_unreadable": return { kind: "warning", title: t.n(n.n, "{ai} couldn't see {n} page or photo of yours.", "{ai} couldn't see {n} pages or photos of yours.", { ai }) };
       // "Read everything" (chatread.py): off, so pages went as text only; on, and some pages still couldn't be read
-      case "pictures_left": return { kind: "info", title: t.n(n.n, "{ai} didn't see {n} of the {total} pages of your slides and files whole: it went as text only, or was cut.", "{ai} didn't see {n} of the {total} pages of your slides and files whole: they went as text only, or were cut.", { ai, total: t.num(n.total || n.n) }),
-        text: t.html("Turn on Read everything and {ai} goes through every page before it answers.", { ai: answered || St.aiName() }),
+      case "pictures_left": return { kind: "info", title: t.n(n.n, "{ai} saw {n} of {total} pages only as text, or cut.", "{ai} saw {n} of {total} pages only as text, or cut.", { ai, total: t.num(n.total || n.n) }),
+        text: t("Read everything reads every page first."),
         actions: [{ label: t("Read everything"), icon: "list-checks", key, run: () => St.setReadAll && St.setReadAll(true) }] };
       // the whole course: lectures that don't fit whole, with Read everything off, went as their highlights
-      case "lectures_highlights": return { kind: "info", title: t.n(n.n, "{n} lecture didn't fit whole and Read everything is off, so {ai} got only what the lecturer stressed in it.", "{n} lectures didn't fit whole and Read everything is off, so {ai} got only what the lecturer stressed in them.", { ai }),
-        text: t.html("Turn on Read everything and {ai} reads their full transcripts in parts before it answers.", { ai: answered || St.aiName() }),
+      case "lectures_highlights": return { kind: "info", title: t.n(n.n, "{n} lecture didn't fit, so {ai} got only its highlights.", "{n} lectures didn't fit, so {ai} got only their highlights.", { ai }),
+        text: t("Read everything reads them whole first."),
         actions: [{ label: t("Read everything"), icon: "list-checks", key, run: () => St.setReadAll && St.setReadAll(true) }] };
       case "pages_not_read": return { kind: "warning", title: t.n(n.n, "{n} page couldn't be read even on a second try, so {ai} didn't get it.", "{n} pages couldn't be read even on a second try, so {ai} didn't get them.", { ai }),
         text: (n.labels || []).length ? esc((n.labels || []).join(", ") + (n.n > n.labels.length ? ", …" : "")) : "" };
       // one request's weight (chatlimits): the first message's pictures, and the ones added with later questions
       case "request_full": return { kind: "info", title: t.n(n.n, "{n} page went as text only: one request to {ai} can't carry more pictures.", "{n} pages went as text only: one request to {ai} can't carry more pictures.", { ai }),
         text: n.read ? t("Read everything reads them first, so their notes come with your question.")
-          : t("Choose fewer slide files, or turn on Read everything so these pages are read first.") };
-      case "pictures_full": return { kind: "info", title: t.html("This chat already holds as many pictures as {ai} can take in one request: the pages that matter for this question went as notes only.", { ai }),
+          : t("Choose fewer slide files, or turn on Read everything.") };
+      case "pictures_full": return { kind: "info", title: t.html("This chat holds all the pictures {ai} can take; the rest went as notes.", { ai }),
         text: t("A new chat starts afresh.") };
-      case "codex_model": return { kind: "info", title: t.html("Codex doesn't offer {model} with your ChatGPT account, so it answered with its default model.", { model: esc(n.model || "") }),
-        text: t("IEUStudia uses Codex's default model from now on. Settings → AI no longer offers that one.") };
+      case "codex_model": return { kind: "info", title: t.html("Codex doesn't offer {model} on your account; it used its default.", { model: esc(n.model || "") }),
+        text: t("Settings → AI no longer offers that model.") };
       default: return null;
     }
   }
@@ -139,31 +147,27 @@
     if (p.status === "paused") return listHTML([{ kind: "info", title: kept, actions: [quick] }]);
     return "";
   };
-  // a finished one's own warnings (material it couldn't use, concepts no video covers, videos dropped), at the top
+  // a finished video plan's or review sheet's one warning, only when the student can do something about it: a lecture
+  // not transcribed, a file not on this PC, something to read in the slides, YouTube that stopped answering
   St.planWarnings = (p) => {
-    const r = p.result || {}, sc = p.scope || {}, cid = p.course_id, out = [];
+    const r = p.result || {}, sc = p.scope || {}, cid = p.course_id, lines = [], more = [], actions = [];
     const run = (a) => () => St.runAction && St.runAction(a, cid);
-    const cp = r.completeness || {};
-    if ((cp.missing_list || []).length) {
-      out.push({ kind: "warning", title: t.n(cp.missing_list.length, "No checked video teaches {n} part of what you need.", "No checked video teaches {n} parts of what you need."),
-        text: `${esc(cp.missing_list.join("; "))}. ${t("The Coverage tab shows the rest; check these in the lecture or the slides.")}` });
+    const days = Array.isArray(r.days_missing) ? r.days_missing.length : r.days_missing || 0, files = r.materials_missing || [];
+    if (days) {
+      const week = days === 1 && Array.isArray(r.days_missing) ? r.days_missing[0].week : 0;
+      lines.push(week ? t("Week {n}'s lecture is not transcribed.", { n: week }) : t.n(days, "{n} lecture is not transcribed.", "{n} lectures are not transcribed."));
+      actions.push({ label: t("Transcribe…"), icon: "wave", key: `p${p.id}:tx`, run: run({ action: "transcribe", weeks: sc.weeks || [] }) });
     }
-    const removed = ((r.changes || {}).removed || []).length;
-    if (removed) out.push({ kind: "info", title: t.n(removed, "{n} video was dropped from this plan in the update.", "{n} videos were dropped from this plan in the update.") });
-    const files = r.materials_missing || [];
     if (files.length) {
       const ids = files.map((f) => (f && f.id) || f).filter((x) => typeof x === "string");
-      out.push({ kind: "warning", title: t.n(files.length, "{n} file of these weeks wasn't on this PC, so the AI couldn't read it.", "{n} files of these weeks weren't on this PC, so the AI couldn't read them."),
-        text: t.n(files.length, "Download it and update, so nothing that's only there is missed.", "Download them and update, so nothing that's only there is missed."),
-        actions: [{ label: t("Download…"), icon: "download", key: `p${p.id}:dl`, run: ids.length ? () => download(ids) : run({ action: "download_files", weeks: sc.weeks || [] }) }] });
+      lines.push(t.n(files.length, "{n} file is not on this PC.", "{n} files are not on this PC."));
+      actions.push({ label: t("Download…"), icon: "download", key: `p${p.id}:dl`, run: ids.length ? () => download(ids) : run({ action: "download_files", weeks: sc.weeks || [] }) });
     }
-    const days = Array.isArray(r.days_missing) ? r.days_missing.length : r.days_missing || 0;
-    if (days) {
-      out.push({ kind: "warning", title: t.n(days, "{n} lecture of these weeks isn't transcribed, so the AI couldn't use it.", "{n} lectures of these weeks aren't transcribed, so the AI couldn't use them."),
-        text: t.n(days, "Transcribe it and update, so nothing that's only there is missed.", "Transcribe them and update, so nothing that's only there is missed."),
-        actions: [{ label: t("Transcribe…"), icon: "wave", key: `p${p.id}:tx`, run: run({ action: "transcribe", weeks: sc.weeks || [] }) }] });
-    }
-    return listHTML(out);
+    if (lines.length) more.push(t("Then press Update."));
+    const unseen = (r.completeness || {}).missing_list || [];
+    if (unseen.length) (lines.length ? more : lines).push(t.html("Read these in your slides: {list}.", { list: unseen.join("; ") }));
+    if (r.refused) (lines.length ? more : lines).push(t("YouTube stopped answering. Update later for more videos."));
+    return lines.length ? listHTML([{ kind: "warning", title: lines.join(" "), text: more.join(" "), actions }]) : "";
   };
 
   // a study pack's or cheatsheet's notes (already worded by studypack.js / cheatsheet.js, in this order): files not on

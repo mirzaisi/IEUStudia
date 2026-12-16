@@ -38,15 +38,16 @@
     return changed(group) ? `<button class="btn ghost sm set-reset" data-act="set-reset" data-group="${group}" title="${esc(t("Put this group's settings back as they were when you started"))}">${I("refresh", "sm")} ${t("Back to the defaults")}</button>` : "";
   };
   // what each group puts back, said before it does
-  const NAME = () => ({ transcription: t("Transcription"), files: t("Files"), ai: t("AI"), practice: t("Practice"),
+  const NAME = () => ({ general: t("General"), transcription: t("Transcription"), files: t("Files"), ai: t("AI"), practice: t("Practice"),
     notifications: t("Notifications"), appearance: t("Appearance") });
   const WHAT = () => ({
-    transcription: t("Transcribe with: Automatic. Capture slides: on. Ask before closing: on. Recordings shorter than 1 minute are hidden. Your speech model stays as it is."),
+    general: t("Ask before closing: on. IEULearn is checked every 30 minutes. Running in the background stays as it is."),
+    transcription: t("Transcribe with: Automatic. Capture slides: on. Recordings shorter than 1 minute are hidden. Your speech model stays as it is."),
     files: t("Subtitles: on. Keep downloaded audio: off. Your folder stays where it is."),
     ai: `${t("The models and reasoning levels go back to the recommended ones. Your AI service stays connected.")} ${t("Study documents go back to the course's language.")}`,
     practice: `${t("A new quiz starts with 10 questions, and up to 20 new flashcards a day.")} ${t("Missed questions join your flashcards.")}`,
-    notifications: t("New lectures, announcements and reminders: on. New files: off. Checks every 30 minutes. Reminders 2 days before a quiz or exam, and 1 day and 3 hours before a deadline. Running in the background stays as it is."),
-    appearance: t("Theme: as Windows. Reading text: Normal. The language stays as it is."),
+    notifications: t("New lectures, announcements and reminders: on. New files: off. Reminders 2 days before a quiz or exam, and 1 day and 3 hours before a deadline."),
+    appearance: window.LS_MAC || window.LS_LINUX ? t("Theme: as the system. Reading text: Normal. The language stays as it is.") : t("Theme: as Windows. Reading text: Normal. The language stays as it is."),
   });
 
   // ---- Practice
@@ -61,7 +62,7 @@
     if (!["chatgpt", "claude", "codex"].includes(p)) return "";
     const v = (S.settings || {}).doc_language || "course";
     const opts = [["course", t("The course's language")], ["en", t("English")], ["tr", t("Turkish")]];
-    return row(t("Language of study documents"), t("Notes, quizzes, cards, study packs and the other documents the AI writes. Exam terms stay in the course's language either way."),
+    return row(t("Language of study documents"), t("Exam terms stay in the course's language."),
       `<div class="seg">${opts.map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-act="set" data-key="doc_language" data-val="${k}" aria-pressed="${v === k}">${esc(l)}</button>`).join("")}</div>`, "set-doclang");
   };
   // each document dialog's quiet line: the language its estimate says the AI will write in ("" before the estimate)
@@ -75,15 +76,14 @@
       : t("Written in {language}", { language: lang });
     return `<div class="dim sm doclang-line">${I("globe", "xs")} ${esc(say)} · <button type="button" class="link" data-act="doclang-settings">${t("change in Settings")}</button></div>`;
   };
-  St.practiceCard = () => {
+  St.practiceRows = () => {
     const s = S.settings || {}, q = +s.quiz_questions || 10, per = +s.cards_per_day || 20;
     const days = PER_DAY.includes(per) ? PER_DAY : [...PER_DAY, per].sort((a, b) => a - b);
-    return `<div class="card set-card" id="set-practice"><h3>${t("Practice")}${St.resetBtn("practice")}</h3>
-      ${row(t("Questions in a new quiz"), t("A practice quiz starts with this many. You can pick another number for each quiz."),
+    return `<div id="set-practice">${row(t("Questions in a new quiz"), "",
         `<div class="seg">${QUIZ_SIZES.map((n) => `<button class="${q === n ? "on" : ""}" data-act="set" data-key="quiz_questions" data-val="${n}">${n}</button>`).join("")}</div>`)}
-      ${row(t("New flashcards a day"), t("For each course. Cards you have started come back when they are due, whatever this is."),
+      ${row(t("New flashcards a day"), t("For each course."),
         `<select class="input" style="width:110px" data-act="set-sel" data-key="cards_per_day" aria-label="${esc(t("New flashcards a day"))}">${days.map((n) => `<option value="${n}" ${per === n ? "selected" : ""}>${n}</option>`).join("")}</select>`)}
-      ${row(t("Add missed questions to my cards"), t("A question you miss in a quiz comes back as a flashcard the next day, then a few days later."),
+      ${row(t("Add missed questions to my cards"), "",
         `<input type="checkbox" class="switch" data-act="set-bool" data-key="mistake_cards" ${s.mistake_cards === false ? "" : "checked"} aria-label="${esc(t("Add missed questions to my cards"))}">`)}</div>`;
   };
 
@@ -92,7 +92,7 @@
   St.checkEveryRow = () => {
     const app = (S.boot || {}).app || {}, v = +app.sync_minutes || 30;
     const opts = EVERY.includes(v) ? EVERY : [...EVERY, v].sort((a, b) => a - b);
-    return row(t("Check IEULearn every"), t("How often the background checks look for new lectures, files and announcements."),
+    return row(t("Check IEULearn every"), "",
       `<select class="input" style="width:130px" data-act="app-sel" data-key="sync_minutes" ${app.tray ? "" : "disabled"} aria-label="${esc(t("Check IEULearn every"))}">${opts.map((n) =>
         `<option value="${n}" ${v === n ? "selected" : ""}>${n < 60 ? esc(t("{m} min", { m: n })) : esc(t.n(n / 60, "{n} hour", "{n} hours"))}</option>`).join("")}</select>`);
   };
@@ -102,7 +102,7 @@
     const r = S.scrReading;
     if (!r) return `<div id="set-scr-reading" hidden></div>`;
     return `<div class="set-row" id="set-scr-reading"><div class="txt"><div class="t">${t("Reading the screens of earlier lectures")}</div>
-      <div class="d">${t("So search, chats and quizzes can use the words on their slides and board. It runs in the background, a little at a time, and waits while a lecture is transcribed.")}</div></div>
+      <div class="d">${t("So search, chats and quizzes can read the slides and the board.")}</div></div>
       <span class="dim sm">${St.SPIN()} ${esc(t("Lectures read: {done} of {n}", { done: t.num(r.done), n: t.num(r.total) }))}</span></div>`;
   };
   St.onEvents.screens_reading = (e) => {
@@ -115,19 +115,43 @@
     if (!r) return "";
     const off = app.notify_reminders === false;
     const sel = (key, opts, label) => `<select class="input sm" data-act="set-rem" data-key="${key}" ${off ? "disabled" : ""} aria-label="${esc(label)}">${opts.map(([v, l]) => `<option value="${v}" ${+r[key] === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    return `<div class="set-sub">${row(t("Quizzes and exams"), t("Announced ones, and the exam weeks of the syllabus."),
+    return `<div class="set-sub">${row(t("Quizzes and exams"), "",
       `<div class="set-ctl">${sel("exams", [[0, t("Off")], [1, t("The evening before")], [2, t("2 days before")], [3, t("3 days before")], [7, t("A week before")]], t("Quizzes and exams"))}</div>`)}
-      ${row(t("Assignments and your entries"), t("A first reminder some days before, and a second one hours before."),
+      ${row(t("Assignments and your entries"), t("Days before, then hours before."),
         `<div class="set-ctl">${sel("due_days", [[0, t("Off")], [1, t("1 day before")], [2, t("2 days before")], [3, t("3 days before")]], t("First reminder"))}${sel("due_hours", [[0, t("Off")], [1, t("1 hour before")], [3, t("3 hours before")], [6, t("6 hours before")]], t("Second reminder"))}</div>`)}</div>`;
   };
 
+  // ---- the page: its sections on the left, one shown at a time, the rarer rows of each under Advanced. A section is
+  // { id, icon, label, main, adv, reset } (app.js: settingsSections); which one is open, and whose Advanced, is kept
+  // while the app runs
+  const SET = S.set5 = { sec: "", adv: new Set() };
+  St.settingsFrame = (sections) => {
+    const cur = sections.find((x) => x.id === SET.sec) || sections[0];
+    if (!cur) return "";
+    const open = SET.adv.has(cur.id);
+    const nav = sections.map((x) => `<button class="${x === cur ? "on" : ""}" data-act="set-sec" data-id="${x.id}" ${x === cur ? 'aria-current="page"' : ""}>${I(x.icon, "sm")}<span>${esc(x.label)}</span></button>`).join("");
+    const adv = cur.adv ? `<div class="set-adv"><button class="set-adv-btn" data-act="set-adv" data-id="${cur.id}" aria-expanded="${open}">${I(open ? "chevron-down" : "chevron-right", "sm")} ${t("Advanced")}</button>
+      ${open ? `<div class="set-adv-body">${cur.adv}</div>` : ""}</div>` : "";
+    return `<div class="view-inner"><div class="set5"><nav class="set5-nav" aria-label="${esc(t("Settings"))}">${nav}</nav>
+      <div><section class="card set-card set-sec" id="${cur.id}"><h2>${esc(cur.label)}<span class="spacer"></span>${cur.reset || ""}</h2>${cur.main}${adv}</section></div></div></div>`;
+  };
+  // Settings, at the section that holds ``id`` (a row or block: "set-ai", "set-doclang", "set-services" ...), its
+  // Advanced opened if the row is there, scrolled to it
+  St.settingsGo = (id, openAdv) => {
+    const secs = St.settingsSections ? St.settingsSections() : [];
+    const has = (html) => (html || "").includes(`id="${id}"`);
+    const sec = secs.find((x) => x.id === id || has(x.main) || has(x.adv));
+    if (sec) { SET.sec = sec.id; if (openAdv || (sec.id !== id && !has(sec.main))) SET.adv.add(sec.id); }
+    if (S.view.name === "settings") St.renderView(); else St.go({ name: "settings" });
+    const el = document.getElementById(id);
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: sec && sec.id === id ? "start" : "center" });
+  };
+
   Object.assign(A, {
+    "set-sec": (el) => { SET.sec = el.dataset.id; St.renderView(); const v = document.getElementById("view"); if (v && v.scrollTo) v.scrollTo({ top: 0 }); },
+    "set-adv": (el) => { const id = el.dataset.id; if (SET.adv.has(id)) SET.adv.delete(id); else SET.adv.add(id); St.renderView(); },
     // from a document dialog's line: Settings → AI, at the row (the dialog closes; nothing has started)
-    "doclang-settings": () => {
-      St.closeModal();
-      St.go({ name: "settings" });
-      setTimeout(() => { const r = document.getElementById("set-doclang") || document.getElementById("set-ai"); if (r) r.scrollIntoView({ block: "center" }); }, 60);
-    },
+    "doclang-settings": () => { St.closeModal(); St.settingsGo(St.docLangRow() ? "set-doclang" : "set-ai"); },
     "set-reset": async (el) => {
       const g = el.dataset.group;
       if (!(await St.ask({ title: t("Back to the defaults for {group}?", { group: NAME()[g] || g }), text: WHAT()[g] || "", ok: t("Back to the defaults") }))) return;
@@ -157,11 +181,12 @@
 
   // ---- the browser preview (mock)
   St.mocks.settings_defaults = () => ({ ok: true, reminders: { exams: 2, due_days: 1, due_hours: 3 }, defaults: {
-    transcription: { settings: { device: "auto", capture_slides: true, ask_before_closing: true, min_duration_s: 60 } },
+    general: { settings: { ask_before_closing: true }, app: { sync_minutes: 30 } },
+    transcription: { settings: { device: "auto", capture_slides: true, min_duration_s: 60 } },
     files: { settings: { write_srt: true, keep_audio: false } },
     ai: { settings: { ai_model: "sonnet", plan_model: "", verify_model: "haiku", ai_model_light: "haiku", ai_effort: {}, doc_language: "course" } },
     practice: { settings: { quiz_questions: 10, cards_per_day: 20, mistake_cards: true } },
-    notifications: { app: { notify_recordings: true, notify_announcements: true, notify_materials: false, notify_reminders: true, sync_minutes: 30 },
+    notifications: { app: { notify_recordings: true, notify_announcements: true, notify_materials: false, notify_reminders: true },
       reminders: { exams: 2, due_days: 1, due_hours: 3 } },
     appearance: { settings: { theme: "system", text_size: 100 } } } });
   St.mocks.settings_reset = (g) => {

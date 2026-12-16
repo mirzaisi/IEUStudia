@@ -1,0 +1,85 @@
+/* IEUStudia 5.0: dialogs, questions, menus and toasts in preview d's finish (its .dialog, .menu-item, #toast, .warn),
+   and the few parts the shortened dialogs add: the line that says what a dialog assumed (.rd-scope) with its Change,
+   the main number (.rd-sum), a quiet line under it (.rd-quiet) and the Options fold (.rd-more). */
+
+/* ---- the dialog box */
+.modal { border-radius: 24px; padding: 20px 24px 22px; }
+.modal h2 { font: 600 23px/30px var(--font-display, var(--display)); margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+.modal h2 > .i { width: 22px; height: 22px; flex: none; color: var(--text-2); }
+.modal .lead { font-size: 14.5px; line-height: 21px; }
+/* a note with its icon in a dialog (Add another account's password line): as the sign-in card's (entry.css .si-notes) */
+.modal .note { display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); font-size: 13px; line-height: 19px; }
+.modal .note > .i { flex: none; margin-top: 2px; color: var(--text-3); }
+.modal .actions { gap: 10px; }
+.modal .actions .btn { height: 40px; padding: 0 16px; }
+.modal > .actions, .modal > form > .actions, .modal > #cu-body > .actions { border-radius: 0 0 24px 24px; }
+.modal.ask { border-radius: 22px; }
+.modal.ask h2 { font-size: 20px; line-height: 26px; }
+
+/* notes inside a dialog: a filled area, colour only on the icon (urgent ones keep the soft orange of .warn) */
+.modal .callout.info, .modal .sync-note.calm { background: var(--soft); box-shadow: none; }
+.modal .callout.info > .i { color: var(--text-2); }
+.modal .callout.warning, .modal .sync-note:not(.calm) { background: var(--orange-soft, var(--amber-soft)); box-shadow: none; }
+.modal .callout.warning > .i, .modal .sync-note:not(.calm) > .i { color: var(--orange-text, var(--warning)); }
+.modal .callout, .modal .sync-note { border-radius: 12px; }
+
+/* ---- what the dialog assumed, in one line, with Change */
+.rd-scope { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; margin: 4px 0 10px; border-radius: var(--r-tile, 13px);
+  background: var(--soft); font-weight: 600; }
+.rd-scope .code { font-weight: 700; }
+.rd-scope .link { margin-left: auto; font-weight: 600; }
+.rd-sum { font-size: 16px; line-height: 23px; margin: 12px 0 4px; }
+.rd-quiet { color: var(--text-2); font-size: 13px; line-height: 19px; margin: 0 0 10px; }
+.rd-secs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+/* the fold for what few need: closed, it is one quiet line */
+.rd-more { margin-top: 12px; }
+.rd-more > summary { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; list-style: none; color: var(--text-2); font-weight: 600;
+  font-size: 13px; padding: 6px 10px; margin-left: -10px; border-radius: 9px; }
+.rd-more > summary::-webkit-details-marker { display: none; }
+.rd-more > summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg) translateY(-2px); margin-left: 2px; }
+.rd-more[open] > summary::after { transform: rotate(-135deg) translate(-1px, -1px); }
+.rd-more > summary:hover { background: var(--soft-2); color: var(--text); }
+.rd-more > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.rd-more > :not(summary) { margin: 8px 0 0; }
+.rd-more p { color: var(--text-2); font-size: 13px; line-height: 19px; }
+.rd-more .mini-toggle { display: flex; margin-left: 0; color: var(--text); }
+
+/* the same line as a fold: the whole line opens what it assumed (the course export's course, quiz and weeks) */
+.rd-pick { margin: 4px 0 10px; }
+.rd-pick > summary { display: flex; gap: 8px; align-items: center; cursor: pointer; list-style: none; padding: 10px 14px; border-radius: var(--r-tile, 13px);
+  background: var(--soft); font-weight: 600; }
+.rd-pick > summary::-webkit-details-marker { display: none; }
+.rd-pick > summary .grow { flex: 1; min-width: 0; }
+.rd-pick > summary .link { color: var(--text); text-decoration: underline; }
+.rd-pick > summary:hover { background: var(--soft-2); }
+.rd-pick > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.rd-pick[open] > summary .link { visibility: hidden; }
+.rd-pick > .field { margin-top: 12px; }
+/* a part of a finished dialog that few need, as a fold under its own heading (the export's practice prompts) */
+.rd-fold > summary { cursor: pointer; list-style: none; }
+.rd-fold > summary::-webkit-details-marker { display: none; }
+.rd-fold > summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); margin-left: 8px; display: inline-block; }
+.rd-fold[open] > summary::after { transform: rotate(-135deg); }
+
+/* ---- menus (preview .menu-item) */
+.menu { border-radius: 16px; padding: 6px; }
+.menu button { border-radius: 10px; padding: 9px 12px; font-size: 14px; }
+.menu button:hover { background: var(--soft); }
+.menu button .d { color: var(--text-2); }
+
+/* ---- toasts (preview #toast): a dark pill, colour only on the icon */
+.toast { background: var(--strong); color: var(--on-strong); border-radius: 14px; padding: 12px 16px; font-weight: 500; align-items: center; }
+.toast .i { margin-top: 0; }
+.toast.info .i, .toast.warning .i { color: var(--on-strong); opacity: .8; }
+.toast.success .i { color: #4ade80; } .toast.error .i { color: #ff8a80; }
+.toast.warning .i { color: #ff9a4d; opacity: 1; }
+/* the dark theme's toast is light: the darker greens, reds and oranges of the light theme */
+[data-theme="dark"] .toast.success .i { color: #0b6e43; } [data-theme="dark"] .toast.error .i { color: #c7362a; }
+[data-theme="dark"] .toast.warning .i { color: #ad4305; }
+.toast > .btn { background: var(--on-strong); color: var(--strong); box-shadow: none; }
+/* a dialog open: the toasts go to the top, in the middle, over the dialog's own top margin, never over its buttons
+   (they lay on a quiz's "I got it" at the bottom right) */
+body:has(#overlay .backdrop) .toasts { top: 10px; bottom: auto; right: auto; left: 50%;
+  transform: translateX(-50%); align-items: center; }
+body:has(#overlay .backdrop) .toast { max-width: min(520px, calc(100vw - 40px)); }

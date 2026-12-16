@@ -27,6 +27,8 @@ class AppConfig:
     notify_reminders: bool = True      # before quizzes, exams, deadlines and own entries (when: agenda.reminder_prefs)
     sync_minutes: int = 30             # how often the helper checks
     check_updates: bool = True         # look for a new version of IEUStudia on GitHub about once a day
+    usage_counts: bool = True          # "Count me in, anonymously" (usage.py; active.txt too)
+    usage_notice: str = ""             # how the counts were said: "setup" (5.0's notice) | "told" (the note after an update)
     pending_downloads: list = dc.field(default_factory=list)   # what the setup still has to download (component ids)
     language: str = ""                 # "" (as Windows: Turkish Windows → Turkish) | en | tr (i18n.resolve)
     version: int = 0                   # 1: "codex" is only the Codex CLI (see migrate)
@@ -64,6 +66,8 @@ def _from_dict(raw: dict[str, Any]) -> AppConfig:
         c.ai_provider = ""
     if c.language not in ("", "en", "tr"):
         c.language = ""
+    if c.usage_notice not in ("", "setup", "told"):
+        c.usage_notice = ""
     if not isinstance(c.pending_downloads, list):
         c.pending_downloads = []
     c.pending_downloads = [str(x) for x in c.pending_downloads if isinstance(x, str)]
@@ -75,7 +79,8 @@ def load() -> AppConfig:
     p = _path()
     with _lock:
         try:
-            raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+            # (utf-8-sig: a file saved by hand with a BOM, by Notepad or PowerShell, once reset every setting)
+            raw = json.loads(p.read_text(encoding="utf-8-sig")) if p.exists() else {}
         except (OSError, ValueError):
             raw = {}
     return _from_dict(raw if isinstance(raw, dict) else {})

@@ -1,0 +1,206 @@
+/* Home (home.js), as the approved preview has it: the next exam on its course's cover with its parts and Get ready,
+   Carry on beside it, Coming up as date tiles, New this week, the course cards. Wide windows (1500 px and more) put
+   New this week in a column on the right. Tokens and .tone colours are styles.css's. */
+
+.home5 { max-width: 1240px; }
+.h5-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap-l); align-items: start; }
+.home5 .h-block { margin: 0; min-width: 0; }
+.home5 .h-head { margin: 0 2px 10px; min-height: 32px; }
+.home5 .h-head h2 { font: 600 18px/24px var(--font-display); margin: 0; }
+.h5-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.h5-text small { font-size: 13px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h5-text small.hot { color: var(--orange-text); font-weight: 600; }
+.h5-text b { font-weight: 600; line-height: 20px; margin: 1px 0 2px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.h5-dots > span + span::before { content: "·"; margin: 0 .4em; }
+/* cards you can press lift a little */
+.h5-coming, .h5-carry, .h-course { transition: box-shadow .14s, transform .14s, background .14s; }
+.h5-coming:hover, .h5-carry:hover, .h-course:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0, 0, 0, .06), 0 18px 34px -16px rgba(0, 0, 0, .34); }
+:root[data-theme="dark"] .h5-coming:hover, :root[data-theme="dark"] .h5-carry:hover, :root[data-theme="dark"] .h-course:hover { background: var(--soft); }
+
+/* ---------- the top: the next exam, and Carry on beside it */
+.h5-top { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: var(--gap-l) 20px; }
+.h5-top.solo { grid-template-columns: minmax(0, 1fr); }
+.h5-carry-list { display: grid; grid-template-rows: auto 1fr; }
+.h5-carries { display: grid; gap: 12px; align-content: start; }
+.h5-top.solo .h5-carries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.h5-hero { overflow: hidden; display: grid; grid-template-rows: 1fr auto; padding: 0; min-width: 0; }
+.h5-hero .cover { min-height: 232px; }
+.h5-hero .cover-text { padding: 22px 26px 24px; }
+.h5-hero .cover h2 { font: 700 44px/50px var(--font-display); margin: 12px 0 8px; color: #fff; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.h5-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-weight: 500; color: #fff; }
+.h5-facts span { display: inline-flex; gap: 7px; align-items: center; white-space: nowrap; }
+.h5-count { position: absolute; right: 22px; top: 22px; display: grid; place-content: center; text-align: center; min-width: 104px; height: 104px;
+  padding: 0 16px; border-radius: 22px; background: #fff; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .55); }
+.h5-count b { font: 700 46px/50px var(--font-display); color: #b54005; }
+.h5-count small { color: #0a0a0a; font-weight: 600; font-size: 13px; line-height: 16px; }
+.h5-count.word { height: auto; min-height: 64px; padding: 10px 18px; border-radius: 18px; }
+.h5-count.word b { font-size: 22px; line-height: 28px; }
+.h5-parts { display: flex; align-items: center; gap: 26px; padding: 18px 22px 20px 26px; }
+.h5-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; flex: 1; min-width: 0; }
+/* (the name keeps its room first: the value gives way, ellipsized, and says all of it in the meter's title; its unit,
+   "weeks", only where the meter is wide enough) */
+.h5-meter { display: grid; grid-template-columns: 15px minmax(min(5.5em, 50%), max-content) minmax(0, 1fr); gap: 6px 7px; align-items: center; font-size: 13px; line-height: 18px; min-width: 0;
+  container-type: inline-size; }
+.h5-meter > b > .u { font: inherit; font-weight: 500; color: var(--text-2); }
+@container (max-width: 230px) { .h5-meter > b > .u { display: none; } }
+.h5-meter > .i { color: var(--text-2); }
+.h5-meter > span:not(.bar) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h5-meter > b { white-space: nowrap; font-weight: 600; overflow: hidden; text-overflow: ellipsis; text-align: right; min-width: 0; }
+.h5-meter .bar { grid-column: 1 / -1; height: 7px; border-radius: 4px; }
+.h5-meters.wait .bar { opacity: .6; }
+.h5-step { display: grid; gap: 8px; flex: none; max-width: 240px; }
+.h5-step small { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text); }
+.h5-go { height: 44px; padding: 0 20px; font-size: 15px; gap: 9px; }
+/* a narrow cover (beside Carry on and the week's column, or a small window): the parts take the whole width, the next
+   step and its button under them, so no part's name is cut ("Vide…") */
+.h5-hero { container-type: inline-size; }
+@container (max-width: 680px) {
+  .h5-parts { flex-direction: column; align-items: stretch; gap: 16px; padding-top: 16px; padding-bottom: 18px; }
+  .h5-step { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; max-width: none; }
+  .h5-step small { flex: 1 1 140px; min-width: 0; }
+  .h5-go { margin-left: auto; }
+}
+
+.h5-carry { position: relative; padding: 0; min-width: 0; }
+.h5-carry-btn { display: flex; gap: 14px; align-items: center; width: 100%; min-width: 0; padding: 9px 14px 9px 9px; border: 0; background: none;
+  color: inherit; text-align: left; border-radius: inherit; cursor: pointer; }
+.h5-carry .kind-pic, .h5-thumb { width: 122px; height: 78px; border-radius: var(--r-tile); flex: none; }
+.h5-carry-btn:hover .kind-pic .art { transform: translateY(-3px); }
+.h5-thumb { position: relative; display: block; overflow: hidden; background: var(--pic-1); }
+.h5-thumb .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.h5-play { position: absolute; left: 8px; bottom: 8px; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #0a0a0a;
+  display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transition: transform .14s; }
+.h5-carry-btn:hover .h5-play { transform: scale(1.1); }
+.h5-x { position: absolute; right: 6px; top: 6px; z-index: 1; }
+/* a narrow Carry on: smaller pictures, so its words keep their room */
+.h5-carry { container-type: inline-size; }
+@container (max-width: 330px) {
+  .h5-carry-btn { gap: 12px; }
+  .h5-carry .kind-pic, .h5-thumb { width: 84px; height: 68px; }
+  .h5-play { left: 6px; bottom: 6px; width: 28px; height: 28px; }
+}
+/* its top line ("Study guide, short · EEE 215") wraps between its parts when the card is narrow, rather than being cut;
+   the "·" that would start the second line is outside the line's edge, hidden */
+.h5-carry .h5-text > small:first-child { white-space: normal; }
+.h5-carry .h5-dots { display: flex; flex-wrap: wrap; margin-left: -1.2em; }
+.h5-carry .h5-dots > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h5-carry .h5-dots > span::before { content: "·"; display: inline-block; width: 1.2em; margin: 0; text-align: center; }
+
+/* ---------- Coming up: date tiles */
+.h5-comings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
+.h5-coming { display: flex; gap: 14px; align-items: center; padding: 11px 14px 11px 11px; border: 0; color: inherit; text-align: left; min-width: 0; font: inherit; }
+button.h5-coming { cursor: pointer; }
+.h5-coming .h5-text b { font-size: 15.5px; }
+.h5-date { display: grid; place-content: center; justify-items: center; text-align: center; width: 58px; height: 70px; border-radius: 15px;
+  background: var(--tone-mid); color: var(--tone-text); flex: none; }
+.h5-date small { font-size: 12px; line-height: 15px; font-weight: 500; color: inherit; }
+.h5-date b { font: 600 23px/25px var(--font-display); }
+
+/* ---------- New this week */
+.home5 .h-week .h-rows { padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; overflow: hidden; }
+.home5 .h-row { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 13px; min-height: 56px; min-width: 0; }
+.home5 .h-row + .h-row { border-top: 0; }
+.home5 .h-row:hover { background: var(--soft); }
+.home5 .h-row .h-ico { width: 42px; height: 42px; border-radius: 12px; background: var(--tone-mid); color: var(--tone-text); display: grid; place-items: center; flex: none; }
+.home5 .h-row .h-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.home5 .h-row .h-text b { font-weight: 600; line-height: 19px; white-space: normal; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home5 .h-row .h-text small { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home5 .h-row .h-code { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--r-s); background: var(--tone-mid);
+  color: var(--tone-text); font-size: 13px; font-weight: 600; white-space: nowrap; flex: none; }
+.home5 .h-row .h-acts { display: flex; gap: 6px; flex: none; }
+.home5 .h-none { padding: 14px var(--pad); color: var(--text-2); }
+.home5 .h-sum { padding: 12px var(--pad); margin-bottom: 10px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+.home5 .h-more { display: flex; gap: 18px; justify-content: flex-end; flex-wrap: wrap; padding: 8px 4px 0; font-size: 13px; }
+
+/* ---------- the week's classes: day tabs, then the day's slots (beside the page from 1500 px; a window below that) */
+.h5-side { display: grid; gap: var(--gap-l); min-width: 0; }
+.h5-days { display: none; }
+.h5-day-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.h5-day { display: grid; justify-items: center; gap: 1px; padding: 8px 0 7px; border: 0; border-radius: 13px; background: var(--soft); color: var(--text); font: inherit; cursor: pointer; }
+.h5-day small { font-size: 12px; line-height: 15px; color: var(--text-2); }
+.h5-day b { font: 600 18px/22px var(--font-display); }
+.h5-day:hover { background: var(--soft-2); }
+.h5-day.on { background: var(--strong); color: var(--on-strong); }
+.h5-day.on small { color: inherit; }
+.h5-day.past:not(.on) { background: none; }
+.h5-day.past:not(.on) b { color: var(--text-2); }
+.h5-day-dots { display: flex; gap: 3px; min-height: 6px; margin-top: 3px; }
+.h5-day-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--tone-bar); }
+.h5-day.on .h5-day-dots i { background: var(--on-strong); }
+.h5-slots { display: grid; gap: 8px; }
+.h5-slot { display: flex; align-items: center; gap: 14px; width: 100%; min-width: 0; padding: 10px 14px; border: 0; border-radius: 14px; background: var(--tone-soft);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.h5-slot:hover { background: var(--tone-mid); }
+.h5-slot.event { box-shadow: inset 3px 0 0 var(--tone-bar); }
+.h5-slot-t { display: grid; flex: none; min-width: 44px; }
+.h5-slot-t b { font-weight: 600; font-size: 14px; line-height: 18px; color: var(--tone-text); }
+.h5-slot-t small { font-size: 12.5px; line-height: 16px; color: var(--text-2); }
+.h5-slot .h5-text b { margin: 0; -webkit-line-clamp: 1; }
+.h5-free { display: grid; place-items: center; min-height: 54px; border-radius: 14px; border: 1px dashed var(--line-2); color: var(--text-2); font-size: 13.5px; }
+.h5-days-dlg { width: 100%; }
+.h5-days-dlg .h5-day-tabs { margin-top: 4px; }
+
+/* ---------- Courses */
+.home5 .h-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.home5 .h-course { display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; cursor: pointer; border: 0; color: inherit; min-width: 0; font: inherit; }
+.home5 .h-cover { position: relative; display: block; height: 138px; background: var(--pic-1); background-size: cover; background-position: center; overflow: hidden; flex: none; }
+.home5 .h-cover .art { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .4s; }
+.home5 .h-course:hover .h-cover .art { transform: scale(1.04); }
+.home5 .h-cover .h-code { position: absolute; left: 14px; top: 14px; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--r-s);
+  background: #fff; color: oklch(.38 .11 var(--h)); font-size: 13px; font-weight: 600; text-shadow: none; }
+.home5 .h-cover .h-new { position: absolute; right: 14px; top: 14px; height: 26px; padding: 0 10px; border-radius: var(--r-s); background: var(--orange-soft);
+  color: var(--orange-text); font-size: 13px; line-height: 26px; font-weight: 600; }
+.home5 .h-body { display: flex; flex-direction: column; flex: 1; gap: 0; padding: 15px 18px 16px; min-width: 0; }
+.home5 .h-body:has(.h-next) { padding-bottom: 0; }
+.home5 .h-body .h-name { font: 600 16px/23px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home5 .h-body > small { font-size: 13px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home5 .h-topic { display: block; margin-top: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home5 .h-topic small { display: block; font-weight: 400; font-size: 13px; color: var(--text-2); }
+.home5 .h-count { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; margin-top: auto; padding-top: 14px; font-size: 13px; line-height: 18px; }
+.home5 .h-count small { color: var(--text-2); font-size: 13px; }
+.home5 .h-count b { font-weight: 600; }
+.home5 .h-count .bar { grid-column: 1 / -1; height: 7px; border-radius: 4px; }
+.home5 .h-next { display: flex; gap: 8px; align-items: center; margin: 15px -18px 0; padding: 11px 18px; background: var(--tone-soft); color: var(--tone-text); }
+/* the exam footer sits on the card's bottom edge, also on a card with fewer rows than its neighbours */
+.home5 .h-body > .h-next { margin-top: auto; }
+.home5 .h-body > :has(+ .h-next) { margin-bottom: 15px; }
+.home5 .h-next b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- the top bar says hello on Home */
+.topbar .crumbs .h5-hello { font: 600 22px/28px var(--font-display); color: var(--text); letter-spacing: -.01em; }
+/* a narrow bar (a small window, a long name, or the Turkish buttons): the date goes, whole, when it doesn't fit beside
+   the greeting, rather than being cut ("Tuesday, 15 Decem…"): it wraps to a second line the bar's one-line height hides */
+.topbar .crumbs:has(> .h5-hello) { flex-wrap: wrap; align-content: flex-start; height: 28px; row-gap: 0; }
+.topbar .crumbs .h5-hello + .dim { flex: none; line-height: 28px; }
+
+/* ---------- sizes */
+@media (min-width: 1180px) and (max-width: 1499px) {
+  .home5 .h-week .h-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
+}
+@media (min-width: 1500px) {
+  .home5 { max-width: 1680px; }
+  .h5-grid { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto auto 1fr; column-gap: 24px; }
+  .h5-grid > * { grid-column: 1; }
+  .h5-grid > .h5-side { grid-column: 2; grid-row: 1 / span 4; align-content: start; gap: 18px; }
+  /* (it follows the page down past the courses, so the column is never an empty strip: home.js sets --side-top for
+     one taller than the window) */
+  .h5-grid > .h5-side { position: sticky; top: var(--side-top, 0px); align-self: start; }
+  .h5-side > .h-week, .h5-side > .h5-days { padding: 14px 16px 12px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+  .h5-side > .h5-days { display: block; padding-bottom: 16px; }
+  .h5-days-btn { display: none; }
+  .h5-side > * .h-head { margin-bottom: 8px; }
+  .h5-side > * .h-head h2 { font-size: 16px; }
+  .home5 .h5-side > .h-week .h-rows { padding: 0; margin: 0 -8px; background: none; box-shadow: none; border-radius: 0; }
+  .h5-side > .h-week .h-sum { box-shadow: none; background: var(--soft); }
+  .h5-side > .h-week .h-more { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
+}
+@media (max-width: 1100px) {
+  .h5-top { grid-template-columns: minmax(0, 1fr); }
+  .h5-carries, .h5-top.solo .h5-carries, .home5 .h-grid, .h5-comings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .h5-parts { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .h5-coming:hover, .h5-carry:hover, .h-course:hover { transform: none; }
+  .home5 .h-course:hover .h-cover .art, .h5-carry-btn:hover .kind-pic .art, .h5-carry-btn:hover .h5-play { transform: none; }
+}

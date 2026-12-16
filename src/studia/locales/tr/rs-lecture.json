@@ -1,0 +1,20 @@
+{
+  "_unit": "5.0, the lecture and practice track: the lecture page, the player, Teach me this, a quiz run, flashcards, the mistakes review",
+  "Not in your course material: taught from general knowledge.": "Ders materyalinde yok: genel bilgiyle anlatılır.",
+  "A new chat teaches it step by step, using little of {plan}.": "Yeni bir sohbet bunu adım adım öğretir, {plan} çok az kullanılır.",
+  "Nothing is sent until you press Teach me.": "Öğret'e basana kadar hiçbir şey gönderilmez.",
+  "{n} left out": "{n} dışarıda kaldı",
+  "A few minutes a day keeps it fresh.": "Günde birkaç dakika hepsini taze tutar.",
+  "Quiz me on it": "Bununla ilgili quiz çöz",
+  "One short request, usually under a minute.": "Tek kısa istek, genelde bir dakikadan az.",
+  "No quizzes yet.": "Henüz quiz yok.",
+  "No quizzes yet. Without AI here, use ChatGPT or Claude on the web.": "Henüz quiz yok. Burada yapay zeka yoksa web'deki ChatGPT ya da Claude'u kullan.",
+  "From the flashcards of {lectures} and from files ({files} cards).": "{lectures} için yazılan bilgi kartlarından ve dosyalardan ({files} kart).",
+  "From the flashcards of {lectures}.": "{lectures} için yazılan bilgi kartlarından.",
+  "Made from files you picked.": "Seçtiğin dosyalardan yapıldı.",
+  "Questions you missed in your quizzes.": "Quizlerde kaçırdığın sorular.",
+  "No flashcards yet.": "Henüz bilgi kartı yok.",
+  "{code}: {n} card, with its source, tagged by course and week.": "{code}: {n} kart, kaynağıyla birlikte, ders ve hafta etiketli.",
+  "Exporting again updates the deck, with no doubles.": "Yeniden aktarınca deste güncellenir, kartlar iki kez eklenmez.",
+  "No Anki yet? It is free at apps.ankiweb.net.": "Anki yok mu? apps.ankiweb.net adresinde ücretsiz."
+}

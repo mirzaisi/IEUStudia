@@ -167,6 +167,9 @@ def test_a_class_list_is_kept_away_from_every_ai_tool(course, tmp_path):
     f = plans.gather(lib, s, "c", Scope(kind="prep", weeks=[7]))
     assert number not in f["pack"] and [x["id"] for x in f["materials_students"]] == ["g7"]
     col = chatslides.collect(lib, "c", [], {"mode": "all"}, can_images=False)
+    # (r5-chat, 15 Dec: by its name it is never one of the whole course's files; picked by hand, it is left out, said)
+    assert "g7" not in [x["file"]["id"] for x in col["files"]] and col["students"] == [] and col["missing"] == 0
+    col = chatslides.collect(lib, "c", [], {"mode": "pick", "files": ["w7", "g7"]}, can_images=False)
     assert "g7" not in [x["file"]["id"] for x in col["files"]] and col["students"][0]["id"] == "g7"
     assert chatslides.assemble(col, local=False)["summary"]["students"][0]["id"] == "g7"
     assert all(src.get("resource_id") != "g7" for src in knowledge.retrieve(lib, "c", number)[1])
@@ -180,7 +183,11 @@ def test_a_class_list_is_kept_away_from_every_ai_tool(course, tmp_path):
     f = studypack.gather(lib, s, "c", Scope(kind="quiz", weeks=[7]))
     assert [x["id"] for x in f["files"]] == ["w7", "g7"] and f["materials_students"] == []
     assert any(src.get("resource_id") == "g7" for src in knowledge.retrieve(lib, "c", number)[1])
-    assert chatslides.collect(lib, "c", [], {"mode": "all"}, can_images=False)["students"] == []
+    # (r5-chat review, 15 Dec: named as grades, a chat still never takes it by itself; picked by hand, it goes now)
+    col = chatslides.collect(lib, "c", [], {"mode": "all"}, can_images=False)
+    assert col["students"] == [] and "g7" not in [x["file"]["id"] for x in col["files"]]
+    col = chatslides.collect(lib, "c", [], {"mode": "pick", "files": ["w7", "g7"]}, can_images=False)
+    assert col["students"] == [] and "g7" in [x["file"]["id"] for x in col["files"]]
     # a chat's upload that lists students: not sent until the student says so
     src = tmp_path / "grades.txt"
     src.write_text(STUDENTS, encoding="utf-8")
@@ -204,11 +211,12 @@ def test_the_grade_list_check_is_kept_per_download(course, monkeypatch):
     assert not materials.lists_students(lib, "missing-file")
 
 
-def test_a_file_whose_text_could_not_be_read_is_checked_from_the_file_itself(course, tmp_path):
+def test_a_file_whose_text_could_not_be_read_is_checked_from_the_file_itself(course, tmp_path, monkeypatch):
     """Its text not read when it came (a lock right after the download): the check said "no class list" without
     reading it, while a chat reads the file itself, classmates' numbers and all."""
     from studia import chatslides, materials
 
+    monkeypatch.setattr(materials, "private_name", lambda *names: False)     # (by what it holds, not by its name)
     lib = course._s.lib
     p = tmp_path / "Lab Grades.txt"
     p.write_bytes(STUDENTS.encode("utf-8"))

@@ -221,6 +221,12 @@ class Engine:
         return self._wm is not None
 
     @property
+    def whisper(self) -> Any:
+        """The loaded faster-whisper model (None before ensure_model): the chat's mic turns a short clip into text with
+        it (dictate.py), between a lecture's own batches when one is being transcribed."""
+        return self._wm
+
+    @property
     def resumed_passages(self) -> int:
         """How many passages of this thread's last lecture came from its checkpoint (not transcribed by this run)."""
         return getattr(self._mine, "resumed", 0)
@@ -266,10 +272,12 @@ class Engine:
                 device, compute = resolve_device(self.device_pref)
                 threads = 1 if device == "cuda" else cpu_threads()   # on the card, more threads only spin waiting
                 t0 = time.monotonic()
+                t_read = 0.0
                 before = native_thread_ids() if device == "cuda" and RAISE_CARD_THREADS else set()
                 try:
                     wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=threads,
                                       num_workers=CARD_REPLICAS if device == "cuda" else 1)
+                    t_read = time.monotonic() - t0
                     if device == "cuda":  # surface missing cuBLAS/cuDNN now rather than mid-job
                         wm.encode(np.zeros((1, wm.model.n_mels, 3000), dtype=np.float32))
                         if before:
@@ -290,6 +298,7 @@ class Engine:
                     self.card_threads = set()
                     try:
                         wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=cpu_threads())
+                        t_read = time.monotonic() - t0
                     except Exception as cpu_exc:  # noqa: BLE001
                         drop_damaged(self.model_name, path, cpu_exc)
                         raise
@@ -299,8 +308,10 @@ class Engine:
             supported = set(getattr(wm, "supported_languages", []) or [])
             if supported:
                 self.languages = tuple(l for l in self.languages if l in supported) or ("en",)
-            self.log.info("Model %s loaded on %s/%s in %.1fs (%d threads drive the card)", self.model_name, device,
-                          compute, time.monotonic() - t0, len(self.card_threads))
+            took = time.monotonic() - t0
+            self.log.info("Model %s loaded on %s/%s in %.1fs (read %.1f s, first pass %.1f s; %d threads drive the "
+                          "card)", self.model_name, device, compute, took, t_read, took - t_read,
+                          len(self.card_threads))
             progress("model-load", 1.0, t("Model ready (GPU)") if device == "cuda" else t("Model ready (CPU)"))
 
     def unload(self) -> None:

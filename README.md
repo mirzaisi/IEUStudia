@@ -8,9 +8,8 @@
 <h1 align="center">IEUStudia</h1>
 
 <p align="center">
-  A Windows app for İzmir University of Economics students.<br>
-  It puts your IEULearn courses in one window, turns your Panopto lectures into searchable text on your own PC,<br>
-  and keeps track of what your lecturers say about quizzes and exams.
+  An unofficial study app for İzmir University of Economics students.<br>
+  Your IEULearn courses in one place, your lectures as text, and help getting ready for every quiz and exam.
 </p>
 
 <p align="center">
@@ -20,325 +19,58 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-Setup.exe"><b>Download IEUStudia for Windows</b></a>
-  &nbsp;·&nbsp; <a href="#installing">How to install it</a>
+  <a href="https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-Setup.exe"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#run-it-from-source-macos-and-linux">macOS and Linux</a>
+  &nbsp;·&nbsp; <a href="#details">Details</a>
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="880" alt="A short tour with made-up data: the home screen, a course with what's coming up, a transcribed lecture with its slides, a search across all lectures and a chat about them">
+  <img src="docs/demo.gif" width="880" alt="A short tour with made-up data: Home, the page of Quiz 3, the Make window for videos, then Ask is asked to make a video plan for Quiz 3 and starts it">
 </p>
 
 > [!NOTE]
-> IEUStudia is an unofficial project made by students. İzmir University of Economics, IEULearn and Panopto have
-> nothing to do with it and don't support it.
+> IEUStudia is a student project. It is not from İzmir University of Economics, and İEÜ, IEULearn and Panopto have
+> nothing to do with it.
 
-## Why it exists
+## Install
 
-Everything you need for a course is on IEULearn, but it's spread out. The slides are on one page, the recording is
-somewhere in Panopto, and the announcement about Thursday's quiz is buried under three others. When a lecturer says
-"this will be on the midterm", that sentence is somewhere in a 75-minute video.
+1. Download [IEUStudia-Setup.exe](https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-Setup.exe)
+   and run it. You don't need admin rights.
+2. The installer isn't code-signed yet, so your browser and Windows may warn you. In Edge open the download list,
+   click *⋯*, then *Keep*, *Show more*, *Keep anyway*. In the SmartScreen window choose *More info*, then *Run anyway*.
+3. Open IEUStudia. A short setup checks your PC, picks a speech model, connects AI if you want it and signs you in
+   to IEULearn.
 
-IEUStudia collects what you can already open with your own account, sorts it by course and week, and transcribes the
-lectures on your computer, so you can search them and jump straight to the moment something was said.
+It updates itself when you click *Update*. You need Windows 10 or 11 (64-bit) and 4 GB of memory. On a Mac or on
+Linux you can [run it from source](#run-it-from-source-macos-and-linux).
 
-## What you can do with it
+## What it does
 
-**See each course week by week.** Every course gets a page with its weekly topics (from the syllabus, in English and
-Turkish), the slides and PDFs, the lecture recordings of your own section and the announcements. The learning
-outcomes and the assessment plan are there too, so you can see which quiz covers what. *Quick videos* finds YouTube
-videos for a week's topics in a few seconds, two for each topic, longer ones opening at the part about it; that needs no
-AI.
-
-**Read and search your lectures.** Pick a lecture and it's transcribed on your PC with Whisper. Lectures are mostly in
-English; Turkish parts are kept the way they were said and marked `[TR]`. Each paragraph links back to its moment in
-the recording, and the slides from the screen recording show up next to the text, each saying which slide it is and
-when it was on screen (PowerPoint lectures give the exact second and the slide's title). When a lecture's slides match
-pages of your course files, it also says which pages it was taught from, and opens the file at the first of them. You
-can also play a lecture
-inside IEUStudia, with the slide and the transcript following along. One search box covers all your lectures, the
-words on their slides and your course files, in English or Turkish. A long queue can be paused, the lectures you ask for go before a
-full sync's batch, and if you close IEUStudia before it's done, it offers to go on next time. Mark a paragraph to come
-back to it, with a note if you like; your marks are listed at the top of the lecture.
-
-**Don't miss a quiz.** Whenever a lecture or an announcement mentions a quiz, the midterm, the final, homework or a
-change in the schedule, it shows up on the course page. Each coming quiz, midterm and final, even a final that's only
-in the syllabus, gets an *Exam room*: the weeks it covers (the ones your lecturer announced, or a guess you can
-change), how far class got before it and what your lecturer said in class about what's in it, the day and how many
-days are left, its share of your grade, what's still missing (*Get everything*
-transcribes and downloads it), what the lecturer said and stressed about it, and how much you've practised. Its
-buttons open a practice quiz, your flashcards, a cheatsheet, a review sheet, a chat or an export already set to those
-weeks, and the page prints. The Calendar shows the whole term: quizzes, exams, IEULearn assignment deadlines with
-their time, class days, make-up and cancelled classes, and entries of your own. IEUStudia reminds you before them (you
-choose how early), all of it can go into Google Calendar or Outlook, and a weekly digest sums up what happened. If you
-know the exact day of an exam, set it once in its Exam room and the Calendar and your reminder follow it.
-
-**Practise for exams.** Practice quizzes for a coming quiz or exam, for weeks you pick, for one lecture or for the
-moments your lecturer stressed (or type `/quiz` in a chat), where every question points to the slide or the lecture
-moment it comes from. After a quiz, a question you got wrong shows why, with a button that plays the minute of the
-lecture where it was taught. The questions you miss come back as flashcards, the Practice tab shows where you lose
-points, and *My weak spots* writes a new quiz around them. Worked problems have a *Final answer* box that checks your
-result, IEUStudia works out the AI's answer to each problem again so a wrong one is fixed or flagged, and the AI can
-mark your written answers. Flashcards with spaced repetition, made from your lectures and files, that you can also
-send to Anki. And a list of what the lecturer stressed in class, week by week, with the quote and the time; that one
-needs no AI.
-
-**Save it the way you need it.** A lecture, a week, a whole course or a chat can be saved as PDF, Word, Markdown, text
-or subtitles, straight into the course's folder. *Export for AI chat* makes a zip for ChatGPT or Claude on the web;
-pick a quiz or your final under *For* and it adds a one-page brief and ready prompts for a practice quiz, flashcards
-and a cheatsheet. Paste what they write back on the Practice tab: quizzes play with scores and cards join your deck.
-Copied formulas paste as LaTeX (`$v=iR$`), so they come out right in ChatGPT, Claude or Overleaf.
-
-**Get a notification when something new appears.** If you want, IEUStudia keeps checking IEULearn every half hour
-after you close its window (its icon stays next to the clock) and shows a Windows notification for new recordings,
-announcements and files. It can start with Windows. It never transcribes or downloads anything on its own.
-
-**In English or Turkish.** IEUStudia speaks the language of your Windows (Turkish on a Turkish Windows, English
-otherwise). You can switch in *Settings → Appearance* or on the first screen of the setup. Transcripts and AI notes
-stay in the language of the lecture, and in a chat the AI answers in the language you ask in.
-
-**Use AI with your own subscription.** With ChatGPT or Claude you can chat about your lectures (answers point to the
-exact moment or the page of your file they come from, and can draw a diagram or a small demo right in the chat), write study notes or flashcards (and practise them one at a time), put together an exam
-review sheet, have a study pack written (a PDF that teaches everything in the files and lectures you pick, with worked
-examples, diagrams and your slides), make a cheatsheet (every formula, definition and method of what you pick, compact:
-a few weeks fit on one or two A4 pages, a whole term on a few more; each topic says where it was taught, with a star
-where your lecturer stressed it), or make a video study plan: YouTube videos for your
-weeks, each one checked through what it says (its captions, or its sound transcribed on your PC when it has no usable
-captions) against what your course actually covers, with more searches for anything no video teaches yet. Select
-anything you don't get in an answer, a cheatsheet or a review sheet and *Teach me this* explains it from zero, reading
-only the pages and lecture minutes it points to (or, when it points to none, those that match it best). All of this is
-optional, see [AI features](#ai-features).
+- **Home**: your next quiz or exam with the days left, what's new this week, and where you left off.
+- **Courses**: each week's topics, slides and recordings, and what your lecturer said about quizzes and exams.
+- **Exam pages**: what a quiz or exam covers, what's still missing and how ready you are.
+- **Lectures as text**: recordings are transcribed on your own PC. Search them and jump to the moment something was said.
+- **Ask**: a chat that reads your whole course. Ask it to make something and it starts. Or speak your question: the mic writes it as you talk, on your PC.
+- **Make**: *Videos*, *Study guide*, *Cheatsheet*, *Quiz* or *Cards*, set to your next exam.
+- **My study**: everything you made, your cards for today and the questions you got wrong.
+- **Calendar**: quizzes, exams, deadlines and class days, with reminders.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/course.png" alt="A course page"><br><sub>A course, week by week, with what's coming up.</sub></td>
-    <td width="50%"><img src="docs/screenshots/transcript.png" alt="A transcribed lecture"><br><sub>A transcribed lecture. A timestamp opens the recording at that moment.</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/exam-room.png" alt="The Exam room of a quiz"><br><sub>A quiz's Exam room: what it covers, what's missing and how you've practised.</sub></td>
-    <td width="50%"><img src="docs/screenshots/plan.png" alt="A video study plan"><br><sub>A video study plan, with the caption quotes it relied on.</sub></td>
+    <td width="50%"><img src="docs/screenshots/ask.png" alt="Ask: asked for a video plan for Quiz 3, it starts it, with Change and Stop"><br><sub>Ask for something and it starts right away.</sub></td>
+    <td width="50%"><img src="docs/screenshots/make.png" alt="The Make window, set to Quiz 3 and its weeks"><br><sub>Make opens set to your next exam.</sub></td>
   </tr>
 </table>
 
-## How it works
+AI is optional. It uses your own ChatGPT or Claude plan, or a small offline model. Without AI, the course and
+exam pages, your lectures, search and the Calendar still work.
 
-```mermaid
-flowchart LR
-    ieu["IEULearn<br/>courses, files, announcements"] -- "your EkoID sign-in" --> app
-    pan["Panopto<br/>lecture recordings"] --> app
-    app["IEUStudia<br/>on your PC"] --> whisper["Whisper<br/>transcribes on your PC"]
-    whisper --> lib["Your library<br/>transcripts, slides, heads-ups"]
-    lib -. "only when you ask" .-> ai["ChatGPT or Claude<br/>with your own account"]
-```
+## Your data
 
-Everything runs on your computer. There's no IEUStudia server and no account with us. Your EkoID password goes only
-to learn.ieu.edu.tr, the same as when you sign in on the website.
-
-## Installing
-
-1. Download [IEUStudia-Setup.exe](https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-Setup.exe).
-   This link always gets the newest version (it's also on the [releases page](https://github.com/mirzaisi/IEUStudia/releases/latest)).
-   The installer isn't code-signed yet, and few people have downloaded it so far, so your browser may say it
-   "isn't commonly downloaded". In Edge, open the download list, click *⋯* next to the file, then *Keep*, *Show
-   more* and *Keep anyway*. In Chrome, click *Keep* (or *Download anyway*).
-2. Run it. It installs for your Windows account only, so you don't need admin rights. Windows SmartScreen will
-   probably warn you as well: click *More info*, then *Run anyway*. If you want to check the file first, each
-   release lists its SHA-256 checksum.
-3. Open IEUStudia. The first start takes you through a few short steps:
-   - a notice about what the app does with your data,
-   - a check of your PC (if it can't run IEUStudia, it tells you why and stops there),
-   - the speech model for transcription,
-   - AI, if you want it,
-   - background checks and notifications,
-   - the downloads, with their sizes shown before anything starts,
-   - and signing in to IEULearn.
-
-Once it's installed, IEUStudia tells you when there's a new version and updates itself when you click
-*Update*. You don't download anything yourself, Windows doesn't warn you again, and your courses and transcripts
-stay. Each release also has a portable zip
-if you'd rather not install anything (that one doesn't update itself). Windows marks a downloaded zip as coming from
-the internet, and blocks some of the files you extract from it; IEUStudia unblocks its own files when it starts. If
-it says it can't, right-click the zip, choose *Properties*, tick *Unblock* and extract it again.
-
-### What your PC needs
-
-|  | Minimum | Better |
-|---|---|---|
-| Windows | 10 (version 1809) or 11, 64-bit | 11 |
-| Processor | x64 with AVX | 8 or more threads, with AVX2 |
-| Memory | 4 GB | 8 GB or more |
-| Free disk space | about 3 GB | about 10 GB with the offline AI model |
-| Graphics card | not needed | NVIDIA with 4 GB or more |
-
-The Microsoft Edge WebView2 Runtime is needed as well. Windows 11 and up-to-date Windows 10 already have it, and the
-installer checks.
-
-Transcription speed depends mostly on the graphics card. With a recent NVIDIA card, an hour of lecture takes a few
-minutes. Without one, the setup picks the small speech model, which runs on the processor: an hour of lecture then
-takes roughly 20 minutes to an hour, depending on the processor. It runs in the background, so you can keep using
-the app (or your PC) meanwhile.
-
-### On Linux
-
-IEUStudia also runs on Linux from its source (tested on Ubuntu 26.04 with GNOME). There's no installer: you need
-[uv](https://docs.astral.sh/uv/), and then
-
-```bash
-git clone https://github.com/mirzaisi/IEUStudia.git
-cd IEUStudia
-uv sync                        # add --extra gpu for an NVIDIA graphics card (cuBLAS and cuDNN, about 1.3 GB)
-uv run studia-gui              # the app; `uv run studia --help` lists the command-line version
-```
-
-What is different from Windows:
-
-- **Your EkoID password** is encrypted with a key kept in your desktop's keyring (GNOME Keyring or KWallet),
-  instead of Windows DPAPI. Without a keyring, IEUStudia doesn't store it at all and asks for it again.
-- **The window** is Qt WebEngine instead of WebView2 (installed by `uv sync`).
-- **Background checks** run without an icon next to the clock (GNOME has none); their notifications come from your
-  desktop, and *Start at login* adds an entry to `~/.config/autostart`.
-- **Claude** gets a Claude Code profile of its own (`~/.local/share/IEUStudia/tools/claude-config`), so you sign in
-  once in the setup and your own Claude Code settings, CLAUDE.md and hooks never come along. The Codex CLI isn't
-  installed for you: install it with `npm install -g @openai/codex`.
-- **Data** is in `~/.local/share/IEUStudia`, transcripts and notes in `~/Documents/IEUStudia`.
-- **Updates**: `git pull` and `uv sync`. The app's own updater only installs the Windows version.
-
-Linux support is looked after by the community: the Linux tests run in CI but don't block a change.
-
-### On a Mac
-
-IEUStudia is being brought to macOS step by step. Until there is a `.dmg`, you can try it from its source on a Mac with
-Apple silicon (M1 or later) and macOS 14 Sonoma or later: some of the libraries it uses (onnxruntime) come built only
-for those, so `uv sync` doesn't install on an Intel Mac or an older macOS. You need [uv](https://docs.astral.sh/uv/)
-(`brew install uv`), and then
-
-```bash
-git clone https://github.com/mirzaisi/IEUStudia.git
-cd IEUStudia
-uv sync
-uv run studia-gui              # the app; `uv run studia --help` lists the command-line version
-```
-
-What works and what doesn't yet:
-
-- **The window** is the Mac's own WebKit (through pywebview's Cocoa backend, installed by `uv sync`).
-- **Your EkoID password** is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access),
-  instead of Windows DPAPI.
-- **Transcribing** runs on the processor (there's no NVIDIA graphics card on a Mac); which speech model suits Apple
-  silicon best is still being measured.
-- **Saving notes as PDF** needs Chrome or Edge to be found on a Mac; that comes in a later step.
-- **Background checks** run without an icon in the menu bar, their notifications come from macOS, and *Start at login*
-  isn't available yet.
-- **Data** is in `~/Library/Application Support/IEUStudia`, transcripts and notes in `~/Documents/IEUStudia`.
-- **Updates**: `git pull` and `uv sync`.
-
-Mac support is looked after by the community: the macOS tests run in CI but don't block a change. If something
-doesn't work on your Mac, please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
-
-## AI features
-
-AI is optional. Transcripts, heads-ups, search and everything else work without it. There are five choices:
-
-| Choice | What you need | What you get |
-|---|---|---|
-| ChatGPT | A ChatGPT account whose plan apps may use: Plus and Pro can; for Free and Go, OpenAI decides | Everything: chat, notes, flashcards, practice quizzes, review sheets, study packs, cheatsheets, video study plans. |
-| Claude | A Claude Pro or Max subscription | The same features. |
-| ChatGPT through the Codex CLI | A ChatGPT plan with Codex (Free and Go have smaller limits) | The same features, for people who already use OpenAI's Codex CLI. |
-| Offline model | Nothing to pay for, but at least 8 GB of memory | Short notes and simple questions, on your PC (Qwen3 1.7B or 4B). No study plans. |
-| No AI | Nothing | The AI buttons are hidden. The Exam room, what the lecturer stressed, the Calendar, the lecture player and Export for AI chat still work. |
-
-You can change your choice any time in *Settings → AI*.
-
-### How ChatGPT and Claude are connected
-
-You don't need the ChatGPT or Claude desktop apps, and IEUStudia never sees your ChatGPT or Claude password. When you
-pick one of them, the setup shows a short checklist and goes through it with you. You don't have to open a terminal.
-
-**ChatGPT** uses *Continue with ChatGPT*, OpenAI's sign-in for open-source apps. You sign in on OpenAI's page in your
-browser and allow IEUStudia to use your ChatGPT plan; there's nothing to install. You can see how much IEUStudia
-uses, set a limit or disconnect it any time in [ChatGPT's settings](https://chatgpt.com/settings/usage). On Plus,
-apps share the plan's five-hour usage limit with each other.
-
-**Claude** works through [Claude Code](https://code.claude.com/docs), Anthropic's official command-line tool, because
-Anthropic only allows signing in with a Claude subscription through its own apps. The checklist installs Claude Code
-from claude.ai, opens Anthropic's sign-in page, checks that your plan includes Claude Code, and sends a short test
-message.
-
-**ChatGPT through the Codex CLI** is for people who already use OpenAI's [Codex CLI](https://github.com/openai/codex).
-The checklist works like Claude's: it installs the Codex CLI if it's missing (from OpenAI's own package, without
-Node.js), opens its sign-in and sends a short test message.
-
-<p align="center"><img src="docs/screenshots/setup-ai.png" width="640" alt="The checklist that connects ChatGPT: Continue with ChatGPT, then your plan and a test message"></p>
-
-If something goes wrong, the step that failed says why, and *Settings → AI* has the same checklist for later.
-
-AI only runs when you ask for something, and it counts against your plan's normal usage limits. Class lists with
-student numbers stay out of everything sent to an AI and out of export zips. AI can also be wrong.
-Answers point to the lecture moments they're based on so you can check them, and video study plans show the caption
-quotes behind every video they recommend.
-
-## Privacy
-
-- Your EkoID password is sent only to learn.ieu.edu.tr. On your PC it's stored encrypted with Windows DPAPI, so only
-  your Windows account can read it.
-- There's no IEUStudia server, no account and no tracking. The one number IEUStudia adds to is an anonymous count of
-  how many copies of each version are in use (see below).
-- IEUStudia connects to IEULearn and Panopto (your courses and recordings), the public İEÜ syllabus pages, Hugging Face
-  (to download the speech model and the offline AI model, once), PyPI (NVIDIA's GPU libraries, once, only if you have
-  an NVIDIA card), YouTube (search, captions and channel pictures, and the sound of a video without usable captions,
-  which is transcribed on your PC and then deleted; only for video study plans and the channel lists in Settings), and
-  Anthropic or OpenAI (only when you use an AI feature; the lecture text you chose is sent to them under
-  your account), and GitHub (see below). Setting up Claude downloads Claude Code from claude.ai; signing in with ChatGPT
-  happens on auth.openai.com.
-- An installed copy looks at IEUStudia's newest release on GitHub about once a day, so it can tell you about a new
-  version. With that look it also downloads a tiny file, `active.txt`, from its own version's release, at most once a
-  day: GitHub counts the downloads of each file, so that number shows how many copies of each version are in use.
-  Nothing about you or your courses is sent: no ID and no cookie, only which IEUStudia version is asking. You can turn
-  both off in *Settings → About* (*Look for new versions by itself*). When you choose to update, the installer is
-  downloaded from GitHub and checked against the release's SHA-256 checksums before it runs.
-- The ChatGPT sign-in is kept on your PC encrypted with DPAPI, like your EkoID password. It only allows requests on
-  your plan, not access to your ChatGPT conversations.
-- App data (settings, the encrypted login, your library, models, logs) is kept in `%LOCALAPPDATA%\IEUStudia`.
-  Transcripts, notes and downloaded files go to `Documents\IEUStudia`.
-- The services IEUStudia uses have their own privacy policies:
-  [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
-  [Hugging Face](https://huggingface.co/privacy), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/),
-  [YouTube (Google)](https://policies.google.com/privacy), [OpenAI](https://openai.com/policies/privacy-policy/) and
-  [Anthropic](https://www.anthropic.com/legal/privacy). IEULearn and Panopto are run for your university and fall
-  under its rules.
-
-## Uninstalling
-
-Use *Windows Settings → Apps*. The uninstaller asks whether to delete IEUStudia's data too. Your transcripts and notes
-in Documents are never deleted.
-
-## Questions
-
-**Is this allowed?**
-IEUStudia uses your own IEULearn account and only gets what you could already open in your browser. Recordings and
-slides belong to your lecturers and the university, so keep what you download for your own studying and don't share
-it. Follow your university's rules.
-
-**Do I need a powerful PC?**
-No. The setup checks your PC and picks a speech model that fits. An NVIDIA graphics card just makes transcription a
-lot faster.
-
-**Do I need the ChatGPT or Claude app?**
-No, you need the subscription, not the app. ChatGPT connects with a sign-in in your browser. For Claude, IEUStudia
-installs Claude Code for you during setup (see [above](#how-chatgpt-and-claude-are-connected)).
-
-**Does the free ChatGPT or Claude plan work?**
-For ChatGPT, maybe: OpenAI decides which plans apps like IEUStudia may use. Plus and Pro can; Free and Go come with
-smaller limits, if OpenAI allows them at all. The setup sends a short test message, which shows whether yours works.
-Claude needs Claude Pro or Max (Claude Code isn't part of the free plan). Everything else in IEUStudia works without
-any subscription, and the offline model, which runs on your PC, is free.
-
-**Does it work on a Mac or on Linux?**
-On Linux, yes, from the source: see [On Linux](#on-linux). On a Mac it can be tried from the source while it is
-being brought over: see [On a Mac](#on-a-mac).
-
-**Something stopped working after IEULearn changed.**
-That can happen. Please [open an issue](https://github.com/mirzaisi/IEUStudia/issues) and describe what you were
-doing. Leave out your name, student number and course content, also in screenshots.
+IEUStudia runs on your PC. There is no IEUStudia server and no account. Your EkoID password goes only to
+learn.ieu.edu.tr. Course text goes to ChatGPT or Claude only when you ask, under your own account. Installed copies
+are counted anonymously, with no ID and nothing about you, and the counts are
+[public](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md). [All the details](#privacy).
 
 ## Contact
 
@@ -353,9 +85,375 @@ Questions, ideas, or something not working? Message me, I'd like to hear about i
 The same two links are in the app, at the bottom of the sidebar and in *Settings → About*. Something others may run
 into too is best as an [issue](https://github.com/mirzaisi/IEUStudia/issues), so the answer helps everyone.
 
-## Building it yourself
+---
 
-You need Windows and [uv](https://docs.astral.sh/uv/).
+# Details
+
+The rest of this page is for when you want the full story.
+
+- [Features in detail](#features-in-detail)
+- [AI: the choices and what they cost](#ai-the-choices-and-what-they-cost)
+- [Transcription and speech models](#transcription-and-speech-models)
+- [Settings](#settings)
+- [Questions and fixes](#questions-and-fixes)
+- [Privacy](#privacy)
+- [Run it from source (macOS and Linux)](#run-it-from-source-macos-and-linux)
+- [Building, tests and contributing](#building-tests-and-contributing)
+- [Disclaimer and license](#disclaimer-and-license)
+
+## Features in detail
+
+The sidebar has *Home*, *Ask*, *My study* and *Calendar*, then your courses. Ctrl+K finds any page, feature or
+setting, also by the name it had before 5.0. IEUStudia is in English or Turkish: it follows your system's language,
+and you can switch in *Settings → Appearance* or on the first screen of the setup. Transcripts and study material
+stay in the language of the course unless you choose otherwise. In a chat the AI answers in the language you ask in.
+
+<details>
+<summary><b>Home</b></summary>
+
+Your next quiz or exam sits on top with the days left and where you are with its lectures, videos, study guide and
+quiz. *Carry on* takes you back to what you were doing. *Coming up* lists quizzes, exams and deadlines. *New this
+week* has new recordings, files and announcements, and *Sum up* writes the week in a few lines. *Check for new* looks
+at IEULearn, and *Get lectures ready* transcribes what's left and downloads the files, after asking.
+
+<img src="docs/screenshots/home.png" width="880" alt="Home with made-up data: the next quiz with the days left, Carry on, Coming up and New this week">
+</details>
+
+<details>
+<summary><b>Course pages</b></summary>
+
+<img src="docs/screenshots/course.png" width="760" alt="A course page with made-up data: the cover, the next quiz and the Weeks tab">
+
+A course page has four tabs:
+
+- *Weeks*: each week's topics from the syllabus (in English and Turkish), the slides and PDFs, and the recordings of
+  your own section. *Transcribe week* transcribes one week; *Transcribe missing lectures* does all that are left.
+- *From your lecturer*: one list by date of what your lecturer said in class and in announcements about quizzes,
+  exams, homework and changes to the schedule.
+- *Study*: what you made for the course.
+- *About*: the learning outcomes, the assessment plan and the course details.
+
+The next quiz sits at the top with a button that opens its page.
+</details>
+
+<details>
+<summary><b>Quiz and exam pages</b></summary>
+
+<img src="docs/screenshots/exam.png" width="760" alt="The page of Quiz 3 with made-up data: the weeks it covers, what is missing and how far each part is">
+
+Every quiz and exam has a page, even a final that's only in the syllabus. It shows the weeks it covers (the ones
+your lecturer announced, or a guess you can change), the day and the days left, what was taught before it, what
+your lecturer said about it, what's still missing, how well you know it and what you made for it. A day or a set of
+weeks that is only a guess says so. *Transcribe missing lectures* queues what's left, and a question typed at the
+bottom opens a chat about that exam. Set the exact day once and the Calendar and your reminder follow it.
+</details>
+
+<details>
+<summary><b>Lectures as text</b></summary>
+
+<img src="docs/screenshots/transcript.png" width="760" alt="A transcribed lecture with made-up data: a slide from the screen recording above the text, with timestamps">
+
+Pick a lecture and it's transcribed on your PC with Whisper. Lectures are mostly in English; Turkish parts are kept
+the way they were said and marked `[TR]`. Each paragraph links to its moment in the recording, and the slides from the
+screen recording show up next to the text. When those slides match pages of your course files, the lecture says which
+pages it was taught from. You can play a lecture inside IEUStudia with the slide and the text following along.
+
+One search box covers all your lectures, the words on their slides and your course files, in English or Turkish.
+Mark a paragraph to come back to it, with a note if you like.
+</details>
+
+<details>
+<summary><b>Ask</b></summary>
+
+*Ask* opens a chat right away. Pick a course, or use a *General chat* that isn't about one course. It works without
+any transcribed lecture: it reads the course's files too.
+
+- It reads the whole course, the weeks you ask about first. What doesn't fit is read in parts. One line says what
+  it reads, with *Change*.
+- Answers point to the exact lecture moment or page they come from, and can draw a diagram or a small demo in the
+  chat.
+- Ask it to make something ("make a video plan for Quiz 3") and it starts at once. A line says what it took (the
+  quiz, the weeks, the minutes), with *Change* and *Stop*. What a chat made is listed at its top.
+- When it isn't sure what you mean, it asks you, with options to pick from.
+- After an answer it may suggest up to three next steps. Nothing starts until you press one.
+- The mic button writes what you say into the box while you talk, on your PC, with your speech model. Nothing leaves
+  your PC, and you read the text and change it before *Send* (or press *Send* while talking: it stops and sends). It
+  needs an NVIDIA graphics card the app can use and fast enough for it; on other PCs there is no mic button (Windows'
+  own *Win+H* types by voice anywhere).
+- Select anything you don't get in an answer, a cheatsheet or a study guide, and *Teach me this* explains it from zero.
+- Files with grades, attendance or a class list are never picked for the AI on their own. You can still add one
+  yourself.
+</details>
+
+<details>
+<summary><b>Make</b></summary>
+
+*Make*, on a course page, an exam page or in a chat, opens one window for five kinds. It starts set to your next
+exam and its weeks; change them in one line. Files that aren't on your PC yet are downloaded first, and lectures not
+transcribed yet can be transcribed first.
+
+- *Videos*: the best lesson for each topic of your weeks. That's the part of your own lecture that teaches it, or a
+  YouTube video checked against what your course covers (by its captions, or its sound transcribed on your PC). No
+  repeats, only the part you need, and the minutes you pick are the most it takes. Without AI you get *Quick videos*: two YouTube videos per topic in a few seconds.
+- *Study guide*: *Short* has the key ideas, the formulas and practice with solutions. *Full* teaches everything in
+  the weeks, with worked examples and figures from your slides.
+- *Cheatsheet*: every formula, definition and method, compact and ready to print. A few weeks fit on one or two A4
+  pages. Each topic says where it was taught, with a star where your lecturer stressed it.
+- *Quiz*: questions like your lecturer's, each pointing to the slide or lecture moment it comes from. A wrong answer
+  shows why and can play the minute of the lecture where it was taught. Worked problems check your final answer.
+- *Cards*: flashcards that come back when you're about to forget them. They can go to Anki too.
+
+<img src="docs/screenshots/videos.png" width="760" alt="A video plan: a part of your own lecture and YouTube videos, with a checklist">
+</details>
+
+<details>
+<summary><b>My study, Calendar, saving and notifications</b></summary>
+
+- **My study** lists everything you made, newest first, with search and a filter by kind. It also shows each course's
+  cards for today and the questions you got wrong, with *Go over them*.
+- **Calendar** shows quizzes, exams, IEULearn deadlines with their time, class days, make-up and cancelled classes,
+  and entries of your own. IEUStudia reminds you before them (you choose how early), and all of it can go into Google
+  Calendar or Outlook.
+- **Saving**: a lecture, a week, a whole course or a chat can be saved as PDF, Word, Markdown, text or subtitles.
+  *Export for AI chat* makes a zip for ChatGPT or Claude on the web; pick an exam and it adds a one-page brief and
+  ready prompts for a quiz, cards and a cheatsheet. Paste what they write back on the course's *Study* tab: quizzes
+  play with scores and cards join your deck. Copied formulas paste as LaTeX.
+- **Notifications**: if you want, IEUStudia keeps checking IEULearn every 30 minutes after you close its window (its
+  icon stays next to the clock) and tells you about new recordings, announcements and files. It can start with
+  Windows. It never transcribes or downloads anything on its own.
+</details>
+
+**Renamed in 5.0:** the Exam room is now each exam's page, the review sheet and the study pack are now *Study guide*
+(Short and Full), Study plans and Practice are now *My study*, and full sync is now *Get lectures ready*. What you
+made before still opens.
+
+## AI: the choices and what they cost
+
+AI is optional and runs only when you ask for something. IEUStudia has no paid plan of its own: AI uses a plan you
+already have, and counts against its normal limits. The chat can show how much of them you have used.
+
+| Choice | What you need | What you get |
+|---|---|---|
+| ChatGPT | A ChatGPT plan that apps may use: Plus and Pro can; for Free and Go, OpenAI decides | The chat and all of Make |
+| Claude | Claude Pro or Max | The same |
+| ChatGPT through the Codex CLI | A ChatGPT plan with Codex | The same, for people who already use the Codex CLI |
+| Offline model | Free, but at least 8 GB of memory | Short notes and simple questions on your PC (Qwen3 1.7B or 4B). Make offers only Quick videos |
+| No AI | Nothing | The AI buttons are hidden. Course and exam pages, lectures, search, the Calendar, Quick videos and Export for AI chat still work |
+
+Change your choice any time in *Settings → AI*. Claude thinks at *Medium* by default; you can pick another level
+there or per question. Higher levels use more of your plan, and the app tells you once.
+
+<details>
+<summary><b>How ChatGPT and Claude are connected</b></summary>
+
+You don't need the ChatGPT or Claude desktop apps, and IEUStudia never sees your ChatGPT or Claude password. The
+setup shows a short checklist and goes through it with you, without a terminal.
+
+<img src="docs/screenshots/setup-ai.png" width="640" alt="The checklist that connects ChatGPT: Continue with ChatGPT, then your plan and a test message">
+
+- **ChatGPT** uses *Continue with ChatGPT*, OpenAI's sign-in for open-source apps. You sign in on OpenAI's page and
+  allow IEUStudia to use your plan; nothing is installed. In [ChatGPT's settings](https://chatgpt.com/settings/usage)
+  you can see the use, set a limit or disconnect.
+- **Claude** works through [Claude Code](https://code.claude.com/docs), Anthropic's official command-line tool,
+  because Anthropic only allows signing in with a Claude subscription through its own apps. The checklist installs it
+  from claude.ai, opens Anthropic's sign-in, checks your plan and sends a short test message.
+- **The Codex CLI** checklist works the same way: it installs OpenAI's [Codex CLI](https://github.com/openai/codex)
+  if it's missing (on Windows, without Node.js), opens its sign-in and sends a test message.
+
+If a step fails, it says why, and *Settings → AI* has the same checklist for later.
+</details>
+
+AI can be wrong. Answers point to the lecture moments and pages they're based on so you can check them, and video
+plans show the caption quotes behind every video.
+
+## Transcription and speech models
+
+Lectures are transcribed on your PC with [faster-whisper](https://github.com/SYSTRAN/faster-whisper). The setup picks
+a model that fits your PC; change it in *Settings → Lectures*. The mic in the chat uses the same model.
+
+| Model | Download | Best for |
+|---|---|---|
+| Fast & accurate (large-v3-turbo) | 1.6 GB | PCs with an NVIDIA graphics card |
+| Maximum accuracy (large-v3) | 3.1 GB | hard audio and long Turkish parts; the slowest |
+| Medium | 1.5 GB | rarely the best pick: very slow without an NVIDIA card |
+| Small | 0.5 GB | PCs without an NVIDIA card |
+
+With a recent NVIDIA card, an hour of lecture takes a few minutes. On the processor with the small model it takes
+roughly 20 minutes to an hour. It runs in the background, so you can keep using your PC.
+
+<details>
+<summary><b>What your PC needs</b></summary>
+
+|  | Minimum | Better |
+|---|---|---|
+| Windows | 10 (version 1809) or 11, 64-bit | 11 |
+| Processor | x64 with AVX | 8 or more threads, with AVX2 |
+| Memory | 4 GB | 8 GB or more |
+| Free disk space | about 3 GB | about 10 GB with the offline AI model |
+| Graphics card | not needed | NVIDIA with 4 GB or more |
+
+The Microsoft Edge WebView2 Runtime is needed too. Windows 11 and up-to-date Windows 10 already have it, and the
+installer checks. If your PC can't run IEUStudia, the setup says why and stops. Download sizes are shown before
+anything starts.
+</details>
+
+## Settings
+
+Settings has nine sections, one at a time: *General*, *Appearance*, *Lectures* (the speech model), *AI* (which AI and
+how long it thinks), *Study*, *Reminders*, *Files and storage* (where transcripts go, what takes space), *Account* and
+*About*. Rarer settings are under *Advanced* in most, such as how often IEUStudia checks for new things and *Look for
+new versions by itself*.
+
+## Questions and fixes
+
+<details>
+<summary><b>Is this allowed?</b></summary>
+
+IEUStudia uses your own IEULearn account and only gets what you could already open in your browser. Recordings and
+slides belong to your lecturers and the university, so keep what you download for your own studying and don't share
+it. Follow your university's rules.
+</details>
+
+<details>
+<summary><b>Does the free ChatGPT or Claude plan work? Do I need their apps?</b></summary>
+
+You need the plan, not the app. For ChatGPT, maybe: OpenAI decides which plans apps may use. Plus and Pro can; Free
+and Go come with smaller limits, if OpenAI allows them at all. The setup's test message shows whether yours works.
+Claude needs Pro or Max (Claude Code isn't part of Claude's free plan). The offline model is free.
+</details>
+
+<details>
+<summary><b>The browser or Windows says the file isn't safe</b></summary>
+
+The installer isn't code-signed yet and few people have downloaded it, so Edge may say it "isn't commonly
+downloaded": open the download list, click *⋯* next to the file, then *Keep*, *Show more* and *Keep anyway*. In
+Chrome, click *Keep*. SmartScreen: *More info*, then *Run anyway*. Each release lists SHA-256 checksums if you want to
+check the file. Updates from inside the app don't warn again.
+</details>
+
+<details>
+<summary><b>Can I use it without installing?</b></summary>
+
+Each release has a portable zip. It doesn't update itself. Windows blocks some files extracted from a downloaded zip;
+IEUStudia unblocks its own files when it starts. If it says it can't, right-click the zip, choose *Properties*, tick
+*Unblock* and extract it again.
+</details>
+
+<details>
+<summary><b>Something stopped working after IEULearn changed</b></summary>
+
+That can happen. Please [open an issue](https://github.com/mirzaisi/IEUStudia/issues) and say what you were doing.
+Leave out your name, student number and course content, also in screenshots.
+</details>
+
+<details>
+<summary><b>How do I uninstall it?</b></summary>
+
+Use *Windows Settings → Apps*. The uninstaller asks whether to delete IEUStudia's data too. Your transcripts and
+notes in Documents are never deleted.
+</details>
+
+## Privacy
+
+- Your EkoID password is sent only to learn.ieu.edu.tr. On your PC it's stored encrypted with Windows DPAPI, so only
+  your Windows account can read it (on a Mac, with a key in your Keychain; on Linux, in your desktop's keyring).
+- There's no IEUStudia server and no account, and nothing follows you. An installed copy takes part in anonymous
+  counts: how many copies are in use and which parts of the app get used, with no ID (see below). The numbers are
+  public on the [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md).
+- Course text goes to Anthropic or OpenAI only when you use an AI feature, under your own account. Files with grades,
+  attendance or a class list are never picked for the AI on their own, and class lists stay out of export zips. The
+  mic's sound is turned into text on your PC, in memory only, and never saved.
+- App data (settings, the encrypted login, your library, models, logs) is in `%LOCALAPPDATA%\IEUStudia`.
+  Transcripts, notes and downloaded files go to `Documents\IEUStudia`.
+
+<details>
+<summary><b>Every service it connects to, and the anonymous counts</b></summary>
+
+- IEUStudia connects to IEULearn and Panopto (your courses and recordings), the public İEÜ syllabus pages, Hugging
+  Face (the speech model and the offline AI model, once), PyPI (NVIDIA's GPU libraries, once, only with an NVIDIA
+  card), YouTube (search, captions and channel pictures, and the sound of a video without usable captions, which is
+  transcribed on your PC and then deleted; only for Videos, Quick videos and the channel lists in Settings), Anthropic
+  or OpenAI (only when you use AI), and GitHub (see below). Setting up Claude downloads Claude Code from claude.ai;
+  signing in with ChatGPT happens on auth.openai.com.
+- An installed copy looks at IEUStudia's newest release on GitHub about once a day, so it can tell you about a new
+  version (*Settings → About → Advanced*, *Look for new versions by itself*). An update is downloaded from GitHub and
+  checked against the release's SHA-256 checksums before it runs.
+- **The anonymous counts.** An installed copy downloads tiny files from the project's own
+  [counts release](https://github.com/mirzaisi/IEUStudia/releases/tag/counts): `day.txt` at most once a day,
+  `week.txt` once a week, `month.txt` once a month, `install.txt` once after its first setup (an update is not a
+  new install), and its own version's `active.txt` once a day. Which parts you used in a week (a chat question, the
+  mic, transcribing, making videos, a study guide, a cheatsheet, a review sheet, a quiz or flashcards, taking a quiz,
+  studying flashcards, opening an exam's page or the Calendar, exporting) is kept on your PC as a short list of names,
+  with no counts and no content. The next week it downloads one `f-<part>.txt` for each, then deletes the list.
+  GitHub counts the downloads of each file, and those counters are all there is: a daily snapshot of them is the
+  public [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md). Nothing about you or your courses
+  is sent: no ID, no cookie, no login, no content, only IEUStudia's name and version. GitHub sees the IP address of
+  any download, as it does for the update check and for any file on GitHub. A copy run from source or from the portable
+  zip doesn't count. Turn it off in *Settings → About → Advanced* (*Count me in, anonymously*): then nothing is
+  counted, `active.txt` included, and the list of parts is deleted.
+- The ChatGPT sign-in is kept on your PC encrypted with DPAPI, like your EkoID password. It only allows requests on
+  your plan, not access to your ChatGPT conversations.
+- The services IEUStudia uses have their own privacy policies:
+  [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement),
+  [Hugging Face](https://huggingface.co/privacy), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/),
+  [YouTube (Google)](https://policies.google.com/privacy), [OpenAI](https://openai.com/policies/privacy-policy/) and
+  [Anthropic](https://www.anthropic.com/legal/privacy). IEULearn and Panopto are run for your university and fall
+  under its rules.
+
+</details>
+
+## Run it from source (macOS and Linux)
+
+There is no installer for macOS or Linux yet. You need [uv](https://docs.astral.sh/uv/) (on a Mac: `brew install uv`),
+then:
+
+```bash
+git clone https://github.com/mirzaisi/IEUStudia.git
+cd IEUStudia
+uv sync                        # on Linux with an NVIDIA card: uv sync --extra gpu (about 1.3 GB more)
+uv run studia-gui              # the app; `uv run studia --help` lists the command-line version
+```
+
+To update: `git pull` and `uv sync`. The app's own updater only installs the Windows version. Mac and Linux are
+looked after by the community: their tests run in CI but don't block a change. If something doesn't work,
+please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
+
+<details>
+<summary><b>On a Mac</b></summary>
+
+- Needs Apple silicon (M1 or later) and macOS 14 Sonoma or later: some libraries (onnxruntime) come built only for
+  those, so `uv sync` doesn't install on an Intel Mac or an older macOS.
+- The window is the Mac's own WebKit (pywebview's Cocoa backend).
+- Your EkoID password is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access).
+- Transcribing runs on the processor; which speech model suits Apple silicon best is still being measured.
+- Saving notes as PDF needs Chrome or Edge to be found; that comes in a later step.
+- Background checks run without a menu bar icon, their notifications come from macOS, and *Start at login* isn't
+  there yet.
+- Claude gets a Claude Code profile of its own (`~/Library/Application Support/IEUStudia/tools/claude-config`), so
+  your own Claude Code settings, CLAUDE.md and hooks never come along.
+- The Codex CLI isn't installed for you: `npm install -g @openai/codex`.
+- Data is in `~/Library/Application Support/IEUStudia`, transcripts and notes in `~/Documents/IEUStudia`.
+</details>
+
+<details>
+<summary><b>On Linux</b></summary>
+
+Tested on Ubuntu 26.04 with GNOME.
+
+- Your EkoID password is encrypted with a key kept in your desktop's keyring (GNOME Keyring or KWallet). Without a
+  keyring, IEUStudia doesn't store it and asks again.
+- The window is Qt WebEngine (installed by `uv sync`).
+- Background checks run without a tray icon; notifications come from your desktop, and *Start at login* adds an entry
+  to `~/.config/autostart`.
+- Claude gets a Claude Code profile of its own (`~/.local/share/IEUStudia/tools/claude-config`), so you sign in once
+  in the setup and your own Claude Code settings, CLAUDE.md and hooks never come along.
+- The Codex CLI isn't installed for you: `npm install -g @openai/codex`.
+- Data is in `~/.local/share/IEUStudia`, transcripts and notes in `~/Documents/IEUStudia`.
+</details>
+
+## Building, tests and contributing
+
+You need [uv](https://docs.astral.sh/uv/); building the installer needs Windows.
 
 ```powershell
 uv sync --group dev            # a Python 3.12 environment in .venv
@@ -364,46 +462,49 @@ uv run pytest -q               # run the tests
 .\scripts\build_release.ps1    # the installer and the portable zip, in build\installer
 ```
 
-The interface is plain HTML, CSS and JavaScript in `src/studia/web`. Open `index.html` in a browser to work on it with
-made-up data; `#dark`, `#signin` and `#setup` show other states. Setting `STUDIA_HOME` to a folder runs the app with
-separate data (the tests do this), `STUDIA_FAKE_ENGINE=1` replaces Whisper with a stub, and `STUDIA_UPDATE_FEED`
-points the update check at another release feed (a URL answering like GitHub's latest-release API), for testing. `install.cmd` installs a
-development build for your Windows account.
-
-Releases are built by GitHub Actions: pushing a version tag such as `v2.1.0` builds the installer and the zip and
-attaches them to a draft release, with `active.txt` for the count of copies in use. `python scripts/usage.py` prints
-each release's downloads (installer, portable zip, `active.txt`), read from GitHub without a token.
-
 <details>
-<summary>Where things are in the code</summary>
+<summary><b>More for developers</b></summary>
+
+- The interface is plain HTML, CSS and JavaScript in `src/studia/web`. Open `index.html` in a browser to work on it
+  with made-up data; `#dark`, `#signin` and `#setup` show other states.
+- `STUDIA_HOME` set to a folder runs the app with separate data (the tests do this), `STUDIA_FAKE_ENGINE=1` replaces
+  Whisper with a stub, and `STUDIA_UPDATE_FEED` points the update check at another release feed.
+- `install.cmd` installs a development build for your Windows account.
+- `scripts/readme_shots.py` makes this page's pictures from the made-up data:
+  `uv run --no-project --with playwright --with pillow python scripts/readme_shots.py` (add `--gif` for the tour).
+- Releases are built by GitHub Actions: pushing a version tag such as `v5.0.0` builds the installer and the zip and
+  attaches them to a draft release, with `active.txt` for the count of copies in use. `python scripts/usage.py`
+  prints each release's downloads. `.github/workflows/usage.yml` keeps the public usage page: every day it reads
+  GitHub's counters and writes `USAGE.md` on the `usage` branch (`scripts/usage_snapshot.py`);
+  `python scripts/usage.py --history` prints the same figures.
 
 | Part | Files |
 |---|---|
 | IEULearn and Panopto | `ieulearn.py`, `panopto.py`, `coursesite.py`, `syllabus.py`, `sync.py` |
-| Transcription | `engine/`, `jobs.py`, `quality.py`, `slides.py`, `outputs/` |
-| Study features | `alerts.py`, `catchup.py`, `plans.py`, `videos.py`, `digest.py`, `agenda.py`, `calendar_export.py` |
-| AI | `ai.py`, `ai_setup.py`, `local_llm.py`, `chat.py`, `knowledge.py` |
-| Desktop | `app.py`, `api.py`, `splash.py`, `agent.py`, `tray.py`, `hardware.py`, `components.py` |
+| Transcription | `engine/`, `jobs.py`, `quality.py`, `slides.py`, `dictate.py`, `outputs/` |
+| Study features | `alerts.py`, `exams.py`, `examroom.py`, `catchup.py`, `plans.py`, `planpicks.py`, `videos.py`, `studypack.py`, `cheatsheet.py`, `quizzes.py`, `practice.py`, `cards.py`, `made.py`, `digest.py`, `agenda.py`, `calendar_export.py` |
+| AI | `ai.py`, `ai_setup.py`, `effort.py`, `local_llm.py`, `chat.py`, `chatauto.py`, `chatread.py`, `knowledge.py` |
+| Desktop | `app.py`, `api.py`, `splash.py`, `agent.py`, `tray.py`, `hardware.py`, `components.py`, `osutil.py` |
 | Interface | `web/` |
 
 </details>
 
-## Contributing
+Issues and pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. Never put real
+student data, passwords or lecture content in issues, tests or screenshots. Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes.
 
-Issues and pull requests are welcome, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get started. Please
-never put real student data, passwords or lecture content in issues, tests or screenshots. Security problems should
-be reported privately, as described in [SECURITY.md](SECURITY.md).
-
-## Disclaimer
+## Disclaimer and license
 
 IEUStudia is an independent project. It isn't affiliated with, endorsed by or supported by İzmir University of
 Economics, IEULearn or Panopto; their names are only used to say what the app works with. It's provided as is,
-without any warranty (see the [license](LICENSE)), and its authors aren't responsible for how it's used or for any
-data you lose. AI features can make mistakes, so check AI answers against your lectures and materials.
+without any warranty, and its authors aren't responsible for how it's used or for any data you lose. AI can make
+mistakes, so check AI answers against your lectures and materials.
 
-## License
+IEUStudia is released under the [MIT License](LICENSE).
 
-IEUStudia is released under the [MIT License](LICENSE). The parts it builds on keep their own licenses:
+<details>
+<summary><b>The licenses of the parts it builds on</b></summary>
+
 faster-whisper and the Whisper models (MIT), CTranslate2 (MIT), the Qwen3 models (Apache-2.0), pywebview
 (BSD-3-Clause), PyAV (BSD-3-Clause), yt-dlp (Unlicense) and pypdfium2 (Apache-2.0 or BSD-3-Clause). NVIDIA's CUDA
 libraries are downloaded from NVIDIA's own packages on PyPI and are covered by NVIDIA's license.
@@ -411,6 +512,8 @@ libraries are downloaded from NVIDIA's own packages on PyPI and are covered by N
 The Windows build also contains Python (PSF License); FFmpeg through PyAV, in a build that includes x264 and x265 and
 is therefore under the GPL; CTranslate2's Intel oneMKL and OpenMP runtime and NVIDIA's cuDNN loader (their makers'
 licenses); Microsoft's WebView2 files and the Visual C++ runtime (Microsoft's licenses); and PyInstaller's
-bootloader (GPL-2.0 with an exception that allows bundling any program). The installer is made with Inno Setup. Claude Code and the
-Codex CLI are installed from their official sources and come under Anthropic's and OpenAI's own terms. IEUStudia
-isn't made or endorsed by Anthropic or OpenAI.
+bootloader (GPL-2.0 with an exception that allows bundling any program). The installer is made with Inno Setup.
+Claude Code and the Codex CLI are installed from their official sources and come under Anthropic's and OpenAI's own
+terms. IEUStudia isn't made or endorsed by Anthropic or OpenAI.
+
+</details>

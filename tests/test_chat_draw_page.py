@@ -378,3 +378,44 @@ def test_an_old_answer_with_a_drawing_is_drawn_too(tmp_path):
 """)
     assert out["drawn"] is True and '<div class="msg ai" data-seq="2">' in out["html"]
     assert "<iframe" in out["html"] and 'sandbox="allow-scripts"' in out["html"] and "Done." in out["html"]
+
+
+@node
+def test_a_line_with_no_fill_is_not_drawn_as_a_black_shape(tmp_path):
+    """30_chat_q1_5: two dashed guides drawn as one <path> with a stroke and no fill came out as a black triangle (SVG
+    fills a path black by default). A path, polyline or line with no fill of its own, or from a group around it, gets
+    fill="none" (and the text's colour as stroke when it has none); an explicit fill stays, so do an arrowhead in a
+    <marker> and a closed shape with neither (meant filled). The frame runs it before the drawing is shown."""
+    out = run(tmp_path, """
+  // a tiny SVG tree: the attributes paintDefaults reads and sets
+  const el = (name, attrs = {}, kids = []) => {
+    const e = { nodeType: 1, nodeName: name, attrs: { ...attrs }, kids, parentNode: null,
+      hasAttribute: (k) => k in e.attrs, getAttribute: (k) => (k in e.attrs ? e.attrs[k] : null),
+      setAttribute: (k, v) => { e.attrs[k] = String(v); } };
+    kids.forEach((k) => { k.parentNode = e; });
+    return e;
+  };
+  const guide = el("path", { d: "M10 50 L60 50 L60 90", stroke: "#e67e22", "stroke-dasharray": "4 3" });
+  const curve = el("polyline", { points: "0,0 10,5 20,7" });
+  const axis = el("line", { x1: 0, y1: 0, x2: 100, y2: 0 });
+  const area = el("path", { d: "M0 0 L10 0 L10 10", fill: "#cde" });
+  const styled = el("path", { d: "M0 0 L5 5", style: "fill: red; stroke: blue" });
+  const inGroup = el("path", { d: "M0 0 L5 5" });
+  const group = el("g", { fill: "#888" }, [inGroup]);
+  const head = el("path", { d: "M0 0 L10 5 L0 10 z" });
+  const marker = el("marker", { id: "arrow" }, [head]);
+  const shape = el("path", { d: "M0 0 L10 0 L5 8 Z" });
+  const svg = el("svg", { viewBox: "0 0 100 100" }, [guide, curve, axis, area, styled, group, marker, shape]);
+  const all = [guide, curve, axis, area, styled, inGroup, head, shape];
+  D.paintDefaults({ querySelectorAll: () => all });
+  out.attrs = Object.fromEntries([["guide", guide], ["curve", curve], ["axis", axis], ["area", area], ["styled", styled],
+    ["inGroup", inGroup], ["head", head], ["shape", shape]].map(([k, e]) => [k, { fill: e.attrs.fill || null, stroke: e.attrs.stroke || null }]));
+  out.doc = D.doc("svg", SVG);
+""")
+    a = out["attrs"]
+    assert a["guide"] == {"fill": "none", "stroke": "#e67e22"}                 # the black triangle: now two lines
+    assert a["curve"] == {"fill": "none", "stroke": "currentColor"} and a["axis"] == {"fill": "none", "stroke": "currentColor"}
+    assert a["area"] == {"fill": "#cde", "stroke": None} and a["styled"] == {"fill": None, "stroke": None}
+    assert a["inGroup"] == {"fill": None, "stroke": None}                      # the group's fill stays its
+    assert a["head"] == {"fill": None, "stroke": None} and a["shape"] == {"fill": None, "stroke": None}
+    assert "function paintDefaults(root)" in out["doc"] and ")(f);}catch(e){}bd.appendChild(f);" in out["doc"]

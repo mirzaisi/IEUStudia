@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from pathlib import Path
 from typing import Any, Optional
 
@@ -31,10 +32,13 @@ def spec_of(svc: Any, spec: Any) -> dict[str, Any]:
         scope = chat.get("scope") or {}
         return {"course_id": chat["course_id"], "days": [str(k) for k in scope.get("days") or []],
                 "focus": scope.get("focus", "full"), "slides": bool(scope.get("slides")), "send": scope.get("send"),
-                "target": chat["id"], "chat": chat, "model": chat.get("model") or "", "read_all": scope.get("read_all")}
+                "target": chat["id"], "chat": chat, "model": svc._model_of(chat), "read_all": scope.get("read_all")}
     course_id = str(spec.get("course_id") or "")
     focus = spec.get("focus") if spec.get("focus") in FOCUS else "full"
-    keys = svc.all_days(course_id) if focus == "course" else [str(k) for k in spec.get("days") or []]
+    # (the whole course: the lectures its line counts, as the chat is made from them: Change can leave some out)
+    keys = [str(k) for k in spec.get("days") or []]
+    if focus == "course" and not keys:
+        keys = svc.all_days(course_id)
     return {"course_id": course_id, "days": svc.ordered_days(course_id, keys), "focus": focus,
             "slides": bool(spec.get("slides")), "send": spec.get("send"),
             "target": chatfiles.draft_target(str(spec.get("uploads") or "")), "chat": None,
@@ -188,6 +192,31 @@ def file_view(svc: Any, spec: Any, ref: str, page: int = 0, zoom: float = 1.0) -
             pictured = _pictured(_ctx(svc, sp)["images"], str(path), upload=True)
         return _show(path, meta["ext"], meta["name"], page, zoom, pictured, "text" if meta["kind"] == "text" else "doc")
     raise RuntimeError(t("That file is no longer in this chat."))
+
+
+def _plain_name(s: str) -> str:
+    """A file's name for matching a cited one: no case, no extension, "_" and spaces alike ("Week11_Student.pdf" is
+    "week11 student")."""
+    s = str(s or "").strip().casefold().replace("ı", "i")
+    s = re.sub(r"\.(?:pdf|pptx?|docx?|txt|md)$", "", s)
+    return re.sub(r"[_\s]+", " ", s).strip()
+
+
+def cite_ref(svc: Any, chat_id: str, name: str) -> str:
+    """The viewer's ref of the file an answer cites by name ("[Week11_Student.pdf p.2]"): a file the student added to
+    this chat first (its own name), else a file of the chat's course (its name, title or label)."""
+    sp = spec_of(svc, {"chat_id": str(chat_id or "")})
+    want = _plain_name(name)
+    if not want:
+        raise RuntimeError(t("That file is no longer in this chat."))
+    for meta in chatfiles.listing(sp["target"]):
+        if _plain_name(meta.get("name") or "") == want:
+            return f"upload:{meta['id']}"
+    if sp["course_id"]:
+        for m in svc.lib.materials(sp["course_id"]):
+            if want in {_plain_name(x) for x in (m.get("file_name"), m.get("title"), chatslides.label_of(m)) if x}:
+                return f"material:{m['resource_id']}"
+    raise RuntimeError(t("{name} isn't among this chat's files or its course's files.", name=str(name or "").strip()))
 
 
 def _pictured(images: list[tuple[str, Any]], pdf: str, upload: bool) -> list[int]:

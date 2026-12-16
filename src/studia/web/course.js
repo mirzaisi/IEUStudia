@@ -1,4 +1,4 @@
-/* IEUStudia — Home dashboard and course pages (Weeks · Heads-up · Overview · Lectures · Materials · Announcements).
+/* IEUStudia — Home dashboard and course pages (Weeks, with All lectures and All files · From your lecturer · Study · About).
  * Plugs into app.js through window.Studia (views, events, actions). */
 (function () {
   "use strict";
@@ -23,8 +23,7 @@
   S.mat = {};                // download state by material id: {state, done, total, error, open}
   S.loLang = "en";
   S.ann = new Set();         // expanded announcements
-  S.alertCat = "key";        // Heads-up tab filter: "key" (all but "stressed"), a category, or "all"
-  S.headsOpen = store("studia-heads") !== "0";
+  S.alertCat = "key";        // From your lecturer: "key" (weak matches hidden), "all", or a category (an older link's)
   S.weeksOpen = {};          // past weeks the user expanded, by course: {cid: Set(week numbers)}
 
   // ------------------------------------------------------------------ data
@@ -94,24 +93,41 @@
     if (!hit) return;
     $$(`.mat[data-mid="${CSS.escape(id)}"]`).forEach((el) => { el.outerHTML = matRowHTML(hit.m); });
   }
-  function lectureChipHTML(dd) {
-    const label = `${dmw(dd.date)} · ${esc(dd.kind_label)}${dd.parts > 1 ? ` · ${t.n(dd.parts, "{n} part", "{n} parts")}` : ""}`;
+  // a week's lecture as a picture (5.0 look, pv-study.css): the course's cover with its length, a click opens what was
+  // said; its state and its Read and Transcribe as before (the "All lectures" list keeps its rows)
+  function lectureTileHTML(c, dd, i = 0) {
     const silent = dd.no_sound && !dd.transcribed;      // nothing to transcribe: its Transcribe queued nothing
+    // no speech on Panopto: its own quiet state (not "not transcribed"), with Try again in its ⋯ (r5)
+    const quiet = silent ? `${St.silentPill()}
+      <button class="btn ghost icon sm lec-more" data-act="menu-silent" data-cid="${esc(c.id)}" data-day="${esc(dd.day_key)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : "";
     const state = dd.live && !dd.transcribed ? `<span class="pill processing" title="${t("It can be transcribed once Panopto has finished it.")}">${I("video")}${t("Being recorded")}</span>` : dd.transcribed ? `<span class="pill done">${I("check")}${t("Transcribed")}</span>`
-      : silent ? St.silentPill() : dd.any_done ? `<span class="pill">${t("Partly")}</span>` : dd.is_new ? `<span class="pill new">${t("New")}</span>` : "";
-    return `<div class="lec ${dd.transcribed ? "done" : ""}">
-      <span class="lec-ico">${I("video", "sm")}</span><span class="lec-name">${label}</span><span class="lec-state">${St.oddMark(dd.anomalies)}${state}</span>
+      : silent ? quiet : dd.any_done ? `<span class="pill">${t("Partly")}</span>` : dd.is_new ? `<span class="pill new">${t("New")}</span>` : "";
+    const name = `${esc(dd.kind_label)}, ${esc(dmw(dd.date))}${dd.parts > 1 ? ` · ${t.n(dd.parts, "{n} part", "{n} parts")}` : ""}`;
+    // (a class scene in the course's colours: the board, the screen, the hall, the page, by its place in the week)
+    const art = !window.Covers ? "" : Covers.lecture ? Covers.lecture(c, i % 4) : Covers.art(c), len = dd.duration_s ? `<span class="length">${esc(t.dur(dd.duration_s))}</span>` : "";
+    // (no speech: a ban, not the clock of one still to transcribe, and not dimmed as waiting)
+    const thumb = `<span class="thumb tone"${window.Covers ? Covers.tone(c) : ""}>${art}<span class="play">${I(dd.any_done ? "play" : silent ? "ban" : "clock", "sm")}</span>${len}</span>`;
+    return `<div class="lec lec-tile ${dd.transcribed ? "done" : ""} ${dd.any_done ? "" : silent ? "silent" : "waiting"}">
+      ${dd.any_done ? `<button class="lec-pic" data-act="open-day" data-day="${esc(dd.day_key)}" tabindex="-1" aria-label="${t("Read")}: ${name}">${thumb}</button>` : `<span class="lec-pic">${thumb}</span>`}
+      <span class="lec-name">${name}</span><span class="lec-state">${St.oddMark(dd.anomalies)}${state}</span>
       <span class="lec-acts">${dd.any_done ? `<button class="btn ghost sm" data-act="open-day" data-day="${esc(dd.day_key)}">${I("file-text", "sm")} ${t("Read")}</button>` : ""}
       ${(dd.live ? !dd.ready : dd.transcribed || silent) ? "" : `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(dd.day_key)}">${I("wave", "sm")} ${t("Transcribe")}</button>`}</span></div>`;
+  }
+  // a folded week's lectures and files as small chips beside its title (a lecture's opens what was said, a file opens)
+  function weekChipsHTML(w, mats, summary) {
+    const lec = w.days.slice(0, 3).map((dd) => (dd.any_done
+      ? `<button class="week-chip" data-act="open-day" data-day="${esc(dd.day_key)}" title="${esc(dd.kind_label)}, ${esc(dmw(dd.date))}">${I("play", "sm")}<span>${esc(t.date(dd.date, "dm"))}</span>${dd.duration_s ? `<small>${esc(t.dur(dd.duration_s))}</small>` : ""}</button>`
+      : dd.no_sound && !dd.transcribed ? `<span class="week-chip silent" title="${esc(dd.kind_label)}, ${esc(dmw(dd.date))} · ${esc(t("No speech"))}">${I("ban", "sm")}<span>${esc(t.date(dd.date, "dm"))}</span></span>`
+      : `<span class="week-chip waiting" title="${esc(dd.kind_label)}, ${esc(dmw(dd.date))}">${I("clock", "sm")}<span>${esc(t.date(dd.date, "dm"))}</span></span>`));
+    const files = mats.slice(0, Math.max(0, 3 - lec.length)).map((m) => `<button class="week-chip doc" data-act="mat-open" data-id="${esc(m.id)}" title="${esc(m.file_name || m.title)}">${I(EXT_ICON[m.ext] || "file", "sm")}<span>${esc(m.title)}</span></button>`);
+    const more = w.days.length + mats.length - lec.length - files.length;
+    return lec.length + files.length ? `<span class="week-chips" title="${esc(summary)}">${[...lec, ...files].join("")}${more > 0 ? `<span class="week-chip more">+${more}</span>` : ""}</span>` : "";
   }
 
   // ------------------------------------------------------------------ heads-up: what the lecturer said
   // category → [label, icon]; a function, so the labels are looked up when drawn (in the language loaded by then)
   const CATS = () => ({ final: [t("Final"), "cap"], midterm: [t("Midterm"), "cap"], quiz: [t("Quiz"), "target"], exam: [t("Exam"), "cap"], project: [t("Project"), "layers"],
-    homework: [t("Homework"), "file-text"], schedule: [t("Schedule"), "calendar"], important: [t("Stressed"), "alert"] });
-  const KEY_ORDER = ["quiz", "midterm", "final", "exam", "project", "homework", "schedule"];
-  const isKey = (a) => a.category !== "important";
-  const RECENT_DAYS = 14;
+    homework: [t("Homework"), "file-text"], schedule: [t("Schedule"), "calendar"], important: [t("Stressed"), "alert"], not_needed: [t("Not needed"), "minus"] });
   function markHL(text, hl) {
     if (!hl || !(hl[1] > hl[0])) return esc(text);
     return esc(text.slice(0, hl[0])) + `<mark>${esc(text.slice(hl[0], hl[1]))}</mark>` + esc(text.slice(hl[1]));
@@ -120,21 +136,6 @@
     const [label, icon] = CATS()[k] || [k, "alert"];
     const attrs = act ? `data-act="alert-cat" data-cat="${k}"` : "";
     return `<${act ? "button" : "span"} class="cat-chip cat-${k}" ${attrs}>${I(icon, "xs")}${esc(label)}${n != null ? ` <b>${n}</b>` : ""}</${act ? "button" : "span"}>`;
-  }
-  function alertHTML(a, cid, course) {
-    const others = a.categories.filter((k) => k !== a.category && k !== "important").slice(0, 3);
-    const lecture = a.source === "lecture", cats = CATS();
-    const src = lecture
-      ? `${I("video", "xs")} ${t("Lecture")} · ${esc(dmw(a.date))}${a.part ? ` · ${t("part {n}", { n: a.part })}` : ""} · ${esc(a.ts)}${a.other_section ? ` <span class="pill other-sec" title="${t("Heard in another section's lecture: dates and details may differ for your section")}">${esc(a.other_section)}</span>` : ""}`
-      : `${I("megaphone", "xs")} ${t("Announcement")} · ${esc(dmw(a.date))}${a.is_new ? ` <span class="pill new">${t("New")}</span>` : ""}`;
-    const target = lecture ? `data-day="${esc(a.day_key)}" data-part="${a.part}" data-t="${a.t}"` : `data-cid="${esc(cid)}" data-ann="${esc(a.announcement_id)}"`;
-    return `<button class="alert-item" data-act="alert-open" ${target} title="${lecture ? t("Read it in the transcript") : t("Open the announcement")}">
-      ${catChip(a.category)}
-      <span class="alert-main">
-        <span class="alert-text">${course ? `<b class="alert-course">${esc(course.code)}</b>` : ""}${lecture ? "" : `<b>${esc(a.title)}</b>: `}${lecture ? "“" : ""}${markHL(a.text, a.hl)}${lecture ? "”" : ""}${a.lang === "tr" ? ` <span class="tag-tr">TR</span>` : ""}</span>
-        <span class="alert-meta">${src}${others.map((k) => `<span class="cat-mini cat-${k}">${esc(cats[k][0])}</span>`).join("")}</span>
-      </span>
-      <span class="alert-go">${I("chevron-right", "sm")}</span></button>`;
   }
   // the assessment plan the lecturer announced: which week, which learning outcomes
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -174,9 +175,6 @@
   }
   St.planRel = planRel;              // (the tests)
   const dayAt = (r) => (r.date ? dmw(r.date) + (r.time ? `, ${r.time}` : "") : "");     // Fri 6 Nov, 10:00
-  // when it is: the day an announcement gave, the class day(s) still ahead if the course's schedule is known, else
-  // the week's dates
-  const relWhen = (r) => (r.date ? dayAt(r) : r.days && r.days.length && r.days.length <= 2 ? t.list(r.days.map(dmw), "disjunction") : range(r.w.start, r.w.end));
   function loLabel(los) {
     const runs = [];
     for (const n of los) { const r = runs[runs.length - 1]; if (r && n === r[1] + 1) r[1] = n; else runs.push([n, n]); }
@@ -201,71 +199,188 @@
     }).filter((x) => x.w && (x.r.now || x.r.code === "next-week"));
   }
   St.examWeeks = examWeeks;          // (the tests)
+  // when it is: the day (and time) an announcement gave, the class day(s) still ahead if the course's schedule is
+  // known, else the week's dates
+  const relWhen = (r) => (r.date ? dayAt(r) : r.days && r.days.length && r.days.length <= 2 ? t.list(r.days.map(dmw), "disjunction") : r.w ? range(r.w.start, r.w.end) : "");
+  // Home's Next (home.js): every course's quizzes and exams this week and next, this week's first
+  // the course page's next row (quizzes.assessments: a day the chat or the student set, the syllabus's) in the next
+  // two weeks, for the ones the announcements left out: the same exam on both pages
+  function assessSoon(c, d, have) {
+    const today = localToday(), soon = new Date(); soon.setDate(soon.getDate() + 13);
+    const until = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, "0")}-${String(soon.getDate()).padStart(2, "0")}`;
+    const cur = d.weeks.find((w) => w.current), seen = (a) => have.some((x) => (a.key && x.e.key === a.key) || x.e.name === a.name);
+    return aheadOf(d).filter((a) => !seen(a)).map((a) => {
+      const on = a.on || {}, now = cur ? a.week === cur.no || (!!on.date && on.date >= (cur.start || "") && on.date <= (cur.end || "")) : false;
+      const w = St.examroom ? St.examroom.when(on) : { day: on.date ? dmw(on.date) : "", rel: "" };
+      return { c, d, e: { name: a.name, key: a.key, los: a.los || [] }, r: { now, date: on.date || "", rel: w.rel, assess: [w.rel, w.day].filter(Boolean).join(" · ") },
+        soon: now || (on.date ? on.date <= until : cur && a.week === cur.no + 1) };
+    }).filter((x) => x.soon && (!x.r.date || x.r.date >= today));
+  }
+  St.soonExams = () => S.courses.filter((c) => c.code).flatMap((c) => {
+    const d = S.cd[c.id];
+    if (!d) return [];
+    const plan = [...upcoming(d).map((e) => ({ c, d, e, r: planRel(d, e) })).filter((x) => x.r.now || x.r.code === "next-week"),
+      ...examWeeks(d).map((x) => ({ c, d, e: { name: x.name, key: x.key, los: [] }, r: x.r }))];
+    return [...plan, ...assessSoon(c, d, plan)];
+  }).map((x) => {
+    const a = (x.d.assessments || []).find((y) => (x.e.key && y.key === x.e.key) || y.name === x.e.name);       // (its weeks: quizzes.assessments)
+    return { ...x, key: x.e.key || (a || {}).key || "", weeks: (a || {}).weeks || [], guessed: (a || {}).weeks_from === "guessed",
+      when: x.r.assess != null ? x.r.assess : x.r.code === "today" ? [x.r.rel, x.r.time].filter(Boolean).join(" · ") : [x.r.rel, relWhen(x.r)].filter(Boolean).join(" · ") };
+  }).sort((x, y) => (y.r.now ? 1 : 0) - (x.r.now ? 1 : 0) || String(x.r.date || (x.r.w || {}).start || "").localeCompare(String(y.r.date || (y.r.w || {}).start || "")));
+  // a course's next quiz or exam (its card on Home): its name and " · Fri 13 Nov" (or its week)
+  St.nextExam = (d) => {
+    const e = upcoming(d)[0];
+    if (!e) { const s = syllabusExam(d); return s ? `${s.name} · ${s.when}` : ""; }
+    const r = planRel(d, e), when = r.date ? (r.code === "today" ? r.rel : dmw(r.date)) : e.week ? r.rel || t("week {n}", { n: e.week }) : "";
+    return [e.name, when].filter(Boolean).join(" · ");
+  };
   // a quiz or an exam opens its Exam room (examroom.js: "ready-open", by its key or name), a syllabus's exam week on
   // a week card too (by its label and week: examroom.find gives the exam it is part of)
   const examKey = (w) => `syllabus:${w.exam_label || t("Exam")}:${w.no}`;
-  const examPill = (c, x) => `<button class="plan-pill ${x.r.now ? "now" : ""} kind-midterm" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" title="${esc(x.r.date ? dayAt(x.r) : range(x.w.start, x.w.end))}">
-      <b>${esc(x.name)}</b><span>${x.r.date ? esc(dayAt(x.r)) : t("week {n}", { n: x.w.no })}${x.r.rel ? ` · ${esc(x.r.rel)}` : ""}</span></button>`;
-  const readyTip = (d, e) => t("Open its Exam room: what it covers, what is still missing and how to practise") + (e.los.length ? "\n" + loTitle(d, e.los) : "");
-  function planPill(c, d, e) {
-    const r = planRel(d, e);
-    const when = r.date ? esc(dayAt(r)) : e.week ? t("week {n}", { n: e.week }) : "";
-    return `<button class="plan-pill ${r.now ? "now" : ""} kind-${e.kind}" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(e.name)}" title="${esc(readyTip(d, e))}">
-      <b>${esc(e.name)}</b>${when ? `<span>${when}${r.rel ? ` · ${esc(r.rel)}` : ""}</span>` : ""}${e.los.length ? `<span class="lo">${esc(loLabel(e.los))}</span>` : ""}</button>`;
-  }
+  const readyTip = (d, e) => t("Open its page: what it covers and what is missing") + (e.los.length ? "\n" + loTitle(d, e.los) : "");
   function planHTML(c, d) {
     const plan = (d.alerts && d.alerts.plan) || [];
     if (!plan.length) return "";
-    return `<div class="card plan"><div class="mg-head"><b>${I("cap", "sm")} ${t("Assessment plan")}</b><span class="dim">${t("as announced on IEULearn; hover an outcome for its text")}</span></div>
+    return `<div class="card plan"><div class="mg-head"><b>${I("cap", "sm")} ${t("Assessment plan")}</b><span class="dim">${t("as announced on IEULearn")}</span></div>
       ${plan.map((e) => {
         const r = planRel(d, e);
         return `<div class="plan-row ${r.past ? "past" : ""} ${r.now ? "now" : ""}">
           <span class="plan-name kind-${e.kind}">${esc(e.name)}</span>
           <span class="plan-when">${e.week || r.date ? `${e.week ? t("Week {n}", { n: e.week }) : ""}${r.date ? `${e.week ? " · " : ""}${esc(dayAt(r))}` : r.w && r.w.start ? ` · ${esc(range(r.w.start, r.w.end))}` : ""}` : `<span class="dim">${t("week not announced")}</span>`}${r.rel ? ` <span class="plan-rel">${esc(r.rel)}</span>` : ""}</span>
           <span class="plan-los">${e.los.length ? e.los.map((n) => `<span class="lo-chip" title="${esc(loTitle(d, [n]))}">LO${n}</span>`).join("") : `<span class="dim">${t("no outcomes listed")}</span>`}</span>
-          <span class="plan-acts">${e.week && !r.past ? `<button class="btn sm" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(e.name)}">${I("cap", "sm")} ${t("Exam room")}</button>` : ""}
+          <span class="plan-acts">${e.week && !r.past ? `<button class="btn sm" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(e.name)}">${t("Open")}</button>` : ""}
           <button class="btn ghost sm plan-src" data-act="plan-ann" data-cid="${esc(c.id)}" data-ann="${esc(e.sources[0].id)}" title="${esc(e.sources.map((s) => s.title).join("\n"))}">${I("megaphone", "xs")}<span>${esc(e.sources[0].title)}</span></button></span></div>`;
       }).join("")}</div>`;
   }
-  function headsUpHTML(c, d) {
-    const al = d && d.alerts;
-    const key = al ? al.items.filter(isKey) : [];
-    const next = upcoming(d).slice(0, 3), exams = examWeeks(d);
-    const asg = St.calPills ? St.calPills(c, d) : "";          // its assignments due soon (calendar.js)
-    if (!key.length && !next.length && !exams.length && !asg) return "";
-    const chips = KEY_ORDER.filter((k) => ((al || {}).counts || {})[k]).map((k) => catChip(k, al.counts[k], true)).join("");
-    return `<div class="card heads ${S.headsOpen ? "" : "closed"}">
-      <div class="heads-head"><span class="heads-ico">${I("alert", "sm")}</span><b>${t("Heads-up from the lecturer")}</b><span class="heads-chips">${chips}</span><span class="spacer"></span>
-        <button class="btn ghost sm" data-act="course-tab" data-tab="alerts">${t("See all")} ${I("chevron-right", "sm")}</button>
-        <button class="btn ghost icon sm" data-act="heads-toggle" title="${S.headsOpen ? t("Collapse") : t("Expand")}">${I(S.headsOpen ? "chevron-up" : "chevron-down", "sm")}</button></div>
-      ${next.length || exams.length || asg ? `<div class="plan-strip"><span class="plan-strip-label">${I("cap", "xs")} ${t("Coming up")}</span>${next.map((e) => planPill(c, d, e)).join("")}${exams.map((x) => examPill(c, x)).join("")}${asg}</div>` : ""}
-      ${S.headsOpen && key.length ? `<div class="heads-list">${key.slice(0, 3).map((a) => alertHTML(a, c.id)).join("")}</div>` : ""}</div>`;
+  // ------------------------------------------------------------------ From your lecturer (5.0): one list, newest first
+  // Each announcement, what the lecturer said in class about quizzes, exams, homework and the schedule, and the moments
+  // stressed (practice.js reads them): one row each, by date, that opens in place. A weak match (a word said in passing:
+  // "the other tools are homework for you", "be careful") and a moment said in passing hide behind "Show n more", never
+  // dropped. Week chips and a subject (the ⋯ menu, or an older link's "alert-cat") narrow it; the AI's ranked list of
+  // what was stressed is one card above it, its Sum up beside the chips.
+  const DUE_WORDS = /\b(?:due|deadline|submit\w*|upload\w*|hand (?:it |them )?in|turn (?:it |them )?in)\b|teslim|son gün|son tarih|yükle/i;
+  const weakAlert = (a) => a.source === "lecture" && (a.category === "important" || (a.category === "homework" && !DUE_WORDS.test(a.text || "")));
+  St.weakAlert = weakAlert;          // (the tests)
+  S.lectOpen = new Set();            // rows opened, by key (an announcement's by its id in S.ann, as links open it)
+  const MOMENT_CAT = { exam: "exam", stressed: "important", not_needed: "not_needed" };
+  const weekKey = (r) => (r.week == null ? "other" : String(r.week));
+  const clip = (s, n) => { const x = String(s || "").replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n - 1).trimEnd()}…` : x; };
+  function lectRows(d, st) {
+    const items = (d.alerts || {}).items || [], tags = {};       // an announcement's subject, as the matching found it
+    items.filter((a) => a.source === "announcement" && a.announcement_id).forEach((a) => { if (!tags[a.announcement_id]) tags[a.announcement_id] = a.category; });
+    const rows = (d.announcements || []).map((a) => ({ key: "a:" + a.id, kind: "ann", at: a.posted_at || "", cat: tags[a.id] || "", a }));
+    const moments = st ? [...st.weeks.flatMap((w) => w.items.map((it) => ({ it, week: w.no, cat: MOMENT_CAT[it.kind] || "important", weak: !(it.top || w.items.every((x) => !("top" in x))) }))),
+      ...(st.not_needed || []).map((it) => ({ it, week: it.week == null ? null : it.week, cat: "not_needed", weak: false }))] : [];
+    // a sentence both matched and stressed shows once, as the moment (it can be picked for a quiz), with the match's
+    // subject ("Next week we have a quiz" stays a quiz) and hidden only if both were weak
+    const same = (q, it) => q.day_key === it.day_key && +q.part === +it.part && Math.abs((+q.t || 0) - (+it.t || 0)) < 20;
+    items.filter((q) => q.source === "lecture").forEach((q) => {
+      const m = moments.find((x) => same(q, x.it));
+      if (!m) return rows.push({ key: `q:${q.day_key}|${q.part}|${q.t}`, kind: "said", at: q.date || "", cat: q.category, weak: weakAlert(q), q });
+      if (!m.q) { m.q = q; if (m.cat !== "not_needed" && q.category) m.cat = q.category; }
+      m.weak = m.weak && weakAlert(q);
+    });
+    // (a moment's date has its time in the lecture; an older one only its day)
+    moments.forEach(({ it, week, cat, weak }) => rows.push({ key: "s:" + it.id, kind: "moment", at: it.date || it.day || "", cat, weak, week, it }));
+    const weekOf = (iso) => { const x = String(iso || "").slice(0, 10), w = x && d.weeks.find((k) => k.start && k.start <= x && x <= (k.end || k.start)); return w ? w.no : null; };
+    rows.forEach((r) => { if (r.week === undefined) r.week = weekOf(r.at); });
+    // newest first: by day, then by the time it was posted or said (the same lecture's by part and place in it)
+    const day = (r) => String(r.at).slice(0, 10), hm = (r) => String(r.at).slice(11, 16);
+    const inLect = (r) => (r.kind === "ann" ? null : r.q || r.it);
+    return rows.sort((x, y) => {
+      const a = inLect(x), b = inLect(y);
+      if (day(x) !== day(y)) return day(y).localeCompare(day(x));
+      if (a && b && a.day_key === b.day_key) return (+b.part || 1) - (+a.part || 1) || (+b.t || 0) - (+a.t || 0);
+      return hm(y).localeCompare(hm(x));
+    });
   }
-  function alertsHTML(c, d) {
-    const al = d.alerts || { items: [], counts: {}, total: 0 };
-    if (!al.items.length && !(al.plan || []).length) {
-      return emptyHTML("alert", t("Nothing flagged yet"), c.counts.done
-        ? t("When a transcribed lecture or an announcement mentions a quiz, the midterm, the final, a project or homework, it shows up here.")
-        : t("Transcribe lectures: whenever the lecturer mentions a quiz, the midterm, the final, a project or homework, it shows up here (announcements too)."));
+  St.lectRows = lectRows;            // (the tests)
+  function lectRowHTML(c, r, picked) {
+    const open = r.kind === "ann" ? S.ann.has(r.a.id) : S.lectOpen.has(r.key);
+    const chip = r.cat ? catChip(r.cat) : `<span class="cat-chip">${t("Announcement")}</span>`;
+    let line, body;
+    if (r.kind === "ann") {
+      const a = r.a, flash = S.flashAnn && S.flashAnn.id === a.id && Date.now() < S.flashAnn.until;
+      line = `<b>${esc(a.title)}</b>${a.is_new ? ` <span class="pill new">${t("New")}</span>` : ""}${open ? "" : ` <span class="lt-snip">${esc(clip(a.body, 140))}</span>`}`;
+      body = `<div class="lt-meta">${esc(a.author || "")}${a.posted_at ? ` · ${esc(when(a.posted_at))}` : ""}</div><div class="lt-full">${linkText(a.body, c.id)}</div>`;
+      return `<div class="lt-row k-ann ${open ? "open" : ""} ${flash ? "flash" : ""}" data-ann-id="${esc(a.id)}">${lineHTML(r, "megaphone", t("Announcement"), chip, line, open)}${open ? `<div class="lt-body">${body}</div>` : ""}</div>`;
     }
-    const f = S.alertCat, cats = CATS();
-    const keyN = al.items.filter(isKey).length;
-    const chips = [["key", t("Assessments & deadlines"), keyN], ...KEY_ORDER.filter((k) => al.counts[k]).map((k) => [k, cats[k][0], al.counts[k]]),
-      ...(al.counts.important ? [["important", t("Stressed in class"), al.counts.important]] : []), ["all", t("All"), al.items.length]];
-    const list = al.items.filter((a) => (f === "all" ? true : f === "key" ? isKey(a) : a.category === f));
-    const groups = [];
-    for (const a of list) {
-      const dd = (a.date || "").slice(0, 10);
-      const w = d.weeks.find((x) => x.start && dd >= x.start && dd <= (x.end || x.start));
-      const label = w ? `${t("Week {n}", { n: w.no })} · ${range(w.start, w.end)}` : t("Other");
-      let g = groups[groups.length - 1];
-      if (!g || g.label !== label) groups.push((g = { label, items: [] }));
-      g.items.push(a);
+    const x = r.kind === "said" ? r.q : r.it, on = r.kind === "moment" && picked.has(x.id);
+    line = `“${open ? markHL(x.text || "", x.hl) : esc(x.text || "")}”${x.lang === "tr" ? ` <span class="tag-tr">TR</span>` : ""}${on ? `<span class="lt-picked" title="${esc(t("Picked for a quiz"))}">${I("check", "xs")}<span class="vh">${esc(t("Picked for a quiz"))}</span></span>` : ""}`;
+    const others = (x.categories || []).filter((k) => k !== x.category && k !== "important" && CATS()[k]).slice(0, 3);
+    const meta = [`${I("video", "xs")} ${esc(t("Lecture"))} · ${esc(dmw(x.date || x.day))}`, x.part ? esc(t("part {n}", { n: x.part })) : "", esc(x.ts || ""),
+      x.n > 1 ? esc(t("said {n} times", { n: x.n })) : "",
+      x.other_section ? `<span class="pill other-sec" title="${esc(t("Heard in another section's lecture: dates and details may differ for your section"))}">${esc(x.other_section)}</span>` : "",
+      ...others.map((k) => `<span class="cat-mini cat-${k}">${esc(CATS()[k][0])}</span>`)].filter(Boolean).join(" · ");
+    const go = `data-day="${esc(x.day_key)}" data-part="${x.part || 1}" data-t="${x.t || 0}"`;
+    const acts = `<button class="btn sm" data-act="${r.kind === "said" ? "alert-open" : "pr-moment"}" ${go}>${I("play", "sm")} ${t("Read it in the transcript")}</button>
+      ${r.kind === "moment" && x.kind !== "not_needed" ? `<button class="btn sm ${on ? "on" : ""}" data-act="st-pick" data-cid="${esc(c.id)}" data-id="${esc(x.id)}" aria-pressed="${on}">${I(on ? "check" : "plus", "sm")} ${t("Pick it for a quiz")}</button>` : ""}`;
+    body = `<div class="lt-meta">${meta}</div><div class="lt-acts">${acts}</div>`;
+    return `<div class="lt-row k-${r.kind} ${open ? "open" : ""}">${lineHTML(r, "video", t("Said in class"), chip, line, open)}${open ? `<div class="lt-body">${body}</div>` : ""}</div>`;
+  }
+  // a row's one line: what it is (where it comes from, its subject), the line itself, its day
+  const lineHTML = (r, icon, what, chip, line, open) => `<button class="lt-line" data-act="lt-row" data-key="${esc(r.key)}" aria-expanded="${open}">
+      <span class="lt-ico k-${r.kind} ${r.cat === "not_needed" ? "quiet" : ""}" title="${esc(what)}">${I(icon, "sm")}<span class="vh">${esc(what)}</span></span>${chip}<span class="lt-text">${line}</span>
+      <span class="lt-date">${esc(dm(r.at))}</span>${I("chevron-down", "sm")}</button>`;
+  function lecturerHTML(c, d) {
+    const pr = St.practice && St.practice.lect ? St.practice.lect(c) : null;     // what was stressed, once read
+    const st = pr && pr.s, P = S.practice || { week: {}, picked: {} };
+    const rows = lectRows(d, st), f = S.alertCat || "key", cat = f !== "key" && f !== "all" ? f : "";
+    const sum = pr ? pr.sumCard : "";
+    if (!rows.length && !sum) {
+      return `<div class="card lt-empty" title="${esc(c.counts.done ? "" : t("What your lecturer says in class shows here once a lecture is transcribed."))}">${I("megaphone")}<span>${t("Nothing from your lecturer yet")}</span></div>`;
     }
-    return `${planHTML(c, d)}<div class="fchips">${chips.map(([k, l, n]) => `<button class="fchip ${f === k ? "on" : ""} ${cats[k] ? `cat-${k}` : ""}" data-act="alert-cat" data-cat="${k}">${esc(l)} <span>${n}</span></button>`).join("")}</div>
-      <div class="note-sm">${I("info", "sm")}<span>${t("Found automatically in your transcribed lectures and the IEULearn announcements. Click one to read it in context. Lectures you haven’t transcribed aren’t included.")}</span></div>
-      ${list.length ? groups.map((g) => `<div class="card alert-group"><div class="mg-head"><b>${esc(g.label)}</b><span class="dim">${t.n(g.items.length, "{n} item", "{n} items")}</span></div>${g.items.map((a) => alertHTML(a, c.id)).join("")}</div>`).join("")
-        : `<div class="dim" style="padding:16px 4px">${t("Nothing in this category.")}</div>`}`;
+    const shown = rows.filter((r) => (cat ? r.cat === cat : f === "all" || !r.weak));
+    const weeks = [...new Set(shown.map(weekKey))];
+    const wf = weeks.includes(P.week[c.id]) ? P.week[c.id] : "all";
+    const list = shown.filter((r) => wf === "all" || weekKey(r) === wf);
+    const hidden = cat || f === "all" ? 0 : rows.filter((r) => r.weak && (wf === "all" || weekKey(r) === wf)).length;
+    const wname = (k) => (k === "other" ? t("Other") : t("Week {n}", { n: k }));
+    const chips = weeks.length > 1 ? `<div class="fchips">${[["all", t("All weeks"), shown.length], ...weeks.map((k) => [k, wname(k), shown.filter((r) => weekKey(r) === k).length])]
+      .map(([k, l, n]) => `<button class="fchip ${wf === k ? "on" : ""}" data-act="st-week" data-cid="${esc(c.id)}" data-week="${esc(k)}" aria-pressed="${wf === k}">${esc(l)} <span>${n}</span></button>`).join("")}</div>` : "";
+    const subject = cat ? `<button class="cat-chip cat-${esc(cat)} lt-subject" data-act="alert-cat" data-cat="key" title="${esc(t("Clear"))}">${esc((CATS()[cat] || [cat])[0])}${I("x", "xs")}</button>` : "";
+    const picked = (pr && pr.picked) || new Set();
+    // once moments are picked: a quiz on them (not black: the next row's Get ready is the page's one)
+    const quiz = picked.size ? `<button class="btn sm lt-quiz" data-act="st-quiz" data-cid="${esc(c.id)}" ${St.aiBtn(pr.canAI, true)}>${I("list-checks", "sm")} ${esc(t.n(picked.size, "Quiz me on {n} moment", "Quiz me on {n} moments"))}</button>
+      <button class="btn ghost icon sm" data-act="lt-unpick" data-cid="${esc(c.id)}" title="${esc(t("Clear"))}" aria-label="${esc(t("Clear"))}">${I("x", "sm")}</button>` : "";
+    const menu = (st && st.total) || rows.some((r) => r.cat) || (d.announcements || []).some((a) => a.is_new);
+    const bar = `<div class="lt-bar">${subject}${chips}<span class="spacer"></span>${quiz}${pr ? pr.sumBtn : ""}
+      ${menu ? `<button class="btn icon sm" data-act="lt-menu" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : ""}</div>`;
+    // the rows, a week's title where the week changes
+    const out = [];
+    let last = null;
+    for (const r of list) {
+      const k = weekKey(r);
+      if (k !== last) {
+        const w = d.weeks.find((x) => String(x.no) === k), topic = w ? w.topic_en || w.topic_tr || "" : "";
+        out.push(`<div class="lt-wk">${esc(wname(k))}${topic ? ` <span>· ${esc(St.cap ? St.cap(topic, "ui") : topic)}</span>` : ""}</div>`);
+        last = k;
+      }
+      out.push(lectRowHTML(c, r, picked));
+    }
+    const more = hidden ? `<button class="btn sm" data-act="alert-cat" data-cat="all">${esc(t.n(hidden, "Show {n} more", "Show {n} more"))}</button>`
+      : f === "all" ? `<button class="btn sm" data-act="alert-cat" data-cat="key">${t("Show fewer")}</button>` : "";
+    const left = st && st.untranscribed ? `<span class="lt-note">${I("info", "sm")}${esc(t.n(st.untranscribed, "{n} lecture of yours isn't transcribed yet, so what was said there isn't here.", "{n} lectures of yours aren't transcribed yet, so what was said there isn't here."))}</span>` : "";
+    return `${bar}${sum}
+      ${out.length ? `<div class="card lt-list">${out.join("")}</div>` : `<div class="card lt-empty">${I("megaphone")}<span>${t("Nothing from your lecturer yet")}</span></div>`}
+      ${more || left ? `<div class="lt-foot">${left}<span class="spacer"></span>${more}</div>` : ""}`;
+  }
+  // the ⋯ beside the chips: what is done less often (a quiz on what was stressed, the ranked list again, a subject, seen)
+  function lectMenu(el) {
+    const c = St.findCourse(el.dataset.cid), d = c && S.cd[c.id];
+    if (!d) return;
+    const pr = St.practice && St.practice.lect ? St.practice.lect(c) : null, st = pr && pr.s;
+    const ai = (run) => () => (pr && pr.canAI ? run() : St.aiOffAsk(true));
+    const n = {};
+    lectRows(d, st).forEach((r) => { if (r.cat) n[r.cat] = (n[r.cat] || 0) + 1; });
+    const topics = [...Object.keys(CATS()).filter((k) => n[k]).map((k) => ({ id: "cat-" + k, icon: CATS()[k][1], label: CATS()[k][0], run: () => A["alert-cat"]({ dataset: { cat: k } }) })),
+      ...(S.alertCat && S.alertCat !== "key" && S.alertCat !== "all" ? ["-", { id: "cat-key", icon: "x", label: t("Clear"), run: () => A["alert-cat"]({ dataset: { cat: "key" } }) }] : [])];
+    St.menu(el, [
+      ...(st && st.total ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me on these"), run: ai(() => A["st-quiz"]({ dataset: { cid: c.id } })) }] : []),
+      ...(st && st.summary && !pr.busy ? [{ id: "sum", icon: "ai", label: t("Sum it up again"), run: ai(() => A["st-sum"]({ dataset: { cid: c.id } })) }] : []),
+      ...(topics.length ? [{ id: "topic", icon: "layers", label: t("By topic"), run: () => St.menu(el, topics) }] : []),
+      ...((d.announcements || []).some((a) => a.is_new) ? [{ id: "seen", icon: "check", label: t("Mark as seen"), run: () => A["course-seen"]({ dataset: { id: c.id, what: "announcements" } }) }] : []),
+    ]);
   }
 
   // ------------------------------------------------------------------ sections (some lecturers publish every section's lectures)
@@ -321,70 +436,114 @@
   function lectureCounts(c) {
     const n = c.counts || {};
     if (n.days == null) return { done: n.done || 0, total: n.total || 0, silent: 0 };
-    return { done: n.days_done || 0, total: Math.max(0, n.days - (n.days_no_sound || 0)), silent: n.days_no_sound || 0 };
+    // (views.lecture_counts: the same numbers as From your lecturer, Make, the guide and the exam page)
+    return { done: n.days_done || 0, total: n.lectures ?? Math.max(0, n.days - (n.days_no_sound || 0)), silent: n.days_no_sound || 0, todo: n.lectures_todo };
   }
   St.lectureCounts = lectureCounts;
   // a transcribed recording Panopto replaced with a new copy (views.py "replaced"): its transcript is still shown (in
   // the Lectures list, and on the class day until the new copy is transcribed), so it says why the lecture is there
   // twice. app.js puts it on a recording's row and a part's heading.
   St.replacedTag = (x) => (x && x.replaced ? `<span class="pill replaced" title="${esc(t("Panopto put a new copy of this recording in its place. This transcript is of the old copy; once the new copy is transcribed, the lecture's page shows that one."))}">${I("refresh", "xs")}${t("Replaced on Panopto")}</span>` : "");
-  function courseHero(c, d) {
-    const cur = d && d.weeks.find((w) => w.current);
-    const ects = d && d.syllabus.ects ? `<span>${I("cap", "sm")}${t.html("{n} ECTS", { n: d.syllabus.ects })}</span>` : "";
-    const ai = S.system.ai || {};
-    const k = lectureCounts(c);
-    return `<div class="card hero course-hero" style="--h:${hue(c)}"><div class="badge">${esc(c.code).replace(" ", "<br>")}</div><div class="grow">
-      <h1>${esc(c.display_name)}</h1>
-      <div class="meta">${c.instructor ? `<span>${I("user", "sm")}${esc(c.instructor)}</span>` : ""}${c.term ? `<span>${I("calendar", "sm")}${esc(c.term)}</span>` : ""}
-        ${sectionChip(c)}${ects}</div>
-      <div class="stats">${cur ? `<button class="stat now" data-act="goto-week" data-no="${cur.no}" title="${t("Show this week")}">${I("sparkle", "xs")}<b>${t("Week {n}", { n: cur.no })}</b>${cur.exam ? t("exam week") : t("this week")}</button>` : ""}
-        ${St.examroom && d ? St.examroom.chip(c, d) : ""}
-        <div class="stat"><b>${d ? d.materials.total : "…"}</b>${t("materials")}${d && d.materials.downloaded ? ` · ${t("{n} saved", { n: d.materials.downloaded })}` : ""}</div>
-        ${k.total || k.silent ? `<div class="stat">${t.n(k.total, "<b>{done}</b>of {n} lecture transcribed", "<b>{done}</b>of {n} lectures transcribed", { done: k.done })}</div>`
-          : `<div class="stat dim">${t("No lectures recorded yet")}</div>`}
-        ${k.silent ? `<div class="stat dim" title="${esc(St.silentTip(k.silent))}">${t.n(k.silent, "<b>{n}</b>lecture has no speech on Panopto", "<b>{n}</b>lectures have no speech on Panopto")}</div>` : ""}</div></div>
-      <div class="hero-acts"><button class="btn grad sm" data-act="ask-course" data-id="${c.id}" ${St.aiBtn(ai.available) || St.whyOff((c.counts.done_any ?? c.counts.done) ? "" : t("Transcribe a lecture of this course first: then you can ask {ai} about it.", { ai: St.aiName() }))} title="${ai.available ? ((c.counts.done_any ?? c.counts.done) ? t.html("Chat with {name} about this course", { name: St.aiName() }) : t("Transcribe a lecture first")) : St.aiHint()}">${I("chat", "sm")} ${t.html("Ask {name}", { name: St.aiName() })}</button>
-        <button class="btn sm" data-act="course-sync" data-id="${c.id}" title="${t("Sync, then transcribe this course's lectures that aren't transcribed yet (your section) and download its materials")}">${I("zap", "sm")} ${t("Sync course")}</button>
-        <button class="btn sm" data-act="plan-new" data-id="${c.id}" ${St.aiBtn(ai.available && ai.can_plans !== false, true)} title="${ai.available ? t("Find YouTube videos that teach this course's weeks, checked through their captions") : St.aiHint()}">${I("youtube", "sm")} ${t("Video plan")}</button>
-        ${St.qv ? St.qv.heroBtn(c) : ""}
-        ${St.exportBtn ? St.exportBtn("course", c.id) : ""}
-        <button class="btn sm" data-act="open-folder" data-id="${c.id}" title="${t("Open this course's folder")}">${I("folder-open", "sm")} ${t("Folder")}</button></div></div>`;
+  // ------------------------------------------------------------------ the course page (5.0)
+  // A name, one line of facts, Ask and Make (and ⋯ for the rest), the next quiz or exam in one row, four tabs. The old
+  // tabs live inside the new ones under their old keys, so old links, notifications and search results open them:
+  // Lectures and Materials are the Weeks tab's "All lectures" and "All files", Announcements is From your lecturer.
+  const TAB_OF = { lectures: "weeks", materials: "weeks", announcements: "alerts" };
+  St.courseTab = (tab) => TAB_OF[tab] || tab || "weeks";
+  function headHTML(c, d) {
+    const cur = d && d.weeks.find((w) => w.current), k = lectureCounts(c), ai = S.system.ai || {};
+    // (its counts in a row under the cover, as preview d has them: lectures transcribed, files, IEULearn's own progress)
+    const lect = k.total || k.silent ? `<span ${k.silent ? `title="${esc(St.silentTip(k.silent))}"` : ""}>${I("video", "sm")}${t("Lectures transcribed")} <b>${k.done} / ${k.total}</b></span>`
+      : `<span>${I("video", "sm")}${t("No lectures recorded yet")}</span>`;
+    const stats = [lect, d ? `<span>${I("file-text", "sm")}${t("Files")} <b>${t.num(d.materials.total)}</b></span>` : "",
+      c.lms_progress != null ? `<span title="${esc(t("IEULearn progress {pct}", { pct: t.pct(c.lms_progress / 100) }))}">${I("cap", "sm")}IEULearn <b>${esc(t.pct(c.lms_progress / 100))}</b></span>` : ""].filter(Boolean);
+    const facts = [c.instructor ? `<span>${esc(c.instructor)}</span>` : "", sectionChip(c),
+      cur ? `<button class="link" data-act="goto-week" data-no="${cur.no}">${esc(t("Week {n}", { n: cur.no }))}</button>` : ""].filter(Boolean);
+    // (Ask works before a lecture is transcribed: the chat reads the course's information and files, r4-chat)
+    const why = "";
+    const qv = St.qv && St.qv.heroBtn(c) ? 'data-qv="1"' : "";       // (quickvideos.js: a week with topics to search; read once)
+    // on the course's cover (covers.js), as the 5.0 look has it: code, name, facts, then Ask, Make and ⋯
+    const cv = window.Covers;
+    return `<div class="card crs-head course-hero tone" style="--h:${hue(c)}"><div class="cover">${cv ? cv.art(c) : ""}<div class="cover-text">
+        <span class="code">${esc(c.code)}</span><h1>${esc(c.display_name)}</h1>
+        <div class="crs-facts">${facts.map((f) => `<span class="crs-fact">${f}</span>`).join("")}</div>
+      <div class="hero-acts"><div class="crs-acts"><button class="btn grad" data-act="ask-course" data-id="${esc(c.id)}" ${St.aiBtn(ai.available) || St.whyOff(why)} title="${esc(ai.available ? why : St.aiHint())}">${I("chat", "sm")} ${t("Ask")}</button>
+        <button class="btn mk" data-act="pg-make" data-cid="${esc(c.id)}" ${qv} aria-haspopup="dialog" title="${esc(t("Videos, a study guide, a cheatsheet, a quiz or cards"))}">${I("plus", "sm")} ${t("Make")}</button>
+        <button class="btn icon" data-act="menu-course" data-place="course" data-id="${esc(c.id)}" aria-haspopup="menu" title="${t("More")}" aria-label="${t("More")}">${I("more", "sm")}</button></div></div></div></div>
+      <div class="crs-stats">${stats.join("")}${c.has_panopto === false ? "" : crsTxHTML(c)}</div></div>`;
   }
-  function tabsHTML(c, d, tab) {
+  // the quizzes and exams still ahead, the nearest first (quizzes.assessments: their weeks and the day they are on)
+  function aheadOf(d) {
+    const today = localToday();
+    return ((d && d.assessments) || []).filter((e) => e.ahead && (!e.on || !e.on.date || e.on.date >= today || (e.on.end && e.on.end >= today)))
+      .sort((a, b) => String((a.on || {}).date || "9").localeCompare(String((b.on || {}).date || "9")) || a.week - b.week);
+  }
+  St.aheadOf = aheadOf;              // (the tests)
+  // "week 3, weeks 9–10", and "a guess" when nothing said which weeks it covers (Home's Next uses it too)
+  const coverText = (e) => ((e.weeks || []).length ? (e.weeks_from === "guessed" ? t("{weeks}, a guess", { weeks: St.pack ? St.pack.weekSpan(e.weeks) : e.weeks.join(", ") }) : St.pack ? St.pack.weekSpan(e.weeks) : e.weeks.join(", ")) : "");
+  St.coverText = coverText;
+  // one row: "Quiz 3 · Fri 11 Dec · in 3 days · weeks 3, 9, 10", which opens its page; the next ones after it as
+  // small links, the assignments due soon after them (calendar.js)
+  function nextRow(c, d) {
+    if (!d) return "";
+    const ahead = aheadOf(d), asg = St.calPills ? St.calPills(c, d) : "";
+    if (!ahead.length) return asg ? `<div class="crs-next quiet">${asg}</div>` : "";
+    const on = ahead[0].on || {}, e = ahead[0], w = St.examroom ? St.examroom.when(on) : { day: on.date ? dayAt(on) : "", rel: "" };
+    const open = (x) => `data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(x.key || "")}" data-name="${esc(x.name)}"`;
+    // (as Home's Coming up: its day on a tile in the course's colour, the time and weeks, how soon in orange, Get ready)
+    const dated = on.date && on.from !== "week";
+    const tile = dated ? `<span class="h5-date"><small>${esc(t.date(on.date, "weekday"))}</small><b>${+on.date.slice(8, 10)}</b><small>${esc(t.date(on.date, "mon"))}</small></span>`
+      : `<span class="h5-date">${I("cap", "lg")}</span>`;
+    const sub = [dated ? on.time || "" : e.week ? t("week {n}", { n: e.week }) : "", coverText(e)].filter(Boolean).join(" · ");
+    const soon = w.rel ? w.rel.charAt(0).toLocaleUpperCase(t.lang() === "tr" ? "tr" : "en") + w.rel.slice(1) : "";
+    const later = ahead.slice(1, 3).map((x) => `<button class="link" ${open(x)}>${esc(x.name)}</button>`).join("");
+    return `<div class="card crs-next"><button class="crs-next-main" ${open(e)} tabindex="-1">${tile}<span class="crs-next-text"><b>${esc(e.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}${soon ? `<small class="hot">${esc(soon)}</small>` : ""}</span></button>
+      ${later ? `<span class="crs-later">${later}</span>` : ""}${asg ? `<span class="crs-asg">${asg}</span>` : ""}
+      <button class="btn primary crs-ready" ${open(e)}>${t.html("Open {exam}", { exam: e.name })}${I("arrow-right", "sm")}</button></div>`;
+  }
+  function tabsHTML(c, on) {
     const cn = c.content || {};
-    const heads = d && d.alerts ? d.alerts.items.filter((a) => isKey(a) && daysAgo(a.date) <= RECENT_DAYS).length : 0;
-    const tabs = [["weeks", t("Weeks"), "calendar", 0], ["alerts", t("Heads-up"), "alert", heads],
-      ...(St.practice ? [["practice", t("Practice"), "list-checks", St.practice.tabCount(c.id)]] : []),       // practice.js
-      ["overview", t("Overview"), "target", 0], ["lectures", t("Lectures"), "video", c.counts.new],
-      ["materials", t("Materials"), "layers", cn.materials_new], ["announcements", t("Announcements"), "megaphone", cn.announcements_new]];
-    const tips = { alerts: t("Quizzes, exams, homework and schedule changes your lecturer announced or mentioned in class") };
-    return `<div class="tabs" role="tablist">${tabs.map(([k, l, ic, n]) => `<button role="tab" class="tab ${tab === k ? "on" : ""}" data-act="course-tab" data-tab="${k}"${tips[k] ? ` title="${esc(tips[k])}"` : ""}>${I(ic, "sm")}${l}${n ? `<span class="count ${k === "alerts" ? "warn" : "new"}" ${k === "alerts" ? `title="${t("In the last {n} days", { n: RECENT_DAYS })}"` : ""}>${n}</span>` : ""}</button>`).join("")}</div>`;
+    const tabs = [["weeks", t("Weeks"), (c.counts.new || 0) + (cn.materials_new || 0)], ["alerts", t("From your lecturer"), cn.announcements_new || 0],
+      ["practice", t("Study"), St.practice ? St.practice.tabCount(c.id) : 0], ["overview", t.c("course", "About"), 0]];
+    return `<div class="tabs crs-tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${on === k}" class="tab ${on === k ? "on" : ""}" data-act="course-tab" data-tab="${k}">${esc(l)}${n ? `<span class="count new">${n}</span>` : ""}</button>`).join("")}</div>`;
+  }
+  // the Weeks tab's switch: by week, or every lecture, or every file
+  const weeksSwitch = (tab) => `<div class="seg sm crs-switch" role="group">${[["weeks", t("By week")], ["lectures", t("All lectures")], ["materials", t("All files")]]
+    .map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-act="course-tab" data-tab="${k}" aria-pressed="${tab === k}">${esc(l)}</button>`).join("")}</div>`;
+  function aboutHTML(c, d) {
+    return `${overviewHTML(c, d)}${planHTML(c, d)}`;
+  }
+  function studyHTML(c, d) {
+    return `${St.mystudy ? St.mystudy.courseHTML(c) : ""}${St.practice ? St.practice.tab(c, d, { stressed: false }) : ""}`;
   }
   function coursePage(v) {
     const c = St.findCourse(v.courseId);
     if (!c) return `<div class="view-inner">${emptyHTML("book", t("Course not found"), "")}</div>`;
     const d = S.cd[c.id];
-    const tab = v.tab || "weeks";
+    const tab = v.tab || "weeks", on = St.courseTab(tab);
     let body;
-    if (tab === "lectures") body = St.courseHTML(c, { bare: true });
-    else if (tab === "practice" && St.practice) body = St.practice.tab(c, d);      // quizzes, flashcards, stressed
+    if (tab === "lectures") body = weeksSwitch(tab) + St.courseHTML(c, { bare: true });
+    else if (tab === "practice") body = studyHTML(c, d);           // made for it, quizzes, mistakes, flashcards
     else if (!d) body = skeleton();
-    else if (tab === "alerts") body = alertsHTML(c, d);
-    else if (tab === "overview") body = overviewHTML(c, d);
-    else if (tab === "materials") body = materialsHTML(c, d);
-    else if (tab === "announcements") body = announcementsHTML(c, d);
-    else body = weeksHTML(c, d);
-    const gone = c.inactive ? `<div class="callout info">${I("info")}<div>${c.past ? t("This course is from an earlier term: IEULearn lists it under Past courses. Its transcripts, files, chats and plans stay here.") : t("This course is no longer on your IEULearn dashboard (dropped, or from an earlier term). Its transcripts, files, chats and plans stay here.")}</div></div>` : "";
-    const sq = d && (tab === "weeks" || tab === "overview") ? St.sq.card(c) : "";      // Solvequill, the maker's other app
+    else if (on === "alerts") body = lecturerHTML(c, d);
+    else if (tab === "overview") body = aboutHTML(c, d);
+    else if (tab === "materials") body = weeksSwitch(tab) + materialsHTML(c, d);
+    const card = d && (on === "weeks" || tab === "overview") ? St.sq.card(c) : "";      // Solvequill, the maker's other app
+    let sq = card;
+    // (on the weeks: under this week's card, where the page opens, not under fifteen weeks; quiet as it was)
+    if (on === "weeks" && !["lectures", "materials"].includes(tab) && d && card) { const now = d.weeks.findIndex((w) => w.current); if (now >= 0 && now < d.weeks.length - 1) sq = ""; }
+    if (body === undefined) body = weeksSwitch("weeks") + weeksHTML(c, d, sq ? "" : card);
+    const gone = c.inactive ? `<div class="callout info">${I("info")}<div>${c.past ? t("This course is from an earlier term: IEULearn lists it under Past courses. Its transcripts, files, chats and what you made stay here.") : t("This course is no longer on your IEULearn dashboard (dropped, or from an earlier term). Its transcripts, files, chats and what you made stay here.")}</div></div>` : "";
     const changed = St.svcNote ? St.svcNote(tab, c.id) : "";      // its part on IEULearn or Panopto changed (services.js)
-    return `<div class="view-inner">${courseHero(c, d)}${gone}${sectionAsk(c)}${redoAsk(c)}${tab === "alerts" ? "" : headsUpHTML(c, d)}${tabsHTML(c, d, tab)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
+    // the whole page in the course's tone: its week tiles, bars and selections take its colour, not a blue
+    return `<div class="view-inner crs-page tone" style="--h:${hue(c)}">${headHTML(c, d)}${gone}${sectionAsk(c)}${redoAsk(c)}${nextRow(c, d)}${tabsHTML(c, on)}<div class="tab-body">${changed}${body}</div>${sq}</div>`;
   }
 
   // the files attached to the course's announcements (views.course_detail: a unit of their own in "general")
   const ANN_UNIT = "announcements";
   const annFiles = (d) => d.general.filter((u) => u.id === ANN_UNIT).flatMap((u) => u.materials);
   const courseWide = (d) => d.general.filter((u) => u.id !== ANN_UNIT);
-  function weeksHTML(c, d) {
+  function weeksHTML(c, d, after = "") {      // ``after``: under the current week's card
     if (!d.weeks.length && !d.general.length) {
       return emptyHTML("calendar", d.content_at ? t("No weekly plan on IEULearn") : t("Loading the weekly plan…"),
         d.content_at ? t("This course has no unit plan on IEULearn yet.") : t("It appears after the next sync."));
@@ -392,7 +551,7 @@
     let h = "";
     const gen = courseWide(d), ann = annFiles(d);
     if (gen.length) {
-      h += `<div class="card week general"><div class="week-head"><div class="week-no gen">${I("layers")}</div><div class="week-title"><div class="t">${t("Course-wide")}</div>
+      h += `<div class="card week general"><div class="week-head"><div class="week-no gen">${I("layers")}</div><div class="week-title"><div class="t">${t("Other files")}</div>
         <div class="s">${esc(gen.map((u) => u.title).join(" · "))}</div></div></div>
         <div class="week-body one">${gen.flatMap((u) => u.materials).map(matRowHTML).join("") || `<div class="dim">${t("No files")}</div>`}</div></div>`;
     }
@@ -401,7 +560,7 @@
         <div class="s">${t("Files your lecturer attached to an announcement")}</div></div></div>
         <div class="week-body one">${ann.map(matRowHTML).join("")}</div></div>`;
     }
-    for (const w of d.weeks) h += weekCard(c, d, w);
+    for (const w of d.weeks) h += weekCard(c, d, w) + (w.current ? after : "");
     return h;
   }
   // a week card's menu: a quiz on the week, its flashcards (practice.js: only when it has some, or before the deck is
@@ -410,7 +569,7 @@
   function weekItems(c, w) {
     const ai = S.system.ai || {}, P = St.practice, no = w.no;
     const done = w.days.filter((x) => x.any_done && (x.mine !== false || !mineOnly(c))).map((x) => x.day_key);
-    const todo = w.days.filter((x) => x.mine !== false && x.parts && !x.transcribed && !x.no_sound && !x.live).length;
+    const todo = w.days.filter(txCan).length;          // (views.to_transcribe's rule, as the header and Transcribe week)
     const all = w.units.flatMap((u) => u.materials);
     const mats = all.filter((m) => !m.downloaded && !m.gone && !(S.mat[m.id] && ["queued", "downloading"].includes(S.mat[m.id].state)));
     const readable = done.length || all.some((m) => m.downloaded && m.text === "done");     // (something to quiz on)
@@ -419,24 +578,125 @@
     return [
       ...(P && ai.available && ai.can_plans !== false && readable ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me on this week"), desc: t("Practice questions from its files and lectures"),
         run: () => P.quizDialog(c.id, { mode: "weeks", weeks: [no] }) }] : []),
+      ...(St.make ? [{ id: "make", icon: "plus", label: t("Make for this week"), run: () => St.make.open({ cid: c.id, weeks: [no] }) }] : []),     // create.js
       ...(P && cards !== 0 ? [{ id: "cards", icon: "layers", label: t("Study this week's cards"), run: () => P.study(c.id, { weeks: [no] }) }] : []),
       ...(ai.available && done.length ? [{ id: "ask", icon: "chat", label: t("Ask about this week"), desc: t.n(done.length, "{n} transcribed lecture", "{n} transcribed lectures"),
         run: () => St.chatPicker(c.id, { days: done, focus: "full", slides: false, model: (S.settings || {}).ai_model || "sonnet" }) }] : []),
       ...(videos ? [videos] : []),
       ...(mats.length || todo ? ["-"] : []),
       ...(mats.length ? [{ id: "dl", icon: "download", label: t.n(mats.length, "Download {n} file", "Download {n} files"), run: () => download(mats.map((m) => m.id), false) }] : []),
-      ...(todo ? [{ id: "tx", icon: "wave", label: t.n(todo, "Transcribe {n} lecture", "Transcribe {n} lectures"), run: () => St.runAction({ action: "transcribe", weeks: [no] }, c.id) }] : []),
+      ...(todo ? [{ id: "tx", icon: "wave", label: t.n(todo, "Transcribe {n} lecture", "Transcribe {n} lectures"), run: () => A["wk-tx"]({ dataset: { cid: c.id, no } }) }] : []),
     ].filter((x, i, a) => x !== "-" || (i > 0 && i < a.length - 1));
+  }
+
+  // ------------------------------------------------------------------ transcribing from the course page (5.0)
+  // Owner, from-scratch run: a week with lectures not transcribed has its own visible Transcribe week, and the course
+  // its Transcribe missing lectures beside the lecture count, both without opening ⋯ (as the exam page's). Once
+  // pressed, each says what is being transcribed or waits (the queue, app.js S.queue), with Cancel for the course.
+  // Nothing shows when nothing is missing. Only your section's lectures (as the exam page queues them).
+  const TX_ASK = 6;                  // Transcribe missing lectures asks first above this many class days (the exam page's)
+  const txAsked = {};                // day keys just asked for, by course: "queued" until the queue says so ({keys, until})
+  // (views.todo_days in JS: your section's, not transcribed in full, with speech, not still recorded with nothing
+  // finished; the week menu's "Transcribe N lectures" and Transcribe week both use it)
+  const txCan = (x) => x.mine !== false && !!x.parts && !x.transcribed && !x.no_sound && (!x.live || !!x.ready);
+  // the class days in the queue among these: being transcribed (or downloaded) and waiting, as class days
+  function txQueue(keys) {
+    const set = new Set(keys), run = new Map(), wait = new Set();
+    (S.queue || []).forEach((j) => { if (!set.has(j.day)) return; if (j.stage === "queued") wait.add(j.day); else if (!run.has(j.day)) run.set(j.day, j); });
+    run.forEach((j, d) => wait.delete(d));
+    const asked = txAsked[String(keys[0] || "").split("|")[0]];
+    if (asked && Date.now() < asked.until) keys.forEach((k) => { if (asked.keys.has(k) && !run.has(k)) wait.add(k); });
+    return { run: [...run.values()], wait: wait.size };
+  }
+  // those still to transcribe: not transcribed, and neither in the queue nor just asked for
+  const txTodo = (days) => { const inQ = new Set((S.queue || []).map((j) => j.day)); return days.filter((x) => txCan(x) && !inQ.has(x.day_key) && !txAskedNow(x.day_key)); };
+  function txAskedNow(key) { const a = txAsked[String(key).split("|")[0]]; return !!a && Date.now() < a.until && a.keys.has(key); }
+  const pctOfJob = (j) => (j && j.stage === "transcribing" && j.progress > 0 ? ` ${t.pct(Math.min(0.99, j.progress))}` : "");
+  // a week's head: Transcribe week (how many) or what it is doing now; an empty holder otherwise (drawn again in place)
+  function weekTxHTML(c, w) {
+    const days = w.days.filter((x) => x.mine !== false), q = txQueue(days.map((x) => x.day_key));
+    if (q.run.length || q.wait) {
+      // what it does now, as the queue says it: Paused, Downloading, Transcribing… 42% (+1: more of the week waiting).
+      // Only the words are read out, once: the percent changes every second (txTick)
+      const j = q.run[0], more = j ? q.wait + q.run.length - 1 : 0;
+      const queued = esc(t.n(j ? more : q.wait, "{n} lecture queued", "{n} lectures queued"));
+      const what = S.paused ? t("Paused") : !j ? queued : j.stage === "downloading" ? t("Downloading") : t("Transcribing…");
+      const pct = j && !S.paused ? `<span class="wk-tx-p" data-job="${esc(j.id)}" aria-hidden="true">${pctOfJob(j)}</span>` : "";
+      const plus = more ? `<span class="count" title="${queued}" aria-hidden="true">+${more}</span>` : "";
+      return `<span class="wk-tx busy" data-no="${w.no}">${S.paused ? I("pause", "sm") : SPIN()}<span role="status">${what}${more ? `<span class="tx-sr">, ${queued}</span>` : ""}</span>${pct}${plus}</span>`;
+    }
+    const todo = txTodo(days).length;
+    if (!todo) return `<span class="wk-tx" data-no="${w.no}"></span>`;
+    return `<button class="btn sm wk-tx" data-act="wk-tx" data-cid="${esc(c.id)}" data-no="${w.no}" title="${esc(t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}">${I("wave", "sm")} ${t("Transcribe week")}${todo > 1 ? `<span class="count">${todo}</span>` : ""}</button>`;
+  }
+  // the course's: beside "Lectures transcribed 3 / 10" (Cancel takes the waiting ones off the queue)
+  function crsTxHTML(c) {
+    const days = (c.days || []).filter((x) => x.mine !== false), q = txQueue(days.map((x) => x.day_key));
+    if (q.run.length || q.wait) {
+      const lines = [q.run.length ? t.n(q.run.length, "{n} lecture being transcribed", "{n} lectures being transcribed") : "", q.wait ? t.n(q.wait, "{n} lecture queued", "{n} lectures queued") : ""].filter(Boolean).join(" · ");
+      // (Cancel: every waiting lecture of this course, as the line counts them, also one queued elsewhere)
+      const cancel = q.wait ? `<button class="btn ghost sm" data-act="crs-tx-cancel" data-id="${esc(c.id)}" title="${esc(t("Takes this course's waiting lectures off the queue"))}">${I("x", "sm")} ${t("Cancel")}</button>` : "";
+      return `<span id="crs-tx" class="crs-tx busy">${S.paused ? I("pause", "sm") : SPIN()}<span role="status">${esc(lines)}</span>${cancel}</span>`;
+    }
+    const todo = txTodo(days).length;
+    if (!todo) return `<span id="crs-tx" class="crs-tx"></span>`;
+    return `<span id="crs-tx" class="crs-tx"><button class="btn sm" data-act="crs-tx" data-id="${esc(c.id)}" title="${esc(t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}">${I("wave", "sm")} ${t("Transcribe missing lectures")}<span class="count">${todo}</span></button></span>`;
+  }
+  St.courseTx = { weekTxHTML, crsTxHTML };              // (the tests)
+  // the queue changed: only these pieces are drawn again (not the page), and only when this course's part changed
+  let txWas = "", txTimer = 0;
+  function redrawTx() {
+    const v = S.view, c = v.name === "course" && St.findCourse(v.courseId);
+    if (!c) return;
+    const top = $("#crs-tx"); if (top) top.outerHTML = crsTxHTML(c);
+    const d = S.cd[c.id];
+    if (d) d.weeks.forEach((w) => { const el = $(`#week-${w.no} .wk-tx`); if (el) el.outerHTML = weekTxHTML(c, w); });
+    txTick();
+  }
+  // a running lecture's percent beside its week's "Transcribing…": once a second, its text only, while one shows
+  function txTick() {
+    const on = !!$(".wk-tx-p[data-job]");
+    if (on && !txTimer) txTimer = setInterval(txTick, 1000);
+    else if (!on && txTimer) { clearInterval(txTimer); txTimer = 0; }
+    $$(".wk-tx-p[data-job]").forEach((el) => { const j = (S.queue || []).find((x) => x.id === el.dataset.job); const p = pctOfJob(j); if (el.textContent !== p) el.textContent = p; });
+  }
+  const onQueueTx = St.onEvents.queue;
+  St.onEvents.queue = (e) => {
+    if (onQueueTx) onQueueTx(e);
+    const v = S.view;
+    if (v.name !== "course") { txWas = ""; return; }
+    const sig = v.courseId + !!S.paused + JSON.stringify((S.queue || []).filter((j) => String(j.day || "").startsWith(`${v.courseId}|`)).map((j) => [j.day, j.stage === "downloading" ? "d" : j.stage === "queued" ? "q" : "t"]));
+    if (sig === txWas) return;
+    txWas = sig;
+    Object.keys(txAsked).forEach((k) => { if (k === v.courseId) delete txAsked[k]; });      // (the queue says it now)
+    redrawTx();
+  };
+  // queue these class days (Transcribe week, Transcribe missing lectures): said when nothing new was queued, and
+  // what was left out for your section's sake (catchup.js)
+  async function txDays(c, keys, el) {
+    if (!keys.length) return;
+    if (el) el.disabled = true;
+    const r = await call("transcribe_days", keys);
+    if (!r.ok) { if (el) el.disabled = false; toast(r.error, "error"); return; }
+    if (r.queued) txAsked[c.id] = { keys: new Set(keys), until: Date.now() + 5000 };
+    else if (!(r.unknown || r.needs_section)) toast(t("Those lectures are already transcribed (or not recorded yet)."), "info");
+    if (St.sectionLeftOut) St.sectionLeftOut(c.code || "", { unknown: r.unknown || 0, needs_section: !!r.needs_section });
+    const was = document.activeElement === el;
+    redrawTx();
+    // (the keyboard stays where it was: the course's Cancel takes the place of its button, a week's head is next)
+    const next = !was ? null : el.dataset.act === "crs-tx" ? $("#crs-tx [data-act]") : $(`#week-${el.dataset.no} .week-menu`);
+    if (next) next.focus({ preventScroll: true });
   }
   function weekCard(c, d, w) {
     const mats = w.units.flatMap((u) => u.materials);
     w = { ...w, days: mineOnly(c) ? w.days.filter((x) => x.mine !== false) : w.days };
     const unitTitle = w.units.map((u) => u.title).join(" · ");
     const title = w.topic_en || unitTitle || w.topic_tr || t("Week {n}", { n: w.no });
-    const sub = [range(w.start, w.end), unitTitle && unitTitle !== title ? `IEULearn: ${unitTitle}` : (w.topic_tr && w.topic_tr !== title ? w.topic_tr : "")].filter(Boolean).join(" · ");
+    // (5.0: its name on IEULearn, or in Turkish, when pointed at: the first screen of the course page stays short)
+    const sub = range(w.start, w.end), also = unitTitle && unitTitle !== title ? `IEULearn: ${unitTitle}` : (w.topic_tr && w.topic_tr !== title ? w.topic_tr : "");
     const due = ((d.alerts && d.alerts.plan) || []).filter((e) => e.week === w.no);
     // an assessment's pill opens its Exam room ("ready-open": examroom.js)
-    const duePills = due.map((e) => `<button class="pill due kind-${e.kind} pill-btn" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(e.name)}" title="${esc(e.los.length ? loTitle(d, e.los) : t("From “{title}”", { title: (e.sources[0] || {}).title || "" }))}">${I("cap")}${esc(e.name)}${e.date || ownDay(d, `${e.kind}:${e.no}`) ? ` · ${esc(dayAt({ date: e.date || ownDay(d, `${e.kind}:${e.no}`), time: e.date ? e.time : "" }))}` : ""}${e.los.length ? ` · ${esc(loLabel(e.los))}` : ""}</button>`).join("");
+    const duePills = due.map((e) => `<button class="pill due kind-${e.kind} pill-btn" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(e.name)}" title="${esc(e.los.length ? loTitle(d, e.los) : t("From “{title}”", { title: (e.sources[0] || {}).title || "" }))}">${I("cap")}${esc(e.name)}${e.date || ownDay(d, `${e.kind}:${e.no}`) ? ` · ${esc(dayAt({ date: e.date || ownDay(d, `${e.kind}:${e.no}`), time: e.date ? e.time : "" }))}` : ""}</button>`).join("");
     const asgPills = St.calWeekPills ? St.calWeekPills(d, w) : "";          // the week's assignments (calendar.js)
     const quiet = !w.current && !mats.length && !w.days.length && !due.length;
     const foldable = w.past && !w.current && !quiet;
@@ -445,25 +705,28 @@
     const saved = mats.filter((m) => m.downloaded).length, tx = w.days.filter((x) => x.transcribed).length;
     const summary = [!nm ? "" : saved ? t.n(nm, "{n} file ({saved} saved)", "{n} files ({saved} saved)", { saved }) : t.n(nm, "{n} file", "{n} files"),
       !nd ? "" : tx ? t.n(nd, "{n} lecture ({done} transcribed)", "{n} lectures ({done} transcribed)", { done: tx }) : t.n(nd, "{n} lecture", "{n} lectures")].filter(Boolean).join(" · ");
+    const chips = shut ? weekChipsHTML(w, mats, summary) : "";
     return `<div class="card week ${w.current ? "current" : ""} ${w.past ? "past" : ""} ${w.exam ? "exam" : ""} ${quiet ? "quiet" : ""} ${shut ? "shut" : ""}" id="week-${w.no}">
       <div class="week-head" ${foldable ? `data-act="week-toggle" data-no="${w.no}" tabindex="0" role="button" aria-expanded="${!shut}" title="${shut ? t("Show this week's files and lectures") : t("Hide this week's files and lectures")}"` : ""}>
         <div class="week-no">${t.html("<b>{n}</b><span>week</span>", { n: w.no })}</div>
-        <div class="week-title"><div class="t">${esc(title)} ${w.current ? `<span class="pill now">${I("sparkle")}${t("This week")}</span>` : ""} ${duePills || (w.exam ? `<button class="pill processing pill-btn" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(examKey(w))}" data-name="${esc(w.exam_label || t("Exam"))}" title="${esc(t("Open its Exam room: what it covers, what is still missing and how to practise"))}">${I("cap")}${t("Exam")}</button>` : "")}${asgPills}</div>
-          <div class="s">${esc(sub)}${shut && summary ? ` · <span class="week-sum">${esc(summary)}</span>` : ""}</div></div>
+        <div class="week-title"><div class="t">${esc(St.cap ? St.cap(title, "ui") : title)} ${w.current ? `<span class="pill now">${I("sparkle")}${t("This week")}</span>` : ""} ${duePills || (w.exam ? `<button class="pill processing pill-btn" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(examKey(w))}" data-name="${esc(w.exam_label || t("Exam"))}" title="${esc(t("Open its page: what it covers and what is missing"))}">${I("cap")}${t("Exam")}</button>` : "")}${asgPills}</div>
+          <div class="s" ${also ? `title="${esc(also)}"` : ""}>${esc(sub)}${shut && summary ? `<span class="week-sum${chips ? " by-chips" : ""}"> · ${esc(summary)}</span>` : ""}</div></div>
+        ${chips}
+        ${quiet ? "" : weekTxHTML(c, w)}
         ${quiet || !weekItems(c, w).length ? "" : `<button class="btn ghost icon sm week-menu" data-act="menu-week" data-cid="${esc(c.id)}" data-no="${w.no}" aria-haspopup="menu" title="${esc(t("Quiz me, cards and more for this week"))}" aria-label="${esc(t("Quiz me, cards and more for this week"))}">${I("more", "sm")}</button>`}
         ${foldable ? `<span class="week-fold">${I(shut ? "chevron-down" : "chevron-up", "sm")}</span>` : ""}
       </div>
       ${w.readings && !quiet && !shut ? `<div class="week-read">${I("book", "sm")}<span>${esc(w.readings)}</span></div>` : ""}
-      ${quiet || shut ? "" : `<div class="week-body">
-        <div class="week-col"><div class="col-title">${I("layers", "sm")} ${t("Materials")}</div>${mats.map(matRowHTML).join("") || `<div class="dim none">${t("No files for this week")}</div>`}</div>
-        <div class="week-col"><div class="col-title">${I("video", "sm")} ${t("Lectures")}</div>${w.days.map(lectureChipHTML).join("") || `<div class="dim none">${w.past || w.current ? t("No recordings") : t("Not yet")}</div>`}</div>
+      ${quiet || shut ? "" : `<div class="week-body pv-week n${Math.min(nd, 3)}">
+        ${w.days.map((dd, i) => lectureTileHTML(c, dd, i)).join("") || `<div class="pv-nolect dim">${I("video", "sm")} ${w.past || w.current ? t("No recordings") : t("Not yet")}</div>`}
+        <div class="week-col pv-files">${mats.map(matRowHTML).join("") || `<div class="dim none">${t("No files for this week")}</div>`}</div>
       </div>`}</div>`;
   }
 
   function overviewHTML(c, d) {
     const los = S.loLang === "tr" ? d.outcomes_tr : d.outcomes_en;
     const total = d.grading.reduce((n, g) => n + (+g.weight || 0), 0) || 100;
-    const info = [[t("Lecturers"), d.syllabus.lecturers], [t("Coordinator"), d.syllabus.coordinator], [t("Assistants"), d.syllabus.assistants],
+    const info = [[t("Term"), c.term], [t("Lecturers"), d.syllabus.lecturers], [t("Coordinator"), d.syllabus.coordinator], [t("Assistants"), d.syllabus.assistants],
       [t("Prerequisites"), d.syllabus.prerequisites], [t("Language"), d.syllabus.language], [t("Semester"), d.syllabus.semester],
       [t("ECTS"), d.syllabus.ects], [t("Textbook"), d.syllabus.textbooks], [t("Suggested readings"), d.syllabus.readings]].filter(([, v]) => v && v.trim());
     const colors = [1, 2, 3, 4, 5, 6].map((n) => `var(--gc${n})`);   // grading parts: tones from styles.css
@@ -480,14 +743,27 @@
           <div class="grade-bar">${d.grading.map((g, i) => `<i style="width:${(100 * g.weight) / total}%;background:${colors[i % colors.length]}" title="${esc(g.activity)} ${pctOf(g.weight)}"></i>`).join("")}</div>
           <div class="grade-list">${d.grading.map((g, i) => `<div><span class="dot" style="background:${colors[i % colors.length]}"></span><span class="g-name">${esc(g.activity)}${g.number > 1 ? ` <span class="dim">× ${g.number}</span>` : ""}</span><b>${pctOf(g.weight)}</b></div>`).join("")}</div></div>` : ""}
         ${d.description || d.objectives ? `<div class="card ov-card"><h3>${I("book")} ${t("About")}</h3>${d.objectives ? `<p>${esc(d.objectives)}</p>` : ""}${d.description && d.description !== d.objectives ? `<p class="dim">${esc(d.description)}</p>` : ""}</div>` : ""}
-        ${info.length ? `<div class="card ov-card"><h3>${I("info")} ${t("Course details")}</h3><dl class="info-list">${info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        ${info.length ? `<div class="card ov-card ov-details"><h3>${I("info")} ${t("Course details")}</h3><dl class="info-list">${info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
           ${d.syllabus.url ? `<button class="btn ghost sm" data-act="url" data-url="${esc(d.syllabus.url)}">${I("external", "sm")} ${t("Full syllabus")}</button>` : ""}</div>` : ""}
       </div></div>`;
   }
+  // the course details: in the right column, or under both columns when grading and about alone come nearer the
+  // outcomes' end, so neither column is a long empty strip (measured: how many outcomes, and how long, is the course's).
+  // Alone in the right column, they stay there
+  function placeDetails() {
+    const grid = $("#view .ov-grid"), det = grid && grid.querySelector(".ov-details");
+    if (!det) return;
+    const side = grid.querySelector(".ov-side"), los = grid.firstElementChild;
+    if (det.parentNode !== side) { det.classList.remove("ov-wide"); side.appendChild(det); }
+    if (side.children.length < 2 || getComputedStyle(grid).gridTemplateColumns.split(" ").length < 2) return;   // (one column: in order anyway)
+    const left = los.offsetHeight, withIt = side.offsetHeight, without = withIt - det.offsetHeight - (parseFloat(getComputedStyle(side).rowGap) || 0);
+    if (Math.abs(left - without) < Math.abs(left - withIt)) { det.classList.add("ov-wide"); grid.appendChild(det); }
+  }
+  window.addEventListener("resize", () => { if (S.view.name === "course" && S.view.tab === "overview") placeDetails(); });
 
   function matGroups(d) {
     const gen = courseWide(d), ann = annFiles(d);
-    return [...(gen.length ? [{ label: t("Course-wide"), mats: gen.flatMap((u) => u.materials) }] : []),
+    return [...(gen.length ? [{ label: t("Other files"), mats: gen.flatMap((u) => u.materials) }] : []),
       ...d.weeks.filter((w) => w.units.some((u) => u.materials.length)).map((w) => ({ label: `${t("Week {n}", { n: w.no })} · ${w.topic_en || w.units.map((u) => u.title).join(" · ")}`, sub: range(w.start, w.end), mats: w.units.flatMap((u) => u.materials) })),
       ...(ann.length ? [{ label: t("From announcements"), sub: t("Files your lecturer attached to an announcement"), mats: ann }] : [])];
   }
@@ -528,12 +804,6 @@
     if (c && d && box) box.innerHTML = matListHTML(c, d);
   };
 
-  function announcementsHTML(c, d) {
-    if (!d.announcements.length) return emptyHTML("megaphone", t("No announcements"), t("Announcements your lecturer posts on IEULearn appear here."));
-    const anyNew = d.announcements.some((a) => a.is_new);
-    return `<div class="toolbar"><span class="spacer"></span>${anyNew ? `<button class="btn ghost sm" data-act="course-seen" data-id="${c.id}" data-what="announcements">${t("Mark as seen")}</button>` : ""}</div>` +
-      d.announcements.map((a) => annCard(a, null, c.id)).join("");
-  }
   // an announcement's text with its web addresses as links: the app keeps a link's address after its text, and an
   // attached file's ("Quiz1 - Solutions.pdf 142 KB (https://learn.ieu.edu.tr/…/file/0)"), so a Teams link opens
   function linkText(s, cid) {
@@ -548,52 +818,15 @@
     }).join("");
   }
   St.linkText = linkText;            // (the tests)
-  function annCard(a, course, cid) {
-    const open = S.ann.has(a.id) || a.body.length < 420;
-    const flash = S.flashAnn && S.flashAnn.id === a.id && Date.now() < S.flashAnn.until;
-    return `<div class="card ann ${a.is_new ? "is-new" : ""} ${flash ? "flash" : ""}" data-ann-id="${esc(a.id)}">
-      <div class="ann-head">${I("megaphone")}<div class="grow"><div class="t">${esc(a.title)} ${a.is_new ? `<span class="pill new">${t("New")}</span>` : ""}</div>
-        <div class="s">${course ? `<b>${esc(course.code)}</b> · ` : ""}${esc(a.author)}${a.posted_at ? ` · ${esc(when(a.posted_at))}` : ""}</div></div></div>
-      <div class="ann-body ${open ? "" : "clamp"}">${linkText(a.body, cid || (course && course.id) || a.course_id)}</div>
-      ${open ? "" : `<button class="btn ghost sm" data-act="ann-more" data-id="${esc(a.id)}">${t("Show all")}</button>`}</div>`;
-  }
 
   // ------------------------------------------------------------------ home
   // a course's colour (Home cover, course page stripe and badge): clear, well-separated hues (no muddy yellows),
   // handed out in course-id order so this term's courses all differ
   const HUES = [217, 330, 158, 262, 20, 188, 290, 142];
   function hue(c) {
+    if (window.Covers) return window.Covers.hue(c);           // from its code (covers.js): the same on every page
     const ids = S.courses.map((x) => x.id).sort();
     return HUES[Math.max(0, ids.indexOf(c.id)) % HUES.length];
-  }
-  function courseCard(c) {
-    const d = S.cd[c.id];
-    const w = d && (d.weeks.find((x) => x.current) || d.weeks.find((x) => x.start && !x.past));
-    const cn = c.content || {};
-    const fresh = (c.counts.new || 0) + (cn.materials_new || 0) + (cn.announcements_new || 0);
-    const heads = d && d.alerts ? d.alerts.items.filter((a) => isKey(a) && daysAgo(a.date) <= RECENT_DAYS).length : 0;
-    const exam = syllabusExam(d);
-    const next = upcoming(d)[0];
-    const k = lectureCounts(c), done = k.total ? Math.round((100 * k.done) / k.total) : 0;
-    const barTip = t("Lectures transcribed in IEUStudia") + (k.silent ? ` · ${t.n(k.silent, "{n} more has no speech on Panopto", "{n} more have no speech on Panopto")}` : "");
-    const topic = w ? (w.topic_en || w.units.map((u) => u.title).join(" · ") || w.topic_tr || "") : "";
-    return `<button class="cc" data-act="go" data-view="course" data-id="${esc(c.id)}" title="${t.html("Open {code}", { code: c.code })}">
-      <span class="cc-cover" style="--h:${hue(c)}${c.cover ? `;background-image:url('${esc(c.cover)}')` : ""}">
-        <span class="cc-scrim"></span><span class="cc-code">${esc(c.code)}${sectionOf(c) ? ` · ${esc(sectionOf(c))}` : ""}</span>
-        ${fresh ? `<span class="cc-new">${t("{n} new", { n: fresh })}</span>` : ""}
-        <span class="cc-name">${esc(c.display_name)}</span></span>
-      <span class="cc-body">
-        <span class="cc-info">${c.instructor ? `<span title="${t("Instructor")}">${I("user", "xs")}${esc(c.instructor)}</span>` : ""}${c.term ? `<span title="${t("Term")}">${I("calendar", "xs")}${esc(c.term)}</span>` : ""}</span>
-        <span class="cc-week">${w ? `<b>${w.current ? t("This week · Week {n}", { n: w.no }) : t("Next · Week {n}", { n: w.no })}</b><span>${esc(topic)}</span>` : `<span class="dim">${d ? t("No weekly plan yet") : t("Loading…")}</span>`}</span>
-        <span class="cc-bars">
-          ${c.has_panopto && k.total ? `<span class="cc-bar" title="${esc(barTip)}"><span>${I("wave", "xs")}${t.n(k.total, "{done}/{n} lecture transcribed", "{done}/{n} lectures transcribed", { done: k.done })}</span><i><b style="width:${done}%"></b></i></span>` : ""}
-          ${c.lms_progress != null ? `<span class="cc-bar lms" title="${t("Your progress on IEULearn (İlerleme)")}"><span>${I("zap", "xs")}${t("IEULearn progress {pct}", { pct: t.pct(c.lms_progress / 100) })}</span><i><b style="width:${Math.min(100, c.lms_progress)}%"></b></i></span>` : ""}
-        </span>
-        <span class="cc-foot">${heads ? `<span class="cc-heads">${I("alert", "xs")}${t("{n} heads-up", { n: heads })}</span>` : ""}
-          ${next ? `<span class="exam-chip" title="${esc(next.los.length ? loTitle(d, next.los) : next.sources[0].title)}">${I("cap", "xs")}${esc(next.name)}${nextWhen(d, next)}${next.los.length ? ` · ${esc(loLabel(next.los))}` : ""}</span>`
-            : exam ? `<span class="exam-chip">${I("cap", "xs")}${esc(exam.name)} · ${esc(exam.when)}</span>` : ""}
-          <span class="spacer"></span><span class="cc-go">${I("arrow-right", "sm")}</span></span>
-      </span></button>`;
   }
   // the course card's chip when no announced assessment is ahead: the syllabus's next exam week, on the day set in its
   // Exam room if one was ("Final Exam · Mon 11 Jan", "· today"; one whose day is over is done), else "· week 16"
@@ -607,13 +840,6 @@
     return null;
   }
   St.syllabusExam = syllabusExam;    // (the tests)
-  // the course card's next assessment: " · Fri 6 Nov" (" · today") when an announcement gave its day, else " · next
-  // week" (or its week)
-  function nextWhen(d, e) {
-    const r = planRel(d, e);
-    if (r.date) return ` · ${esc(r.code === "today" ? r.rel : dmw(r.date))}`;
-    return e.week ? ` · ${esc(r.rel || t("week {n}", { n: e.week }))}` : "";
-  }
   // the first days: what to do, in three steps (until the first lecture is transcribed, or "Got it")
   function howToHTML() {
     const search = (S.system.ai || {}).available
@@ -624,92 +850,15 @@
         <button class="btn ghost sm" data-act="howto-done">${t("Got it")}</button></div>
       <div class="howto-steps">
         ${step(1, t("It finds your lectures"), t("Every sync checks IEULearn and Panopto for your courses, recordings, files and announcements."))}
-        ${step(2, t("You pick what to transcribe"), t("Open a course, go to Lectures and click Transcribe. It runs on this PC; nothing is transcribed until you choose it."))}
+        ${step(2, t("You pick what to transcribe"), t("Open a course and click Transcribe on a lecture."))}
         ${step(3, t("Then read, search and study"), search)}
       </div></div>`;
   }
-  function homeView() {
-    const now = new Date(), hr = now.getHours();
-    const first = ((S.profile || {}).name || "").split(" ")[0];
-    const greet = hr < 5 ? t("Good night") : hr < 12 ? t("Good morning") : hr < 18 ? t("Good afternoon") : t("Good evening");
+  // Home's first-days card (home.js): until a lecture is transcribed, or "Got it"
+  St.howToHTML = () => {
     const courses = S.courses.filter((c) => c.code);
-    const heads = courses.flatMap((c) => (((S.cd[c.id] || {}).alerts || {}).items || []).filter((a) => isKey(a) && daysAgo(a.date) <= RECENT_DAYS).map((a) => ({ a, c })))
-      .sort((x, y) => (y.a.date || "").localeCompare(x.a.date || ""));
-    const newMats = courses.flatMap((c) => allMaterials(S.cd[c.id]).filter((m) => m.is_new).map((m) => ({ c, m })));
-    const anns = courses.flatMap((c) => ((S.cd[c.id] || {}).announcements || []).map((a) => ({ a, c })))
-      .sort((x, y) => (y.a.posted_at || "").localeCompare(x.a.posted_at || ""));
-    const newAnns = anns.filter((x) => x.a.is_new);
-    const once = new Set();      // a post sent to several of your courses: one card
-    const latest = (newAnns.length ? newAnns : anns).filter(({ a }) => {
-      const k = `${a.title}|${a.author}|${a.posted_at}`;
-      return !once.has(k) && once.add(k);
-    }).slice(0, 3);
-    const recs = St.newHTML({ embedded: true });
-    const soon = courses.flatMap((c) => {
-      const d = S.cd[c.id];
-      return d ? [...upcoming(d).map((e) => ({ c, d, e, r: planRel(d, e) })).filter((x) => x.r.now || x.r.code === "next-week"),
-        ...examWeeks(d).map((x) => ({ c, d, e: { name: x.name, key: x.key, los: [] }, r: x.r, w: x.w }))] : [];
-    }).sort((x, y) => (y.r.now ? 1 : 0) - (x.r.now ? 1 : 0));
-    const twin = (c) => S.courses.filter((x) => x.code === c.code).length > 1;     // FENG 495 twice: which one
-    const dateLine = t("{weekday}, {date}", { weekday: t.date(now, "weekday"), date: t.date(now, "dmy") });   // Tue, 27 Oct 2026 · 27 Eki 2026 Sal
-    // a sync (or its files and announcements) waiting for the connection: why, and Stop waiting, on the page itself
-    const wait = S.sync.running ? S.sync : S.content || {};
-    const waitLabel = wait.why === "internet" ? t("IEULearn doesn't answer…") : t("Waiting for the internet…");
-    let h = `<div class="view-inner home">
-      <div class="home-hero"><div><h1>${greet}${first ? `, ${esc(first)}` : ""}</h1><div class="dim">${dateLine}${S.sync.running ? ` · ${SPIN()} ${esc(wait.offline ? waitLabel : S.sync.message || t("Syncing…"))}` : ""}</div>
-        <div class="home-acts"><button class="btn sm" data-act="go" data-view="digest">${I("calendar", "sm")} ${t("Weekly digest")}</button>
-          <button class="btn sm" data-act="plan-new">${I("youtube", "sm")} ${t("New study plan")}</button>
-          <button class="btn sm" data-act="full-sync" title="${t("Sync every course, then transcribe your untranscribed lectures and download the materials (asks first)")}">${I("zap", "sm")} ${t("Full sync")}</button>
-          <button class="btn sm" data-act="go" data-view="calendar" title="${t("Quizzes, exams, assignment deadlines and classes of your courses, and your own entries")}">${I("calendar-days", "sm")} ${t("Calendar")}</button>
-          <button class="btn sm" data-act="cx-open" data-id="" title="${t("A zip of all your courses for ChatGPT: the transcripts, the screens with what was said, the course files and the announcements of the weeks you pick, in a folder for each course and week")}">${I("archive", "sm")} ${t("Export for AI chat")}</button></div></div>
-        <img class="home-logo" src="../assets/logo.svg" alt=""></div>`;
-    if (wait.offline) {
-      h += `<div class="callout warning home-wait">${I("wifi-off")}<div><b>${esc(waitLabel)}</b> ${esc(wait.message || "")}
-        <div style="margin-top:8px">${S.stopping ? `<button class="btn sm" disabled>${SPIN()} ${t("Stopping…")}</button>` : `<button class="btn sm" data-act="sync-stop">${I("stop", "sm")} ${t("Stop waiting")}</button>`}</div></div></div>`;
-    }
-    if (St.svcBanner) h += St.svcBanner();                   // a service that changed on its side, once (services.js)
-    if (S.sync.error && !S.sync.running) {
-      h += `<div class="callout warning">${I("alert")}<div><b>${S.sync.partial ? t("Not everything could be checked.") : t("IEUStudia couldn't check IEULearn.")}</b> ${esc(S.sync.error)}
-        ${t("Your courses and transcripts on this PC still work.")} <button class="link" data-act="sync">${t("Try again")}</button></div></div>`;
-    }
-    if (S.resume && S.resume.count) {
-      const r = S.resume, n = r.days || r.count;                         // lectures (class days), not their parts
-      h += `<div class="card resume">${I("wave")}<div class="grow"><b>${t.n(n, "{n} lecture was still waiting to be transcribed when IEUStudia closed", "{n} lectures were still waiting to be transcribed when IEUStudia closed")}</b>
-        <div class="dim">${esc(r.courses.join(", "))} · ${t("{time} of recordings", { time: St.fmtDur(r.audio_s) })}</div></div>
-        <button class="btn ghost sm" data-act="resume-forget">${t("Forget them")}</button><button class="btn primary sm" data-act="resume-go">${I("wave", "sm")} ${t("Continue")}</button></div>`;
-    }
-    if (courses.length && !courses.some((c) => (c.counts || {}).done_any) && store("studia-howto") !== "seen") h += howToHTML();
-    if (St.practice) h += St.practice.homeNote();        // flashcards due today (practice.js)
-    const later = St.calSoon ? St.calSoon() : "";       // assignments, your entries, make-up classes (calendar.js)
-    if (soon.length || later) {
-      h += `<div class="section-title">${I("cap")} ${t("Coming up")} <span class="dim sm">${t("this week and next")}</span><span class="spacer"></span>
-          <button class="btn ghost sm" data-act="go" data-view="calendar">${I("calendar-days", "sm")} ${t("Calendar")} ${I("chevron-right", "sm")}</button></div>
-        <div class="soon">${soon.map(({ c, d, e, r }) => `<button class="soon-card ${r.now ? "now" : ""}" data-act="ready-open" data-cid="${esc(c.id)}"${e.key ? ` data-key="${esc(e.key)}"` : ""} data-name="${esc(e.name)}" title="${esc(readyTip(d, e))}">
-          <span class="soon-code">${esc(c.code)}${twin(c) && c.section ? ` · ${esc(c.section)}` : ""}</span><b>${esc(e.name)}</b><span class="soon-when">${esc(r.rel)}${r.code === "today" ? (r.time ? ` · ${esc(r.time)}` : "") : r.date || r.w ? ` · ${esc(relWhen(r))}` : ""}</span>
-          ${e.los.length ? `<span class="lo">${esc(loLabel(e.los))}</span>` : ""}</button>`).join("")}${later}</div>`;
-    }
-    h += `<div class="section-title">${I("book")} ${t("My courses")} <span class="dim sm">${courses.length}</span></div>`;
-    if (courses.length) h += `<div class="cc-grid">${courses.map(courseCard).join("")}</div>`;
-    else if (S.sync.running || (!S.lastSync && !S.sync.error)) h += `<div class="cc-grid">${skeleton()}</div>`;
-    else h += `${emptyHTML("book", t("No courses yet"), t("IEUStudia lists the courses on your IEULearn dashboard after a sync."))}
-      <div style="text-align:center;margin:-8px 0 20px"><button class="btn sm" data-act="sync">${I("refresh", "sm")} ${t("Sync now")}</button></div>`;
-    if (heads.length) {
-      h += `<div class="section-title">${I("alert")} ${t("Heads-up")} <span class="dim sm">${t("from your lecturers · last {n} days", { n: RECENT_DAYS })}</span></div>
-        <div class="card heads home-heads"><div class="heads-list">${heads.slice(0, 5).map(({ a, c }) => alertHTML(a, c.id, c)).join("")}</div>
-        ${heads.length > 5 ? `<div class="heads-more dim">${t("{n} more on the course pages", { n: heads.length - 5 })}</div>` : ""}</div>`;
-    }
-    if (recs) h += `<div class="section-title">${I("sparkle")} ${t("New recordings")} <span class="dim sm">${t("nothing is transcribed until you choose it")}</span></div>${recs}`;
-    if (newMats.length) {
-      h += `<div class="section-title">${I("layers")} ${t("New materials")} <span class="spacer"></span><button class="btn ghost sm" data-act="course-seen" data-id="" data-what="materials">${t("Mark as seen")}</button></div>
-        <div class="card mat-group">${newMats.map(({ c, m }) => `<div class="mg-course"><span class="pill new">${esc(c.code)}</span></div>${matRowHTML(m)}`).join("")}</div>`;
-    }
-    if (latest.length) {
-      h += `<div class="section-title">${I("megaphone")} ${newAnns.length ? t("New announcements") : t("Latest announcements")}
-        ${newAnns.length ? `<span class="spacer"></span><button class="btn ghost sm" data-act="course-seen" data-id="" data-what="announcements">${t("Mark as seen")}</button>` : ""}</div>` +
-        latest.map(({ a, c }) => annCard(a, c)).join("");
-    }
-    return h + `</div>`;
-  }
+    return courses.length && !courses.some((c) => (c.counts || {}).done_any) && store("studia-howto") !== "seen" ? howToHTML() : "";
+  };
 
   // ------------------------------------------------------------------ the class days you read
   // kept in this profile's library (the Exam room counts them: examroom.js). Before 4.2 the page's own storage kept
@@ -739,7 +888,14 @@
   St.views.course = coursePage;
   St.hue = hue;                      // (the search's results: a course's colour on its code)
   St.reloadCourse = (cid) => loadCourse(cid, true);    // (the Exam room: a day or weeks set there show on Home at once)
-  St.views.home = homeView;
+  // a filter is the course's it was picked in; an announcement opened from elsewhere shows among all of them (before
+  // go draws the page: app.js's Studia.redirect)
+  St.redirect = Object.assign(St.redirect || {}, { course: (v) => {
+    if (v.annFocus || S.alertCatFor !== v.courseId) { S.alertCat = "key"; S.alertCatFor = v.courseId; }
+    if (v.annFocus && S.practice) S.practice.week[v.courseId] = "all";        // (its week may not be the one picked)
+    if (v.annFocus) S.ann.add(v.annFocus);                                      // (open, its text showing)
+    return v;
+  } });
   St.onGo.course = (v) => {
     if (!v.tab && v.jumpWeek === undefined) { v.jumpWeek = "now"; St.after.course(v); }   // this week, not week 1
     if (!S.cd[v.courseId] || Date.now() - (loadedAt[v.courseId] || 0) > 20000) loadCourse(v.courseId);
@@ -747,8 +903,9 @@
   };
   St.onGo.home = () => S.courses.forEach((c) => { if (!S.cd[c.id]) loadCourse(c.id, true); });
   St.after.course = (v) => {
+    if (v.tab === "overview") placeDetails();
     if (v.annFocus) {          // opened from a heads-up item: scroll to that announcement once it is on screen
-      const el = $(`.ann[data-ann-id="${CSS.escape(v.annFocus)}"]`);
+      const el = $(`[data-ann-id="${CSS.escape(v.annFocus)}"]`);
       if (el) { v.annFocus = null; el.scrollIntoView({ block: "center", behavior: "instant" }); }
       return;
     }
@@ -846,7 +1003,7 @@
     },
     "course-tab": (el) => {
       const v = S.view, scrolled = $("#view").scrollTop > 0;
-      go({ name: "course", courseId: v.courseId, tab: el.dataset.tab });
+      go({ name: "course", courseId: v.courseId, tab: el.dataset.tab, ...(v.from ? { from: v.from } : {}) });     // (its Back stays)
       // the tab's content starts below the course header: on a small screen, or when you had scrolled down to the
       // tabs, show the tabs at the top so the click visibly does something
       const tabs = $(".tabs");
@@ -855,7 +1012,7 @@
     "goto-week": (el) => {
       const v = S.view;
       if ((v.tab || "weeks") === "weeks") { v.jumpWeek = +el.dataset.no; renderView(); }
-      else go({ name: "course", courseId: v.courseId, tab: "weeks", jumpWeek: +el.dataset.no });
+      else go({ name: "course", courseId: v.courseId, tab: "weeks", jumpWeek: +el.dataset.no, ...(v.from ? { from: v.from } : {}) });
     },
     "week-toggle": (el) => {
       const cid = S.view.courseId, no = +el.dataset.no, kb = document.activeElement === el;
@@ -872,6 +1029,42 @@
       const w = d && d.weeks.find((x) => x.no === no);
       if (!c || !w) return;
       St.menu(el, weekItems(c, w));
+    },
+    // a lecture with no speech on Panopto (the microphone was off): Try again downloads and checks it once more (the
+    // lecturer may have fixed the recording), Watch on Panopto to hear it; Transcribe week and the like leave it out
+    "menu-silent": (el) => {
+      const c = St.findCourse(el.dataset.cid), dd = c && (c.days || []).find((x) => x.day_key === el.dataset.day);
+      if (!dd) return;
+      const quiet = (dd.recordings || []).filter((r) => r.no_sound && !r.duplicate && !r.hidden && r.status === "failed");
+      const url = ((quiet[0] || dd.recordings[0]) || {}).viewer_url;
+      St.menu(el, [
+        ...(quiet.length ? [{ id: "retry", icon: "retry", label: t("Try again"), run: async () => {
+          const r = await call("transcribe", quiet.map((x) => x.id));
+          if (!r.ok) toast(r.error, "error");
+        } }] : []),
+        ...(url ? [{ id: "panopto", icon: "external", label: t("Watch on Panopto"), run: () => A.url({ dataset: { url } }) }] : []),
+      ]);
+    },
+    // Transcribe week: its lectures not transcribed yet, at once (a week has a few); Transcribe missing lectures: the
+    // course's, asked first when they are many (hours on this PC); Cancel: those still waiting leave the queue
+    "wk-tx": (el) => {
+      const c = St.findCourse(el.dataset.cid), d = S.cd[el.dataset.cid], w = d && d.weeks.find((x) => x.no === +el.dataset.no);
+      if (c && w) return txDays(c, txTodo(w.days.filter((x) => x.mine !== false)).map((x) => x.day_key), el);
+      return undefined;
+    },
+    "crs-tx": async (el) => {
+      const c = St.findCourse(el.dataset.id); if (!c) return;
+      const keys = txTodo((c.days || []).filter((x) => x.mine !== false)).map((x) => x.day_key);
+      if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
+        text: t("Transcribed one after another on this PC; this can take hours."), ok: t("Transcribe missing lectures") }))) return;
+      await txDays(c, keys, el);
+    },
+    "crs-tx-cancel": async (el) => {
+      const cid = el.dataset.id;
+      el.disabled = true;
+      const r = await call("transcribe_cancel_days", [...new Set((S.queue || []).map((j) => j.day).filter((k) => String(k || "").startsWith(`${cid}|`)))]);
+      if (!r.ok) { el.disabled = false; toast(r.error, "error"); return; }
+      delete txAsked[cid];
     },
     "lo-lang": (el) => { S.loLang = el.dataset.val; renderView(); },
     "mat-get": (el) => download([el.dataset.id], false),
@@ -895,11 +1088,19 @@
       if (r.ok) { St.setCourses(r.courses); renderSidebar(); }
       (el.dataset.id ? [el.dataset.id] : Object.keys(S.cd)).forEach((cid) => reloadSoon(cid));
     },
-    "ann-more": (el) => { S.ann.add(el.dataset.id); renderView(); },
+    // From your lecturer: a row opened or closed in place, its ⋯, the moments picked for a quiz let go
+    "lt-row": (el) => {
+      const k = el.dataset.key, set = k.startsWith("a:") ? S.ann : S.lectOpen, id = k.startsWith("a:") ? k.slice(2) : k;
+      if (set.has(id)) set.delete(id); else set.add(id);
+      renderView();
+    },
+    "lt-menu": (el) => lectMenu(el),
+    "lt-unpick": (el) => { if (S.practice) delete S.practice.picked[el.dataset.cid]; renderView(); },
     "alert-cat": (el) => {
-      S.alertCat = el.dataset.cat;
       const v = S.view;
-      if (v.name === "course" && v.tab === "alerts") renderView();
+      S.alertCat = el.dataset.cat;
+      S.alertCatFor = v.courseId;
+      if (v.name === "course" && St.courseTab(v.tab) === "alerts") renderView();
       else go({ name: "course", courseId: v.courseId, tab: "alerts" });
     },
     "alert-open": async (el) => {
@@ -913,7 +1114,6 @@
       S.flashAnn = { id: el.dataset.ann, until: Date.now() + 1500 };
       go({ name: "course", courseId: el.dataset.cid, tab: "announcements", annFocus: el.dataset.ann });
     },
-    "heads-toggle": () => { S.headsOpen = !S.headsOpen; store("studia-heads", S.headsOpen ? "1" : "0"); renderView(); },
     "plan-ann": (el) => A["alert-open"](el),            // an assessment's announcement ("plan-open" opens a study plan)
     "set-section": (el) => setSection(el.dataset.id, { my_section: el.dataset.sec, show_mode: "mine" }),
     "redo-start": async (el) => {
@@ -937,18 +1137,35 @@
     },
     "section-menu": (el) => {
       const c = St.findCourse(el.dataset.id); if (!c) return;
-      St.menu(el, [...c.available_sections.map((x) => ({ id: "s" + x, icon: x === c.my_section ? "check" : "users", label: t("Section {tag}", { tag: x }),
-        desc: x === c.my_section ? t("your section") : "", run: () => setSection(c.id, { my_section: x, show_mode: "mine" }) })), "-",
-        { id: "all", icon: "layers", label: c.show_mode === "all" ? t("Showing all sections") : t("Show all sections' lectures"),
-          desc: t("other sections cover the same material"), run: () => setSection(c.id, { show_mode: c.show_mode === "all" ? "mine" : "all" }) }]);
+      St.menu(el, sectionItems(c));
+    },
+    // the course page's ⋯: what is not one of its two buttons (Get lectures ready, Export, the folder, the section)
+    "menu-course": (el) => {
+      const c = St.findCourse(el.dataset.id); if (!c) return;
+      St.menu(el, [{ id: "ready", icon: "zap", label: t("Get lectures ready"), run: () => A["course-sync"]({ dataset: { id: c.id } }) },
+        // (the Make window offers Quick videos only with no AI: here they stay one click away)
+        ...((St.make || St.create) && St.qv && St.qv.heroBtn(c) ? [{ id: "quick", icon: "youtube", label: t("Quick videos"), run: () => A["qv-pick"]({ dataset: { id: c.id } }) }] : []),
+        ...(St.exportBtn ? [{ id: "export", icon: "download", label: t("Export"), run: () => A["menu-export"](el) }] : []),        // (exportmenu.js: under this button)
+        { id: "folder", icon: "folder-open", label: t("Folder"), run: () => A["open-folder"]({ dataset: { id: c.id } }) },
+        ...(manySections(c) ? [{ id: "section", icon: "users", label: c.my_section ? t("Section {tag}", { tag: c.my_section }) : t("Your section?"), run: () => St.menu(el, sectionItems(c)) }] : [])]);
     },
   });
+  function sectionItems(c) {
+    return [...c.available_sections.map((x) => ({ id: "s" + x, icon: x === c.my_section ? "check" : "users", label: t("Section {tag}", { tag: x }),
+      desc: x === c.my_section ? t("your section") : "", run: () => setSection(c.id, { my_section: x, show_mode: "mine" }) })), "-",
+      { id: "all", icon: "layers", label: c.show_mode === "all" ? t("Showing all sections") : t("Show all sections' lectures"),
+        run: () => setSection(c.id, { show_mode: c.show_mode === "all" ? "mine" : "all" }) }];
+  }
 
   // ------------------------------------------------------------------ browser preview (mock)
-  const mockWeeks = [["Sample Spaces, Events & Counting", "Örnek uzay ve olaylar", "2026-09-23"], ["Combinations & the First Probability Rules", "Olaylar ve sayma metotları", "2026-09-30"],
-    ["Independence, Reliability & Bayes", "Sayma metotları, bir olayın olasılığı", "2026-10-07"], ["Random Variables, PMF & CDF", "Ekleme kuralları, koşullu olasılık", "2026-10-14"],
-    ["Mean, Variance & the Named Distributions", "Bayes’ kuralı", "2026-10-21"], ["Poisson & the Continuous Half", "Rassal değişken konsepti", "2026-10-28"],
-    ["The Uniform & the Normal", "Kesikli rassal değişkenler", "2026-11-04"], ["Midterm", "Ara Sınav", "2026-11-11"]];
+  // (the term reaches today: week 7 is this week, as the Calendar's made-up Quiz 2 has it, the midterm next week; so
+  // the courses' made-up lectures of the last weeks are in their weeks, as pictures)
+  const mon0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
+  const weekStart = (i) => { const d = new Date(mon0); d.setDate(d.getDate() + (i - 6) * 7); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const mockWeeks = [["Sample Spaces, Events & Counting", "Örnek uzay ve olaylar"], ["Combinations & the First Probability Rules", "Olaylar ve sayma metotları"],
+    ["Independence, Reliability & Bayes", "Sayma metotları, bir olayın olasılığı"], ["Random Variables, PMF & CDF", "Ekleme kuralları, koşullu olasılık"],
+    ["Mean, Variance & the Named Distributions", "Bayes’ kuralı"], ["Poisson & the Continuous Half", "Rassal değişken konsepti"],
+    ["The Normal", "Kesikli rassal değişkenler"], ["Midterm", "Ara Sınav"]].map(([en, tr], i) => [en, tr, weekStart(i)]);
   const today = new Date().toISOString().slice(0, 10);
   const hlOf = (text, cue) => { const i = text.indexOf(cue); return i < 0 ? [0, 0] : [i, i + cue.length]; };
   function mockAlerts(c) {
@@ -961,17 +1178,21 @@
         { category: "homework", categories: ["homework"], source: "lecture", text: "So, let's take a break and the other tools are homework for you.", cue: "homework", lang: "en", day_key: lect[0].day_key, part: 2, t: 1717, ts: "28:37", date: `${lect[0].date}T09:58` },
         { category: "final", categories: ["final", "midterm", "quiz"], source: "lecture", text: "…And the midterm or quizzes doesn't matter in final exam. If you see your result, accept this.", cue: "final exam", lang: "en", day_key: lect[0].day_key, part: 2, t: 931, ts: "15:31", date: `${lect[0].date}T09:44` },
         { category: "important", categories: ["important"], source: "lecture", text: "This is very important: the events must be mutually exclusive before you add the probabilities.", cue: "important", lang: "en", day_key: lect[0].day_key, part: 1, t: 610, ts: "10:10", date: `${lect[0].date}T08:38` }] : []),
+      { category: "homework", categories: ["homework"], source: "announcement", title: "Homework 2", text: "Homework 2 is due next Friday at 23:59. Upload your solutions to IEULearn as one PDF.", cue: "Homework 2", lang: "en", announcement_id: "a3", date: ago(9, "17:20"), is_new: false },
       { category: "quiz", categories: ["quiz", "midterm", "exam"], source: "announcement", title: "Quiz Takvimi ve Uygulama Kuralları", text: "Quiz ve ara sınav takvimi aşağıdaki gibidir. Quizlerin kapsadığı öğrenme çıktıları (LO) tabloda belirtilmiştir.", cue: "Quiz", lang: "tr", announcement_id: "a2", date: ago(16, "10:05"), is_new: false },
     ].map((a) => ({ ...a, hl: hlOf(a.text, a.cue) })).sort((x, y) => y.date.localeCompare(x.date));
     const counts = {};
     items.forEach((a) => { counts[a.category] = (counts[a.category] || 0) + 1; });
     const src = [{ id: "a2", title: "Quiz Takvimi ve Uygulama Kuralları", date: ago(16, "10:05") }];
-    const plan = [{ kind: "quiz", no: 1, name: "Quiz 1", week: 3, los: [1, 2], sources: src }, { kind: "quiz", no: 2, name: "Quiz 2", week: 5, los: [3], sources: src },
-      { kind: "midterm", no: 0, name: "Midterm", week: 8, los: [], sources: src }, { kind: "quiz", no: 3, name: "Quiz 3", week: 10, los: [5, 6, 7], sources: src }];
+    // (the made-up plan's exam course only, its Quiz 3 in the week of its day: app.js Studia.mockPlan)
+    const x = (St.mockPlan || {}).exam, q3 = x ? 7 + Math.floor((Date.parse(x.date + "T00:00:00") - mon0) / (7 * 864e5)) : 10;
+    const plan = x && c.id !== x.cid ? [] : [{ kind: "quiz", no: 1, name: "Quiz 1", week: 3, los: [1, 2], sources: src }, { kind: "quiz", no: 2, name: "Quiz 2", week: 5, los: [3], sources: src },
+      { kind: "quiz", no: 3, name: "Quiz 3", week: q3, los: [5, 6, 7], sources: src, ...(x ? { date: x.date, time: x.time } : {}) }, { kind: "midterm", no: 0, name: "Midterm", week: 8, los: [], sources: src }].sort((a, b) => a.week - b.week);
     return { items, counts, total: items.length, plan };
   }
+  const annAgo = (n, hm) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.toISOString().slice(0, 10)}T${hm}`; };
   St.mocks.course_detail = (cid) => {
-    const c = St.findCourse(cid) || {};
+    const c = St.findCourse(cid) || {}, alerts = mockAlerts(c);
     const wds = new Set((c.days || []).map((dd) => day(dd.date).getDay()));        // the weekdays it meets on
     const weeks = mockWeeks.map(([en, tr, start], i) => {
       const end = new Date(Date.parse(start + "T00:00:00Z") + 6 * 864e5).toISOString().slice(0, 10);
@@ -990,9 +1211,16 @@
       grading: [{ activity: "Quizzes", number: 4, weight: 20 }, { activity: "Midterm", number: 1, weight: 30 }, { activity: "Final Exam", number: 1, weight: 50 }],
       syllabus: { url: "https://ce.ieu.edu.tr/en/syllabus/type/read/id/MATH+240", ects: "6", semester: "Fall", prerequisites: "MATH 154 (at least FD)", language: "English", coordinator: c.instructor, lecturers: c.instructor, assistants: "", textbooks: "Montgomery & Runger, Applied Statistics and Probability for Engineers, 7th ed.", readings: "" },
       weeks, general: [{ id: "g", title: "Formula Sheet", readings: "", materials: [{ id: `f${cid}`, title: "Formula Sheet 2026-27", file_name: "formula.pdf", ext: "pdf", kind: "pdf", size: 120000, downloaded: true, outdated: false, is_new: false, pages: 2, text: "done", gone: false }] }],
-      announcements: [{ id: "a1", title: "Class Rescheduling Announcement", author: c.instructor, posted_at: "2026-10-19T15:53", body: "Dear Students,\n\nOur class originally scheduled for October 28 has been rescheduled to Saturday, October 24, at 12:00 in classroom M01.\n\nBest regards", is_new: true },
-        { id: "a2", title: "Quiz Takvimi ve Uygulama Kuralları", author: c.instructor, posted_at: "2026-10-05T10:05", body: "Sevgili Öğrenciler,\n\nQuiz ve ara sınav takvimi aşağıdaki gibidir. Quizlerin kapsadığı öğrenme çıktıları (LO) tabloda belirtilmiştir.\n\nQuiz 1 — 3. hafta — LO1, LO2\nQuiz 2 — 5. hafta — LO3\nAra sınav — 8. hafta — LO1–LO4", is_new: false }],
-      materials: { total: 9, downloaded: 3, new: 1 }, content_at: "2026-10-21T08:00:00", alerts: mockAlerts(c) } };
+      // (dated as the made-up alerts are: two days ago, nine, sixteen, so the lecturer's list mixes them with the class)
+      announcements: [{ id: "a1", title: "Class Rescheduling Announcement", author: c.instructor, posted_at: annAgo(2, "15:53"), body: "Dear Students,\n\nOur class originally scheduled for October 28 has been rescheduled to Saturday, October 24, at 12:00 in classroom M01.\n\nBest regards", is_new: true },
+        { id: "a3", title: "Homework 2", author: c.instructor, posted_at: annAgo(9, "17:20"), body: "Dear Students,\n\nHomework 2 is due next Friday at 23:59. Upload your solutions to IEULearn as one PDF.\n\nBest regards", is_new: false },
+        { id: "a2", title: "Quiz Takvimi ve Uygulama Kuralları", author: c.instructor, posted_at: annAgo(16, "10:05"), body: "Sevgili Öğrenciler,\n\nQuiz ve ara sınav takvimi aşağıdaki gibidir.\n\nQuiz 1 — 3. hafta — LO1, LO2\nQuiz 2 — 5. hafta — LO3\nAra sınav — 8. hafta — LO1–LO4\nQuiz 3 — kapsam: 3.–4. hafta — LO5, LO6", is_new: false }],
+      materials: { total: 9, downloaded: 3, new: 1 }, content_at: "2026-10-21T08:00:00", alerts,
+      // (quizzes.assessments: the course page's next row, Home's Next and an exam's page; MATH 240's quiz in four days,
+      // its weeks announced, weeks this course has: the chat's line, the Make window and the pages agree)
+      assessments: c.id !== "17933" ? [] : [{ key: "quiz:3", kind: "quiz", no: 3, name: "Quiz 3", week: (alerts.plan.find((e) => e.no === 3) || {}).week || 10, weeks: [3, 4], weeks_from: "announced", guessed: [6, 7], covers: [3, 4], los: [5, 6],
+        sources: [{ id: "a2", title: "Quiz Takvimi ve Uygulama Kuralları" }], files: [], ahead: true,
+        on: { date: St.mockPlan ? St.mockPlan.exam.date : new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10), time: "13:00", from: "announced", others: [] } }] } };
   };
   St.mocks.export_calendar = () => ({ ok: true, count: 7, path: "C:\\Users\\student\\Documents\\IEUStudia\\IEUStudia - calendar.ics" });
   St.mocks.materials_download = (ids) => {
@@ -1011,4 +1239,20 @@
   };
   St.mocks.material_open = () => ({ ok: true });
   St.mocks.course_mark_seen = () => ({ ok: true, courses: S.courses });
+  // (the preview: Transcribe week or Transcribe missing lectures puts their class days in the queue, the first one
+  // being transcribed; Cancel takes the waiting ones out)
+  const mockTx = { jobs: [] };
+  const mockQueueTx = () => setTimeout(() => window.__lsEvent && window.__lsEvent({ type: "queue", jobs: mockTx.jobs.map((j) => ({ ...j })), batch: {}, paused: false }), 0);
+  St.mocks.transcribe_days = (keys) => {
+    keys.forEach((k) => { if (!mockTx.jobs.some((j) => j.day === k)) mockTx.jobs.push({ id: `tx-${k}`, day: k, title: k.split("|")[1], stage: "queued", progress: 0, detail: "" }); });
+    if (mockTx.jobs[0]) Object.assign(mockTx.jobs[0], { stage: "transcribing", progress: 0.42 });
+    mockQueueTx();
+    return { ok: true, lectures: keys.length, queued: keys.length, unknown: 0, needs_section: false };
+  };
+  St.mocks.transcribe_cancel_days = (keys) => {
+    const n = mockTx.jobs.filter((j) => keys.includes(j.day) && j.stage === "queued").length;
+    mockTx.jobs = mockTx.jobs.filter((j) => !(keys.includes(j.day) && j.stage === "queued"));
+    mockQueueTx();
+    return { ok: true, cancelled: n };
+  };
 })();

@@ -1,0 +1,180 @@
+/* IEUStudia: the study windows in the 5.0 look (practice.js, mistakes.js, checks.js): a quiz one question at a time and
+   a flashcard sitting. A calm sheet: the course's colour (.tone, styles.css) only on the head's label and the bar, so
+   a red, orange or pink course never looks like "wrong"; the card, the kind and the score's ring are neutral; black and
+   white for what you pick and the main button; green right, red wrong, orange partly. The window's moves come from
+   practice.js (st-in a new question or card, st-open an answer shown; --from the bar's last width) and stop with
+   reduced motion. */
+
+/* ---- the window (a plain darker backdrop: a blur over the whole app costs weak PCs while the bar and ring move) */
+.backdrop:has(> .modal.study5) { background: rgba(0, 0, 0, .55); backdrop-filter: none; }
+.modal.study5 { padding: 22px 30px 24px; border-radius: 24px; }
+.modal.study5.qz-modal { width: min(clamp(720px, 46vw, 820px), calc(100vw - 48px)); }
+.modal.study5.fc-modal { width: min(clamp(640px, 40vw, 740px), calc(100vw - 48px)); }
+.modal.study5 > .qz > .actions, .modal.study5 > .fc-study > .actions { bottom: -24px; margin: 12px -30px -24px; padding: 12px 30px 22px;
+  background: var(--card); border-radius: 0 0 24px 24px; gap: 10px; }
+.modal.study5 > .fc-study > .actions:not(:last-child) { margin-bottom: 0; padding-bottom: 16px; border-radius: 0; }
+.modal.study5 .actions .btn { height: 44px; padding: 0 18px; border-radius: 12px; }
+.modal.study5 .actions .btn.ghost:first-child:not(:only-child), .modal.study5 .actions .qz-self-q { margin-right: auto; }
+
+/* the head: the course or the quiz in its colour, how far, a slim bar */
+.modal.study5 .fc-top { margin: 0 0 12px; min-height: 30px; }
+.modal.study5 .fc-top b { font: 600 13px/18px var(--font); color: var(--tone-text); gap: 8px; }
+.modal.study5 .fc-top > .dim { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.modal.study5 .fc-bar { height: 5px; border-radius: 5px; background: var(--track); margin: 0 0 20px; }
+.modal.study5 .fc-bar i { background: var(--tone-bar); border-radius: inherit; transition: none; }
+.modal.study5 .fc-bar i[style*="--from"] { animation: st-bar .5s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes st-bar { from { width: var(--from); } }
+
+/* a key's hint, quiet, inside its button */
+.modal.study5 .st-key { margin-left: 6px; padding: 3px 6px; border-radius: 6px; font: 600 11px/1 var(--font); color: inherit;
+  background: color-mix(in srgb, currentColor 14%, transparent); opacity: .8; }
+
+/* ---- a question */
+.modal.study5 .qz-kind { display: inline-flex; align-items: center; margin: 0 0 12px; padding: 4px 10px; border-radius: 999px;
+  font: 600 12px/16px var(--font); color: var(--text-2); background: var(--soft); }
+.modal.study5 .qz-text { margin: 0 0 18px; font: 600 calc(19px * var(--read))/1.45 var(--font-display); letter-spacing: -.005em; text-wrap: pretty; }
+.modal.study5 .qz-text p { margin: 0 0 8px; }
+.modal.study5 .qz-text p:last-child { margin-bottom: 0; }
+.modal.study5 .qz-opts { gap: 8px; }
+.modal.study5 .qz-opt { gap: 14px; min-height: 52px; padding: 10px 16px 10px 11px; border: 0; border-radius: 14px; background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px transparent; font-size: calc(15px * var(--read)); line-height: 1.45;
+  transition: background-color .15s ease, box-shadow .15s ease; }
+.modal.study5 .qz-opt:hover:not(:disabled) { background: var(--soft-2); }
+.modal.study5 .qz-l { width: 30px; height: 30px; border-radius: 10px; background: var(--card); color: var(--text-2);
+  font: 600 13px/1 var(--font); box-shadow: var(--shadow-1); }
+.modal.study5 .qz-opt.picked { background: var(--soft); box-shadow: inset 0 0 0 2px var(--strong); }
+.modal.study5 .qz-opt.picked .qz-l { background: var(--strong); color: var(--on-strong); box-shadow: none; }
+.modal.study5 .qz-opt.right { background: var(--green-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--green) 55%, transparent); }
+.modal.study5 .qz-opt.right .qz-l { background: var(--green); color: var(--on-color); box-shadow: none; border-radius: 10px; }
+.modal.study5 .qz-opt.right > .i { background: none; color: var(--green); width: 20px; height: 20px; stroke-width: 2.4; }
+.modal.study5 .qz-opt.wrong { background: var(--red-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--red) 55%, transparent); }
+.modal.study5 .qz-opt.wrong .qz-l { background: var(--red); color: var(--on-color); box-shadow: none; }
+.modal.study5 .qz-opt.wrong > .i { color: var(--red); width: 20px; height: 20px; stroke-width: 2.4; }
+.modal.study5 .qz-opt.dim { opacity: .55; }
+
+/* what the app says: right, not quite, the model answer */
+.modal.study5 .qz-fb { margin-top: 14px; padding: 14px 16px; border-radius: 14px; font-size: 14px; line-height: 1.55; }
+.modal.study5 .qz-fb.model { background: var(--soft); }
+.modal.study5 .qz-fb-h { gap: 8px; margin-bottom: 6px; font-size: 14.5px; }
+.modal.study5 .qz-fb-h .i { width: 18px; height: 18px; }
+.modal.study5 .qz-others summary { margin-top: 4px; }
+
+/* a written answer */
+.modal.study5 .qz-input { min-height: 112px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--soft);
+  font-size: calc(15px * var(--read)); line-height: 1.55; box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow .15s ease; }
+.modal.study5 .qz-input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--strong); background: var(--card); }
+.modal.study5 .ck-final { margin-top: 12px; }
+.modal.study5 .ck-final .input { height: 42px; border-radius: 12px; }
+.modal.study5 .qz-your { margin: 0 0 12px; }
+.modal.study5 .qz-your > .dim { margin-bottom: 4px; }
+.modal.study5 .qz-your-t { padding: 11px 14px; border-radius: 12px; font-size: 14px; line-height: 1.5; }
+/* how did you do: the three marks in the colours of the cards' grades */
+.modal.study5 [data-act="qz-self"]:not(.primary) { box-shadow: none; background: color-mix(in srgb, currentColor 9%, var(--card)); }
+.modal.study5 [data-act="qz-self"]:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, currentColor 15%, var(--card)); box-shadow: none; }
+.modal.study5 [data-act="qz-self"][data-got="0"] { color: var(--red); }
+.modal.study5 [data-act="qz-self"][data-got="0.5"] { color: var(--orange-text); }
+
+/* where it comes from: a quiet chip */
+.modal.study5 .qz-src { margin-top: 14px; padding: 6px 12px; border-radius: 999px; background: var(--soft); color: var(--text-2); }
+.modal.study5 .qz-src:hover { background: var(--soft-2); color: var(--text); }
+.modal.study5 .qz-src:hover span { text-decoration: none; }
+
+/* ---- a flashcard: the card itself, the front and, once shown, the back under a line */
+.modal.study5 .fc-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  min-height: 236px; padding: 34px 40px; border-radius: 20px; background: var(--soft); }
+.modal.study5 .fc-card:has(> .fc-tags) { padding-top: 54px; }
+.modal.study5 .fc-tags { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; flex-wrap: wrap; gap: 6px; }
+.modal.study5 .fc-card .qz-kind { background: var(--card); }
+.modal.study5 .fc-q { width: 100%; max-width: 560px; min-height: 0; font: 600 calc(22px * var(--read))/1.4 var(--font-display); letter-spacing: -.01em; text-wrap: balance; }
+.modal.study5 .fc-q p, .modal.study5 .fc-a p { margin: 0 0 8px; }
+.modal.study5 .fc-q p:last-child, .modal.study5 .fc-a p:last-child { margin-bottom: 0; }
+.modal.study5 .fc-a { width: 100%; max-width: 560px; margin: 22px 0 0; padding: 22px 0 0; border-radius: 0; background: none;
+  border-top: 1.5px dashed var(--line-2); font-size: calc(17px * var(--read)); line-height: 1.55; color: var(--text); text-wrap: pretty; }
+/* (a one-line answer sits in the middle; a longer one, a list or a derivation reads from the start of its line) */
+.modal.study5 .fc-a-t { display: inline-block; max-width: 100%; text-align: start; }
+.modal.study5 .fc-a :is(ul, ol) { margin: 4px 0; }
+.modal.study5 .fc-meta { justify-content: center; margin-top: 12px; min-height: 32px; }
+.modal.study5 .fc-meta:empty { display: none; }
+.modal.study5 .fc-meta .qz-src { margin-top: 0; }
+/* a missed multiple-choice question asked again: the question as a quiz's, its source under the answer */
+.modal.study5 .fc-mc .fc-q { max-width: none; margin-bottom: 18px; font-size: calc(19px * var(--read)); text-wrap: pretty; }
+.modal.study5 .fc-mc .fc-meta { justify-content: flex-start; min-height: 0; }
+
+/* the front's buttons; the four grades, each with its key and when it brings the card back */
+.modal.study5 .fc-flip { min-width: 240px; }
+.modal.study5 .actions.fc-grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.modal.study5 .actions .fc-g { position: relative; height: 62px; min-width: 0; padding: 0 10px; flex-direction: column; gap: 1px;
+  border: 0; border-radius: 14px; box-shadow: none; line-height: 1.25; background: color-mix(in srgb, currentColor 9%, var(--card)); }
+.modal.study5 .actions .fc-g:hover:not(:disabled) { background: color-mix(in srgb, currentColor 15%, var(--card)); box-shadow: none; }
+.modal.study5 .fc-g b { font-size: 15px; }
+.modal.study5 .fc-g span { font-size: 12.5px; font-weight: 500; color: inherit; opacity: .8; }
+.modal.study5 .fc-g.again { color: var(--red); }
+.modal.study5 .fc-g.hard { color: var(--orange-text); }
+.modal.study5 .fc-g.easy { color: var(--green); }
+.modal.study5 .actions .fc-g.good { color: var(--on-strong); background: var(--strong); }
+.modal.study5 .actions .fc-g.good:hover:not(:disabled) { background: var(--strong-2); }
+.modal.study5 .fc-g .st-key { position: absolute; top: 7px; right: 8px; margin: 0; padding: 2px 5px; font-size: 10.5px; opacity: .6; }
+
+/* ---- the ends: a calm tick, the score in a ring */
+.modal.study5 .fc-end { text-align: center; padding-top: 10px; }
+.modal.study5 .st-done { width: 72px; height: 72px; margin: 4px auto 16px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--green-soft); color: var(--green); }
+.modal.study5 .st-done .i { width: 32px; height: 32px; stroke-width: 2.4; }
+.modal.study5 .fc-end h2 { justify-content: center; font-size: 24px; line-height: 30px; }
+.modal.study5 .fc-end .lead { margin: 4px 0 6px; }
+.modal.study5 .fc-end > .actions { justify-content: center; }
+.modal.study5 .fc-end > .actions .btn { min-width: 160px; }
+
+@property --st-p { syntax: "<number>"; inherits: false; initial-value: 0; }
+.modal.study5 .qz-score { display: flex; align-items: center; gap: 20px; margin: 2px 0 14px; }
+.modal.study5 .qz-score h2 { margin: 0 0 10px; font-size: 24px; line-height: 30px; }
+.modal.study5 .qz-score .qz-tally { margin: 0; }
+.modal.study5 .qz-ring { position: relative; flex: none; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--strong) calc(var(--st-p) * 1%), var(--track) 0); }
+.modal.study5 .qz-ring::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--card); }
+.modal.study5 .qz-ring b { position: relative; font: 600 22px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.modal.study5.st-in .qz-ring { animation: st-ring .8s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes st-ring { from { --st-p: 0; } }
+.modal.study5 .qz-end > .lead { margin: 0 0 12px; }
+.modal.study5 .qz-results { margin: 0 0 10px; padding: 4px 8px; border-radius: 16px; background: var(--soft); }
+.modal.study5 .qz-results > li { border-bottom-color: var(--line); }
+.modal.study5 .qz-results > li:last-child { border-bottom: 0; }
+.modal.study5 .qz-results .mq-h { padding: 8px 6px; border-radius: 10px; }
+.modal.study5 .qz-results .mq-h:hover { background: var(--soft-2); }
+.modal.study5 .qz-results .mq-box { background: var(--card); }
+.modal.study5 .qz-results .mq-box.ok { background: var(--green-soft); }
+.modal.study5 .qz-results .mq-box.no { background: var(--red-soft); }
+.modal.study5 .qz-results .mq-box.half { background: var(--amber-soft); }
+.modal.study5 .ck-mark { border-radius: 14px; }
+
+/* ---- the moves */
+@keyframes st-rise { from { opacity: 0; transform: translateY(6px); } }
+.modal.study5.st-in .st-q, .modal.study5.st-in .fc-card, .modal.study5.st-in .fc-end > :not(.actions), .modal.study5.st-in .qz-end > :not(.actions) {
+  animation: st-rise .26s cubic-bezier(.2, .7, .3, 1) both; }
+.modal.study5.st-open .qz-fb, .modal.study5.st-open .ck-unknown, .modal.study5.st-open .qz-your, .modal.study5.st-open .fc-a,
+.modal.study5.st-open .qz-src, .modal.study5.st-open .fc-grades .fc-g { animation: st-rise .22s ease both; }
+.modal.study5.st-open .fc-grades .fc-g:nth-child(2) { animation-delay: .02s; }
+.modal.study5.st-open .fc-grades .fc-g:nth-child(3) { animation-delay: .04s; }
+.modal.study5.st-open .fc-grades .fc-g:nth-child(4) { animation-delay: .06s; }
+@media (prefers-reduced-motion: reduce) {
+  .modal.study5 *, .modal.study5.st-in *, .modal.study5.st-open * { animation: none !important; transition: none !important; }
+}
+
+/* ---- Windows' high-contrast themes: no backgrounds nor shadows there, so the choices, the box and the grades get
+   edges, and what is picked a thicker one (right and wrong still say it with their tick and cross) */
+@media (forced-colors: active) {
+  .modal.study5 .qz-opt, .modal.study5 .qz-input, .modal.study5 .actions .fc-g, .modal.study5 .fc-card { border: 1.5px solid ButtonText; }
+  .modal.study5 .qz-opt.picked, .modal.study5 .qz-opt.right, .modal.study5 .qz-opt.wrong, .modal.study5 .qz-input:focus { border: 3px solid Highlight; }
+  .modal.study5 .qz-opt.dim { border-style: dashed; }
+  .modal.study5 .qz-ring { background: none; border: 3px solid CanvasText; }
+}
+
+/* ---- a small window */
+@media (max-width: 760px) {
+  .modal.study5 { padding: 18px 20px 20px; }
+  .modal.study5 > .qz > .actions, .modal.study5 > .fc-study > .actions { bottom: -20px; margin: 10px -20px -20px; padding: 12px 20px 18px; }
+  .modal.study5 .actions.fc-grades { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modal.study5 .fc-card { padding: 30px 22px; min-height: 200px; }
+  .modal.study5 .qz-score { gap: 14px; }
+  .modal.study5 .qz-ring { width: 78px; height: 78px; }
+}

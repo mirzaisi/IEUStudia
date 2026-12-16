@@ -15,7 +15,7 @@ For Claude, to keep subscription usage low we:
 - load no tools or MCP servers (--tools "" --strict-mcp-config --restricted); --bare is NOT used because it
   skips the stored subscription login,
 - send the compact transcript as text and only downscaled slide images (optional),
-- default to Sonnet with low effort (Settings → AI and each request can choose another: effort.py), and cache notes on disk (never run twice for the same input),
+- default to Sonnet with medium effort, low for checking videos and the digest (Settings → AI and each request can choose another: effort.py), and cache notes on disk (never run twice for the same input),
 - keep one process per chat, so follow-up questions read the lectures from Claude's prompt cache,
 - write nothing to the prompt cache for one-off requests (notes, plans, digest): nothing reads it again, and with a
   subscription Claude Code writes to a one-hour cache, priced at twice the rate of plain input.
@@ -248,15 +248,17 @@ def _command(model: str, effort: str, system_prompt_file: Path, partial: bool = 
 
 # Haiku takes no --effort (Claude Code gives it a fixed thinking budget, 31,999 tokens and more), so at Low it thought
 # for pages: a 5-question chat quiz wrote 15.2k tokens in 121 s. With this budget the same quiz wrote 4.4k in 38 s,
-# every key right (4.2.0's real calls). Higher levels, and Sonnet and Opus (they take --effort), are left as they were.
-HAIKU_LOW_THINKING = 4000
+# every key right (4.2.0's real calls). At Medium too, since it is the default for chats and plans (5.0). High and above,
+# and Sonnet and Opus (they take --effort), are left as they were.
+HAIKU_THINKING = 4000
 
 
 def _thinking_env(model: str, effort: str) -> dict[str, str]:
-    """The thinking budget Claude Code is started with: Haiku at Low gets HAIKU_LOW_THINKING (MAX_THINKING_TOKENS, which
-    Claude Code honours for a model without --effort); any other model or level, or a budget set on this PC, nothing."""
-    if "haiku" in (model or "").lower() and (effort or "low") == "low" and not os.environ.get("MAX_THINKING_TOKENS"):
-        return {"MAX_THINKING_TOKENS": str(HAIKU_LOW_THINKING)}
+    """The thinking budget Claude Code is started with: Haiku at Low and Medium gets HAIKU_THINKING
+    (MAX_THINKING_TOKENS, which Claude Code honours for a model without --effort); any other model or level, or a budget
+    set on this PC, nothing."""
+    if "haiku" in (model or "").lower() and (effort or "low") in ("low", "medium") and not os.environ.get("MAX_THINKING_TOKENS"):
+        return {"MAX_THINKING_TOKENS": str(HAIKU_THINKING)}
     return {}
 
 
@@ -813,9 +815,13 @@ def one_shot(system_prompt: str, content: list[dict[str, Any]], model: str = "so
     it. ChatGPT only (the CLIs ask again inside): ``drops``, how many times a connection that dropped before any of
     the answer came is asked again (None: chatgpt.one_shot's default), ``on_wait``: told before each such wait.
     An error of this PC's on the way is said in plain words (os_failure), never as "[Errno 32] Broken pipe"."""
+    who = provider()
     with _plainly():
         res = _one_shot(system_prompt, content, model, effort, cancel, on_text, timeout_s, think=think, drops=drops,
                         on_wait=on_wait)
+    from . import aiuse
+
+    aiuse.note(who, (res or {}).get("usage"))       # (the tally in Settings → AI → Advanced)
     return res
 
 
@@ -843,8 +849,8 @@ def _one_shot(system_prompt: str, content: list[dict[str, Any]], model: str, eff
                 if found:              # the task stays whole; only the material is condensed when it is too long
                     system_prompt, text = f"{system_prompt}\n\n{task.strip()}", rest.strip()
                     break
-        return local_llm.one_shot(system_prompt, text, appconfig.load().local_model, cancel, on_text,
-                                  think=effort == "on")
+        return local_llm.one_shot(system_prompt, text, own_model("local", model) or appconfig.load().local_model,
+                                  cancel, on_text, think=effort == "on")
     if p != "claude":
         raise RuntimeError(t("AI features are turned off (Settings → AI)."))
     return _claude_one_shot(system_prompt, content, model, effort, cancel, on_text, timeout_s, think=think)
@@ -1269,6 +1275,10 @@ def ai_info() -> dict[str, Any]:
     from .effort import supported
 
     out["efforts"] = list(supported(p))         # the reasoning levels it takes (the page's choices)
+    try:                                        # the models a chat can pick, each with its levels (chat_models)
+        out["chat_models"] = chat_models(p)
+    except Exception:  # noqa: BLE001 - only the chat's model menu is missing then
+        log.debug("Could not list the chat's models", exc_info=True)
     return out
 
 
@@ -1468,6 +1478,13 @@ def _codex_model() -> str:
     return chosen if chosen in codex_models() else ""
 
 
+def _codex_for(model: str = "") -> str:
+    """The ChatGPT model the Codex CLI runs for a request: ``model``, a chat's own (own_model), if Codex offers it and
+    has not turned it down; else the one in Settings (_codex_model)."""
+    own = own_model("codex", model)
+    return own if own and own in codex_models() else _codex_model()
+
+
 _rejected: set[str] = set()
 
 
@@ -1543,7 +1560,7 @@ def _codex_command(work: Path, model: str, effort: str, images: Sequence[Path] =
         raise RuntimeError(t("The Codex CLI is not installed on this PC (Settings → AI)."))
     cmd = [info["path"], "exec", "--json", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
            "-s", "read-only", "-C", str(work), "-c", f'model_reasoning_effort="{effort or CODEX_EFFORT.get(model, "medium")}"']
-    chosen = _codex_model()
+    chosen = _codex_for(model)
     if chosen:
         cmd += ["-m", chosen]
     for img in images:      # by name in the work folder (the process runs there): with full paths a few hundred
@@ -1645,8 +1662,9 @@ def _codex_one_shot(system_prompt: str, content: list[dict[str, Any]], model: st
                     timeout_s: float) -> dict[str, Any]:
     """One request to ChatGPT through the Codex CLI. A chosen model that Codex turns down is remembered (no longer
     offered: codex_models) and the request is asked again with Codex's default model; the answer then says which
-    model was turned down (``model_refused``), so the chat can tell the student once."""
-    chosen = _codex_model()
+    model was turned down (``model_refused``), so the chat can tell the student once. ``model``: a chat's own
+    ChatGPT model (own_model), else the one in Settings."""
+    chosen = _codex_for(model)
     try:
         res = _codex_once(system_prompt, content, model, effort, cancel, on_text, timeout_s)
         _codex_accept(chosen)                      # it answers with it: chats may use its whole window from now on
@@ -1685,7 +1703,7 @@ def _codex_run(system_prompt: str, content: list[dict[str, Any]], model: str, ef
         prompt, images = _codex_text(system_prompt, content, work)
         cmd = _codex_command(work, model, effort, images)
         wait.begin(len(prompt.encode("utf-8")) + sum(img.stat().st_size for img in images), len(images),
-                   provider="codex", model=_codex_model(), level=effort or CODEX_EFFORT.get(model, "medium"))
+                   provider="codex", model=_codex_for(model), level=effort or CODEX_EFFORT.get(model, "medium"))
         try:
             proc = subprocess.Popen(cmd, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, creationflags=_NO_WINDOW, env=_codex_env())
@@ -1783,7 +1801,7 @@ def _codex_run(system_prompt: str, content: list[dict[str, Any]], model: str, ef
         raise _codex_failure(last)
     health.ok("codex", "answers")
     return {"text": _join(texts), "usage": usage, "cost_usd": None, "seconds": round(_awake() - started, 1),
-            "model": _codex_model() or "Codex's default model"}
+            "model": _codex_for(model) or "Codex's default model"}
 
 
 class ChatGPTSession:
@@ -1864,8 +1882,10 @@ class ChatGPTSession:
 
 
 def new_session(system_prompt: str, model: str = "sonnet", effort: str = "") -> Any:
-    """A chat with the chosen AI (Claude keeps one process per chat; the others are stateless). ``effort``: as for
-    :func:`one_shot`; the ChatGPT and offline sessions take a new one between questions (their ``effort``)."""
+    """A chat with the chosen AI (Claude keeps one process per chat; the others are stateless). ``model``: the chat's
+    own model for this AI (own_model: Claude's, a ChatGPT model's slug, an offline model's key; else the one in
+    Settings). ``effort``: as for :func:`one_shot`; the ChatGPT and offline sessions take a new one between questions
+    (their ``effort``)."""
     p = provider()
     if p in ("chatgpt", "codex"):
         return ChatGPTSession(system_prompt, model, effort, cli=p == "codex")
@@ -1873,7 +1893,8 @@ def new_session(system_prompt: str, model: str = "sonnet", effort: str = "") -> 
         from . import appconfig
         from .local_llm import LocalSession
 
-        return LocalSession(system_prompt, appconfig.load().local_model, think=effort == "on")
+        return LocalSession(system_prompt, own_model("local", model) or appconfig.load().local_model,
+                            think=effort == "on")
     if p != "claude":
         raise RuntimeError(t("AI features are turned off (Settings → AI)."))
     with _plainly():                               # (its folder and system prompt are written: a full disk…)
@@ -1957,6 +1978,72 @@ def codex_models() -> list[str]:
                 and m.get("slug") not in refused][:12]
     except (OSError, ValueError, KeyError, TypeError):
         return []
+
+
+CLAUDE_MODELS = ("haiku", "sonnet", "opus")
+
+
+def own_model(p: str, model: str) -> str:
+    """``model`` as a model of the AI ``p`` itself, "" when it names none of its own (the one in Settings is used
+    then): Claude's "haiku", "sonnet" or "opus"; for ChatGPT any other name, a model's slug (those three are the
+    app's old levels there); for the offline model a model's key, when it is on this PC."""
+    model = str(model or "")
+    if p == "claude":
+        return model if model in CLAUDE_MODELS else ""
+    if p in ("chatgpt", "codex"):
+        return model if model and model not in CLAUDE_MODELS else ""
+    if p == "local":
+        from .components import LLM_PRESETS, llm_ready
+
+        return model if model in LLM_PRESETS and llm_ready(model) else ""
+    return ""
+
+
+def chat_models(p: str = "") -> dict[str, Any]:
+    """The models a chat can pick for the AI ``p`` (default: the chosen one), from what this PC already knows (no
+    request is made): ``models`` [{"id", "label", "levels": the reasoning levels it takes}] and ``default``, the one a
+    chat without its own runs with ("" for the Codex CLI's own default, listed first then, and for Claude, whose
+    default is the app's setting). Claude: Haiku, Sonnet and Opus (the page names them); ChatGPT: the account's list
+    as "Continue with ChatGPT" (or the Codex CLI) keeps it; the offline model: the ones downloaded."""
+    from . import appconfig, effort
+
+    p = p or provider()
+    out: list[dict[str, Any]] = []
+    default = ""
+    if p == "claude":
+        out = [{"id": m, "label": m.capitalize(), "levels": list(effort.supported("claude", m))} for m in CLAUDE_MODELS]
+    elif p in ("chatgpt", "codex"):
+        def levels(row: dict[str, Any]) -> list[str]:
+            return [x for x in effort.LEVELS if x in (row.get("levels") or ())] or list(effort.SAFE)
+
+        chosen = appconfig.load().codex_model
+        if p == "chatgpt":
+            try:
+                from . import chatgpt
+
+                rows = json.loads(chatgpt._models_path().read_text(encoding="utf-8")).get("models") or []
+            except (OSError, ValueError, AttributeError):
+                rows = []
+            out = [{"id": r["slug"], "label": str(r.get("display_name") or r["slug"]), "levels": levels(r)}
+                   for r in rows if isinstance(r, dict) and isinstance(r.get("slug"), str) and r["slug"]][:12]
+            ids = [m["id"] for m in out]
+            default = chosen if chosen in ids else (ids[0] if ids else "")       # as chatgpt.one_shot picks it
+        else:
+            known = {r["slug"]: r for r in effort._openai_rows("codex")}
+            # (named as Codex's own list names them: "GPT-6 Luna", as ChatGPT's does)
+            out = [{"id": s, "label": str((known.get(s) or {}).get("label") or s), "levels": levels(known.get(s) or {})}
+                   for s in codex_models()]
+            default = _codex_model()
+            if out and not default:                    # Codex picks its own: one entry for it
+                out.insert(0, {"id": "", "label": "", "levels": list(effort.supported("codex"))})
+    elif p == "local":
+        from .components import LLM_PRESETS, llm_ready
+
+        out = [{"id": k, "label": t(v["label"]), "levels": list(effort.LOCAL_LEVELS)}
+               for k, v in LLM_PRESETS.items() if llm_ready(k)]
+        default = appconfig.load().local_model
+    # (``provider``: the AI the list is for, so a page that kept it sees when the AI changed in Settings)
+    return {"provider": p, "models": out, "default": default}
 
 
 # ----------------------------------------------------------------------- signing in: Claude Code's and Codex's own flow

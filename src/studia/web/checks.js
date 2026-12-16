@@ -105,7 +105,7 @@
     const todo = toMark(R);
     if (!todo.length || !R.saved || !R.attemptId) return done;
     return `${done}<div class="ck-mark"><button class="btn" data-act="ck-mark" ${St.aiBtn(canAI(), true)} ${canAI() ? "" : `title="${esc(St.aiHint())}"`}>${I("sparkle", "sm")} ${esc(t("Mark my written answers"))}</button>
-      <span class="dim sm">${esc(t.n(todo.length, "{ai} compares your answer with the model answer and marks it right, partly or wrong. One short request, usually under a minute.", "{ai} compares your {n} answers with the model answers and marks each right, partly or wrong. One short request, usually under a minute.", { ai }))}</span></div>`;
+      <span class="dim sm" title="${esc(t.n(todo.length, "{ai} compares your answer with the model answer and marks it right, partly or wrong. One short request, usually under a minute.", "{ai} compares your {n} answers with the model answers and marks each right, partly or wrong. One short request, usually under a minute.", { ai }))}">${esc(t("One short request, usually under a minute."))}</span></div>`;
   }
   const onEnd = (R) => PR().run === R && !!$("#overlay .qz-end");
   function redraw(R) {                       // the end screen drawn again where it was scrolled to

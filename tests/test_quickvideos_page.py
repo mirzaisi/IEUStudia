@@ -40,7 +40,7 @@ globalThis.requestAnimationFrame = (f) => f();
 const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0;
 for (const f of ["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "picks.js",
-  "chatactions.js", "notices.js", "youtube.js", "quickvideos.js"]) require(web + "/" + f);
+  "chatactions.js", "notices.js", "youtube.js", "quickvideos.js", "home.js"]) require(web + "/" + f);     // (5.0: Home is home.js's)
 const St = globalThis.Studia, S = St.S, A = St.A;
 St.aiName = () => "Claude"; St.sq = { card: () => "", line: () => "" };
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
@@ -92,9 +92,10 @@ def run(tmp_path, body):
 def test_the_week_menu_and_the_course_top_offer_it_only_where_there_are_topics(tmp_path):
     out = run(tmp_path, """
   S.view = { name: "course", courseId: "c1", tab: "weeks" };
-  out.before = St.views.course(S.view).includes('data-act="qv-pick"');     // (asked for once the page is drawn)
+  out.before = St.views.course(S.view).includes('data-qv="1"');     // (asked for once the page is drawn)
   await tick();
-  out.after = St.views.course(S.view).includes('data-act="qv-pick" data-id="c1"');
+  // 5.0: in the Make button's choices (mystudy.js, until the Make window takes it over)
+  out.after = St.views.course(S.view).includes('data-act="pg-make" data-cid="c1" data-qv="1"');
   out.asked = called("quick_videos_weeks");
   let items = null; St.menu = (anchor, list) => { items = list; };
   const labels = () => items.filter((x) => x !== "-").map((x) => x.label);
@@ -132,7 +133,7 @@ def test_the_dialog_says_what_it_looks_for_then_shows_two_cards_per_topic_at_the
     assert "Its captions don't name the topic: it opens at the start." in t        # the second card
     assert "No good video found for this topic. Search on YouTube" in t
     assert 'data-act="qv-more" data-title="Capacitor switching and discharge"' in h
-    assert "Play all on YouTube" in t and "Full video plan…" in t and "none of them is checked by AI" in t
+    assert "Play all on YouTube" in t and "Checked videos…" in t and "not checked by AI" in t
 
 
 @node
@@ -151,7 +152,7 @@ def test_a_result_from_earlier_shows_at_once_and_the_full_plan_takes_the_chat_s_
   out.more = called("quick_videos_plan").slice(-1)[0];
 """)
     assert out["searched"] == 0 and "RL Circuits - Inductors & Resistors" in out["text"]
-    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "", "weeks": "6,7",
+    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "", "day": "", "weeks": "6,7",
                            "topics": "Second-order RLC circuits, RLC natural response"}
     assert out["closed"] == ""
     assert out["more"] == ["c1", [7], None, ["Capacitor switching and discharge"]]
@@ -166,20 +167,22 @@ def test_the_chat_s_video_button_opens_quick_videos_when_it_names_topics(tmp_pat
   out.card = text(card.html);
   spy("quick_videos_plan", { ok: true, quick: PLAN({ chat: true, weeks: [6, 7] }) });
   spy("quick_videos", { ok: true, quick: { ...PLAN({ chat: true, weeks: [6, 7] }), result: RESULT } });
-  await St.runAction(JSON.parse(with_), "c1"); await tick();
+  await A["chat-action"]({ dataset: { key: "4:0" } }); await tick();      // (rs-chat: an answer from before "now": its card)
   out.quick = called("quick_videos_plan");
   out.head = text(overlay()).slice(0, 60);
-  // an answer from before 4.3 (no topics): the plan's dialog, as before
+  // an answer from before 4.3 (no topics): the plan's dialog, with the exam's key since 5.0
+  spy("exam_match", { ok: true, exam: { key: "midterm:0", name: "Midterm Exam", weeks: [1, 2], weeks_from: "guessed", listed: true } });
   let asked = null; A["plan-new"] = (el) => { asked = el.dataset; };
   const old = { action: "video_plan", weeks: [6, 7], focus: "Midterm" };
   out.oldCard = text(St.actionCards("x\\n```ieustudia\\n" + JSON.stringify(old) + "\\n```", 5, false, { seq: 5, status: "done" }).html);
   await St.runAction(old, "c1"); out.old = asked;
 """)
-    assert "YouTube videos EEE 215 · Second-order RLC circuits · RLC natural response Quick videos" in out["card"]
+    assert out["card"] == "Quick videos for Midterm: second-order RLC circuits"          # (rs-chat: a quiet button)
     assert out["quick"] == [["c1", [6, 7], ["Second-order RLC circuits", "RLC natural response"], None]]
     assert out["head"].startswith("Quick videos EEE 215 · topics from the chat")
-    assert "Video study plan" in out["oldCard"] and "Set it up…" in out["oldCard"]
-    assert out["old"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "weeks": "6,7"}
+    assert out["oldCard"] == "Videos for Midterm"
+    assert out["old"] == {"id": "c1", "kind": "videos", "focus": "Midterm Exam", "key": "midterm:0", "day": "",
+                          "weeks": "6,7", "topics": ""}
 
 
 @node
@@ -217,7 +220,7 @@ def test_a_failed_plan_offers_quick_videos_only_when_its_weeks_have_topics(tmp_p
     assert 'data-act="qv-open" data-cid="c1" data-weeks=""' in out["none"]          # (no weeks: this week's)
     assert 'data-weeks="6,7" data-focus="Midterm" data-key="midterm:1"' in out["keyed"]
     # the assessment's key goes on to the full plan (two of one name are two)
-    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "midterm:1", "weeks": "6,7",
+    assert out["plan"] == {"id": "c1", "kind": "videos", "focus": "Midterm", "key": "midterm:1", "day": "", "weeks": "6,7",
                            "topics": ""}
 
 
@@ -276,26 +279,14 @@ def test_play_all_plays_only_the_cards_shown(tmp_path):
 
 @node
 def test_the_full_plan_for_a_week_is_for_that_week_not_the_next_exam(tmp_path):
+    # (what the Make window, create.js, is opened with: no exam, the week; the old plan dialog went in 5.0)
     out = run(tmp_path, """
-  const FINAL = { key: "final:0", kind: "final", name: "Final Exam", week: 16, weeks: [9, 10, 11], ahead: true, los: [3, 4], sources: [] };
-  const W = (no) => ({ no, topic: "T" + no, current: no === 7, past: no < 7, exam: false, start: "x", missing: [], todo_days: [],
-    files: 1, files_ready: 1, lectures: 1, lectures_done: 1, days: [] });
-  spy("plan_options", { ok: true, model: "sonnet", ai: { available: true, can_plans: true }, assessments: [FINAL], general: [], weeks: [6, 7, 8].map(W) });
-  spy("plan_estimate", { ok: true, estimate: null });
   spy("quick_videos_plan", { ok: true, quick: PLAN({ result: RESULT }) });
-  const picked = () => (overlay().match(/class="pd-pick on" data-act="pd-assess" data-i="(-?\\d+)"/) || [])[1];
   await St.qv.open("c1", { weeks: [7] });
-  A["qv-plan"](); await tick();
-  out.week = picked();
-  // with no weeks (the course's "Video plan"): still the next exam
-  St.closeModal(); await A["plan-new"]({ dataset: { id: "c1" } }); await tick();
-  out.none = picked();
-  // with the exam asked for: that exam, with the weeks asked for
-  St.closeModal(); await A["plan-new"]({ dataset: { id: "c1", kind: "videos", focus: "Final Exam", key: "final:0", weeks: "7" } }); await tick();
-  out.exam = picked();
+  let asked = null; A["plan-new"] = (el) => { asked = { ...el.dataset }; };
+  A["qv-plan"](); out.plan = asked;
 """)
-    assert out["week"] == "-1"                     # "Just these weeks", not "for Final Exam"
-    assert out["none"] == "0" and out["exam"] == "0"
+    assert (out["plan"]["focus"], out["plan"]["key"], out["plan"]["weeks"]) == ("", "", "7")
 
 
 @node

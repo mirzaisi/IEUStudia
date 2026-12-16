@@ -24,7 +24,7 @@ from pathlib import Path
 
 APP_NAME = "IEUStudia"
 CLASS_NAME = "StudiaSplash"
-WIDTH, HEIGHT = 380, 236                  # logical pixels
+WIDTH, HEIGHT = 380, 256                  # logical pixels
 TICK_MS = 30
 SLOW_S, STUCK_S, AUTO_RESTART_S = 12.0, 30.0, 75.0
 WINDOW_STALL_S = 15.0                     # creating the window normally takes 1-2 s, even on a cold start
@@ -64,7 +64,8 @@ ENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 
 WM_DESTROY, WM_PAINT, WM_CLOSE, WM_TIMER, WM_COMMAND, WM_SETFONT, WM_ERASEBKGND = 0x2, 0xF, 0x10, 0x113, 0x111, 0x30, 0x14
 WM_SETICON, WM_NCHITTEST, HTCAPTION = 0x80, 0x84, 2
-WS_POPUP, WS_VISIBLE, WS_CHILD, BS_PUSHBUTTON = 0x80000000, 0x10000000, 0x40000000, 0
+WS_POPUP, WS_VISIBLE, WS_CHILD, BS_OWNERDRAW = 0x80000000, 0x10000000, 0x40000000, 0xB
+WM_DRAWITEM, ODS_SELECTED = 0x2B, 0x1
 WS_EX_APPWINDOW = 0x40000
 CS_DROPSHADOW = 0x20000
 IDC_APPSTARTING = 32650
@@ -80,6 +81,12 @@ class WNDCLASSEXW(ctypes.Structure):
 class PAINTSTRUCT(ctypes.Structure):
     _fields_ = [("hdc", wt.HDC), ("fErase", wt.BOOL), ("rcPaint", wt.RECT), ("fRestore", wt.BOOL),
                 ("fIncUpdate", wt.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
+
+
+class DRAWITEMSTRUCT(ctypes.Structure):
+    _fields_ = [("CtlType", wt.UINT), ("CtlID", wt.UINT), ("itemID", wt.UINT), ("itemAction", wt.UINT),
+                ("itemState", wt.UINT), ("hwndItem", wt.HWND), ("hDC", wt.HDC), ("rcItem", wt.RECT),
+                ("itemData", ctypes.c_size_t)]
 
 
 def _sigs() -> None:
@@ -108,6 +115,11 @@ def _sigs() -> None:
     user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
     user32.IsHungAppWindow.argtypes = [wt.HWND]
     gdi32.CreateSolidBrush.restype = wt.HBRUSH
+    gdi32.CreateSolidBrush.argtypes = [wt.COLORREF]
+    gdi32.CreatePen.restype = wt.HPEN
+    gdi32.CreatePen.argtypes = [ctypes.c_int, ctypes.c_int, wt.COLORREF]
+    gdi32.RoundRect.argtypes = [wt.HDC] + [ctypes.c_int] * 6
+    user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
     gdi32.CreateFontW.restype = wt.HFONT
     gdi32.CreateFontW.argtypes = [ctypes.c_int] * 5 + [wt.DWORD] * 8 + [wt.LPCWSTR]
     gdi32.SelectObject.restype = wt.HGDIOBJ
@@ -132,9 +144,12 @@ def _rgb(hex_color: str) -> int:
     return ((v & 0xFF) << 16) | (v & 0xFF00) | ((v >> 16) & 0xFF)          # COLORREF is 0x00BBGGRR
 
 
+# 5.0's black and white (the page's start-up card, index.html): plain greys, no blue in them
 THEMES = {
-    "light": {"bg": "#ffffff", "frame": "#e4e4e7", "text": "#0a0a0a", "sub": "#71717a", "track": "#ececef", "bar": "#0a0a0a"},
-    "dark": {"bg": "#0a0a0a", "frame": "#27272a", "text": "#fafafa", "sub": "#a1a1aa", "track": "#27272a", "bar": "#fafafa"},
+    "light": {"bg": "#ffffff", "frame": "#e5e5e5", "text": "#0a0a0a", "sub": "#5c5c5c", "track": "#e5e5e5", "bar": "#0a0a0a",
+              "main": "#0a0a0a", "on_main": "#ffffff", "pressed": "#3a3a3a", "line": "#d4d4d4"},
+    "dark": {"bg": "#1c1c1c", "frame": "#2e2e2e", "text": "#f4f4f4", "sub": "#b4b4b4", "track": "#363636", "bar": "#f4f4f4",
+             "main": "#f4f4f4", "on_main": "#0a0a0a", "pressed": "#cfcfcf", "line": "#4a4a4a"},
 }
 
 
@@ -250,6 +265,7 @@ class Splash:
             "title": gdi32.CreateFontW(-self.s(26), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, face_title),
             "status": gdi32.CreateFontW(-self.s(13.5), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"),
             "button": gdi32.CreateFontW(-self.s(13), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"),
+            "button_main": gdi32.CreateFontW(-self.s(13), 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI"),
         }
         user32.ShowWindow(self.hwnd, 5)                         # SW_SHOW
         user32.UpdateWindow(self.hwnd)
@@ -275,6 +291,9 @@ class Splash:
             if msg == WM_NCHITTEST:                             # drag it anywhere
                 hit = user32.DefWindowProcW(hwnd, msg, wparam, lparam)
                 return HTCAPTION if hit == 1 else hit
+            if msg == WM_DRAWITEM:
+                self._draw_button(ctypes.cast(lparam, ctypes.POINTER(DRAWITEMSTRUCT)).contents)
+                return 1
             if msg == WM_COMMAND:
                 if wparam & 0xFFFF == ID_RESTART:
                     self.restart()
@@ -318,18 +337,41 @@ class Splash:
                 self.detail = _("The first start after an update can take a little longer.")
             if self.buttons and elapsed > AUTO_RESTART_S and not self.recovered and state != "shown":
                 self.restart()
-        r = wt.RECT(0, self.s(150), self.s(WIDTH), self.s(HEIGHT))
+        r = wt.RECT(0, self.s(160), self.s(WIDTH), self.s(HEIGHT))
         user32.InvalidateRect(self.hwnd, ctypes.byref(r), False)
 
     def _show_buttons(self) -> None:
-        y, bw, bh, gap = self.s(186), self.s(132), self.s(30), self.s(10)
+        y, bw, bh, gap = self.s(208), self.s(148), self.s(34), self.s(10)
         x0 = (self.s(WIDTH) - 2 * bw - gap) // 2
         for i, (bid, text) in enumerate(((ID_RESTART, _("Restart IEUStudia")), (ID_CLOSE, _("Close")))):
-            b = user32.CreateWindowExW(0, "BUTTON", text, WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, x0 + i * (bw + gap), y,
+            b = user32.CreateWindowExW(0, "BUTTON", text, WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, x0 + i * (bw + gap), y,
                                        bw, bh, self.hwnd, wt.HMENU(bid), None, None)
             user32.SendMessageW(b, WM_SETFONT, self.fonts["button"], 1)
             self.buttons.append(b)
         user32.InvalidateRect(self.hwnd, None, True)
+
+    def _draw_button(self, d: DRAWITEMSTRUCT) -> None:
+        """Restart in black (the one main button), Close plain with a hairline: as the app's buttons."""
+        c, r, main = self.colors, d.rcItem, d.CtlID == ID_RESTART
+        pressed = bool(d.itemState & ODS_SELECTED)
+        under = gdi32.CreateSolidBrush(c["bg"])
+        user32.FillRect(d.hDC, ctypes.byref(r), under)
+        fill = gdi32.CreateSolidBrush(c["pressed"] if main and pressed else c["main"] if main else c["frame"] if pressed else c["bg"])
+        pen = gdi32.CreatePen(0, 1, c["main"] if main else c["line"])
+        old_b, old_p = gdi32.SelectObject(d.hDC, fill), gdi32.SelectObject(d.hDC, pen)
+        rad = self.s(12)
+        gdi32.RoundRect(d.hDC, r.left, r.top, r.right, r.bottom, rad, rad)
+        gdi32.SelectObject(d.hDC, old_b)
+        gdi32.SelectObject(d.hDC, old_p)
+        for o in (under, fill, pen):
+            gdi32.DeleteObject(o)
+        text = ctypes.create_unicode_buffer(64)
+        user32.GetWindowTextW(d.hwndItem, text, 64)
+        gdi32.SetBkMode(d.hDC, 1)
+        gdi32.SetTextColor(d.hDC, c["on_main"] if main else c["text"])
+        old_f = gdi32.SelectObject(d.hDC, self.fonts["button_main" if main else "button"])
+        user32.DrawTextW(d.hDC, text.value, -1, ctypes.byref(r), 0x1 | 0x4 | 0x20)
+        gdi32.SelectObject(d.hDC, old_f)
 
     def _paint(self, hwnd: int) -> None:
         ps = PAINTSTRUCT()
@@ -353,22 +395,22 @@ class Splash:
         user32.FrameRect(mem, ctypes.byref(full), brushes["frame"])
         if self.icon:
             size = self.s(72)
-            user32.DrawIconEx(mem, (w - size) // 2, self.s(30), self.icon, size, size, 0, None, 3)
+            user32.DrawIconEx(mem, (w - size) // 2, self.s(40), self.icon, size, size, 0, None, 3)
         gdi32.SetBkMode(mem, 1)                                 # TRANSPARENT
         old_font = gdi32.SelectObject(mem, self.fonts["title"])
         gdi32.SetTextColor(mem, c["text"])
-        r = wt.RECT(0, self.s(110), w, self.s(146))
+        r = wt.RECT(0, self.s(120), w, self.s(156))
         user32.DrawTextW(mem, APP_NAME, -1, ctypes.byref(r), 0x1 | 0x4 | 0x20)       # center, vcenter, single line
         gdi32.SelectObject(mem, self.fonts["status"])
         gdi32.SetTextColor(mem, c["text"] if self.buttons else c["sub"])
-        r = wt.RECT(self.s(16), self.s(150), w - self.s(16), self.s(170))
+        r = wt.RECT(self.s(16), self.s(160), w - self.s(16), self.s(180))
         user32.DrawTextW(mem, self.status, -1, ctypes.byref(r), 0x1 | 0x4 | 0x20)
         if self.detail:
             gdi32.SetTextColor(mem, c["sub"])
-            r = wt.RECT(self.s(16), self.s(168), w - self.s(16), self.s(186))
+            r = wt.RECT(self.s(16), self.s(179), w - self.s(16), self.s(197))
             user32.DrawTextW(mem, self.detail, -1, ctypes.byref(r), 0x1 | 0x4 | 0x20)
         if not self.buttons:                                    # indeterminate progress bar
-            bw, bh, by = self.s(180), self.s(3), self.s(196)
+            bw, bh, by = self.s(200), self.s(4), self.s(214)
             bx = (w - bw) // 2
             track = wt.RECT(bx, by, bx + bw, by + bh)
             user32.FillRect(mem, ctypes.byref(track), brushes["track"])

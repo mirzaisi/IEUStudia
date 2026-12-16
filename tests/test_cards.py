@@ -258,7 +258,7 @@ def test_cards_from_files_with_a_fake_ai(env):
     assert [c["q"] for c in r["cards"]] == ["What does Bayes' theorem do?", "State the total probability rule."]
     assert r["cards"][0]["source"]["page"] == 1 and not r["cards"][0]["found"]
     assert r["cards"][1]["source"]["page"] == 3 and r["cards"][1]["found"]          # found by its words
-    assert r["title"] == "Cards from Week01.pdf"
+    assert r["title"] == "Week 1 cards"                  # (5.0: by its weeks, short)
     deck = cards.deck(env.svc, "c")
     assert len(deck) == 4 and {c["origin"] for c in deck} == {"lecture", "files"}
 

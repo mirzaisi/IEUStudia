@@ -14,6 +14,10 @@
   const HIDE_KEY = "studia-sq-hide", HIDE_DAYS = 30;
 
   const fits = (c) => !!c && FITS.has(((c.code || "").match(/^[A-Za-z]+/) || [""])[0].toUpperCase());
+  // English only: "an EEE 215 question", "an ME 201 question", "a CE 221 question". A code is said letter by letter,
+  // and these letters start with a vowel sound (A, E, F "ef", H "aitch", I, L "el", M "em", N "en", O, R "ar", S "es",
+  // X "ex"); MATH is said as a word ("a MATH 240 question")
+  const anCode = (code) => /^[AEFHILMNORSX]/i.test(code || "") && !/^MATH/i.test(code || "");
   let hiddenNow = false;                     // also when storage is unavailable
   const hidden = () => { if (hiddenNow) return true; try { return Date.now() < +(localStorage.getItem(HIDE_KEY) || 0); } catch (e) { return false; } };
   // the light theme's image and the dark theme's: styles.css shows one
@@ -25,7 +29,7 @@
     card(c) {
       if (!fits(c) || hidden()) return "";
       return `<aside class="sq sq-card" aria-label="Solvequill"><span class="sq-mark">${logo("solvequill-mark", "sq-img")}</span>
-        <div class="grow"><b>${t.html("Stuck on a {course} question?", { course: c.code })}</b>
+        <div class="grow"><b>${anCode(c.code) ? t.html("Stuck on an {course} question?", { course: c.code }) : t.html("Stuck on a {course} question?", { course: c.code })}</b>
           <div class="dim">${t("Solvequill turns it into a narrated whiteboard lesson: every line appears on the board as it's explained.")}</div></div>
         ${open(t("Open Solvequill"), "btn sm", "course")}
         <button class="btn ghost icon sm" data-act="sq-hide" title="${t("Hide for 30 days")}" aria-label="${t("Hide for 30 days")}">${I("x", "sm")}</button></aside>`;

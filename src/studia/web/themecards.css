@@ -1,0 +1,26 @@
+/* IEUStudia: Settings > Appearance, the theme as three picture cards (Light, Dark, As Windows), as preview d draws
+   them. Each shows a small window in that look: grey and white, or near-black (no blue), with a course's cover. */
+.th-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 6px 0 10px; }
+.th-card { display: grid; align-content: start; padding: 10px; border: 0; border-radius: 16px; background: var(--soft); color: var(--text);
+  text-align: left; cursor: pointer; font: inherit; }
+.th-card:hover { background: var(--soft-2); }
+.th-card.on { box-shadow: inset 0 0 0 2.5px var(--strong); }
+.th-name { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 4px 2px; font-weight: 600; font-size: 14.5px; }
+.th-radio { width: 21px; height: 21px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-2); display: grid; place-items: center; color: transparent; flex: none; }
+.th-radio .i { width: 13px; height: 13px; stroke-width: 3; }
+.th-card.on .th-radio { background: var(--strong); color: var(--on-strong); box-shadow: none; }
+
+/* the small window: a sidebar of lines, a cover, three cards */
+.th-win { --w0: #e9e9ea; --w1: #fff; --w2: #c9c9cc; display: grid; grid-template-columns: 22% repeat(3, minmax(0, 1fr)); grid-template-rows: 46px 26px;
+  gap: 6px; height: 100px; padding: 10px 9px; border-radius: 11px; background: var(--w0); overflow: hidden; }
+.th-win.dark { --w0: #0b0b0b; --w1: #262626; --w2: #4a4a4a; }
+:root[data-theme="dark"] .th-win.dark { box-shadow: inset 0 0 0 1px #333; }
+.th-win > i { grid-row: 1 / 3; background: linear-gradient(var(--w2) 0 0) 0 0 / 80% 7px no-repeat, linear-gradient(var(--w2) 0 0) 0 16px / 62% 5px no-repeat,
+  linear-gradient(var(--w2) 0 0) 0 28px / 70% 5px no-repeat, linear-gradient(var(--w2) 0 0) 0 40px / 56% 5px no-repeat; }
+.th-win > .tone { grid-column: 2 / 5; position: relative; border-radius: 7px; overflow: hidden; background: var(--pic-1); }
+.th-win > .tone .art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.th-win > b { background: var(--w1); border-radius: 6px; }
+.th-both { position: relative; display: block; height: 100px; }
+.th-both .th-win { position: absolute; inset: 0; }
+.th-both .th-win.dark { clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%); }
+@media (max-width: 1100px) { .th-cards { gap: 10px; } .th-win, .th-both { height: 84px; } .th-win { grid-template-rows: 38px 20px; } }

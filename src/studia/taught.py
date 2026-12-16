@@ -108,10 +108,10 @@ def build_pages(lib: Any, course_id: str, sig: str = "") -> Pages:
     keys: list[tuple[str, int]] = []
     vecs: list[collections.Counter] = []
     df: collections.Counter = collections.Counter()
-    from .materials import text_lists_students
+    from .materials import private_file, text_lists_students
 
     for m in sorted(lib.materials(course_id), key=lambda m: m["resource_id"]):
-        if m.get("text_status") != "done":
+        if m.get("text_status") != "done" or private_file(lib, m):     # (grades by its or its announcement's name)
             continue
         texts = lib.material_pages(m["resource_id"])
         if text_lists_students(texts):                # a class list: never a lecture's page (and kept out of it)
@@ -203,7 +203,8 @@ def load(delivery_id: str) -> Optional[dict[str, Any]]:
 
 def save(delivery_id: str, doc: dict[str, Any]) -> None:
     path = taught_path(delivery_id)
-    tmp = path.with_name(path.name + ".tmp")
+    # (a name of its own per thread: the chat page and a lecture's page can map the same lecture at the same moment)
+    tmp = path.with_name(f"{path.name}.{threading.get_ident()}.tmp")
     with open(tmp, "wb") as f:
         f.write(json.dumps(doc, ensure_ascii=False).encode("utf-8"))
     store._swap_in(tmp, path)
@@ -517,7 +518,8 @@ def _file_weeks(d: dict[str, Any]) -> dict[str, dict[str, Any]]:
             for m in u.get("materials") or []:
                 out.setdefault(m["id"], {"id": m["id"], "name": m.get("title") or m.get("file_name") or "",
                                          "week": int(w["no"]), "pages": int(m.get("pages") or 0),
-                                         "text": m.get("text") == "done", "gone": bool(m.get("gone"))})
+                                         "text": m.get("text") == "done", "gone": bool(m.get("gone")),
+                                         "title": m.get("title") or "", "file_name": m.get("file_name") or ""})
     return out
 
 
@@ -655,14 +657,16 @@ def exam_part(lib: Any, settings: Any, d: dict[str, Any], e: dict[str, Any], on:
                           "usual": round(usual_of(x["date"]) / 60)})
         elif x["done"] and x["mapped"] and not x["runs"]:
             unmapped.append({"date": x["date"], "day_key": x["day_key"]})
-    from .materials import text_lists_students
+    from .materials import private_name, text_lists_students
 
     seen = {r["file"] for x in before for r in x["runs"] if _several(r)}     # (one stray slide: not seen as taught)
     later = []
     if reached:
         later = sorted((f for f in weekly.values() if f["week"] in nos and f["week"] > reached["week"] and f["text"]
                         and not f["gone"] and f["id"] not in seen), key=lambda f: (f["week"], f["name"]))
-        later = [f for f in later if not text_lists_students(lib.material_pages(f["id"]))]   # (a class's marks)
+        # (a class's marks, by its name or by what it holds: no file to be taught)
+        later = [f for f in later if not private_name(f.get("title"), f.get("file_name"))
+                 and not text_lists_students(lib.material_pages(f["id"]))]
     left = sum(1 for w in d.get("weeks") or [] for c in w.get("classes") or []
                if today.isoformat() < c["date"] < exam_day)
     # (today's class, still being recorded: one more to come, not a class "recorded only in part" or with no page)

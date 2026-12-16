@@ -127,3 +127,52 @@ def test_know_this_for_the_exam_with_a_fake_ai(api, monkeypatch):
     assert [x["point"] for x in sm["items"]] == ["P(A|B) is not P(B|A)."] and len(sm["items"][0]["cites"]) == 1
     assert sm["new"] == 0 and "from" not in sm
     assert json.loads(api._s.lib.get_meta("stressed-ai:c"))["items"][0]["cites"] == sm["items"][0]["cites"]
+
+
+def test_my_study_lists_everything_made_with_cards_and_missed_questions(api):
+    """5.0 My study: every kind in one list (the Practice kinds too, which plan_list leaves out), a quiz with its best
+    whole try, each course's cards for today and its open missed questions."""
+    lib = api._s.lib
+    lib.create_plan("v1", "c", Scope(kind="videos", weeks=[1], focus="Quiz 1").to_json(), "Videos for Quiz 1")
+    # three videos of its own and a second explanation under the first; two ticked (one of them the second one)
+    lib.update_plan("v1", status="done", result={"items": [{"n": 1, "role": "required"}, {"n": 2, "role": "required"},
+                                                           {"n": 3, "role": "alternative", "alternative_to": 1},
+                                                           {"n": 4, "role": "optional"}]})
+    api.plan_mark("v1", "v:2", True)
+    api.plan_mark("v1", "v:3", True)
+    lib.create_plan("v0", "c", Scope(kind="videos", weeks=[1]).to_json(), "Not ready")
+    lib.create_plan("s1", "c", Scope(kind="sheet", weeks=[1]).to_json(), "Bayes cheatsheet")
+    lib.update_plan("s1", status="running", progress=0.4, message="Writing")
+    lib.create_plan("q1", "c", Scope(kind="quiz", weeks=[1], questions=2).to_json(), "Bayes")
+    lib.update_plan("q1", status="done", result={"kind": "quiz", "questions": [{"n": 1, "type": "mc", "q": "One?"},
+                                                                               {"n": 2, "type": "mc", "q": "Two?"}]})
+    api.quiz_attempt("q1", {"answers": [{"n": 1, "got": 1}, {"n": 2, "got": 0}]})
+    r = api.study_list()
+    assert r["ok"], r
+    by = {x["id"]: x for x in r["items"]}
+    assert set(by) == {"v1", "v0", "s1", "q1"}
+    assert by["v1"]["kind"] == "videos" and by["v1"]["focus"] == "Quiz 1" and by["v1"]["weeks"] == [1]
+    assert by["v1"]["watched"] == [1, 3] and "watched" not in by["v0"]        # (a plan not made yet has no videos)
+    assert by["s1"]["status"] == "running" and by["s1"]["progress"] == 0.4
+    assert by["q1"]["kind"] == "quiz" and by["q1"]["tries"] == 1 and by["q1"]["best"]["score"] == 1
+    c = r["courses"][0]
+    assert c["code"] == "MATH 240" and c["deck"]["today"] == 2 and c["missed"] == 1 and r["due"] == 2
+
+
+def test_my_study_keeps_what_was_made_for_a_dropped_or_last_terms_course(api):
+    """A course that left the IEULearn list (dropped, a term ago) still shows what was made for it, with its code;
+    a course with no code gets its name, and one that left with nothing made is not in the courses."""
+    lib = api._s.lib
+    lib.upsert_courses([Course(id="old", title="2025-2 EEE 242 P 1", code="EEE 242", name="Circuits", term="S"),
+                        Course(id="nc", title="Seminar", code="", name="Seminar", term="S"),
+                        Course(id="empty", title="2025-2 PHYS 101", code="PHYS 101", name="Physics", term="S")])
+    lib.upsert_courses([Course(id="c", title="2026-1 MATH 240 P 1", code="MATH 240", name="Probability", term="T")])
+    assert {c.id for c in lib.courses()} == {"c"}
+    lib.create_plan("p-old", "old", Scope(kind="pack", weeks=[3]).to_json(), "Circuits study guide")
+    lib.create_plan("p-nc", "nc", Scope(kind="videos", weeks=[1]).to_json(), "Seminar videos")
+    r = api.study_list()
+    assert r["ok"], r
+    by = {x["id"]: x for x in r["items"]}
+    assert {"p-old", "p-nc"} <= set(by)
+    assert by["p-old"]["course_code"] == "EEE 242" and by["p-nc"]["course_code"] == "Seminar"
+    assert {c["id"] for c in r["courses"]} == {"c", "old", "nc"}

@@ -435,12 +435,14 @@ class Helper:
         from . import i18n, launch
 
         i18n.load_language()             # Settings may have changed it, and no check reads it while the window is open
+        # (from source or a test home Start with Windows is the installed app's: not offered here)
+        startup = [(CMD_STARTUP, t("Start with Windows") if WINDOWS else t("Start at login"), launch.startup_enabled(),
+                    True)] if launch.startup_here() else []
         return [(CMD_OPEN, t("Open IEUStudia"), False, True),          # built each time the menu opens: the language
-                (CMD_SYNC, t("Check IEULearn now"), False, not ui_running()),    # set in Settings applies at once
+                (CMD_SYNC, t("Check for new"), False, not ui_running()),    # set in Settings applies at once
                 (0, "", False, False),
                 (CMD_PAUSE, t("Pause notifications"), self.paused, True),
-                (CMD_STARTUP, t("Start with Windows") if WINDOWS else t("Start at login"), launch.startup_enabled(),
-                 True),
+                *startup,
                 (0, "", False, False),
                 (CMD_QUIT, t("Turn off background checks and notifications…"), False, True)]
 
@@ -456,6 +458,8 @@ class Helper:
             self.paused = not self.paused
             self.wake.set()              # no checks while paused; afterwards at once if one is due
         elif cmd == CMD_STARTUP:
+            if not launch.startup_here():    # (a menu opened before: neither the Run entry nor app.json is changed)
+                return
             on = not launch.startup_enabled()
             launch.set_startup(on)
             appconfig.update({"start_with_windows": on})
@@ -471,7 +475,7 @@ class Helper:
             finally:
                 self.asking = False
             log.info("Helper: background checks turned off from the tray menu")
-            appconfig.update({"tray": False, "start_with_windows": False})
+            appconfig.update({"tray": False, **({"start_with_windows": False} if launch.startup_here() else {})})
             launch.set_startup(False)
             self.stop.set()
             self.wake.set()
@@ -525,14 +529,19 @@ class Helper:
 
     def _check_update(self) -> None:
         """A new version of IEUStudia: said once, and opening the app shows how to update. With the look, at most once
-        a day, the anonymous count of copies in use (updates.count_in)."""
-        from . import updates
+        a day, the anonymous counts that are due (usage.count: its own switch, not the update check's)."""
+        from . import updates, usage
 
         try:
-            if not self.cfg.check_updates or not updates.installed():
+            if not updates.installed():
+                return
+            try:
+                usage.count()
+            except Exception:  # noqa: BLE001 - only a count
+                log.debug("Helper: usage count failed", exc_info=True)
+            if not self.cfg.check_updates:
                 return
             st = updates.check()
-            updates.count_in()
             if st["available"] and not self.paused and updates.tell_once(st["version"]):
                 self.tray.notify(t("IEUStudia {version} is available", version=st["version"]),
                                  t("Open IEUStudia to update. It takes about a minute."), "update")
@@ -627,13 +636,11 @@ def confirm_stop() -> bool:
     until the student does so in Settings."""
     from .osutil import message_box
 
-    where = t("Settings → Background and notifications")
-    text = (t("IEUStudia will stop checking IEULearn in the background and won't start with Windows. You get no "
-              "notifications about new lectures, announcements or coming quizzes until you turn background checks on "
-              "again in IEUStudia ({where}).", where=where) if WINDOWS else
-            t("IEUStudia will stop checking IEULearn in the background and won't start at login. You get no "
-              "notifications about new lectures, announcements or coming quizzes until you turn background checks on "
-              "again in IEUStudia ({where}).", where=where))
+    where = t("Settings → General")
+    text = (t("IEUStudia stops checking IEULearn in the background and won't start with Windows. No "
+              "notifications until you turn checks on again ({where}).", where=where) if WINDOWS else
+            t("IEUStudia stops checking IEULearn in the background and won't start at login. No notifications "
+              "until you turn checks on again ({where}).", where=where))
     # MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 ("No" is the default) | MB_SETFOREGROUND | MB_TOPMOST: IDYES is 6
     return message_box(text + "\n\n" + t("Turn them off?"), t("IEUStudia background checks"),
                        0x4 | 0x30 | 0x100 | 0x10000 | 0x40000) == 6

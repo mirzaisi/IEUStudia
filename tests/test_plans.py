@@ -131,6 +131,7 @@ def fake_videos(calls):
 
 CONCEPTS = {"concepts": [
     {"id": "c1", "name": "Bayes' theorem", "summary": "Invert a conditional probability.", "weeks": [1], "los": [3],
+     "needs": ["c2", "c1", "c8"],
      "kind": "procedure", "importance": "core", "in_scope": True, "focus": True, "cues": ["given P(B|A), find P(A|B)"],
      "skills": ["invert a conditional", "use a tree diagram"],
      "terms": ["Bayes", "posterior"], "queries": ["bayes theorem example", "bayes rule intuition"]},
@@ -145,7 +146,8 @@ CONCEPTS = {"concepts": [
     "gaps": ""}
 
 
-def fake_ask(log, fail_verify=None):
+def fake_ask(log, fail_verify=None, without=()):
+    """``without``: the concepts no video of the first check teaches."""
     def ask(system, prompt, model="sonnet", cancel=None, **kw):
         log.append((model, prompt))
         usage = {"usage": {"input_tokens": 100, "output_tokens": 50}, "model": model}
@@ -154,33 +156,31 @@ def fake_ask(log, fail_verify=None):
         if prompt.startswith("TASK: For each concept, judge"):
             if fail_verify and fail_verify.pop():
                 raise RuntimeError("Claude hiccup")
-            return {"verdicts": [
+            out = {"verdicts": [
                 {"concept": "c1", "video": "v1", "coverage": "full", "start": 20, "end": 300,
                  "skills": [{"n": 1, "t": 40, "quote": "so the posterior is the prior times the likelihood"},
                             {"n": 2, "t": 60, "quote": "we draw the tree with all of its branches"}],   # never said
-                 "level": "course", "examples": True, "quality": 5, "note": "",
+                 "level": "course", "examples": True, "quality": 5, "note": "not shown in the captions",
                  "quotes": [{"t": 40, "text": "so the posterior is the prior times the likelihood"},
                             {"t": 50, "text": "Bayes was a French mathematician who lived in Paris"}],     # not said
-                 "errors": [{"t": 100, "text": "says P(A|B) = P(B|A); it is P(B|A)P(A)/P(B)"}]},
+                 "errors": [{"t": 100, "text": "says P(A|B) = P(B|A); it is P(B|A)P(A)/P(B)"},
+                            {"t": 120, "text": "the captions never show the tree"}]},                         # no mistake
                 {"concept": "c1", "video": "v2", "coverage": "none"},
                 {"concept": "c2", "video": "v2", "coverage": "partial", "start": 0, "end": 9999, "quality": 3,
                  "skills": [{"n": 1, "t": 30, "quote": "the posterior is the prior times the likelihood divided by the evidence"}]},
-                {"concept": "c9", "video": "v1", "coverage": "full"}]}, usage           # never asked: ignored
+                {"concept": "c9", "video": "v1", "coverage": "full"}]}           # never asked: ignored
+            return {"verdicts": [{**v, "coverage": "none"} if v["concept"] in without else v for v in out["verdicts"]]}, usage
         if prompt.startswith("TASK: YouTube searches for what the videos checked so far do not teach"):
             return {"searches": [{"concept": c, "queries": [f"{c} narrow", f"{c} other words", "already searched"]}
                                  for c in re.findall(r"^(c\d+) — ", prompt, re.M)]}, usage
         if prompt.startswith("TASK: Build the final video study plan"):
-            return {"title": "Bayes for Quiz 2", "summary": "Two videos.", "items": [
-                {"n": 1, "video": "v2", "start": 0, "end": 600, "role": "prerequisite", "concepts": ["c2"], "why": "basics"},
-                {"n": 2, "video": "v1", "segments": [[20, 120], [200, 300]], "role": "required", "concepts": ["c1"],
-                 "why": "best", "limits": "no tree diagram"},
-                {"n": 3, "video": "zzz", "start": 0, "end": 10, "role": "required", "concepts": ["c1"]},
-                {"n": 4, "video": "v2", "start": 0, "end": 600, "role": "required", "concepts": ["c3"]}],
-                "schedule": [{"day": "Mon", "items": [1, 2]}],
-                "notes": [{"concept": "c1", "note": "trees only in the supplement"}],
+            return {"title": "Bayes for Quiz 2", "summary": "Conditional probability first, then Bayes' theorem.", "items": [
+                {"n": 1, "line": "Read P(A|B) off a table."},
+                {"n": 2, "line": "The captions show the tree diagram skill."},       # about the app's inside: not shown
+                {"n": 9, "video": "zzz", "line": "A video of its own."}],           # the items are the app's: ignored
                 "checklist": [{"concept": "c1", "explain": "Flip it.", "recognize": ["P(A|B) from P(B|A)"]}],
-                "supplements": [{"concept": "c1", "text": "Draw the tree: …"},
-                                {"concept": "c2", "text": "P(A|B) = P(A∩B)/P(B)."}]}, usage
+                "notes": [{"concept": "c1", "text": "Draw the tree: each branch is a probability."},
+                          {"concept": "c2", "text": "Nobody asked for this one."}]}, usage
         raise AssertionError(prompt[:80])
     return ask
 
@@ -241,71 +241,66 @@ def test_plan_pipeline_end_to_end(env):
     assert p["status"] == "done", p
     full = env.lib.plan(pid)
     r = full["result"]
-    assert r["title"] == "Bayes for Quiz 2" and [it["video"] for it in r["items"]] == ["v2", "v1", "v2"]   # unknown id dropped
-    first, second, third = r["items"]
+    # the items are chosen in code: what Bayes needs first, whatever the AI lists
+    assert r["title"] == "Bayes for Quiz 2" and [it["video"] for it in r["items"]] == ["v2", "v1"]
+    first, second = r["items"]
     assert second["title"] == "Bayes' Theorem - The Simplest Case" and second["channel"] == "Dr. Trefor Bazett"
-    assert [(s["start"], s["end"]) for s in second["segments"]] == [(0, 120), (180, 300)] and second["minutes"] == 4
-    assert second["segments"][1]["url"].endswith("&t=180s") and not second["whole"]
-    # "full" without every skill is only partial; what it does not teach is said; a skill counts with its own quote
-    # (the tree diagram's "quote" was never said)
+    assert [(s["start"], s["end"]) for s in second["segments"]] == [(0, 300)] and second["minutes"] == 5
+    assert second["segments"][0]["url"].endswith("watch?v=v1") and not second["whole"]
+    # a skill counts with its own quote (the tree diagram's was never said), and one not seen is not called missing
     sentence = "So the posterior is the prior times the likelihood divided by the evidence, and here is a tree diagram."
     assert second["teaches"] == [{"concept": "c1", "state": "partial", "skills": ["invert a conditional"],
-                                  "missing": ["use a tree diagram"],
+                                  "not_seen": ["use a tree diagram"],
                                   "proofs": [{"skill": "invert a conditional", "t": 30, "text": sentence,
                                               "url": "https://www.youtube.com/watch?v=v1&t=30s"}]}]
     assert [q["t"] for q in second["quotes"]] == [30] and second["quotes"][0]["url"].endswith("&t=30s")   # made-up quote dropped
     assert second["quotes"][0]["skill"] == "invert a conditional"
-    assert second["errors"][0]["t"] == 100 and second["limits"] == "no tree diagram" and second["state"] == "verified"
-    assert second["excerpts"][0]["text"].startswith("[0:30] Bayes' Theorem") and "1 part read" in second["inspected"]
-    assert first["whole"] and first["role"] == "prerequisite" and first["inspected"].startswith("captions (auto, en)")
-    # not on the quiz's outcome: never required, and said so
-    assert third["extra"] and third["role"] == "optional" and third["teaches"][0]["state"] == "unchecked"
+    assert [e["t"] for e in second["errors"]] == [100] and second["state"] == "verified"    # (not "the captions never show")
+    assert first["whole"] and first["role"] == second["role"] == "required"
+    assert first["why"] == "Read P(A|B) off a table." and second["why"] == "Invert a conditional."   # (its own line: not shown)
     cov = {c["concept"]: c for c in r["coverage"]}
-    assert cov["c1"]["state"] == "partial" and [x["how"] for x in cov["c1"]["skills"]] == ["video", "supplement"]
-    assert cov["c1"]["note"] == "trees only in the supplement" and cov["c1"]["skills"][0]["quote"]["t"] == 30
-    # why no good video teaches the tree diagram: what was searched, checked and not listened to
-    # (its other skill is taught by a checked video: the one this is about is named)
-    assert cov["c1"]["why"] == ("2 videos from 4 YouTube searches were checked, and none of them teaches “use a tree "
-                                "diagram”. 1 more video had no usable captions, and IEUStudia didn't listen to it "
-                                "because no speech model for it is on this PC.") and cov["c1"]["why_en"] == cov["c1"]["why"]
-    assert not cov["c2"]["why"]
-    assert cov["c2"]["state"] == "verified" and not cov["c3"]["in_scope"] and not cov["c3"]["searched"]
+    assert cov["c1"]["state"] == "partial" and [x["how"] for x in cov["c1"]["skills"]] == ["video", "note"]
+    assert cov["c2"]["state"] == "verified" and not cov["c3"]["in_scope"] and cov["c3"]["state"] == "skipped"
     cp = r["completeness"]
-    assert cp["complete"] and (cp["skills"], cp["video"], cp["supplement"], cp["missing"]) == (3, 2, 1, 0)
-    assert cp["goal"] == "Quiz 2 (LO3)" and cp["level"] == "written"            # a third only in writing: said so
-    assert cp["headline"].startswith("Covered for Quiz 2 (LO3), but partly only in writing: of the 3 skills")
-    assert [(x["name"], x["skills"]) for x in cp["no_video"]] == [("Bayes' theorem", ["use a tree diagram"])]
-    assert cp["no_video"][0]["why"] == cov["c1"]["why"]
+    assert cp["complete"] and (cp["skills"], cp["video"], cp["note"], cp["missing"]) == (3, 2, 1, 0)
+    assert cp["goal"] == "Quiz 2 (LO3)" and cp["missing_list"] == []
     assert [x["name"] for x in cp["extras"]] == ["Independence"]
-    assert [x["concept"] for x in r["checklist"]] == ["c1", "c2"] and r["practice"][0]["concept"] == "c1"
-    assert r["supplements"][1]["name"] == "Conditional probability" and r["practice"][0]["source"] == "Week01.pdf p.3"
-    assert r["total_minutes"] == first["minutes"] + second["minutes"] and r["optional_minutes"] == third["minutes"]
-    assert r["schedule"][0]["minutes"] == r["total_minutes"]
+    assert [x["concept"] for x in r["checklist"]] == ["c2", "c1"] and r["practice"][0]["concept"] == "c1"
+    assert [x["name"] for x in r["supplements"]] == ["Bayes' theorem"]                       # only the note asked for
+    assert r["practice"][0]["source"] == "Week01.pdf p.3"
+    assert r["total_minutes"] == first["minutes"] + second["minutes"] and r["optional_minutes"] == 0
+    assert [(d["items"], d["minutes"]) for d in r["schedule"]] == [([1, 2], r["total_minutes"])]
+    assert "listened" not in r and not r["refused"] and r["days_missing"] == []
     # the extra topic was not searched; the verifier saw the skills and the timed captions
     assert "independent events" not in env.calls["queries"] and "bayes theorem example" in env.calls["queries"]
     verify = next(q for m, q in asked if q.startswith("TASK: For each concept, judge"))
     assert "skills: 1) invert a conditional; 2) use a tree diagram" in verify and "[0:30] Bayes' Theorem" in verify
     assemble = next(q for m, q in asked if q.startswith("TASK: Build the final video study plan"))
-    assert "teaches skills 1" in assemble and "MISTAKE at 1:40" in assemble
-    assert "no videos were searched: Independence" in assemble
-    assert "NO CHECKED VIDEO teaches skills 2 (2 videos from 4 YouTube searches were checked" in assemble
-    # more searches for the tree diagram: the AI's, never one already made; nothing new found, so the search stops
+    assert '1. video "Conditional probability explained"' in assemble and "c1 Bayes' theorem: use a tree diagram" in assemble
+    # one skill without a video gets a note, not another round of searches
     more = full["data"]["more"]
-    assert more["queries"] == {"c1": ["c1 narrow", "c1 other words"]} and len(more["rounds"]) == 1
-    assert {"c1 narrow", "c1 other words"} <= set(env.calls["queries"]) and "already searched" not in env.calls["queries"]
-    # the video without captions: no speech model here, so it was not listened to (and the plan says so)
+    assert more["queries"] == {} and more["rounds"] == []
+    # the video without captions: no speech model here, so it was not listened to
     assert full["data"]["inspect"]["videos"]["v3"]["listen"] == {"skipped": "no_model"}
-    md = (env.tmp / "out").rglob("*.md")
-    text = next(md).read_text(encoding="utf-8")
-    assert "## Viewing plan" in text and "Dr. Trefor Bazett" in text and "| Bayes' theorem | yes | partial |" in text
-    assert "Covered for Quiz 2 (LO3)" in text and "Possible mistake at" in text and "Independence" in text
-    assert "> No good video for Bayes' theorem (use a tree diagram): 2 videos from 4 YouTube searches" in text
-    assert "> 1 more was not listened to: no speech model for it is on this PC." in text
-    assert r["listened"] == {"heard": 0, "silent": 0, "seconds": r["listened"]["seconds"], "skipped": [
-        {"n": 1, "why": "no speech model for it is on this PC", "why_en": "no speech model for it is on this PC"}]}
-    assert [m for m, _ in asked] == ["sonnet", "haiku", "haiku", "sonnet"]
+    text = next((env.tmp / "out").rglob("*.md")).read_text(encoding="utf-8")
+    assert "## Watch (" in text and "Dr. Trefor Bazett" in text and "Mistake at [1:40]" in text
+    assert "**Note: Bayes' theorem**" in text and "Also in these weeks, not on Quiz 2 (LO3): Independence." in text
+    assert not any(w in text.lower() for w in ("caption", "excerpt", "supplement", "skill", "coverage", "complete for"))
+    assert [m for m, _ in asked] == ["sonnet", "haiku", "sonnet"]
     assert full["usage"]["verify"]["model"] == "haiku" and full["usage"]["concepts"]["input_tokens"] == 100
     assert any(e["type"] == "plan" and e["status"] == "done" for e in env.events)
+
+
+def test_the_pipeline_plans_up_to_the_day_before_the_quiz(env, monkeypatch):
+    seen = {}
+    real = plans.finalize
+    monkeypatch.setattr(plans, "exam_day", lambda lib, settings, cid, scope, today=None: f"{cid} {scope.focus}")
+    monkeypatch.setattr(plans, "finalize", lambda *a, **k: seen.update(k) or real(*a, **{**k, "exam_day": ""}))
+    runner = PlanRunner(env.svc, ask=fake_ask([]))
+    pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2"})
+    runner.start(pid)
+    assert wait_done(env.lib, pid)["status"] == "done" and seen["exam_day"] == "c Quiz 2"
+    assert env.lib.plan(pid)["result"]["materials_cut"] == 0
 
 
 def test_extras_are_searched_only_when_asked_for(env):
@@ -315,7 +310,8 @@ def test_extras_are_searched_only_when_asked_for(env):
     assert wait_done(env.lib, pid)["status"] == "done"
     assert "independent events" in env.calls["queries"]
     r = env.lib.plan(pid)["result"]
-    assert r["completeness"]["extras_searched"] and r["items"][-1]["extra"]
+    assert [x["name"] for x in r["completeness"]["extras"]] == ["Independence"]
+    assert "c3" not in {c for it in r["items"] for c in it["concepts"]}           # searched, but no video teaches it
 
 
 def test_a_failed_plan_resumes_without_redoing_finished_stages(env):
@@ -328,7 +324,7 @@ def test_a_failed_plan_resumes_without_redoing_finished_stages(env):
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
     assert env.calls["queries"].count("bayes theorem example") == 1 and env.calls["inspected"].count(["v1", "v2", "v3"]) == 1
-    assert [m for m, _ in asked] == ["sonnet", "haiku", "haiku", "haiku", "sonnet"]       # + the more searches
+    assert [m for m, _ in asked] == ["sonnet", "haiku", "haiku", "haiku", "sonnet"]       # (c3 has no video: more searches)
 
 
 def test_finished_verify_requests_are_kept_when_a_plan_stops(env, monkeypatch):
@@ -370,7 +366,7 @@ def test_an_update_of_only_the_time_reuses_the_concepts_and_the_checked_videos(e
     wait_done(env.lib, pid)
     del asked[:]
     before = (env.calls["search"], env.calls["inspect"])
-    pid2 = runner.create("c", {"weeks": [1], "minutes": 60, "deadline": "2026-10-10"}, parent_id=pid)
+    pid2 = runner.create("c", {"weeks": [1], "minutes": 60, "deadline": "2026-10-10", "extra_practice": True}, parent_id=pid)
     runner.start(pid2)
     assert wait_done(env.lib, pid2)["status"] == "done"
     assert len(asked) == 1 and asked[0][1].startswith("TASK: Build the final video study plan")
@@ -418,8 +414,7 @@ def test_lectures_share_the_pack_and_keep_their_emphasised_moments(env, monkeypa
 
 def test_every_week_of_a_long_scope_sends_its_files_text(env):
     """A final over eight weeks of long slide decks: the files share their part of the pack, so the newest weeks'
-    files are read too. They used to send only "…(rest of the file left out)" once the first weeks had used it up,
-    and were still counted as read."""
+    files are read too, each with pages from all over it (they used to send only their first pages)."""
     monday = dt.date(2026, 9, 21)
     env.lib.merge_units("c", [Unit(f"u{w}", w - 1, f"Hafta {w}", monday + dt.timedelta(7 * w - 7),
                                    monday + dt.timedelta(7 * w - 1), "",
@@ -428,20 +423,22 @@ def test_every_week_of_a_long_scope_sends_its_files_text(env):
     for w in range(1, 9):
         (env.tmp / f"Week{w:02d}.pdf").write_bytes(b"%PDF")
         env.lib.set_material_file(f"f{w}", str(env.tmp / f"Week{w:02d}.pdf"), 10, "u")
-        env.lib.set_material_text(f"f{w}", [f"Week {w} page {n}: " + "slide words " * 170 for n in range(1, 11)])
+        env.lib.set_material_text(f"f{w}", [f"Week {w} page {n}: " + "slide words " * 340 for n in range(1, 11)])
     facts = plans.gather(env.lib, env.svc.settings, "c", Scope(weeks=list(range(1, 9))))
     pack = facts["pack"]
     assert len(pack) <= plans.PACK_CHARS and "Today: Bayes theorem" in pack          # the lecture still fits
-    shares = [len(x) for x in re.split(r"\n=== (?:FILE|LECTURE)", pack) if "page 1:" in x]
-    for w in range(1, 9):
-        assert f"[p.1] Week {w} page 1:" in pack and f"[p.2] Week {w} page 2:" in pack, w
-    assert len(shares) == 8 and max(shares) - min(shares) < 300                     # about the same share each
+    sent = {w: [int(n) for n in re.findall(rf"\[p\.(\d+)\] Week {w} page", pack)] for w in range(1, 9)}
+    for w in range(1, 9):                                                           # about the same share each, spread
+        assert 3 <= len(sent[w]) <= 5 and min(sent[w]) <= 3 and max(sent[w]) >= 8, sent[w]
+    assert [(c["week"], sorted([*c["pages"], *sent[c["week"]]])) for c in facts["materials_cut"]] == [
+        (w, list(range(1, 11))) for w in range(1, 9)]                               # what did not fit is known
+    assert "left out)" not in pack and pack.count("(Some pages are left out to fit") == 8
     assert [m["week"] for m in facts["materials_used"] if m["id"].startswith("f")] == list(range(1, 9))
     assert facts["materials_left_out"] == []
-    env.lib.set_material_text("f8", ["One long title page " * 600])               # longer than its share alone
+    env.lib.set_material_text("f8", ["One long title page " * 1200])              # longer than its share alone
     pack = plans.gather(env.lib, env.svc.settings, "c", Scope(weeks=list(range(1, 9))))["pack"]
     assert "[p.1] One long title page" in pack and "…(cut)" in pack and len(pack) <= plans.PACK_CHARS
-    keep, rooms = plans._fit_days([20_000] * 60, [40] * 60, 50_000, cap=plans.MAT_CHARS)   # far too many: spread
+    keep, rooms = plans._fit_days([20_000] * 60, [40] * 60, 50_000, cap=9_000)             # far too many: spread
     assert len(keep) < 60 and keep[0] == 0 and keep[-1] == 59 and min(rooms.values()) >= plans.DAY_MIN
 
 
@@ -460,18 +457,23 @@ def test_lecture_days_are_split_evenly():
     assert [n for n in range(10) if f"Line {n}." in cut] == [2, 7] and len(cut) <= 200      # spread over the lecture
 
 
-def test_an_update_tells_claude_about_the_previous_plan(env):
+def test_an_update_says_what_changed_and_keeps_the_videos_it_can(env):
     asked = []
     runner = PlanRunner(env.svc, ask=fake_ask(asked))
     pid = runner.create("c", {"weeks": [1]})
     runner.start(pid)
     wait_done(env.lib, pid)
-    seen = []
-    runner._ask = lambda system, prompt, model="sonnet", cancel=None, **kw: (seen.append(prompt), fake_ask([])(system, prompt, model))[1]
+    old = env.lib.plan(pid)["result"]
+    assert old["changes"] == {"added": [], "replaced": [], "removed": []}
+    old["items"][0].update(video="gone0000001", title="An older video")           # a video the new plan has no more
+    env.lib.update_plan(pid, result=old)
     pid2 = runner.create("c", {"weeks": [1], "minutes": 30}, parent_id=pid)
     runner.start(pid2)
     assert wait_done(env.lib, pid2)["status"] == "done"
-    assert "This is an UPDATE of the previous plan" in seen[-1] and "Conditional probability explained" in seen[-1]
+    r = env.lib.plan(pid2)["result"]
+    assert [it["video"] for it in r["items"]] == ["v2", "v1"]
+    assert r["changes"] == {"added": [1], "replaced": [], "removed": ["An older video"]}
+    assert "No longer in the plan: An older video." in plans.plan_markdown(r, {"code": "M", "name": "n"}, Scope(weeks=[1]))
 
 
 def test_cancel_before_it_runs(env):
@@ -492,28 +494,26 @@ def test_cancel_before_it_runs(env):
     assert wait_done(env.lib, a)["status"] == "paused"
 
 
-def test_finalize_checks_claudes_plan_against_the_real_data(monkeypatch):
+def test_finalize_checks_the_items_against_the_real_data(monkeypatch):
     fake = fake_videos({"search": 0, "inspect": 0})
     monkeypatch.setitem(sys.modules, "studia.videos", fake)
     monkeypatch.setattr(studia, "videos", fake, raising=False)
-    concepts =[{"id": "c1", "name": "A", "summary": "s", "importance": "core", "focus": False, "weeks": [], "los": [], "cues": ["x"]},
+    concepts = [{"id": "c1", "name": "A", "summary": "s", "importance": "core", "focus": False, "weeks": [], "los": [], "cues": ["x"]},
                 {"id": "c2", "name": "B", "summary": "t", "importance": "core", "focus": False, "weeks": [], "los": [], "cues": []}]
     vids = {"v1": {"title": "T1", "channel": "C1", "duration_s": 300, "has_captions": True, "caption_kind": "manual",
                    "caption_lang": "en", "chapters": []}}
     raw = {"items": [{"n": 7, "video": "v1", "start": 100, "end": 9999, "role": "weird", "concepts": ["c1", "nope"]},
                      {"n": 8, "video": "v1", "start": 0, "end": 300, "role": "alternative", "alternative_to": 7, "concepts": ["c1"]},
-                     {"n": 9, "video": "v1", "segments": [[50, 40], "x"], "concepts": ["c2"]}],
-           "coverage": [{"concept": "c1", "state": "verified", "items": [7]}, {"concept": "c1", "state": "missing"}]}
-    r = finalize(raw, concepts, {}, vids, [], "", verdicts={"c2": {"v1": {"coverage": "none"}}})
-    a, b = r["items"]                                  # the third: checked, and it does not teach c2
+                     {"n": 9, "video": "v1", "segments": [[50, 40], "x"], "concepts": ["c2"]}]}
+    r = finalize(raw, concepts, vids, [], "", verdicts={"c2": {"v1": {"coverage": "none"}}})
+    a, b = r["items"]                                  # the third: looked into, and it does not teach c2
     assert (a["start"], a["end"], a["role"], a["concepts"]) == (80, 300, "required", ["c1"])
-    assert b["alternative_to"] == 1 and b["whole"] and r["optional_minutes"] == b["minutes"]
-    # the AI said "verified", but nobody checked these captions for c1
-    assert a["state"] == "unchecked" and a["teaches"][0]["state"] == "unchecked"
+    assert b["alternative_to"] == 1 and b["whole"] and r["optional_minutes"] == 0   # (a backup: not planned)
+    assert a["state"] == "unverified" and a["teaches"][0]["state"] == "unchecked"        # nobody looked into it for c1
     assert {c["concept"]: (c["state"], c["items"]) for c in r["coverage"]} == {"c1": ("unverified", [1, 2]), "c2": ("missing", [])}
     assert [x["concept"] for x in r["checklist"]] == ["c1", "c2"]
     cp = r["completeness"]
-    assert not cp["complete"] and cp["missing"] == 2 and cp["headline"].startswith("Not complete for all weeks so far")
+    assert not cp["complete"] and cp["missing"] == 2 and cp["missing_list"] == ["A", "B"]
 
 
 def test_quotes_must_be_in_the_captions():
@@ -613,25 +613,50 @@ def test_exam_review_sheet(env):
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
     r = env.lib.plan(pid)["result"]
-    assert r["kind"] == "prep" and r["title"] == "Quiz 2 review sheet" and "## Practice" in r["markdown"]
+    assert r["kind"] == "prep" and r["title"] == "Quiz 2 study guide" and "## Practice" in r["markdown"]
     assert seen[0][1].startswith("TASK: Write an exam review sheet") and "[p.1] Bayes theorem" in seen[0][1]
     assert env.calls == {"search": 0, "inspect": 0}
-    text = next((env.tmp / "out").rglob("*review sheet.md")).read_text(encoding="utf-8")
-    assert text.startswith("# Quiz 2 review sheet") and "**Solution.** 42" in text
+    md = next((env.tmp / "out").rglob("*study guide.md"))
+    text = md.read_text(encoding="utf-8")
+    assert md.parent.name == "Study guides" and text.startswith("# Quiz 2 study guide") and "**Solution.** 42" in text
+    assert r["materials_cut"] == 0 and "Not used" not in text and "in part" not in text
 
 
-def test_skills_only_in_optional_videos_are_not_called_written():
-    from studia.plans import Scope, completeness
+def test_a_review_sheets_file_says_what_it_could_not_read(env, monkeypatch):
+    env.lib.set_material_text("r1", [f"Page {n}. " + f"filler{n} " * 110 for n in range(1, 27)])
+    env.lib.merge_units("c", [Unit("u1", 0, "Hafta 1", dt.date(2026, 9, 21), dt.date(2026, 9, 27), "Ch. 2",
+                                   [Resource("r1", "Week01", "Week01.pdf", "pdf", "pdf", "u", "d"),
+                                    Resource("r2", "Week01b", "Week01b.pdf", "pdf", "pdf", "u2", "d")])], first_sync=False)
+    monkeypatch.setattr(plans, "PACK_CHARS", 12_000)
+    runner = PlanRunner(env.svc, ask=fake_ask([]), ask_text=lambda *a, **k: {"text": "## What to expect\n" + "More. " * 60})
+    pid = runner.create("c", {"kind": "prep", "weeks": [1]})
+    runner.start(pid)
+    assert wait_done(env.lib, pid)["status"] == "done"
+    assert env.lib.plan(pid)["result"]["materials_cut"] == 1
+    text = next((env.tmp / "out").rglob("*study guide.md")).read_text(encoding="utf-8")
+    line = "> Not used: 1 file (not on this PC). 1 file was read only in part."
+    assert line in text and text.index("made with IEUStudia") < text.index(line) < text.index("## What to expect")
+    assert line not in env.lib.plan(pid)["result"]["markdown"]                  # (the page has its own lines)
+    from studia import studypack
 
-    def cov(*how):
-        return [{"name": "Bayes", "in_scope": True, "state": "verified", "items": [],
+    printed = []
+    monkeypatch.setattr(studypack, "_print_to", lambda page, pdf: printed.append(page.read_text(encoding="utf-8")) or True)
+    assert plans.prep_pdf(env.svc, env.lib.plan(pid)) and "1 file was read only in part." in printed[0]
+
+
+def test_what_a_plan_covers_is_counted_by_how_it_covers_it():
+    from studia.plans import completeness
+
+    def cov(*how, lecture=False):
+        return [{"name": "Bayes", "in_scope": True, "state": "verified", "items": [], "lecture": lecture,
                  "skills": [{"text": f"skill {i}", "how": h} for i, h in enumerate(how)]}]
 
-    cp = completeness(cov("video", "optional", "optional"), Scope(focus="Quiz 2"), "Quiz 2", 30)
-    assert cp["level"] == "optional" and cp["complete"]
-    assert cp["headline"] == ("Covered for Quiz 2, but partly only in optional videos: of the 3 skills found in your "
-                              "material, 1 in checked video parts, 2 only in optional videos.")
-    assert completeness(cov("video", "supplement", "optional"), Scope(focus="Quiz 2"), "Quiz 2", 30)["level"] == "written"
+    cp = completeness(cov("video", "optional", "note"), Scope(focus="Quiz 2"), "Quiz 2", 30)
+    assert cp["complete"] and (cp["video"], cp["optional"], cp["note"], cp["missing"]) == (1, 1, 1, 0)
+    cp = completeness(cov("video", "missing"), Scope(focus="Quiz 2"), "Quiz 2", 30)
+    assert not cp["complete"] and cp["missing_list"] == ["skill 1 (Bayes)"]
+    # the lecturer's own explanation is in the plan: nothing to send the student to the slides for
+    assert completeness(cov("video", "missing", lecture=True), Scope(focus="Quiz 2"), "Quiz 2", 30)["missing_list"] == []
 
 
 def test_a_plan_sends_its_reasoning_levels(env):
@@ -671,8 +696,6 @@ def test_the_videos_language_and_the_channel_lists_in_the_pipeline(env, monkeypa
             raw = {"verdicts": [*raw["verdicts"], {"concept": "c1", "video": "own00000000", "coverage": "partial",
                                                    "skills": [{"n": 1, "quote": "the posterior is the prior times the likelihood"}],
                                                    "start": 0, "end": 400, "quality": 4}]}
-        if prompt.startswith("TASK: Build the final video study plan"):
-            raw = {**raw, "items": [*raw["items"], {"n": 5, "video": "own00000000", "role": "required", "concepts": ["c1"]}]}
         return raw, usage
 
     runner = PlanRunner(env.svc, ask=ask)
@@ -685,14 +708,14 @@ def test_the_videos_language_and_the_channel_lists_in_the_pipeline(env, monkeypa
     # the preferred channel is searched itself, with each topic's first query
     assert env.calls["channel_searches"][:2] == [("UC" + "p" * 22, "bayes theorem example"),
                                                 ("UC" + "p" * 22, "conditional probability")]
-    assert ("UC" + "p" * 22, "c1 narrow") in env.calls["channel_searches"][2:]      # (more searches for c1's tree)
+    assert ("UC" + "p" * 22, "c2 narrow") in env.calls["channel_searches"][2:]      # (more searches: c2 has no video)
     cands = full["data"]["search"]
     assert cands["c1"][0]["id"] == "own00000000"                                   # preferred: first
     assert all(h["channel"] != "Khan Academy" for hs in cands.values() for h in hs)  # blocked (by name: no id known)
     vids, excerpts = full["data"]["inspect"]["videos"], full["data"]["inspect"]["excerpts"]
     assert vids["v1"]["wrong_lang"] and all("v1" not in per for per in excerpts.values())
     assemble = next(q for q in asked if q.startswith("TASK: Build the final video study plan"))
-    assert "a channel the student prefers" in assemble and "Khan Academy" not in assemble and '- v1 "' not in assemble
+    assert "Khan Academy" not in assemble and "Simplest Case" not in assemble
     items = full["result"]["items"]
     assert [it["video"] for it in items] == ["own00000000"]                        # v2 (blocked), v1 (Hindi) left out
     assert items[0]["channel_avatar"] == "https://yt3.ggpht.com/p=s88" and items[0]["like_count"] == 40
@@ -714,7 +737,10 @@ def test_a_video_in_another_language_is_replaced_by_the_next_candidate(env, monk
 def test_a_video_without_captions_is_listened_to_and_checked_like_one_with_captions(env, monkeypatch):
     from studia import listen
 
-    def hear(jobs, settings, todo, used, wanted, cancel, progress=None):
+    plans_heard = []
+
+    def hear(jobs, settings, todo, used, wanted, cancel, progress=None, **kw):     # (**kw: who, and what comes next)
+        plans_heard.append(kw.get("who"))                          # (its log names the plan)
         out = {}
         for i, (vid, _, problem) in enumerate(todo, 1):
             progress(i, len(todo), "transcribe", 0.5)
@@ -731,16 +757,16 @@ def test_a_video_without_captions_is_listened_to_and_checked_like_one_with_capti
         asked.append(prompt)
         raw, usage = base(system, prompt, model, cancel, **kw)
         if prompt.startswith("TASK: For each concept, judge"):     # what it says teaches the tree diagram
-            raw = {"verdicts": [*raw["verdicts"], {"concept": "c1", "video": "v3", "coverage": "partial", "start": 0,
-                                                   "end": 400, "skills": [{"n": 2, "quote": "and here is a tree diagram"}]}]}
-        if prompt.startswith("TASK: Build the final video study plan"):
-            raw = {**raw, "items": [*raw["items"], {"n": 5, "video": "v3", "role": "required", "concepts": ["c1"]}]}
+            raw = {"verdicts": [*raw["verdicts"], {"concept": "c1", "video": "v3", "coverage": "full", "start": 0,
+                                                   "end": 400, "quality": 4, "skills": [
+                {"n": 1, "quote": "the posterior is the prior times the likelihood"}, {"n": 2, "quote": "and here is a tree diagram"}]}]}
         return raw, usage
 
     runner = PlanRunner(env.svc, ask=ask)
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
+    assert plans_heard and set(plans_heard) == {pid}
     full = env.lib.plan(pid)
     data = full["data"]
     assert data["inspect"]["listen"] == [{"video": "v3", "problem": "none", "concepts": ["c1", "c2"]}]
@@ -750,20 +776,42 @@ def test_a_video_without_captions_is_listened_to_and_checked_like_one_with_capti
     assert set(data["inspect"]["excerpts"]["c1"]) == {"v1", "v2", "v3"}
     verify = next(q for q in asked if q.startswith("TASK: For each concept, judge"))
     assert 'VIDEO v3 — "No captions here" by Someone · 6:40 · captions: transcribed from its sound by IEUStudia en' in verify
-    # both skills of Bayes' theorem are on checked video now: nothing more to search for
+    # every concept has a video: nothing more to search for
     assert data["more"]["rounds"] == [] and not any(q.startswith("TASK: YouTube searches") for q in asked)
     item = next(it for it in full["result"]["items"] if it["video"] == "v3")
-    assert item["state"] == "verified" and item["captions"] == "speech, en" and item["heard"]["model"] == "large-v3"
-    assert item["inspected"].startswith("what it says, transcribed from its sound on this PC (large-v3): 1 part read")
+    assert item["state"] == "verified" and item["role"] == "required"
+    # v1 teaches half of it but has a mistake: not offered as the second explanation either
+    assert [(it["video"], it["role"], it["alternative_to"]) for it in full["result"]["items"]] == [
+        ("v2", "required", None), ("v3", "required", None)]
     cov = {c["concept"]: c for c in full["result"]["coverage"]}
     assert cov["c1"]["state"] == "verified" and [r["how"] for r in cov["c1"]["skills"]] == ["video", "video"]
-    assert full["result"]["completeness"]["no_video"] == []
-    assert full["result"]["listened"]["heard"] == 1 and full["result"]["listened"]["skipped"] == []
+    assert full["result"]["completeness"]["complete"] and full["result"]["supplements"] == []
     msgs = [e["message"] for e in env.events if e["type"] == "plan"]
-    assert "Listening to 1 video without captions: 1 of 1 · transcribing it" in msgs
+    assert "Listening to 1 video: 1 of 1 · transcribing it" in msgs
 
 
-def test_more_searches_find_a_video_for_a_skill_no_checked_video_teaches(env, monkeypatch):
+def test_the_video_being_looked_into_is_named_with_a_big_first_letter(env, monkeypatch):
+    fake = sys.modules["studia.videos"]
+    first = fake.inspect_many
+
+    def inspect_many(ids, **kw):                         # YouTube's title as its uploader wrote it
+        kw["progress"](1, 2, "vx8 atmos 3 hours")
+        kw["progress"](2, 2, "iPhone tricks for engineers")
+        return first(ids, **kw)
+
+    monkeypatch.setattr(fake, "inspect_many", inspect_many)
+    runner = PlanRunner(env.svc, ask=fake_ask([]))
+    pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
+    runner.start(pid)
+    assert wait_done(env.lib, pid)["status"] == "done"
+    msgs = [e["message"] for e in env.events if e["type"] == "plan"]
+    assert "Looking into: Vx8 atmos 3 hours (1/2)" in msgs and "Looking into: iPhone tricks for engineers (2/2)" in msgs
+    # Turkish rules only for a title with Turkish letters (a Turkish app shows English titles too)
+    assert [plans.shown_cap(s) for s in ("ışık hızı", "ilk ödev", "integral", "https://youtu.be/x", "", "  “bayes”")] == [
+        "Işık hızı", "İlk ödev", "Integral", "https://youtu.be/x", "", "  “Bayes”"]
+
+
+def test_more_searches_find_a_video_for_a_concept_without_one(env, monkeypatch):
     fake = sys.modules["studia.videos"]
     first = fake.search_many
 
@@ -774,7 +822,7 @@ def test_more_searches_find_a_video_for_a_skill_no_checked_video_teaches(env, mo
         return out
 
     monkeypatch.setattr(fake, "search_many", search_many)
-    asked, base = [], fake_ask([])
+    asked, base = [], fake_ask([], without=["c1"])
 
     def ask(system, prompt, model="sonnet", cancel=None, **kw):
         asked.append(prompt)
@@ -783,10 +831,7 @@ def test_more_searches_find_a_video_for_a_skill_no_checked_video_teaches(env, mo
             return {"verdicts": [{"concept": "c1", "video": "v4tree00001", "coverage": "full", "start": 0, "end": 480,
                                   "skills": [{"n": 1, "quote": "so the posterior is the prior times the likelihood"},
                                              {"n": 2, "quote": "and here is a tree diagram"}]}]}, {"usage": {}, "model": model}
-        raw, usage = base(system, prompt, model, cancel, **kw)
-        if prompt.startswith("TASK: Build the final video study plan"):
-            raw = {**raw, "items": [*raw["items"], {"n": 5, "video": "v4tree00001", "role": "required", "concepts": ["c1"]}]}
-        return raw, usage
+        return base(system, prompt, model, cancel, **kw)
 
     runner = PlanRunner(env.svc, ask=ask)
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
@@ -795,7 +840,7 @@ def test_more_searches_find_a_video_for_a_skill_no_checked_video_teaches(env, mo
     full = env.lib.plan(pid)
     more = full["data"]["more"]
     queries = next(q for q in asked if q.startswith("TASK: YouTube searches"))
-    assert "c1 — Bayes' theorem" in queries and "not taught by any video checked so far: use a tree diagram" in queries
+    assert "c1 — Bayes' theorem" in queries and "not taught by any video checked so far: invert a conditional; use a tree diagram" in queries
     assert '"bayes theorem example"' in queries and "c2 —" not in queries        # what was searched; only the gaps
     assert [h["id"] for h in more["hits"]["c1"]] == ["v4tree00001"] and more["rounds"][0]["inspected"] == 1
     assert more["verdicts"]["c1"]["v4tree00001"]["skills"] == ["invert a conditional", "use a tree diagram"]
@@ -803,83 +848,38 @@ def test_more_searches_find_a_video_for_a_skill_no_checked_video_teaches(env, mo
     assert len(more["rounds"]) == 1                                               # nothing is missing any more
     r = full["result"]
     cov = {c["concept"]: c for c in r["coverage"]}
-    assert cov["c1"]["state"] == "verified" and not cov["c1"]["why"] and r["completeness"]["no_video"] == []
+    assert cov["c1"]["state"] == "verified" and r["completeness"]["complete"] and r["supplements"] == []
     item = next(it for it in r["items"] if it["video"] == "v4tree00001")
     assert item["state"] == "verified" and [p["skill"] for p in item["teaches"][0]["proofs"]] == [
         "invert a conditional", "use a tree diagram"]
     assert full["usage"]["more"]["input_tokens"] == 100           # the searches' request (the check's had no usage)
     msgs = [e["message"] for e in env.events if e["type"] == "plan"]
-    assert "More searches for 1 concept no checked video covers yet…" in msgs
-    assert any(m.startswith("Checking more videos against the course (1/1, ") for m in msgs)
+    assert "Searching again for 1 topic without a video…" in msgs
+    assert any(m.startswith("Comparing more videos with your course (1/1, ") for m in msgs)
 
 
-def test_why_a_concept_has_no_good_video_in_both_languages():
-    from studia import i18n
-    from studia.plans import why_no_video
-
-    en = why_no_video(6, 9, 7, {"x": "limit", "y": "limit"}, 1, 0, False)
-    assert en[0] == en[1] == ("7 videos from 6 YouTube searches were checked, and none of them teaches this. 2 more videos "
-                              "had no usable captions, and IEUStudia didn't listen to them because the plan listens to "
-                              "at most 8 videos.")
-    assert why_no_video(3, 0, 0, {}, 0, 0, False)[1] == "No video in the plan's language came up in 3 YouTube searches."
-    assert why_no_video(3, 2, 0, {}, 2, 0, False)[1] == "The videos found are in another language."
-    assert why_no_video(3, 2, 0, {"x": "lectures"}, 0, 0, False)[1] == (
-        "The video found has no usable captions, and IEUStudia didn't listen to it because your lectures were being "
-        "transcribed, and they go first.")
-    assert why_no_video(3, 5, 0, {}, 0, 5, True)[1].startswith("YouTube stopped answering IEUStudia for now")
-    i18n.set_language("tr")
-    try:
-        shown, english = why_no_video(6, 9, 1, {"x": "too_long"}, 0, 0, False)
-    finally:
-        i18n.set_language("en")
-    assert shown == ("6 YouTube araması sonucunda kontrol edilen 1 videoda bu öğretilmiyor. Kullanılabilir altyazısı "
-                     "olmayan 1 video daha dinlenmedi, çünkü 120 dakikadan uzun.")
-    assert english.startswith("1 video from 6 YouTube searches was checked, and it doesn't teach this.")
-
-
-def test_a_concept_the_plans_limit_of_extra_checks_left_out_says_so(env, monkeypatch):
+def test_a_concept_the_plans_limit_of_extra_checks_left_out_gets_a_note(env, monkeypatch):
     monkeypatch.setattr(plans, "MORE_REQUESTS", 0)
     fake = sys.modules["studia.videos"]
     first = fake.search_many
     monkeypatch.setattr(fake, "search_many", lambda queries, limit=8, **kw: {
         q: [*hits, *([Hit("v4tree00001", "Tree diagrams for Bayes", "Trees", 480)] if q == "c1 narrow" else [])]
         for q, hits in first(queries, limit, **kw).items()})
-    runner = PlanRunner(env.svc, ask=fake_ask([]))
+    asked = []
+    runner = PlanRunner(env.svc, ask=fake_ask(asked, without=["c1"]))
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
     full = env.lib.plan(pid)
-    assert full["data"]["more"]["capped"] == ["c1"] and full["data"]["more"]["rounds"][0]["requests"] == 0
-    why = {c["concept"]: c["why"] for c in full["result"]["coverage"]}["c1"]
-    assert why.endswith("More videos were found for it, but the plan's limit of extra checks was reached first.")
+    assert full["data"]["more"]["rounds"][0]["requests"] == 0
+    assert "c1 Bayes' theorem: invert a conditional; use a tree diagram" in asked[-1][1]        # both in one note
+    cov = {c["concept"]: c for c in full["result"]["coverage"]}
+    assert [x["how"] for x in cov["c1"]["skills"]] == ["note", "note"]
 
 
-def test_a_skill_a_checked_video_teaches_but_the_plan_leaves_out_says_why():
-    concepts = [{"id": "c1", "name": "Latches", "summary": "", "importance": "core", "focus": False, "weeks": [], "los": [],
-                 "cues": [], "skills": ["trace a latch", "explain the forbidden input"], "in_scope": True}]
-    vids = {v: {"title": v, "channel": "C", "duration_s": 600, "has_captions": True, "caption_kind": "auto",
-                "caption_lang": "en", "chapters": []} for v in ("good0000001", "poor0000001")}
-    good = {"coverage": "partial", "skills": ["trace a latch"], "start": 0, "end": 300, "quality": 4, "errors": []}
-    poor = {"coverage": "full", "skills": ["trace a latch", "explain the forbidden input"], "start": 0, "end": 600,
-            "quality": 2, "errors": [{"t": 10, "text": "says S=R=1 is allowed"}]}
-    raw = {"items": [{"n": 1, "video": "good0000001", "role": "required", "concepts": ["c1"]}],
-           "supplements": [{"concept": "c1", "text": "The forbidden input: …"}]}
-    r = finalize(raw, concepts, {}, vids, [], "", verdicts={"c1": {"good0000001": good, "poor0000001": poor}},
-                 why={"c1": {"text": "Searched.", "en": "Searched."}})
-    cov = r["coverage"][0]
-    assert [x["how"] for x in cov["skills"]] == ["video", "supplement"]
-    assert cov["why"] == ("Searched. The checked video that teaches “explain the forbidden input” has mistakes or "
-                          "explains it poorly, so the plan leaves it out.")             # (with another reason: named)
-    poor["errors"], poor["quality"] = [], 4                            # a fine one the plan didn't use: said too
-    r = finalize(raw, concepts, {}, vids, [], "", verdicts={"c1": {"good0000001": good, "poor0000001": poor}})
-    assert r["coverage"][0]["why"] == "A checked video teaches this, but the plan doesn't use it."
-    assert r["completeness"]["no_video"][0]["why"] == "A checked video teaches this, but the plan doesn't use it."
-
-
-def test_videos_the_more_searches_found_for_a_missing_skill_reach_the_plan_writing_request(env, monkeypatch, request):
-    """Each concept's checked videos were cut to the 5 that teach the most before the plan was written: the videos the
-    more searches found for the one skill no other video teaches ranked last and were cut, and the plan said it
-    "doesn't use them" (EEE 242 week 7: the only two that teach counting the 2^n input combinations)."""
+def test_single_skills_no_chosen_video_teaches_become_one_note_without_more_searches(env, monkeypatch, request):
+    """Six skills, five videos of two or three each: the fewest that teach them, no video for one skill alone and no
+    extra search for it; a note covers what is left (the search for single skills cost half of a plan's time)."""
     import copy
 
     concepts = copy.deepcopy(CONCEPTS)
@@ -890,22 +890,7 @@ def test_videos_the_more_searches_found_for_a_missing_skill_reach_the_plan_writi
     request.addfinalizer(lambda: (VIDEOS.clear(), VIDEOS.update(saved)))
     VIDEOS.clear()
     VIDEOS.update({f"v{i}": Info(f"v{i}", f"Normal video {i}", f"Channel {i}", 600) for i in range(1, 6)})
-    VIDEOS["vnew0000001"] = Info("vnew0000001", "Continuity correction", "Other", 600)
-    VIDEOS["vnew0000002"] = Info("vnew0000002", "Normal approximation of the binomial", "Other", 600)
-    monkeypatch.setattr(plans, "INSPECT", 5)                     # five checked videos in the first check
-    fake = sys.modules["studia.videos"]
-    first = fake.search_many
-
-    def search_many(queries, limit=8, **kw):
-        out = first(queries, limit, **kw)
-        for q in out:
-            out[q] = [h for h in out[q] if not h.id.startswith("vnew")]
-            if q == "c1 narrow":
-                out[q] = [Hit("vnew0000001", "Continuity correction", "Other", 600),
-                          Hit("vnew0000002", "Normal approximation of the binomial", "Other", 600)]
-        return out
-
-    monkeypatch.setattr(fake, "search_many", search_many)
+    monkeypatch.setattr(plans, "INSPECT", 5)                     # five videos in the first check
     said = "So the posterior is the prior times the likelihood"
     first_check = {"v1": [1, 2, 3], "v2": [1, 2], "v3": [2, 3], "v4": [1, 3], "v5": [1, 4]}
     asked, base = [], fake_ask([])
@@ -916,75 +901,33 @@ def test_videos_the_more_searches_found_for_a_missing_skill_reach_the_plan_writi
         if prompt.startswith("TASK: List what the student must learn"):
             return concepts, usage
         if prompt.startswith("TASK: For each concept, judge"):
-            out = [{"concept": "c1", "video": vid, "coverage": "partial", "start": 0, "end": 600, "quality": 4,
-                    "skills": [{"n": n, "quote": said} for n in ns]} for vid, ns in first_check.items()
-                   if f"VIDEO {vid} " in prompt]
-            out += [{"concept": "c1", "video": vid, "coverage": "partial", "start": 0, "end": 600, "quality": 5,
-                     "skills": [{"n": n, "quote": said}]} for vid, n in (("vnew0000001", 5), ("vnew0000002", 6))
-                    if f"VIDEO {vid} " in prompt]
-            return {"verdicts": out}, usage
-        if prompt.startswith("TASK: YouTube searches"):
-            return {"searches": [{"concept": "c1", "queries": ["c1 narrow", "c1 other words"]}]}, usage
-        if prompt.startswith("TASK: Build the final video study plan"):
-            return {"title": "t", "summary": "s", "items": [
-                {"n": 1, "video": "v1", "start": 0, "end": 600, "role": "required", "concepts": ["c1"]}]}, usage
+            return {"verdicts": [{"concept": "c1", "video": vid, "coverage": "partial", "start": 0, "end": 600, "quality": 4,
+                                  "skills": [{"n": n, "quote": said} for n in ns]} for vid, ns in first_check.items()]}, usage
         return base(system, prompt, model, cancel, **kw)
 
     runner = PlanRunner(env.svc, ask=ask)
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
-    assemble = next(q for q in asked if q.startswith("TASK: Build the final video study plan"))
-    assert "vnew0000001" in assemble and "vnew0000002" in assemble          # the only ones teaching skills 5 and 6
-    assert all(f"VIDEO v{i}" in assemble or f"v{i}" in assemble for i in range(1, 6))
+    items = env.lib.plan(pid)["result"]["items"]
+    assert [it["video"] for it in items if it["role"] == "required"] == ["v1"] and len(items) == 2     # and one backup
+    assert not any(q.startswith("TASK: YouTube searches") for q in asked)
+    assert ("c1 Bayes' theorem: inverse lookup; continuity correction; normal approximation of the binomial"
+            in next(q for q in asked if q.startswith("TASK: Build the final video study plan")))
 
 
-def test_more_searches_stop_once_the_plans_limit_of_checks_is_used_up_and_say_so(env, monkeypatch):
-    """Round 1 used every extra check; round 2 still ran 30 YouTube searches whose videos nobody read, and the
-    concepts said "N videos from 7 YouTube searches were checked, and none of them teaches this", as if the search
-    had found nothing more."""
+def test_more_searches_stop_once_the_plans_limit_of_checks_is_used_up(env, monkeypatch):
+    """Round 1 used every extra check; round 2 still ran 30 YouTube searches whose videos nobody read."""
     monkeypatch.setattr(plans, "MORE_REQUESTS", 1)
     fake = sys.modules["studia.videos"]
     first = fake.search_many
-    monkeypatch.setattr(fake, "search_many", lambda queries, limit=8, **kw: {   # a new video, checked, teaching nothing
+    monkeypatch.setattr(fake, "search_many", lambda queries, limit=8, **kw: {   # a new video, teaching nothing
         q: [*hits, *([Hit("v4tree00001", "Tree diagrams for Bayes", "Trees", 480)] if q == "c1 narrow" else [])]
         for q, hits in first(queries, limit, **kw).items()})
-    runner = PlanRunner(env.svc, ask=fake_ask([]))
+    runner = PlanRunner(env.svc, ask=fake_ask([], without=["c1"]))
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3]})
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
-    full = env.lib.plan(pid)
-    more = full["data"]["more"]
+    more = env.lib.plan(pid)["data"]["more"]
     assert len(more["rounds"]) == 1 and more["rounds"][0]["requests"] == 1
     assert "already searched" not in env.calls["queries"]          # round 2's searches: never made
-    assert "c1" in more["stopped"]
-    why = {c["concept"]: c["why"] for c in full["result"]["coverage"]}["c1"]
-    assert why.endswith("The plan's limit of extra videos and checks was reached before IEUStudia could look further "
-                        "for it.")
-
-
-def test_reasons_about_different_skills_of_a_concept_say_which_is_which():
-    """One skill no checked video teaches, another a checked video teaches but the plan doesn't use: the reasons said
-    "…none of them teaches this. A checked video teaches this, but the plan doesn't use it." And a video IEUStudia
-    listened to and heard no speech in was said as one it "didn't listen to"."""
-    from studia.plans import listened_summary, unheard_text
-
-    concepts = [{"id": "c1", "name": "Latches", "summary": "", "importance": "core", "focus": True, "weeks": [], "los": [],
-                 "cues": [], "skills": ["trace a latch", "explain the forbidden input"], "in_scope": True}]
-    vids = {"good0000001": {"title": "Latches", "channel": "C", "duration_s": 600, "has_captions": True,
-                            "caption_kind": "auto", "caption_lang": "en", "chapters": []},
-            "silent00001": {"title": "Latches, no captions", "channel": "D", "duration_s": 590, "has_captions": False,
-                            "caption_kind": "", "chapters": [], "listen": {"skipped": "no_speech"}}}
-    good = {"coverage": "partial", "skills": ["trace a latch"], "start": 0, "end": 300, "quality": 4, "errors": []}
-    why = PlanRunner._why(None, concepts, {"c1": [{"id": "good0000001"}, {"id": "silent00001"}]},
-                          {"c1": [f"latch {i}" for i in range(5)]}, vids, {"c1": {"good0000001": good}}, {}, {})
-    r = finalize({"items": [], "supplements": [{"concept": "c1", "text": "…"}]}, concepts, {}, vids, [], "",
-                 verdicts={"c1": {"good0000001": good}}, why=why)
-    assert r["coverage"][0]["why"] == (
-        "1 video from 5 YouTube searches was checked, and it doesn't teach “explain the forbidden input”. IEUStudia "
-        "listened to 1 video without usable captions and heard no speech in it. A checked video teaches “trace a "
-        "latch”, but the plan doesn't use it.")
-    heard = listened_summary(vids, {"wall_s": 12})
-    assert heard["heard"] == 0 and heard["silent"] == 1 and heard["skipped"] == []        # listened to, not skipped
-    assert "heard no speech in it when it listened" in unheard_text(vids["silent00001"], english=True)
-    assert "didn't listen" not in unheard_text(vids["silent00001"], english=True)

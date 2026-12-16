@@ -733,8 +733,9 @@ def test_one_off_claude_requests_write_no_prompt_cache_and_a_chat_keeps_it(monke
 
 def test_haiku_at_low_thinks_within_a_budget_and_the_rest_as_before(monkeypatch):
     """Haiku takes no --effort, so Claude Code let it think for up to 31,999 tokens at Low: a 5-question chat quiz
-    wrote 15.2k tokens in 121 s (4.2.0's real calls; with the budget 4.4k in 38 s). Haiku at Low gets a thinking
-    budget (MAX_THINKING_TOKENS), in a one-off request and in a chat's process; other levels and models don't."""
+    wrote 15.2k tokens in 121 s (4.2.0's real calls; with the budget 4.4k in 38 s). Haiku at Low and (since 5.0, where
+    chats start at it) Medium gets a thinking budget (MAX_THINKING_TOKENS), in a one-off request and in a chat's process;
+    higher levels and other models don't."""
     import os
     import sys
 
@@ -747,9 +748,9 @@ def test_haiku_at_low_thinks_within_a_budget_and_the_rest_as_before(monkeypatch)
     monkeypatch.setattr(ai, "_command", lambda model, effort, sp, partial=False: [sys.executable, "-c", probe])
     budget = lambda model, effort="", **kw: ai._claude_one_shot("S", [{"type": "text", "text": "x"}], model, effort,  # noqa: E731
                                                                   **kw)["text"]
-    assert budget("haiku") == budget("haiku", "low") == str(ai.HAIKU_LOW_THINKING) == "4000"
-    assert budget("claude-haiku-4-5", "low") == "4000"
-    assert budget("haiku", "medium") == budget("haiku", "high") == budget("sonnet", "low") == budget("opus") == ""
+    assert budget("haiku") == budget("haiku", "low") == str(ai.HAIKU_THINKING) == "4000"
+    assert budget("claude-haiku-4-5", "low") == budget("haiku", "medium") == "4000"
+    assert budget("haiku", "high") == budget("sonnet", "low") == budget("sonnet", "medium") == budget("opus") == ""
     assert budget("haiku", "low", think=False) == ""                 # (no thinking at all there)
     envs = []
 

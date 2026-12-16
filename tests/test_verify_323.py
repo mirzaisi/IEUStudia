@@ -207,7 +207,7 @@ def test_a_copy_the_clipboard_refuses_shows_the_text_to_copy_by_hand(tmp_path):
                                     check=True, timeout=60).stdout)
     link = "https://auth.openai.com/oauth/authorize?client_id=app_x&state=s1"
     (box,) = out["link"]["modal"]
-    assert "Copy failed" in box and "another program may be using it" in box and "Ctrl+A, then Ctrl+C" in box
+    assert "Copy failed" in box and "The clipboard didn't work" in box and "Ctrl+A, Ctrl+C" in box
     assert f'readonly spellcheck="false" rows="2">{link}</textarea>' in box
     assert 'data-act="ai-copy-again"' in box and 'data-act="modal-close"' in box
     assert out["link"]["toasts"] == []                                  # no red toast that leaves it nowhere

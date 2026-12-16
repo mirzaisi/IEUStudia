@@ -77,11 +77,43 @@ def _turned_off_in_windows() -> bool:
     return isinstance(data, (bytes, bytearray)) and len(data) > 0 and bool(data[0] & 1)
 
 
+_PC_RUN_KEY = RUN_KEY
+_PC_XDG = os.environ.get("XDG_CONFIG_HOME", "")     # (Linux: where ~/.config/autostart is, as this process started)
+_told_hands_off = False
+
+
+def startup_here() -> bool:
+    """May this copy change starting at login? On Windows only a release without STUDIA_HOME: the PC's Run entry
+    belongs to the installed app. Written from source or a test home, it would start this checkout's helper on the
+    real data folder at the next sign-in (or, turned off, delete the release's entry). On Linux and a Mac IEUStudia
+    only runs from source, so there only STUDIA_HOME leaves it alone. The tests try it on a key (or an XDG config
+    folder) of their own."""
+    from . import osutil
+
+    test_home = bool(os.environ.get("STUDIA_HOME", "").strip())
+    if osutil.WINDOWS:
+        return RUN_KEY != _PC_RUN_KEY or (frozen() and not test_home)
+    return os.environ.get("XDG_CONFIG_HOME", "") != _PC_XDG or not test_home
+
+
+def _hands_off() -> bool:
+    global _told_hands_off
+    if startup_here():
+        return False
+    if not _told_hands_off:
+        _told_hands_off = True
+        log.info("Start at login is left alone: with STUDIA_HOME (on Windows also from source) it isn't this copy's")
+    return True
+
+
 def startup_enabled() -> bool:
-    """Does Windows start the tray helper at sign-in: the Run entry is there and Windows' own switch for it is on."""
+    """Does Windows start the tray helper at sign-in: the Run entry is there and Windows' own switch for it is on.
+    (From source or with STUDIA_HOME: False, the entry is not this copy's.)"""
     global _told_off
     from . import osutil
 
+    if _hands_off():
+        return False
     if not osutil.WINDOWS:
         from .osutil import startup_enabled
 
@@ -108,6 +140,8 @@ def set_startup(on: bool) -> bool:
     watch for): that is logged and False, never an error that would stop the setup."""
     from . import osutil
 
+    if _hands_off():                    # (not this copy's entry: nothing written, nothing deleted)
+        return not on
     if not osutil.WINDOWS:
         from .osutil import set_startup as linux_startup
 

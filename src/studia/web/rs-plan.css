@@ -1,0 +1,148 @@
+/* IEUStudia 5.0: the look of the video plan page, Quick videos, the weekly digest, the YouTube settings, the cheatsheet
+ * and study guide pages and their export menu. Tokens and shared parts (.card, .btn, .tabs, .chip, .kind-pic) are
+ * styles.css's. Only the app's screens here: the printed and exported documents keep cheatsheet.css and studypack.css. */
+
+/* ------------------------------------------------------------------ a plan's, guide's or cheatsheet's header */
+.plan-page { max-width: 1040px; }
+.plan-page > .pl-top { align-items: center; gap: 18px; padding: 14px; margin: 2px 0 16px; background: var(--card);
+  border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+.pl-top > .kind-pic { width: 132px; height: 92px; padding: 8px 10px 0; }
+.pl-top > .grow > .dim { font-size: 13px; color: var(--text-2); }
+.pl-top h1 { margin: 2px 0 8px; }
+.pl-chips .chip { height: 26px; font-size: 12.5px; background: var(--soft); border: 0; color: var(--text-2); }
+.pl-top > .pl-acts { align-self: flex-start; }
+@media (max-width: 1100px) { .pl-top > .kind-pic { width: 104px; height: 76px; } }
+
+/* ------------------------------------------------------------------ a study guide's text (plans.js guideBody) */
+/* (room at its right for Teach me this's round button beside an item: teach.js puts it just outside the item, and it
+   sat on the card's edge) */
+.card.pl-prep { padding-right: 52px; }
+/* a reference: a small chip that opens the lecture or the file's page; one the app can't open, quiet */
+.ref-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 22px; padding: 0 8px; margin: 0 1px;
+  border: 0; border-radius: 999px; background: var(--soft); color: var(--text-2); font: 500 12px/22px var(--font);
+  vertical-align: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.ref-chip { cursor: pointer; }
+button.ref-chip:hover { background: var(--soft-2); color: var(--text); }
+.ref-chip > .i { flex: none; width: 12px; height: 12px; }
+.ref-chip.quiet { background: none; padding: 0 2px; color: var(--text-3); }
+/* a practice question's solution, folded */
+.pl-sol { margin: 4px 0 14px; }
+.pl-sol > summary { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px;
+  background: var(--soft); color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; list-style: none; user-select: none; }
+.pl-sol > summary::-webkit-details-marker { display: none; }
+.pl-sol > summary:hover { background: var(--soft-2); }
+.pl-sol > summary > .i { transition: transform .15s; }
+.pl-sol[open] > summary > .i { transform: rotate(90deg); }
+.pl-sol-b { margin-top: 8px; padding: 10px 16px; border-radius: var(--r-tile); background: var(--soft); }
+.pl-sol-b > :first-child { margin-top: 0; }
+.pl-sol-b > :last-child { margin-bottom: 0; }
+@media print { .pl-sol > summary { display: none; } .pl-sol-b { display: block !important; } }
+
+/* what to do before Update: one row, its buttons at the right (notices.js draws it) */
+.plan-page > .ntc-list { margin: 0 0 16px; }
+.plan-page .ntc { align-items: center; padding: 10px 12px 10px 14px; border-radius: var(--r-tile); box-shadow: none; font-size: 13.5px; }
+.plan-page .ntc-body { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.plan-page .ntc-title { flex: 0 1 auto; }
+.plan-page .ntc-text { flex: 1 1 200px; }
+.plan-page .ntc-body:has(.ntc-detail) { display: block; }          /* what went wrong: lines under each other */
+.plan-page .ntc-body:has(.ntc-detail) .ntc-acts { margin: 8px 0 0; }
+.plan-page .ntc-acts { margin: 0 0 0 auto; }
+.plan-page .ntc-acts .btn { background: var(--card); }
+
+/* ------------------------------------------------------------------ the videos */
+.pl-sum { color: var(--text-2); }
+.pl-covered { display: flex; align-items: center; gap: 6px; margin: -4px 0 12px; font-size: 13px; color: var(--text-2); }
+.pl-covered.ok .i, .pl-covered.ok svg { color: var(--success); }
+.pl-covered.part .i, .pl-covered.part svg { color: var(--warning); }
+.plan-page .tabs { margin: 16px 0 14px; }
+.pl-schedule { gap: 8px; }
+.pl-day { background: var(--card); border: 0; box-shadow: var(--shadow-1); border-radius: var(--r-tile); padding: 8px 12px; font-size: 12.5px; }
+.yt-head { border: 0; background: var(--soft); border-radius: var(--r-tile); padding: 8px 8px 8px 14px; }
+.yt-head .grow, .dg-head .grow, .dg-todo .grow { flex: 1; min-width: 0; }
+.pl-item { border-radius: var(--r-card); }
+.pl-thumb { border-radius: var(--r-tile); }
+/* a video's length or where to start ("from 4:12"), on its picture (Quick videos' cards) */
+.pl-thumb .len { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px; font: 600 12px var(--font); color: #fff; background: rgba(0, 0, 0, .78); }
+.pl-thumb.lec { grid-template-columns: 1fr; gap: 0; padding: 0; color: var(--tone-text); background: var(--tone-mid); }
+.pl-thumb.lec .i { width: 30px; height: 30px; }
+.pl-it-title .link { color: var(--text); text-decoration: none; }
+.pl-it-title .link:hover { text-decoration: underline; }
+.pl-item .pill.likely { background: var(--orange-soft); color: var(--orange-text); border: 0; font-weight: 600; }
+.pl-err { border: 0; border-radius: var(--r-s); }
+.pl-backup { border-top-color: var(--line); }
+.pl-note { border: 0; box-shadow: var(--shadow-1); border-radius: var(--r-tile); background: var(--card); }
+.pl-checklist, .pl-q { border-radius: var(--r-card); }
+.pl-step.done .dot { background: var(--green); border-color: var(--green); }
+
+/* ------------------------------------------------------------------ a plan being made (plans.js progressHTML) */
+/* each part keeps its place: the eight steps in two even rows, one line for what it does now and one for its AI
+   (there even while empty), the bar gliding, the topics as grey chips until they are known */
+.pl-progress { padding: 18px 20px 16px; }
+.pl-steps.n8 { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 12px; }
+.pl-steps.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pl-step { min-width: 0; }
+.pl-step .dot { flex: none; }
+.pl-progress .pl-msg { min-height: 20px; margin-top: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+/* (the AI's line under the bar: kept while empty, it is the space before the topics, not a hole above the bar) */
+.pl-progress .bar.wide { height: 8px; border-radius: 4px; margin: 10px 0 0; }
+.pl-progress .pl-wait { min-height: 19px; margin: 7px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-progress [data-part="wait"] ~ [data-part="topics"] .pl-concepts { margin-top: 8px; }
+.pl-progress .bar > i { border-radius: 4px; transition: width .5s ease; }
+.pl-progress [data-part="topics"]:empty, .pl-progress [data-part="extras"]:empty { display: none; }
+.pl-progress .pl-concepts { margin-top: 14px; }
+.pl-ghost .skel { display: inline-block; height: 30px; border-radius: var(--r-s); }
+.pl-progress .note-sm { margin-top: 14px; }
+@media (max-width: 900px) { .pl-steps.n8 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .pl-progress .bar > i { transition: none; } }
+
+/* ------------------------------------------------------------------ the weekly digest */
+.digest { max-width: 1040px; }
+.digest .pl-head { align-items: center; }
+.digest .dg-nav { flex: none; }
+.dg-head { gap: 14px; border-bottom-color: var(--line); }
+.dg-head .course-pic { width: 46px; height: 46px; border-radius: 12px; }
+.dg-c { font-weight: 600; color: var(--text-2); margin-right: 2px; }
+.dg-head .dim { font-size: 13px; }
+.dg-todos { padding: 4px 10px; }
+.dg-code { background: var(--soft); color: var(--text-2); }
+.dg-ico { border-radius: 10px; background: var(--soft); }
+.dg-lbl .i { color: var(--text-2); }
+.dg-coming .plan-pill { border: 0; background: var(--soft); border-radius: var(--r-s); }
+.dg-coming .plan-pill.now { background: var(--orange-soft); box-shadow: none; }
+.dg-coming .plan-pill.now span { color: var(--orange-text); }
+.dg-summary { border-radius: var(--r-card); }
+
+/* ------------------------------------------------------------------ Export for AI chat: Then practise with it, folded */
+.cx-kit > summary { cursor: pointer; }
+.cx-kit > summary .dim { font-weight: 400; }
+.cx-lead { color: var(--text-2); }
+
+/* ------------------------------------------------------------------ the export menu */
+.xp-head { padding-bottom: 6px; }
+.xp-hint { color: var(--text-2); }
+
+/* ------------------------------------------------------------------ documents in the app: black and white, sentence
+   case, no coloured grounds or side stripes (the PDF keeps its own look) */
+.cs-paper, .pk-paper { border-radius: var(--r-card); }
+.cs-paper .cs-head { border-bottom-color: var(--line-2); }
+:root .cs-paper .cs-kind { text-transform: none; letter-spacing: 0; font-size: .7em; font-weight: 600; color: var(--text-2); background: var(--soft);
+  border-radius: 6px; padding: .15em .5em; }
+.cs-paper .cs-topic h2 { color: var(--text); background: none; border-left: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  padding: 3px 0 3px; margin-bottom: 4px; }
+.cs-paper .cs-topic h2 .n { color: var(--text-3); opacity: 1; }
+.cs-paper .cs-k { text-transform: none; letter-spacing: 0; font-size: .74em; font-weight: 600; border: 0; background: var(--soft);
+  padding: .05em .4em; border-radius: 5px; }
+.cs-paper .cs-if b { color: var(--text-2); }
+.cs-topics { margin: 10px 0 14px; }
+.cs-topics button { border: 0; background: var(--card); box-shadow: var(--shadow-1); height: 30px; align-items: center; border-radius: var(--r-s); }
+.cs-topics button:hover { background: var(--soft-2); }
+.cs-topics .cs-sort.on { background: var(--orange-soft); color: var(--orange-text); border: 0; }
+
+.pk-paper .sp-cover { border-bottom: 1px solid var(--line-2); }
+.pk-paper .sp-kicker { text-transform: none; letter-spacing: 0; font-size: .86em; font-weight: 600; color: var(--text-2); }
+.pk-paper .sp-ch > h2 .n, .pk-paper .sp-toc .n { color: var(--text-3); }
+:root .pk-paper .sp-doc { --sp-note: var(--text-2); }
+.pk-paper .sp-box, .pk-paper .sp-alert { border: 1px solid var(--line); border-radius: var(--r-tile); background: var(--card); }
+.pk-paper .sp-box-h b { text-transform: none; letter-spacing: 0; font-size: 1em; }
+:root .pk-paper .sp-alert-i { color: var(--on-color); }
+.pk-toc { border-radius: var(--r-card); }

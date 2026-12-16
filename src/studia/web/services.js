@@ -91,11 +91,10 @@
     for (const s of (ids || []).map(service)) {
       if (!s || s.state !== "changed" || toasted.has(s.key) || hidden().includes(s.key)) continue;
       toasted.add(s.key);
-      toast(`${s.title} ${(s.whats || []).join(" ")} ${t("Home and Settings → Services say what to do.")}`, "warning");
+      toast(`${s.title} ${(s.whats || []).join(" ")} ${t("Home and Settings → About → Advanced say what to do.")}`, "warning");
     }
   };
-  const before = St.settingsMore;
-  St.settingsMore = () => (before ? before() : "") + card();
+  St.svcCard = card;                 // (Settings: About, under Advanced)
 
   St.onEvents.services = (e) => {
     S.svc = e;
@@ -160,13 +159,7 @@
       if ((S.update || {}).available) { A["update-open"](); return; }
       if (A["update-check"]) await A["update-check"](el);
     },
-    "svc-settings": () => {
-      St.go({ name: "settings" });
-      const c = document.getElementById("set-services"), nav = document.querySelector(".set-nav");
-      if (!c) return;
-      if (nav) c.style.scrollMarginTop = `${nav.offsetHeight + 8}px`;
-      c.scrollIntoView({ block: "start" });
-    },
+    "svc-settings": () => St.settingsGo("set-services"),     // (Settings: About, under Advanced)
   });
 
   // ------------------------------------------------------------------ browser preview (mock)

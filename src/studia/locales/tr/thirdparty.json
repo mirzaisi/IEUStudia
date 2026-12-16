@@ -16,13 +16,11 @@
   "IEUStudia can't read Claude's answers right now.": "IEUStudia şu an Claude'un cevaplarını okuyamıyor.",
   "IEUStudia can't tell whether Claude Code is signed in right now.": "IEUStudia şu an Claude Code'da giriş yapılıp yapılmadığını anlayamıyor.",
   "IEUStudia can't read the Codex CLI's answers right now.": "IEUStudia şu an Codex CLI'ın cevaplarını okuyamıyor.",
-  "IEUStudia can't find or read YouTube videos for study plans right now: the part of IEUStudia that reads YouTube needs an update.": "IEUStudia şu an çalışma planları için YouTube videosu bulamıyor ve okuyamıyor: IEUStudia'nın YouTube'u okuyan parçasının güncellenmesi gerekiyor.",
   "IEUStudia can't download speech or offline AI models right now.": "IEUStudia şu an konuşma tanıma ya da çevrimdışı yapay zeka modellerini indiremiyor.",
   "IEUStudia can't look for its new versions right now.": "IEUStudia şu an yeni sürümlerine bakamıyor.",
   "Part of what IEUStudia does with {service} doesn't work right now.": "IEUStudia'nın {service} ile yaptığı işlerin bir kısmı şu an çalışmıyor.",
   "{service} changed something on its side.": "{service} kendi tarafında bir şeyi değiştirdi.",
   "Everything on this PC is safe: IEUStudia keeps what it had and deletes nothing.": "Bu bilgisayardaki her şey güvende: IEUStudia elindekini korur ve hiçbir şeyi silmez.",
-  "Check for an IEUStudia update in Settings → About. If there's none yet, the developer can fix it: Settings → Services → Copy details gives them what they need, with nothing personal in it.": "Ayarlar → Hakkında bölümünden IEUStudia güncellemesi var mı bak. Henüz yoksa geliştirici bunu düzeltebilir: Ayarlar → Hizmetler → Ayrıntıları kopyala, ona gereken her şeyi kişisel hiçbir bilgi olmadan verir.",
   "IEULearn shows no courses for you right now, so the ones on this PC stay as they are. If it stays like this, open learn.ieu.edu.tr to see what it shows.": "IEULearn şu an sana hiç ders göstermiyor, bu yüzden bu bilgisayardaki derslerin olduğu gibi kalıyor. Böyle kalırsa ne gösterdiğini görmek için learn.ieu.edu.tr'yi aç.",
   "YouTube changed something, so IEUStudia can't read it right now: the part of IEUStudia that reads YouTube needs an update. Check for an IEUStudia update in Settings → About.": "YouTube bir şeyi değiştirdi, bu yüzden IEUStudia onu şu an okuyamıyor: IEUStudia'nın YouTube'u okuyan parçasının güncellenmesi gerekiyor. Ayarlar → Hakkında bölümünden IEUStudia güncellemesi var mı bak.",
   "{service} changed something on its side": "{service} kendi tarafında bir şeyi değiştirdi",
@@ -39,6 +37,5 @@
   "For the developer": "Geliştirici için",
   "When a service changed, Copy details and send it to IEUStudia's developer (on GitHub: Issues). It says what each service answered, with nothing personal in it.": "Bir hizmet değiştiğinde Ayrıntıları kopyala'ya bas ve IEUStudia'nın geliştiricisine gönder (GitHub'da: Issues). Her hizmetin ne cevap verdiğini söyler, içinde kişisel hiçbir bilgi yok.",
   "Issues": "Issues",
-  "Home and Settings → Services say what to do.": "Ne yapacağını Ana sayfa ve Ayarlar → Hizmetler söylüyor.",
   "Copied: send it to IEUStudia's developer. It has nothing personal in it.": "Kopyalandı: IEUStudia'nın geliştiricisine gönder. İçinde kişisel hiçbir bilgi yok."
 }

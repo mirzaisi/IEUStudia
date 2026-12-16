@@ -72,7 +72,7 @@ def test_cheatsheet_pipeline_end_to_end(env):  # noqa: F811
     assert plan["message"].startswith(f"{r['entries']} entries")
     folder = env.tmp / "out" / "MATH 240" / "Cheatsheets"
     page = next(folder.glob("*.html")).read_text(encoding="utf-8")
-    assert "Cheatsheet</span><b>Circuit analysis" in page and 'src="katex/katex.min.js"' in page and "file:" not in page and "StudiaSheetFit" in page
+    assert "Cheatsheet</span><b>Circuit analysis" in page and "data:font/woff2" in page and 'src="katex/' not in page and "file:" not in page and "StudiaSheetFit" in page
     assert "Week01.pdf" in page and "lecture 23 Sep" in page                       # the material it was made from
     assert page.index("Basic laws") < page.index("Nodal and mesh") < page.index("Sinusoids and phasors")
     assert page.index('id="t2"') < page.index("Supermesh")                         # the repaired entry in its topic
@@ -190,6 +190,24 @@ def test_the_topics_are_checked():
         cs.clean_topics({"topics": [{"title": "x", "items": []}]}, FACTS)
 
 
+def test_the_sheet_holds_what_one_looks_up_for_this_exam():
+    def weeks(n):
+        return {**FACTS, "pack": "M", "weeks": [{"no": i + 1} for i in range(n)]}
+
+    assert [cs.entry_target(weeks(n)) for n in (0, 1, 3, 7, 15)] == [20, 20, 60, 76, 100]
+    p = cs.topics_prompt(weeks(7))
+    assert "76" in p and "look up" in cs.SYSTEM
+    # far over what was asked for: the longest topics lose their last items, a short one none
+    raw = {"topics": [{"title": "Long", "items": [f"long {i}" for i in range(55)]}, {"title": "Short", "items": ["a", "b"]},
+                      {"title": "Middle", "items": [f"middle {i}" for i in range(30)]}]}
+    got = {tp["title"]: tp["items"] for tp in cs.clean_topics(raw, weeks(2))["topics"]}
+    assert sum(map(len, got.values())) <= 80 and got["Short"] == ["a", "b"]
+    assert got["Long"] == [f"long {i}" for i in range(len(got["Long"]))] and len(got["Middle"]) >= 28
+    # signs that contradict each other are looked for in the same request
+    sheet = {"title": "S", "language": "en", "topics": []}
+    assert "same sign" in cs.entries_prompt(sheet, [], "M", "weeks 1-2")
+
+
 def test_entries_are_checked():
     topics = [{"id": "t1", "items": ["a"]}, {"id": "t2", "items": ["b"]}]
     stats, seen = {}, set()
@@ -293,7 +311,7 @@ def test_the_document():
     assert "<b class=\"cs-n\">Ohm's law</b> <span class=\"cs-x\">\\(v = iR\\)</span>" in body      # short: in the line
     assert '<div class="cs-tex">\\[v_2 = \\frac{R_2}{R_1 + R_2}\\, v_s\\]</div>' in body           # a fraction: displayed
     assert '<div class="cs-if"><b>if</b> $R_1$⁠, $R_2$ in series, no load</div>' in body    # (its comma kept with it)
-    assert "<span>\\(v_s\\) source voltage (V)</span>" in body
+    assert '<span>\\(v_s\\) source <span class="cs-nb">voltage (V)</span></span>' in body     # (5.0: a unit stays with its word)
     assert "&lt;img src=x onerror=alert(1)&gt; <strong>bold</strong>" in body and "<img" not in body
     assert '<i class="cs-k">Method</i>' in body and '<i class="cs-k">Unit</i>' in body
     e = {"kind": "formula", "name": "n", "tex": "x", "text": "", "when": "Series RLC circuit", "covers": [],

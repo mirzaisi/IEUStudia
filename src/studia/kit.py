@@ -231,6 +231,7 @@ def start_md(d: dict[str, Any], course: Any, e: dict[str, Any], kit: dict[str, A
     since = _origin(of(d), e)["since"] if e.get("weeks_from") == "guessed" and e.get("kind") != "final" else ""
     origin = {"announced": "as the lecturer announced it",
               "yours": "as I set it",
+              "chat": "as I settled it in a chat in IEUStudia",
               "guessed": ("the whole term" if e.get("kind") == "final" else    # (as its Exam room says it)
                           f"IEUStudia's guess: the weeks since {since}" if since else
                           "IEUStudia's guess: the weeks up to it")}.get(e.get("weeks_from") or "", "")
@@ -860,7 +861,7 @@ def _not_twice(lib: Any, course_id: str, questions: list[dict[str, Any]]) -> Non
             continue
         had = ((lib.plan(p["id"]) or {}).get("result") or {}).get("questions") or []
         if sorted(norm(q.get("q") or "") for q in had) == stems:
-            raise Unread(t("You added this quiz already: it's on this course's Practice tab, called {title}.",
+            raise Unread(t("You added this quiz already: it's on this course's Study tab, called {title}.",
                            title=p.get("title") or ""))
 
 
@@ -989,7 +990,7 @@ def pasted(api: Any, course_id: str, text: str, export_id: str = "", want: str =
     other = _meta(lib, KIT.format(str(export_id or "") or kit_in(text)), {}).get("course_id") or ""
     if other and other != course_id and lib.get_course(other) is not None:
         c = lib.get_course(other)
-        return {"ok": False, "error": t("This was made from your {course} zip. Open {course}'s Practice tab and paste it "
+        return {"ok": False, "error": t("This was made from your {course} zip. Open {course}'s Study tab and paste it "
                                         "there.", course=c.code or c.name)}
     kind = "cards" if want == "cards" else kind_of(text)
     try:

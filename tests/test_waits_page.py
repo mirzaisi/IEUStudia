@@ -88,7 +88,7 @@ def test_what_the_page_says_while_an_ai_works(tmp_path):
     assert "Sending your question to ChatGPT…" in out["small"]
     # what to do meanwhile: once it has gone on a while
     assert 'class="aw-hint"' in out["up"] and " hidden" not in out["up"].split('class="aw-hint"')[1][:80]
-    assert " hidden>" in out["small"] and "keeps coming in here" in out["small"]
+    assert " hidden>" in out["small"] and "keep IEUStudia open" in out["small"]
     # reading, thinking (its lines, the newest marked), writing (tokens), its time left
     assert "ChatGPT got it and is reading it…" in out["reading"] and "less than a minute left" in out["reading"]
     assert "ChatGPT is thinking…" in out["think"] and "Thinking: Comparing the two circuits" in out["think"]
@@ -109,10 +109,10 @@ def test_what_the_page_says_while_an_ai_works(tmp_path):
     # the chip: the notes being written, not on their own page; two at once; where it leads; gone when over
     assert "Claude is writing your notes" in out["chipNotes"] and 'data-act="aw-open" data-key="ai"' in out["chipNotes"]
     assert out["chipHere"] == ""
-    assert "2 AI tasks running" in out["chipTwo"] and "Writing your study pack" in out["chipPack"]
+    assert "2 AI tasks running" in out["chipTwo"] and "Writing your study guide" in out["chipPack"]
     assert out["went"] == [{"name": "plan", "planId": "p1"}] and out["chipGone"] == "" and out["tops"] == 4
     # in Turkish
-    assert "Sorun ve 120 resim ChatGPT ile paylaşılıyor: 12 / 38 MB" in out["upTr"] and "0:42 geçti" in out["upTr"]
+    assert "Soru ve 120 resim ChatGPT ile paylaşılıyor: 12 / 38 MB" in out["upTr"] and "0:42 geçti" in out["upTr"]
     assert "ChatGPT düşünüyor…" in out["thinkTr"] and "Düşünüyor: Comparing the two circuits" in out["thinkTr"]
     assert "Bağlantı koptu." in out["retryTr"] and "10 sn sonra yeniden deneniyor (2/3)." in out["retryTr"]
     assert out["short"] == ["Sending…", "Thinking…", "Trying again…", ""] and out["bare"].startswith('<span class="aw-line" data-phase="write"><span class="aw-t">')

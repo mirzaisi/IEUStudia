@@ -46,7 +46,7 @@ log = logging.getLogger("studia")
 
 STAGES = [("gather", N_("Reading the course material")), ("outline", N_("Planning the chapters")),
           ("sections", N_("Writing the chapters")), ("figures", N_("Drawing the figures")),
-          ("assemble", N_("Putting your study pack together"))]
+          ("assemble", N_("Putting your study guide together"))]
 LABELS = dict(STAGES)
 OUTLINE_CHARS = 150_000       # material the outline (a cheatsheet's topic list) sees (~43k tokens), and more when
 FILES_CHARS = 300_000         # the files need it: up to this (every page of about eight weeks of slides), with
@@ -157,7 +157,7 @@ def general_files(lib: Any, d: dict[str, Any], check: bool = True) -> list[dict[
     assessments it is tied to (its posted solutions: quizzes.tied_files), so "For Quiz 3" ticks it; "students": it
     lists students, so it is left out (materials.left_out; ``check``: worked out)."""
     from .library import ANN_UNIT
-    from .materials import left_out
+    from .materials import left_out, name_left_out
 
     tied: dict[str, list[str]] = {}
     for e in d.get("assessments") or []:
@@ -171,10 +171,12 @@ def general_files(lib: Any, d: dict[str, Any], check: bool = True) -> list[dict[
             seen.add(m["id"])
             ann = u.get("id") == ANN_UNIT
             week = _week_at(d, (lib.get_material(m["id"]) or {}).get("first_seen") or "") if ann else None
+            named = name_left_out(lib, m)            # grades or a class list by its name: left out, also not here yet
             out.append({"id": m["id"], "title": m["title"], "name": m["file_name"] or m["title"], "pages": m["pages"],
                         "ext": m["ext"], "ready": m["downloaded"] and m["text"] == "done", "downloaded": m["downloaded"],
                         "group": "announcement" if ann else "course", "unit": u["title"], "week": week,
-                        "for": tied.get(m["id"], []), "students": bool(check and m["downloaded"] and left_out(lib, m["id"]))})
+                        "for": tied.get(m["id"], []), "named": named,
+                        "students": bool(named or check and m["downloaded"] and left_out(lib, m["id"]))})
     return out
 
 
@@ -199,10 +201,10 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
     """The picked files and lectures (``scope.files`` / ``scope.days``; empty: all of the weeks, unless the chooser's
     ticks (``scope.picked``) left them empty), as one text for the outline, with references (F1…, L1…) the later
     stages use."""
-    from .materials import left_out
+    from .materials import left_out, name_left_out
     from .outputs.markdown import part_views
     from .plans import _excerpt, _fit_days, _shares, _week_span
-    from .views import course_detail
+    from .views import course_detail, to_transcribe
 
     d = course_detail(lib, settings, course_id)
     if d is None:
@@ -212,6 +214,7 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
         weeks = [w for w in weeks if w["past"] or w["current"]] or d["weeks"]
     pick_f, pick_d = set(scope.files or []), set(scope.days or [])
     only_f, only_d = bool(pick_f or getattr(scope, "picked", False)), bool(pick_d or getattr(scope, "picked", False))
+    whole = not only_d or bool(getattr(scope, "whole_weeks", False))
     head = [f"COURSE: {d['code']}, {d['syllabus'].get('name') or d['display_name']}"]
     if d["outcomes_en"]:
         head.append("LEARNING OUTCOMES:")
@@ -224,6 +227,9 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
     seen: set[str] = set()                  # a unit for two weeks ("Hafta 6 ve 7") is in both: its files once
 
     def add_file(m: dict[str, Any], week: Optional[int], group: str = "") -> None:
+        if name_left_out(lib, m):                # grades or a class list by its name: never read, nor downloaded for it
+            students.append({"id": m["id"], "title": m["title"], "week": week})
+            return
         if not m["downloaded"] or m["text"] != "done":
             missing.append({"id": m["id"], "title": m["title"], "week": week})
             return
@@ -250,10 +256,14 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
                 seen.add(m["id"])
                 add_file(m, w["no"])
         for day in reversed(w["days"]):          # in the order they were taught (the course page: newest first)
+            # "not transcribed" as Make and the course header count it (views.to_transcribe: one with no speech isn't
+            # missing, a day partly done is, its done parts still read): over the weeks' days of your section before
+            # the picks (Scope.whole_weeks, or nothing picked), else among the days picked (a quiz on one lecture)
+            if to_transcribe(day) and (day.get("mine") is not False if whole else day["day_key"] in pick_d):
+                days_missing.append({"day_key": day["day_key"], "date": day["date"], "week": w["no"]})
             if (only_d and day["day_key"] not in pick_d) or (not only_d and day.get("mine") is False):
                 continue
             if not day["any_done"]:
-                days_missing.append({"day_key": day["day_key"], "date": day["date"], "week": w["no"]})
                 continue
             course, recs, trans, slides = _lecture(lib, course_id, day["day_key"])
             parts = [{"part": p.index, "delivery_id": p.rec.delivery_id, "slides": len(p.slides)}
@@ -570,6 +580,7 @@ Teach it as a good textbook chapter for a student meeting these ideas for the fi
 - Every method gets at least one fully worked example (every step, the numbers checked), the material's own examples and notation where it has them.
 - Point out the mistakes students make and how to avoid them.
 - End with a "check" box: 3–5 questions in the course's style, each followed by its answer.
+- Say each thing once, in the place where the student needs it. Nothing about the pack itself, the files you got or how you wrote it.
 - An alert only when the student must act on it (material missing, the slides possibly wrong); not to say an example is your own.
 Format (Markdown):
 - Subheadings with ### (and ####), never # or ##; don't repeat the chapter title.
@@ -1207,7 +1218,7 @@ def _document_body(outline: dict[str, Any], sections: dict[str, str], figures: d
         sources.append(word("Files: {list}", list=", ".join(esc(f["name"]) for f in meta["files"])))
     if meta.get("lectures"):
         sources.append(word("Lectures: {list}", list=", ".join(esc(day_text(x["date"])) for x in meta["lectures"])))
-    out = [f'<header class="sp-cover"><div class="sp-kicker">{esc(meta["course"])} · {word("Study pack")}</div>'
+    out = [f'<header class="sp-cover"><div class="sp-kicker">{esc(meta["course"])} · {word("Study guide, full")}</div>'
            f'<h1>{esc(outline["title"])}</h1><div class="sp-sub">{esc(meta["span"])} · '
            f'{esc(word("made with IEUStudia on {date}", date=meta["date"]))}</div>'
            + (f'<p class="sp-intro">{_inline(outline["intro"], [])}</p>' if outline.get("intro") else "")
@@ -1739,28 +1750,29 @@ def options(lib: Any, settings: Any, course_id: str, d: Optional[dict[str, Any]]
     ("missing": file ids) and your section's class days not transcribed ("todo_days"), as the plan dialog's, for the
     dialogs' Download and Transcribe; a file that lists students is marked ("students": left out). "general": the
     course-wide and announcement files (general_files)."""
-    from .materials import left_out
-    from .views import course_detail
+    from .materials import left_out, name_left_out
+    from .views import course_detail, silent_day, todo_days
 
     d = d or course_detail(lib, settings, course_id)
     if d is None:
         raise KeyError(t("This course is no longer in your list."))
     weeks = []
     for w in d["weeks"]:
+        # (grades or a class list by its name: marked, unticked and not downloaded, also before it is here)
         files = [{"id": m["id"], "name": m["file_name"] or m["title"], "pages": m["pages"], "ext": m["ext"],
                   "ready": m["downloaded"] and m["text"] == "done", "downloaded": m["downloaded"],
-                  "students": bool(m["downloaded"] and left_out(lib, m["id"]))}
-                 for u in w["units"] for m in u["materials"]]
+                  "named": named, "students": bool(named or m["downloaded"] and left_out(lib, m["id"]))}
+                 for u in w["units"] for m in u["materials"] for named in (name_left_out(lib, m),)]
+        # (a day with no speech on Panopto says so: "no speech", not "not transcribed")
         days = [{"day_key": x["day_key"], "date": x["date"], "label": x["label"], "kind": x["kind_label"],
-                 "ready": x["any_done"], "mine": x.get("mine") is not False} for x in w["days"]]
-        # your section's class days, without one that has no speech on Panopto (nothing to transcribe or read)
-        own = [x for x in w["days"] if x.get("mine") is not False and not (x.get("no_sound") and not x["transcribed"])]
+                 "ready": x["any_done"], "mine": x.get("mine") is not False, "silent": silent_day(x)} for x in w["days"]]
         if files or days or w["topic_en"] or w["topic_tr"]:
             weeks.append({"no": w["no"], "start": w["start"], "current": w["current"], "past": w["past"],
                           "topic": w["topic_en"] or w["topic_tr"] or " · ".join(u["title"] for u in w["units"]),
                           "files": files, "days": days,
-                          "missing": list(dict.fromkeys(f["id"] for f in files if not f["downloaded"])),
-                          "todo_days": [x["day_key"] for x in own if not x["transcribed"]]})
+                          "missing": list(dict.fromkeys(f["id"] for f in files if not f["downloaded"] and not f["named"])),
+                          # your section's class days to transcribe (views.lecture_counts' "todo": the one count)
+                          "todo_days": [x["day_key"] for x in todo_days(w["days"])]})
     return {"course": {"id": d["id"], "code": d["code"], "name": d["display_name"]}, "weeks": weeks,
             "general": general_files(lib, d)}
 

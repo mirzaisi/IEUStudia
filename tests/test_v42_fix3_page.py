@@ -30,14 +30,9 @@ def _practice(tmp_path, body):
 @node
 def test_a_quiz_written_from_another_page_shows_its_row_once_the_course_page_is_drawn(tmp_path):
     out = _practice(tmp_path, """
-  const wk = (no, current) => ({ no, current, past: !current, topic: "T" + no, files: [{ id: "f" + no, name: "W" + no + ".pdf", pages: 3, ready: true, downloaded: true }], days: [] });
-  ANSWERS.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, weak: { missed: 0, attempts: 0 },
-    weeks: [wk(9), wk(10, true)], assessments: [{ key: "quiz:3", kind: "quiz", no: 3, name: "Quiz 3", week: 10, weeks: [9, 10], los: [], ahead: true, files: [] }] });
-  ANSWERS.quiz_estimate = () => ({ ok: true, estimate: null });
-  ANSWERS.quiz_create = (cid, sc) => ({ ok: true, plan: { id: "z9", scope: sc, status: "queued" } });
   S.view = { name: "exam", courseId: "c1", key: "quiz:3" };                       // (the Exam room)
-  await St.practice.quizDialog("c1", { mode: "next", key: "quiz:3" }); await tick();
-  await A["qz-go"]({ disabled: false, innerHTML: "" }); await tick();
+  // (started in the Make window, create.js, which hands it on to quizStarted)
+  St.practice.quizStarted("c1", { id: "z9", scope: { weeks: [9, 10] }, status: "queued" }, false); await tick();
   const v = gone.pop();
   out.view = { ...v };
   // its row, drawn: scrolled to only once the course's details are in too (they move it down)
@@ -118,12 +113,12 @@ def test_the_room_of_an_exam_that_is_over_says_so_and_offers_nothing_to_get(tmp_
 """)
     p = out["past"]
     assert "It was on " in p and "Set the exact day" not in p and "Change the day" not in p
-    assert "Get everything" not in p and "Still missing" not in p and 'data-act="er-get"' not in out["pastHtml"]
-    assert "Go over it" in p and "Get ready for it" not in p and "Practice quiz for it" in p    # (its tools stay)
+    assert "Transcribe missing lectures" not in p and "Still missing" not in p and 'data-act="er-get"' not in out["pastHtml"]
+    assert "Go over it" in p and 'data-kind="quiz"' in out["pastHtml"]                       # (its tools stay; 5.0 wording)
     assert "It was in the week of " in out["week"] and "exam schedule on IEULearn" not in out["week"]
-    assert "this week" in out["thisWeek"] and "Get ready for it" in out["thisWeek"]          # (its week isn't over)
+    assert "this week" in out["thisWeek"] and "Go over it" not in out["thisWeek"]            # (its week isn't over)
     a = out["ahead"]
-    assert "Get ready for it" in a and "Set the exact day" in a and "Get everything" in a and "It was" not in a
+    assert "Go over it" not in a and "Set the exact day" in a and "Transcribe missing lectures" in a and "It was" not in a
 
 
 @node
@@ -163,41 +158,12 @@ def test_the_room_says_when_a_week_already_taught_has_no_lecture_here_and_leaves
 """)
     assert "No lecture of week 9 is in IEUStudia yet." in out["unseen"] and "Everything of these weeks" not in out["unseen"]
     assert 'data-act="sync"' in out["unseenHtml"]
-    assert "Everything of these weeks is on this PC." in out["all"]
-    assert "Still missing: 1 file to download" in out["withFiles"] and "No lecture of week 9 is in IEUStudia yet." in out["withFiles"]
-    assert "Everything of these weeks is on this PC." in out["holiday"] and "No lecture of" not in out["holiday"]
+    # (5.0: nothing missing, nothing said: the page has one line only for what is missing)
+    assert "Still missing" not in out["all"] and "No lecture of" not in out["all"]
+    assert "Still missing: 1 file" in out["withFiles"] and "No lecture of week 9 is in IEUStudia yet." in out["withFiles"]
+    assert "Still missing" not in out["holiday"] and "No lecture of" not in out["holiday"]
     assert "16" not in out["final"] and "Nothing yet for" in out["final"]
     assert "0 transcribed" not in out["ask"] and 'title="Transcribe a lecture of these weeks first' in out["ask"]
-
-
-@node
-def test_the_chat_s_exam_room_chip_is_named_as_the_page_and_left_out_without_exams(tmp_path):
-    out = room_run(tmp_path, """
-  S.chat = S.chat || {}; S.chat.data = { course_id: "c" }; S.chat.draft = null;
-  S.cd = { c: { id: "c", weeks: [], assessments: [{ key: "quiz:3", name: "Quiz 3", ahead: true }] } };
-  out.some = St.chatToolsHTML();
-  S.cd.c.assessments = [];
-  out.none = St.chatToolsHTML();
-""")
-    assert 'data-cmd="ready"' in out["some"] and "Exam room" in out["some"] and "Get ready" not in out["some"]
-    assert 'data-cmd="ready"' not in out["none"] and 'data-cmd="sync"' in out["none"]
-
-
-@node
-def test_a_quiz_mode_that_can_t_be_used_looks_so_and_says_why(tmp_path):
-    """'The next exam' and 'One lecture' were disabled but looked like the others (a tap did nothing)."""
-    out = qp._page(tmp_path, """
-  ANSWERS.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, weak: { missed: 0, attempts: 0 },
-    weeks: [{ no: 1, current: true, past: false, topic: "T1", files: [{ id: "f1", name: "W1.pdf", pages: 3, ready: true, downloaded: true }], days: [] }], assessments: [] });
-  ANSWERS.quiz_estimate = () => ({ ok: true, estimate: null });
-  await St.practice.quizDialog("c1"); await tick();
-  out.html = shown.html;
-""")
-    lecture = out["html"].split('data-val="lecture"')[1].split(">")[0]
-    assert "disabled" in lecture and 'title="No lecture of this course is transcribed yet."' in lecture
-    css = (qp.WEB / "styles.css").read_text(encoding="utf-8")
-    rule = css.split(".cp-mode:disabled {", 1)[1].split("}", 1)[0]
-    assert "opacity: .5" in rule and "cursor: default" in rule
 
 
 @node
@@ -225,29 +191,6 @@ def test_a_week_s_menu_offers_its_cards_only_when_it_has_some(tmp_path):
     assert out["unknown"] == [2, ["cards"]]
     assert out["none"] == [0]                                  # (nothing else to do there either: no '...')
     assert out["some"] == [1, ["cards"]]                       # (week 12's cards; week 11 has none)
-
-
-@node
-def test_a_review_sheet_needs_something_to_read_and_doesn_t_offer_an_exam_that_is_over(tmp_path):
-    """DEMO 210's Final room: 'Write review sheet' was enabled with 0 files and 0 lectures read, and 'Prepare for'
-    offered the past Midterm next to the Final."""
-    out = room_run(tmp_path, """
-  const MID = { ...FINAL, key: "midterm:0", kind: "midterm", name: "Midterm", week: 8, weeks: [1, 2, 3, 4, 5, 6, 7, 8], ahead: false, los: [] };
-  const weeks = (ready) => [9, 10].map((no) => ({ no, topic: "T" + no, current: no === 10, past: no < 10, start: "x", missing: [], todo_days: [],
-    files: 2, files_ready: ready, lectures: 1, lectures_done: 0, days: [] }));
-  spy("plan_options", { ok: true, model: "sonnet", ai: { available: true, can_plans: true }, assessments: [MID, { ...FINAL, ahead: true }], general: [], weeks: weeks(0) });
-  spy("plan_estimate", { ok: true, estimate: null });
-  await A["plan-new"]({ dataset: { id: "c", kind: "prep", focus: "Final Exam", key: FINAL.key, weeks: "9,10" } }); await tick();
-  out.bare = overlay();
-  spy("plan_options", { ok: true, model: "sonnet", ai: { available: true, can_plans: true }, assessments: [MID, { ...FINAL, ahead: true }], general: [], weeks: weeks(1) });
-  St.closeModal();
-  await A["plan-new"]({ dataset: { id: "c", kind: "prep", focus: "Final Exam", key: FINAL.key, weeks: "9,10" } }); await tick();
-  out.some = overlay();
-""")
-    go = lambda h: h.split('data-act="pd-go"')[1].split(">")[0]  # noqa: E731
-    assert "Nothing of these weeks is on this PC yet." in out["bare"] and "disabled" in go(out["bare"])
-    assert "<b>Midterm</b>" not in out["bare"] and "<b>Final Exam</b>" in out["bare"]
-    assert "Nothing of these weeks is on this PC yet." not in out["some"] and "disabled" not in go(out["some"])
 
 
 @node
@@ -314,40 +257,17 @@ def test_get_everything_asks_first_when_it_would_transcribe_many_lectures(tmp_pa
     assert out["yes"] == 1 and out["few"] == [2, 2]
 
 
-@node
-def test_the_quiz_dialog_says_what_to_do_when_there_is_nothing_to_pick(tmp_path):
-    """A course with no weeks showed 'Weeks 0 picked' over nothing; one with nothing on this PC said 'Pick at least
-    one file or lecture.' while every box was disabled and Download/Transcribe sat under a 16-week list."""
-    out = qp._page(tmp_path, """
-  globalThis.document.querySelector = (sel) => (sel === "#overlay #qz-cost" || sel === ".modal" ? { innerHTML: "", classList: { add() {} } } : null);
-  ANSWERS.quiz_estimate = () => ({ ok: true, estimate: null });
-  ANSWERS.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, weak: { missed: 0, attempts: 0 }, weeks: [], assessments: [] });
-  await St.practice.quizDialog("c1", { mode: "weeks" }); await tick();
-  out.empty = shown.html;
-  const wk = (no) => ({ no, current: no === 2, past: no < 2, topic: "T" + no, files: [{ id: "f" + no, name: "W" + no + ".pdf", pages: 3, ready: false, downloaded: false }],
-    days: [{ day_key: "c1|d" + no + "|lecture", label: "Mon", kind: "Lecture", mine: true, ready: false }], missing: ["f" + no], todo_days: ["c1|d" + no + "|lecture"] });
-  ANSWERS.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, weak: { missed: 0, attempts: 0 }, weeks: [wk(1), wk(2)], assessments: [] });
-  St.picks = { gapsHTML: () => '<div class="pd-gaps">GAPS</div>', groupHTML: () => "", fileSub: (f, s) => s, live() {}, tiedMissing: () => [] };
-  St.closeModal();
-  await St.practice.quizDialog("c1", { mode: "weeks", weeks: [1, 2] }); await tick();
-  out.bare = shown.html;
-""")
-    assert "picked" not in out["empty"] and "No weekly plan yet: sync first." in out["empty"]
-    bare = out["bare"]
-    assert "Nothing of these weeks is on this PC yet: download their files or transcribe their lectures first." in bare
-    assert "Pick at least one file or lecture." not in bare
-    assert bare.index("GAPS") < bare.index('class="pk-material"')              # (Download and Transcribe first)
-
 
 @node
 def test_the_exam_room_s_crumb_puts_the_page_s_name_before_the_course_code(tmp_path):
     """Turkish at 1024 px cut 'MATH 240 · Sınava hazırlık' to 'MATH 240 · Sınav…': the name comes first now and the
     code (also on the page) is what gets cut."""
     out = room_run(tmp_path, """
+  St.openReady("c", "quiz:3"); await tick();
   out.crumb = St.crumbs.exam({ name: "exam", courseId: "c", key: "quiz:3" });
 """)
     after = out["crumb"].split("</button>", 1)[1]
-    assert after.strip().startswith("Exam room") and '<span class="dim">· MATH 240</span>' in after
+    assert after.strip().startswith("Quiz 3") and '<span class="dim">· MATH 240</span>' in after      # (5.0: its own name)
 
 
 @node

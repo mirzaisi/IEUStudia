@@ -114,6 +114,46 @@
   /** Plain text with its formulas drawn: the rest is escaped (a question, a checklist line…). */
   const text = (s) => split(s).map((p) => typeof p === "string" ? esc(p) : html(p)).join("");
 
+  // ---- a formula as plain text, for a one-line preview that is cut short with "…" (a drawn formula there left a
+  // stray piece of itself past the cut: "carrying .₄"): $i_4 = 5\,\Omega$ → "i₄ = 5 Ω"
+  const SYM = { alpha: "α", beta: "β", gamma: "γ", Gamma: "Γ", delta: "δ", Delta: "Δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η",
+    theta: "θ", Theta: "Θ", kappa: "κ", lambda: "λ", Lambda: "Λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", Pi: "Π", rho: "ρ", sigma: "σ",
+    Sigma: "Σ", tau: "τ", phi: "φ", varphi: "φ", Phi: "Φ", chi: "χ", psi: "ψ", Psi: "Ψ", omega: "ω", Omega: "Ω", infty: "∞",
+    cdot: "·", times: "×", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈",
+    equiv: "≡", sim: "∼", propto: "∝", to: "→", rightarrow: "→", Rightarrow: "⇒", leftarrow: "←", Leftrightarrow: "⇔",
+    leftrightarrow: "↔", sum: "∑", prod: "∏", int: "∫", oint: "∮", partial: "∂", nabla: "∇", angle: "∠", circ: "°", degree: "°",
+    ldots: "…", cdots: "⋯", dots: "…", in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", cup: "∪", cap: "∩", emptyset: "∅",
+    forall: "∀", exists: "∃", parallel: "∥", perp: "⊥", mid: "|", lvert: "|", rvert: "|", langle: "⟨", rangle: "⟩",
+    ell: "ℓ", hbar: "ℏ", Re: "Re", Im: "Im", sin: "sin", cos: "cos", tan: "tan", log: "log", ln: "ln", exp: "exp", lim: "lim",
+    max: "max", min: "min", det: "det", quad: " ", qquad: " ", " ": " " };
+  const SUB = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉", "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+    a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ", r: "ᵣ", s: "ₛ", t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ" };
+  const SUP = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    n: "ⁿ", i: "ⁱ", T: "ᵀ", t: "ᵗ", x: "ˣ", k: "ᵏ", s: "ˢ", "*": "*", "′": "′", "'": "′" };
+  function script(mark, body) {
+    const map = mark === "_" ? SUB : SUP, chars = [...body.replace(/\s+/g, "")];
+    if (chars.length && chars.every((c) => map[c])) return chars.map((c) => map[c]).join("");
+    return `${mark}${chars.length > 1 ? `(${body.trim()})` : body}`;
+  }
+  function plainTex(src) {
+    // (an environment's marks go, and its column marks: a matrix reads "1 2; 3 4"; an invisible "\left." its dot)
+    let s = String(src || "").replace(/\\begin\s*\{[A-Za-z*]+\}(?:\s*\{[^{}]*\})?|\\end\s*\{[A-Za-z*]+\}/g, " ")
+      .replace(/(^|[^\\])&/g, "$1 ").replace(/\\(?:left|right|[bB]igg?[lr]?)\s*\./g, "");
+    const root = (n) => ([...n.trim()].every((c) => SUP[c]) ? [...n.trim()].map((c) => SUP[c]).join("") : n.trim());
+    for (let k = 0; k < 4; k++) {          // (from the inside out: a fraction in a root)
+      s = s.replace(/\\(?:mathrm|mathbf|mathit|mathsf|mathcal|mathbb|text|textrm|textbf|textit|operatorname|boldsymbol|bm|vec|hat|bar|overline|underline|tilde|dot)\s*\{([^{}]*)\}/g, "$1")
+        .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (m, a, b) => `${/^\w+$/.test(a) ? a : `(${a})`}/${/^\w+$/.test(b) ? b : `(${b})`}`)
+        .replace(/\\sqrt\s*(?:\[([^\][]*)\])?\s*\{([^{}]*)\}/g, (m, n, a) => `${n ? root(n) : ""}√${/^\w+$/.test(a) ? a : `(${a})`}`);
+    }
+    s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg)\b\s*\\?/g, "").replace(/\\[,;:!]/g, " ").replace(/\\\\/g, "; ")
+      .replace(/\\([A-Za-z]+)/g, (m, n) => (SYM[n] != null ? SYM[n] : ""))
+      .replace(/\\([{}%$&#_])/g, "$1")
+      .replace(/([_^])\s*(?:\{([^{}]*)\}|(\S))/g, (m, mark, g, c) => script(mark, g != null ? g : c));
+    return s.replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+  }
+  /** A line of Markdown with formulas as plain text, without its marks: a one-line preview (cut short with "…"). */
+  const plain = (s) => split(String(s || "")).map((p) => (typeof p === "string" ? p.replace(/\*\*|__|`|(^|\s)[*_](?=\S)|(?<=\S)[*_](?=\s|$)/g, "$1") : plainTex(p.tex))).join("").replace(/\s+/g, " ").trim();
+
   /** While an answer streams in: its last line without a formula that hasn't been closed yet (shown once it is). */
   function settled(s) {
     s = String(s || "");
@@ -360,7 +400,7 @@
     root.document.addEventListener("copy", onCopy);
   }
 
-  const api = { renderMath, tex, html, text, split, settled, copyText, selectionText, onCopy };
+  const api = { renderMath, tex, html, text, plain, plainTex, split, settled, copyText, selectionText, onCopy };
   root.StudiaMath = api;
   if (root.Studia) root.Studia.renderMath = renderMath;
   if (typeof module === "object" && module.exports) module.exports = api;

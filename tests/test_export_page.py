@@ -123,13 +123,13 @@ def test_the_export_dialog(tmp_path):
     for no in (1, 2, 3):
         assert re.search(rf'data-act="cx-week" data-no="{no}" checked', pick)
     assert re.search(r'data-act="cx-week" data-no="4" >', pick)
-    assert "W1" in pick and "Topic 2" in pick and "21 Sep – 27 Sep" in pick
+    assert "Week 1" in pick and "Topic 2" in pick and "21 Sep – 27 Sep" in pick
     assert "everything up to now" in pick and '<option value="c" selected' in pick and "this week" in pick
     # what goes in: all four, on; a course file to download first (the default) or leave out; the untranscribed lecture
     for k in ("transcripts", "screens", "files", "notices"):
         assert f'data-act="cx-inc" data-k="{k}" checked' in pick
     assert "1 course file of these weeks is not on this PC." in pick and 'value="yes" checked' in pick
-    assert "1 lecture of these weeks isn't transcribed yet: the zip lists it in its week." in pick
+    assert "1 lecture isn't transcribed yet. The zip only lists it." in pick
     assert re.search(r"About [\d.]+ MB · less than a minute · 1 file to download first", pick)
     assert 'data-act="cx-go" >' in pick and "Pick at least one week." not in pick
     # the screens left out make it smaller; Select all, Clear, a week unticked
@@ -156,8 +156,8 @@ def test_the_export_dialog(tmp_path):
     assert "C:/x/Exports/MATH 240.zip" in done
     for act in ("cx-show", "cx-copy-path", "cx-copy-msg"):
         assert f'data-act="{act}"' in done
-    assert "Drag the zip into the chat" in done and "Open ChatGPT and start a new chat." in done
-    assert "this one got a new name" in done and "1 lecture isn't transcribed yet" in done
+    assert "Drag the zip into the chat" in done and "Open ChatGPT or Claude and start a new chat." in done
+    assert "the zip got a new one" in done and "1 lecture isn't transcribed yet" in done
     assert "2 course files aren't in the zip" in done
     assert "1 course file was left out: it lists students' numbers (grades or groups), so your classmates' details " \
            "stay private. README.md names it." in done
@@ -167,7 +167,7 @@ def test_the_export_dialog(tmp_path):
     assert "The zip couldn't be made." in out["error"] and "Your disk is full." in out["error"]
     assert 'data-act="cx-again"' in out["error"] and 'data-act="cx-go"' in out["again"]
     # with the dialog closed, the end is a toast (with Show in folder)
-    assert ["The zip for ChatGPT is ready: z.zip (1.0 MB)", "success", "cx-show"] in out["toasts"]
+    assert ["The zip is ready: z.zip (1.0 MB)", "success", "cx-show"] in out["toasts"]
     assert ["Boom.", "error", ""] in out["toasts"] and ["Copied", "success", ""] in out["toasts"]
     # all courses: the weeks say which courses have something then
     assert '<option value="" selected' in out["allCourses"] and "MATH 240, EEE 215" in out["allCourses"]
@@ -183,9 +183,10 @@ def test_the_export_dialog(tmp_path):
 
 
 def test_the_buttons_are_on_the_course_page_and_home():
-    course = (WEB / "course.js").read_text(encoding="utf-8")
-    # Home's button (every course); the course page's is a row of its Export menu (exportmenu.js)
-    assert course.count('data-act="cx-open"') == 1 and 'data-act="cx-open" data-id=""' in course
+    # every course's: 5.0 moved it from Home's buttons to the top bar's menu (app.js) and Ctrl+K (places.js); the
+    # course page's is a row of its Export menu (exportmenu.js)
+    every = 'A["cx-open"]({ dataset: { id: "" } })'
+    assert every in (WEB / "app.js").read_text(encoding="utf-8") and every in (WEB / "places.js").read_text(encoding="utf-8")
     assert "St.cexp.open(id)" in (WEB / "exportmenu.js").read_text(encoding="utf-8")
     page = (WEB / "index.html").read_text(encoding="utf-8")
     assert page.index('src="app.js"') < page.index('src="course.js"') < page.index('src="export.js"')

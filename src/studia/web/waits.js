@@ -91,9 +91,9 @@
     return `<ul class="aw-lines">${lines.map((x, i) => `<li class="${i === lines.length - 1 ? "now" : ""}">${esc(t("Thinking: {line}", { line: x }))}</li>`).join("")}</ul>`;
   }
   function hintHTML(w) {
-    const text = { chat: t("You can use the rest of IEUStudia meanwhile: the answer keeps coming in here. Keep IEUStudia open until it's done."),
-      notes: t("You can use the rest of IEUStudia meanwhile: the notes are saved next to the lecture and shown here. Keep IEUStudia open until they're done."),
-      digest: t("You can use the rest of IEUStudia meanwhile: the summary appears here when it's done.") }[w.where];
+    const text = { chat: t("Use the rest of the app meanwhile; keep IEUStudia open."),
+      notes: t("Use the rest of the app meanwhile; keep IEUStudia open."),
+      digest: t("Use the rest of the app meanwhile.") }[w.where];
     if (!text) return "";
     const late = now() - (w.since || now()) >= HINT_AFTER_S;
     return `<div class="aw-hint" data-after="${(w.since || now()) + HINT_AFTER_S}"${late ? "" : " hidden"}>${I("info", "xs")}<span>${esc(text)}</span></div>`;
@@ -165,16 +165,16 @@
     const v = S.view || {};
     if (x.where === "notes") return v.name === "day" && S.day && S.day.day_key === x.day;
     if (x.where === "digest") return v.name === "digest";
-    if (x.chat) return v.name === "chat" && S.chat && S.chat.data && S.chat.data.id === x.chat;
+    if (x.chat) return St.chatOn() && S.chat && S.chat.data && S.chat.data.id === x.chat;
     if (PRACTICE.includes(x.where)) return v.name === "course" && v.courseId === x.course && v.tab === "practice";
-    if (x.plan) return v.name === "plans" || (v.name === "plan" && v.planId === x.plan);
+    if (x.plan) return v.name === "plan" && v.planId === x.plan;
     return false;
   }
   function chipLabel(x) {
     const ai = x.ai || St.aiName();
     return { chat: t("{ai} is answering", { ai }), notes: t("{ai} is writing your notes", { ai }), digest: t("{ai} is writing your digest", { ai }),
-      pack: t("Writing your study pack"), sheet: t("Writing your cheatsheet"), prep: t("Writing your review sheet"),
-      videos: t("Building your video plan"), quiz: t("Writing your quiz"), cards: t("Making your cards") }[x.where] || t("{ai} is working", { ai });
+      pack: t("Writing your study guide"), sheet: t("Writing your cheatsheet"), prep: t("Writing your study guide"),
+      videos: t("Finding your videos"), quiz: t("Writing your quiz"), cards: t("Making your cards") }[x.where] || t("{ai} is working", { ai });
   }
   St.waitChip = () => {
     const away = [...running.entries()].filter(([, x]) => !shownHere(x));

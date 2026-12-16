@@ -5,13 +5,13 @@
  * gets "Mistakes to go over" (missed questions, until a retry gets them right or their flashcard is spaced out) and
  * "Where you lose points" (each learning outcome and topic as counts, never one percentage). A missed multiple-choice
  * question comes back in the flashcards with its options reordered, and the app marks it; any card can be edited,
- * set aside or deleted. The quiz dialog's "My weak spots" writes a quiz around what was missed. Python's side:
+ * set aside or deleted. The Make window's "My weak spots" writes a quiz around what was missed. Python's side:
  * practice.py, cards.py. An answer's row is built from parts (St.mistakes.rowParts), so a later check (numbers the app
  * checks, written answers the AI marks) can add its own. Plugs into practice.js through window.Studia. */
 (function () {
   "use strict";
   const St = window.Studia;
-  const { S, call, esc, I, SPIN, toast, modal, closeModal, A } = St;
+  const { S, call, esc, I, SPIN, toast, modal, modalOpen, closeModal, A } = St;
   const $ = (s, el = document) => el.querySelector(s);
   const LETTERS = "ABCDEF";
   const md = (s) => St.mdToHtml(String(s || ""));
@@ -20,6 +20,9 @@
   const score = (x) => t.num(x, x % 1 ? 1 : 0);
   const math = () => { const m = $("#overlay .modal"); if (m && St.renderMath) St.renderMath(m); };
   const firstLine = (s) => String(s || "").split("\n")[0];
+  // a question's first line as plain text, its formulas too (math.js plain): cut short with "…" cleanly (a drawn
+  // formula left a piece of itself past the cut)
+  const preview = (s) => (window.StudiaMath && StudiaMath.plain ? StudiaMath.plain(firstLine(s)) : firstLine(s).replace(/\$/g, ""));
   const PR = () => S.practice || {};
   const canAI = () => { const ai = S.system.ai || {}; return !!ai.available && ai.can_plans !== false; };
   const MQ = { open: new Set(), all: new Set(), mom: null };       // rows opened, lists shown whole, the replay open
@@ -70,7 +73,7 @@
   function row(ctx, q, a) {
     a = a || {};
     const k = `${ctx.plan}|${q.n}`, on = MQ.open.has(k), g = a.got || 0, off = !!(ctx.removed && ctx.removed.has(q.n));
-    return `<li class="mq ${off ? "off" : tone(g)} ${on ? "open" : ""}"><button type="button" class="mq-h" data-act="mq-row" data-key="${esc(k)}" aria-expanded="${on}">${I(off ? "minus" : g >= 1 ? "check" : g > 0 ? "minus" : "x", "sm")}<span class="qz-res-t md">${mdLine(firstLine(q.q))}</span>${ctx.meta ? `<span class="dim sm mq-meta" ${ctx.metaTitle ? `title="${esc(ctx.metaTitle)}"` : ""}>${esc(ctx.meta)}</span>` : ""}${I(on ? "chevron-up" : "chevron-down", "xs")}</button>
+    return `<li class="mq ${off ? "off" : tone(g)} ${on ? "open" : ""}"><button type="button" class="mq-h" data-act="mq-row" data-key="${esc(k)}" aria-expanded="${on}">${I(off ? "minus" : g >= 1 ? "check" : g > 0 ? "minus" : "x", "sm")}<span class="qz-res-t" title="${esc(preview(q.q))}">${esc(preview(q.q))}</span>${ctx.meta ? `<span class="dim sm mq-meta" ${ctx.metaTitle ? `title="${esc(ctx.metaTitle)}"` : ""}>${esc(ctx.meta)}</span>` : ""}${I(on ? "chevron-up" : "chevron-down", "xs")}</button>
       ${on ? `<div class="mq-more">${M.rowParts.map((f) => f(ctx, q, a)).join("")}</div>` : ""}</li>`;
   }
   function endRow(R, q) {
@@ -104,10 +107,11 @@
   async function replay(d) {
     const R = PR().run, back = R && R.saved && $("#overlay .qz-end") ? () => St.practice.showRun(R) : null;
     const mom = MQ.mom = { d, r: null, back };
-    modal(`<div class="mq-mom"><div class="fc-top"><b>${I("video", "sm")} ${t("Where it was taught")}</b></div><p class="dim sm">${SPIN()} ${esc(t("Finding the moment…"))}</p></div>`);
+    modal(`<div class="mq-mom"><div class="fc-top"><b>${I("video", "sm")} ${t("Where it was taught")}</b></div><p class="dim sm">${SPIN()} ${esc(t("Finding the moment…"))}</p></div>`, { key: "moment", fresh: true });
     $(".modal").classList.add("mq-mom-modal");
+    const still = modalOpen();
     const r = await call("practice_moment", d.cid, d.day, +d.part || 1, +d.t || 0);
-    if (MQ.mom !== mom) return;
+    if (MQ.mom !== mom || !still()) return;                    // (closed meanwhile)
     if (!r.ok) { toast(r.error, "error"); leave(); return; }
     mom.r = r;
     drawMoment();
@@ -125,7 +129,7 @@
       <div class="actions"><button class="btn ghost sm" data-act="mq-not-here" title="${esc(t("The app picked the wrong moment for this question: it won't offer this replay again."))}">${t("Not the right place")}</button><span class="spacer"></span>
         <button class="btn" data-act="mq-mom-back">${back ? t("Back to your results") : t("Close")}</button>
         ${play ? `<button class="btn primary" data-act="mq-play" autofocus>${I("play", "sm")} ${esc(t("Play this part ({range})", { range: r.clip.range }))}</button>`
-          : `<button class="btn primary" data-act="pr-moment" data-day="${esc(r.day_key)}" data-part="${r.part}" data-t="${r.t}" autofocus>${t("Read it in the transcript")}</button>`}</div></div>`);
+          : `<button class="btn primary" data-act="pr-moment" data-day="${esc(r.day_key)}" data-part="${r.part}" data-t="${r.t}" autofocus>${t("Read it in the transcript")}</button>`}</div></div>`, { key: "moment" });
     $(".modal").classList.add("mq-mom-modal");
   }
   function leave() { const m = MQ.mom; MQ.mom = null; if (m && m.back) m.back(); else closeModal(); }
@@ -136,10 +140,10 @@
     if (!list.length) return "";
     const all = MQ.all.has(c.id), shown = all ? list : list.slice(0, 5);
     const rows = shown.map((m) => row({ cid: c.id, plan: m.plan_id, meta: dmw(m.at), metaTitle: m.title }, m.q, m.answer)).join("");
-    return `<div class="card pr-card mq-card"><div class="pr-h">${I("retry")}<b>${t("Mistakes to go over")}</b><span class="dim">${list.length}</span><span class="spacer"></span>
+    // (5.0: how the list works is its tooltip, not a paragraph)
+    return `<div class="card pr-card mq-card"><div class="pr-h"><span class="pr-ki">${I("retry", "sm")}</span><b>${t("Mistakes to go over")}</b><span class="dim">${list.length}</span><span class="spacer"></span>
         <button class="btn sm" data-act="mq-weak" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("A new quiz written around the questions you missed, asking them in new ways") : St.aiHint())}">${I("target", "sm")} ${t("Quiz my weak spots")}</button></div>
-      <p class="pr-sub">${esc(t("Questions you missed. Open one to see your answer beside the right one, and where it was taught. It leaves this list when you get it right in a retry, or when its flashcard has come back a few times."))}</p>
-      <ol class="mq-list">${rows}</ol>
+      <ol class="mq-list" title="${esc(t("Questions you missed. Open one to see your answer beside the right one, and where it was taught. It leaves this list when you get it right in a retry, or when its flashcard has come back a few times."))}">${rows}</ol>
       ${list.length > 5 ? `<button class="link sm" data-act="mq-all" data-cid="${esc(c.id)}">${all ? esc(t("Show fewer")) : esc(t("Show all {n}", { n: list.length }))}</button>` : ""}</div>`;
   }
   const STATUS = () => ({ shaky: [t("Losing points"), "no"], some: [t("Getting there"), "half"], few: [t("Too few to tell"), "none"],
@@ -150,7 +154,7 @@
     const open = (p.mistakes || []).filter((m) => (r.missed || []).some((x) => x.plan_id === m.plan_id && x.n === m.n));
     const list = on ? `<ol class="mq-list">${open.map((m) => row({ cid: c.id, plan: m.plan_id, meta: dmw(m.at) }, m.q, m.answer)).join("")}</ol>` : "";
     return `<div class="mq-skill ${on ? "open" : ""}"><button type="button" class="mq-skill-h" data-act="mq-row" data-key="${esc(k)}" ${open.length ? `aria-expanded="${on}"` : "disabled"}>
-        ${label ? `<span class="lo-no">${esc(label)}</span>` : ""}<span class="grow">${esc(text || "")}</span><span class="dim sm mq-count">${esc(counts)}</span><span class="pill mq-st ${cls}">${esc(say)}</span>${open.length ? I(on ? "chevron-up" : "chevron-down", "xs") : ""}</button>${list}</div>`;
+        <span class="grow"${label ? ` title="${esc(label)}"` : ""}>${esc(text || "")}</span><span class="dim sm mq-count">${esc(counts)}</span><span class="pill mq-st ${cls}">${esc(say)}</span>${open.length ? I(on ? "chevron-up" : "chevron-down", "xs") : ""}</button>${list}</div>`;
   }
   function weakCard(c, p) {
     const w = p.weak;
@@ -158,12 +162,11 @@
     const tried = (w.los || []).filter((r) => r.status !== "untested"), untested = (w.los || []).filter((r) => r.status === "untested");
     const topics = (w.topics || []).filter((r) => r.status !== "solid" && r.right < r.tried).slice(0, 6);   // (where points went)
     if (!tried.length && !topics.length) return "";
-    const quiz = (r) => `<button class="btn ghost sm" data-act="mq-quiz-lo" data-cid="${esc(c.id)}" data-no="${r.no}" data-text="${esc(r.text || "")}" ${St.aiBtn(canAI(), true)}>${t("Quiz this LO")}</button>`;
-    return `<div class="card pr-card mq-card"><div class="pr-h">${I("target")}<b>${t("Where you lose points")}</b></div>
-      <p class="pr-sub">${esc(t("Counted from your quiz answers and the flashcards of questions you missed; recent ones count more, and answers you marked yourself count half."))}</p>
+    const quiz = (r) => `<button class="btn ghost sm" data-act="mq-quiz-lo" data-cid="${esc(c.id)}" data-no="${r.no}" data-text="${esc(r.text || "")}" ${St.aiBtn(canAI(), true)} title="${esc(t("Quiz this LO"))}">${t("Quiz me on it")}</button>`;
+    return `<div class="card pr-card mq-card"><div class="pr-h" title="${esc(t("Counted from your quiz answers and the flashcards of questions you missed; recent ones count more, and answers you marked yourself count half."))}"><span class="pr-ki">${I("target", "sm")}</span><b>${t("Where you lose points")}</b></div>
       ${tried.length ? `<div class="mq-skills">${tried.map((r) => skillRow(c, p, `lo:${r.no}`, `LO${r.no}`, r.text, r)).join("")}</div>` : ""}
       ${topics.length ? `<div class="mq-sub">${t("By topic")}</div><div class="mq-skills">${topics.map((r) => skillRow(c, p, `tp:${r.name}`, "", r.name, r)).join("")}</div>` : ""}
-      ${untested.length ? `<div class="mq-sub">${t("Not tested yet")}</div><div class="mq-skills">${untested.map((r) => `<div class="mq-skill"><div class="mq-skill-h"><span class="lo-no">LO${r.no}</span><span class="grow">${esc(r.text || "")}</span>${quiz(r)}</div></div>`).join("")}</div>` : ""}</div>`;
+      ${untested.length ? `<div class="mq-sub">${t("Not tested yet")}</div><div class="mq-skills">${untested.map((r) => `<div class="mq-skill"><div class="mq-skill-h"><span class="grow" title="LO${r.no}">${esc(r.text || "")}</span>${quiz(r)}</div></div>`).join("")}</div>` : ""}</div>`;
   }
   function tabHTML(c, p) { return mistakesCard(c, p) + weakCard(c, p); }
   // the Flashcards card: cards set aside, with the way back
@@ -172,9 +175,13 @@
   // ------------------------------------------------------------------ a missed multiple-choice question as a card
   const isMC = (c) => !!c && c.origin === "quiz" && !c.edited && (c.quiz || {}).type === "mc" && ((c.quiz || {}).options || []).length >= 2;
   const cardBtn = (c) => (c ? `<button class="btn ghost icon sm fc-more" data-act="fc-card-menu" title="${esc(t("Edit, set aside or delete this card"))}" aria-label="${esc(t("Edit, set aside or delete this card"))}">${I("more", "sm")}</button>` : "");
-  function studyHTML(X, c, code) {
-    const qz = c.quiz, pick = X.picked, shown = pick != null, right = shown && pick === qz.answer, left = X.queue.length - X.pos;
-    const done = St.practice && St.practice.doneCards ? St.practice.doneCards(X) : X.done;     // (cards, not answers)
+  function studyHTML(X, c, code, key) {
+    const qz = c.quiz, pick = X.picked, shown = pick != null, right = shown && pick === qz.answer;
+    // (cards finished of the sitting's, its bar the same: practice.js studyProgress; the course's colour and the keys'
+    // hints as every card's: practice.js tone, kbd)
+    const SP = St.practice || {}, tn = SP.tone ? SP.tone(X.cid) : { cls: "", style: "" }, kbd = SP.kbd || (() => "");
+    const pr = SP.studyProgress ? SP.studyProgress(X, key)
+      : { text: t("{n}/{total} done", { n: X.done, total: X.queue.length }), bar: `<div class="fc-bar"><i style="width:${Math.round((100 * X.pos) / X.queue.length)}%"></i></div>` };
     const opts = qz.options.map((o, i) => {
       const st = !shown ? "" : i === qz.answer ? "right" : pick === i ? "wrong" : "dim";
       const mark = shown && i === qz.answer ? I("check", "sm") : shown && pick === i ? I("x", "sm") : "";
@@ -185,15 +192,14 @@
     const src = shown && c.source && c.source.kind ? (c.source.kind === "file"
       ? `<button class="qz-src" data-act="pr-page" data-cid="${esc(X.cid)}" data-id="${esc(c.source.id)}" data-page="${c.source.page}">${I("file-text", "xs")}<span>${esc(t("From {file}, page {page}", { file: c.source.name, page: c.source.page }))}</span></button>`
       : `<button class="qz-src" data-act="pr-moment" data-day="${esc(c.source.day_key)}" data-part="${c.source.part || 1}" data-t="${c.source.t || 0}">${I("video", "xs")}<span>${esc(t("From the lecture of {day}, part {part}, {time}", { day: dmw(c.source.date), part: c.source.part || 1, time: c.source.ts || "" }))}</span></button>`) : "";
-    return `<div class="fc fc-study fc-mc"><div class="fc-top"><b>${I("layers", "sm")} ${esc(code)} · ${X.cram ? t("cram") : t("flashcards")}</b><span class="dim sm">${esc(t("{n} left", { n: left }))}${done ? ` · ${esc(t("{n} done", { n: done }))}` : ""}</span>${cardBtn(c)}</div>
-      <div class="fc-bar"><i style="width:${Math.round((100 * X.pos) / X.queue.length)}%"></i></div>
-      <div class="qz-kind">${esc(t("A question you missed"))}${qz.title ? ` · ${esc(qz.title)}` : ""}${c.cram && !X.cram ? ` · ${esc(t("Not due yet"))}` : ""}</div>
+    return `<div class="fc fc-study fc-mc${tn.cls}"${tn.style}><div class="fc-top"><b>${I("layers", "sm")} ${esc(code)} · ${X.cram ? t("cram") : t("flashcards")}</b><span class="dim sm">${esc(pr.text)}</span>${cardBtn(c)}</div>
+      ${pr.bar}
+      <div class="st-q"><div class="qz-kind">${esc(t("A question you missed"))}${qz.title ? ` · ${esc(qz.title)}` : ""}${c.cram && !X.cram ? ` · ${esc(t("Not due yet"))}` : ""}</div>
       <div class="fc-q md">${md(c.q)}</div><div class="qz-opts">${opts}</div>${why}
-      <div class="fc-meta">${src}</div>
-      <div class="actions">${shown ? `<span class="dim sm qz-self-q">${esc(X.cram || c.cram ? (right ? t("Going over it now doesn't change when it comes back.") : t("It comes back once more before you finish."))   // (a cram: no schedule to mark)
-        : right ? t("The app marks it Good.") : t("The app marks it Again: it comes back soon."))}</span><button class="btn primary" data-act="fc-mc-next" autofocus>${t("Next card")}</button>`
-        : `<button class="btn ghost" data-act="fc-close">${t.c("flashcards", "Stop")}</button>`}</div>
-      <div class="fc-keys dim sm">${shown ? t("Key: Enter goes on") : t("Keys: 1 to 4 pick an answer")}</div></div>`;
+      <div class="fc-meta">${src}</div></div>
+      <div class="actions" title="${esc(shown ? t("Key: Enter goes on") : t("Keys: 1 to 4 pick an answer"))}">${shown ? `<span class="dim sm qz-self-q">${esc(X.cram || c.cram ? (right ? t("Going over it now doesn't change when it comes back.") : t("It comes back once more before you finish."))   // (a cram: no schedule to mark)
+        : right ? t("The app marks it Good.") : t("The app marks it Again: it comes back soon."))}</span><button class="btn primary" data-act="fc-mc-next" autofocus>${t("Next card")}${kbd("Enter")}</button>`
+        : `<button class="btn ghost" data-act="fc-close">${t.c("flashcards", "Stop")}</button>`}</div></div>`;
   }
   function mcNext() {
     const X = PR().study; if (!X || X.picked == null) return;
@@ -223,27 +229,12 @@
     const r = await call("cards_edit", X.cid, c.id, { off });
     if (!r.ok) { toast(r.error, "error"); return; }
     X.queue = X.queue.filter((x, i) => i < X.pos || x.id !== c.id);
+    if (X.total && !(X.seen && X.seen.has(c.id))) X.total--;        // (out of this sitting: no longer one of its cards to do)
     X.picked = null; X.shown = false;
     St.practice.drawStudy();
     toast(off === "aside" ? t("Set aside. You can bring it back from the Flashcards card.") : t("Card deleted."), "success",
       off === "aside" ? { label: t("Undo"), act: "fc-unaside", data: { cid: X.cid, id: c.id } } : undefined);
     St.practice.refresh(X.cid);
-  }
-
-  // ------------------------------------------------------------------ the quiz dialog's "My weak spots"
-  const weakFirst = (o) => { const w = (o || {}).weak || {}; return w.missed > 0 && w.attempts >= 2; };
-  function weakModeBtn(Q, mode) {
-    const w = (Q.opts || {}).weak || {};
-    // (the whole course's: an Exam room counts only its own quizzes' misses, so it says fewer)
-    return w.missed ? mode("weak", esc(t("My weak spots")), esc(t.n(w.missed, "{n} question you missed in this course, asked in new ways", "{n} questions you missed in this course, asked in new ways"))) : "";
-  }
-  function weakWhere(o) {
-    const w = (o || {}).weak || {};
-    const bits = [t.n(w.missed || 0, "{n} question you missed", "{n} questions you missed"),
-      (w.los || []).length ? t("learning outcomes where you lose points: {los}", { los: w.los.map((n) => `LO${n}`).join(", ") }) : "",
-      (w.topics || []).length ? t("topics: {list}", { list: w.topics.slice(0, 4).join("; ") }) : ""].filter(Boolean);
-    return `<div class="field"><div class="mq-weakbox">${I("target", "sm")}<div><b>${t("Written around what you missed")}</b><div class="sm">${esc(bits.join(" · "))}</div>
-      <div class="dim sm">${esc(t("It reads only the pages and lecture minutes those questions come from, so it is smaller than a quiz on whole weeks. Questions you got right twice are not asked again."))}</div></div></div></div>`;
   }
 
   // ------------------------------------------------------------------ actions
@@ -331,6 +322,6 @@
   });
 
   const M = St.mistakes = { rowParts: [yoursPart, whyPart, sourcePart, actsPart], row, endRow, saved, cardedLine, tabHTML, asideLine,
-    isMC, cardBtn, studyHTML, studyKey, weakFirst, weakModeBtn, weakWhere, replay, state: MQ,
+    isMC, cardBtn, studyHTML, studyKey, replay, state: MQ,
     skillRow };          // (the Exam room's "How well you know it": examroom.js)
 })();

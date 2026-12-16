@@ -1,0 +1,67 @@
+name: Usage
+
+# The public usage page (the owner's decision, 15 Dec 2026). Every day at 00:17 in Türkiye (21:17 UTC), and by hand:
+#   1. the "counts" prerelease holds every file the app counts with (src/studia/usage.py): made, or the missing files
+#      uploaded, when needed (a prerelease is never "latest", so the update check never takes it for a version)
+#   2. every release's download counters are read from GitHub's API
+#   3. scripts/usage_snapshot.py adds the day to data/usage.csv and writes USAGE.md and usage.svg on the "usage"
+#      branch (an orphan branch with only these files, made by the first run)
+# The tag ("counts") and the branch ("usage") never share a name, and the branch is always named in full
+# (refs/heads/usage): with a tag of the same name, "usage" alone would mean the tag.
+on:
+  schedule:
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usage
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: The counts release and its files
+        run: |
+          if ! gh release view counts >/dev/null 2>&1; then
+            gh release create counts --prerelease --latest=false --title "Usage counts" \
+              --notes "Not a version of IEUStudia. Installed copies download these tiny files to be counted anonymously; see USAGE.md on the usage branch and the README's Privacy section."
+          fi
+          have="$(gh release view counts --json assets --jq '.assets[].name')"
+          mkdir -p build/counts
+          for f in $(python3 scripts/usage_snapshot.py --files); do
+            if ! grep -qxF "$f" <<< "$have"; then
+              echo "IEUStudia usage count: its download count is the count. Nothing else is sent." > "build/counts/$f"
+              gh release upload counts "build/counts/$f"
+            fi
+          done
+      - name: Every release's download counters
+        run: gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" > build/releases.json
+      - name: The usage branch
+        run: |
+          if git ls-remote --exit-code origin refs/heads/usage >/dev/null; then
+            git fetch --no-tags --depth=1 origin +refs/heads/usage:refs/remotes/origin/usage
+            git worktree add -B usage out refs/remotes/origin/usage
+          else
+            git worktree add --detach out
+            git -C out checkout --orphan usage
+            git -C out rm -rfq .
+          fi
+      - name: Today's snapshot and the page
+        run: python3 scripts/usage_snapshot.py --releases build/releases.json --out out
+      - name: Keep it
+        working-directory: out
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
+          git commit -q -m "Usage snapshot $(date -u +%F)"
+          git push origin HEAD:refs/heads/usage

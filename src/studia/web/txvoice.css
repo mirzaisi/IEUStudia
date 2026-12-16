@@ -1,0 +1,64 @@
+/* IEUStudia 5.0: transcribing from the course page (course.js: Transcribe week, Transcribe missing lectures) and talking
+   instead of typing in the chat (mic.js). Tokens: styles.css. */
+
+/* ---- a week's Transcribe week, or what it is doing now (in its head, beside ⋯) */
+.wk-tx { flex: none; }
+.wk-tx:empty { display: none; }
+.btn.wk-tx { background: var(--tone-soft, var(--soft)); color: var(--tone-text, var(--text)); border-color: transparent; font-weight: 600; }
+.btn.wk-tx:hover { background: var(--tone-mid, var(--soft-2)); }
+.btn.wk-tx .count, .crs-tx .count { min-width: 20px; height: 19px; padding: 0 6px; margin-left: 2px; font-size: 11.5px;
+  background: var(--card); color: var(--tone-text, var(--text)); }
+.wk-tx.busy { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 9px;
+  background: var(--soft); color: var(--text-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.wk-tx-p { font-variant-numeric: tabular-nums; color: var(--text); margin-left: -3px; }
+.wk-tx-p:empty { display: none; }
+.wk-tx.busy .count { min-width: 20px; height: 19px; padding: 0 6px; font-size: 11.5px; background: var(--card); color: var(--text); }
+/* said to a screen reader only (the week's "+1": how many more of it wait) */
+.tx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the course's Transcribe missing lectures, at the end of its counts under the cover */
+.crs-stats .crs-tx { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.crs-stats .crs-tx:empty { display: none; }
+.crs-tx .btn { font-weight: 600; }
+.crs-tx.busy { color: var(--text); font-weight: 600; font-size: 13.5px; }
+.crs-tx.busy .btn { font-weight: 500; }
+
+/* ---- the chat box's mic: press, talk, press again; the words land in the box to check before Send */
+/* the box keeps room to type (160 px): in a narrow window its buttons go on a row of their own under it, on the right;
+   while listening the model and reasoning chips step aside for the mic's clock and Stop */
+.composer .composer-inner { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; }
+.composer .composer-inner textarea { flex: 1 1 160px; min-width: 0; }
+.composer-inner:has(.mic-live) #ca-model, .composer-inner:has(.mic-live) #eff-chip,
+.composer-inner:has(.mic-writing) #ca-model, .composer-inner:has(.mic-writing) #eff-chip { display: none; }
+.mic-btn { flex: none; }
+.mic-btn.listening { background: var(--red-soft); color: var(--red); border-color: transparent; }
+.mic-btn.listening:hover { background: var(--red); color: var(--on-color); }
+.mic-live { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 2px 0 11px; border-radius: 9px;
+  background: var(--red-soft); color: var(--red); font-size: 13px; font-weight: 600; flex: none; white-space: nowrap; }
+/* how loud it hears you: the dot's ring grows with the voice (--lv 0-1, mic.js); it pulses until the level comes */
+.mic-live .mic-dot { --lv: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--red); flex: none;
+  box-shadow: 0 0 0 calc(var(--lv) * 6px) color-mix(in oklab, var(--red) 30%, transparent); transition: box-shadow .1s linear;
+  animation: mic-pulse 1.2s ease-in-out infinite; }
+.mic-live .mic-dot[style] { animation: none; }
+.mic-live .mic-time { font-variant-numeric: tabular-nums; min-width: 30px; }
+.mic-live .btn { color: inherit; }
+.mic-live .btn:hover { background: color-mix(in oklab, var(--red) 16%, transparent); }
+.mic-writing { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 9px;
+  background: var(--soft); color: var(--text-2); font-size: 13px; font-weight: 600; flex: none; white-space: nowrap; }
+/* the words while you talk: the box as it will be (mic.js paint), the last words greyed until they settle */
+.composer-inner.mic-on > textarea { display: none; }
+/* room for the words in a narrower window (1024 px left ~170 px): the clip steps aside while listening, and the pill
+   keeps its dot, clock and Stop ("Listening…" still read out) */
+.composer-inner.mic-on > .cf-attach { display: none; }
+.composer-inner.mic-on .mic-draft { padding-left: 4px; }
+@media (max-width: 1200px) {
+  .mic-live .mic-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mic-live { padding-left: 10px; }
+}
+.mic-draft { flex: 1 1 160px; min-width: 0; font-size: 14px; line-height: 1.5; padding: 4px 0; min-height: 26px;
+  max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); cursor: default; }
+.mic-draft .mic-tail { color: var(--text-3, var(--text-2)); transition: color .2s; }
+.mic-draft .mic-hint { color: var(--text-3, var(--text-2)); }
+.mic-draft .mic-said:empty, .mic-draft .mic-tail:empty { display: none; }
+@keyframes mic-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mic-live .mic-dot { animation: none; transition: none; } }

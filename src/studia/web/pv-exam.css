@@ -1,0 +1,183 @@
+/* IEUStudia 5.0: an exam's page as the approved preview draws it (examroom.js): the course's cover with the days left,
+   its weeks as cards in the course's tint, the videos with their pictures, each kind with its picture, an ask bar at the
+   foot; on a wide window what the lecturer said and what was made stand beside it. Colours come from the page's .tone
+   (--h: the course's hue, covers.js); the rest is the black and white of styles.css. */
+
+.xm-page { gap: 18px; }
+.xm-main, .xm-side, .xm-rest { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+/* ---------- the head: cover, days left, its weeks ---------- */
+.xm-head { padding: 0; overflow: hidden; }
+.xm-cover { min-height: 212px; }
+.xm-cover::before { background: linear-gradient(90deg, color-mix(in oklab, var(--pic-1) 92%, transparent) 42%, transparent 80%); }
+.xm-cover .cover-text { padding: 24px 150px 22px 26px; text-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
+.xm-cover .code { text-shadow: none; }
+.xm-cover .er-title { margin: 10px 0 8px; gap: 12px; }
+.xm-cover .er-title h1 { font: 700 42px/48px var(--font-display); letter-spacing: -.01em; color: #fff; }
+.xm-cover .er-share { background: rgba(255, 255, 255, .18); color: #fff; box-shadow: none; font-size: 13px; padding: 4px 11px; text-shadow: none; }
+.xm-day { gap: 8px; padding: 0; font-size: 14.5px; font-weight: 500; color: #fff; max-width: 640px; }
+.xm-day > .i { color: #fff; }
+.xm-day b { font-weight: 600; }
+.xm-day .er-rel { background: #fff; color: #0a0a0a; text-shadow: none; font-size: 13px; }
+.xm-from { color: #fff; }
+.xm-cover .link { color: #fff; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+/* the days left: a white box on the picture, the number in the urgent orange */
+.xm-count { position: absolute; right: 22px; top: 22px; display: grid; place-content: center; text-align: center; min-width: 106px; height: 106px;
+  padding: 0 14px; border-radius: 22px; background: #fff; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .55); }
+.xm-count b { font: 700 46px/50px var(--font-display); color: #b23f04; }
+.xm-count small { color: #0a0a0a; font-weight: 600; font-size: 13px; line-height: 16px; }
+
+.xm-topics { display: flex; flex-direction: column; gap: 12px; padding: 14px 22px 22px 26px; }
+.xm-topics-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 36px; }
+.xm-topics-h h2 { margin: 0; font: 600 19px/26px var(--font-display); }
+.xm-origin { color: var(--text-2); font-size: 14px; }
+.xm-origin .link { font-size: 14px; }
+.xm-topics-h .spacer { flex: 1; }
+/* what is still missing: one line in the head, orange when something is to get */
+.xm-page .xm-warn { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-radius: var(--r-tile); background: var(--soft); }
+.xm-page .xm-warn:has(.er-ico.warn) { background: var(--orange-soft); }
+.xm-warn .er-ico { background: var(--card); }
+.xm-warn > .btn { flex: none; }
+
+.xm-topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.xm-topic-grid.many { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.xm-topic { display: flex; gap: 12px; align-items: flex-start; min-width: 0; padding: 12px 14px 14px 12px; border: 0; border-radius: 15px;
+  background: var(--tone-soft); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background .12s; }
+.xm-topic:hover { background: var(--tone-mid); }
+.xm-no { width: 40px; height: 40px; border-radius: 12px; background: var(--card); color: var(--tone-text); font: 600 16px/40px var(--font-display); text-align: center; flex: none; }
+.xm-topic-t { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.xm-topic-t > b { font-size: 14.5px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.xm-state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 13px; color: var(--text-2); }
+.xm-st { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.xm-st .i { color: var(--tone-text); }
+.xm-likely { display: inline-flex; align-items: center; gap: 4px; color: var(--orange-text); font-weight: 600; }
+.many .xm-topic { align-items: center; padding: 8px 12px 8px 8px; }
+.many .xm-no { width: 34px; height: 34px; line-height: 34px; font-size: 14.5px; }
+.xm-parts { display: flex; gap: 3px; margin-top: 5px; }
+.xm-parts i { display: block; height: 7px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.xm-parts i:first-child { border-radius: 4px 2px 2px 4px; } .xm-parts i:last-child { border-radius: 2px 4px 4px 2px; } .xm-parts i:only-child { border-radius: 4px; }
+.xm-parts b { display: block; height: 100%; background: var(--tone-bar); }
+:root[data-theme="dark"] .xm-topic .xm-parts i { background: color-mix(in oklab, var(--track) 70%, transparent); }
+
+/* each part with its count and the next step (Home's meters, home5.css): a row under the weeks; on a wide window the
+   first card beside the page instead */
+.xm-left-row { display: flex; align-items: center; gap: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.xm-left-row .xm-meters { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1; }
+.xm-step { flex: none; max-width: 100%; height: auto; min-height: 36px; white-space: normal; text-align: left; }
+.xm-left { display: none; }
+.xm-left .xm-step { width: 100%; min-height: 44px; margin-bottom: 18px; justify-content: flex-start; }
+.xm-left .xm-meters { grid-template-columns: 1fr 1fr; }
+.xm-side:not(:has(> :not(.xm-left))) { display: none; }
+
+/* ---------- what to make: each kind with its picture ---------- */
+.xm-kinds { display: flex; flex-direction: column; gap: 18px; }
+.xm-page .xm-kind-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.xm-page .xm-kind { flex-direction: column; align-items: stretch; gap: 0; padding: 8px; }
+.xm-kind > .kind-pic { height: 128px; }
+.xm-kind[data-made="0"] > .kind-pic .art { opacity: .8; }
+.xm-kind-body { display: flex; flex-direction: column; gap: 12px; flex: 1; padding: 12px 8px 6px; min-width: 0; }
+.xm-page .xm-kind-text { gap: 3px; flex: none; }
+.xm-page .xm-kind-text > b { display: flex; align-items: center; gap: 9px; font: 600 16px/22px var(--font-display); }
+.xm-ki { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--tone-mid); color: var(--tone-text); }
+.xm-kind-text .bar { margin-top: 7px; }
+.xm-page .xm-kind-acts { margin-top: auto; gap: 6px; flex-wrap: wrap; }
+/* the videos: none yet, one wide card with its picture */
+.xm-page .xm-kind.videos { grid-column: auto; flex-direction: row; align-items: stretch; padding: 8px; }
+.xm-kind.videos > .kind-pic { width: 36%; height: 164px; padding-top: 14px; }
+.xm-kind.videos > .xm-kind-body { padding: 16px 18px 16px 24px; justify-content: center; gap: 14px; }
+.xm-kind.videos > .xm-kind-body > .xm-kind-acts { justify-content: flex-start; }
+.xm-page .xm-kind.videos .xm-kind-text > b { font-size: 22px; line-height: 28px; }
+.xm-kind.videos .xm-kind-acts { margin-top: 0; }
+/* their plan made: what is left of it and the next three, with their pictures */
+.xm-page .xm-kind.videos:has(.xm-tiles) { flex-direction: column; padding: 16px 22px 20px 26px; }
+.xm-vids-h { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.xm-vids-h > .xm-ki { width: 42px; height: 42px; border-radius: 12px; }
+.xm-vids-h .xm-kind-text { flex: 1; min-width: 0; }
+.xm-vids-h .xm-kind-acts { margin-top: 0; }
+.xm-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.xm-tile { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-tile); }
+.xm-thumb { position: relative; display: block; aspect-ratio: 16 / 9; margin-bottom: 10px; border-radius: var(--r-tile); overflow: hidden; background: var(--tone-soft); isolation: isolate; }
+.xm-thumb > .kind-pic { position: absolute; inset: 0; height: 100%; border-radius: 0; padding: 12px 18% 0; z-index: -1; }
+.xm-thumb > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.xm-thumb.own { background: var(--pic-1); }
+.xm-thumb > .art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.xm-play { position: absolute; left: 10px; bottom: 10px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; color: #0a0a0a; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transition: transform .14s; }
+.xm-tile:hover .xm-play { transform: scale(1.1); }
+.xm-len { position: absolute; right: 9px; bottom: 10px; padding: 1px 8px; border-radius: 7px; background: rgba(0, 0, 0, .82); color: #fff; font-size: 12px; line-height: 20px; font-weight: 600; }
+.xm-own { position: absolute; left: 9px; top: 9px; display: flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 8px;
+  background: var(--strong); color: var(--on-strong); font-size: 12px; line-height: 20px; font-weight: 600; }
+.xm-tile > b, .xm-tile > small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.xm-tile > b { font-size: 15px; line-height: 20px; font-weight: 600; }
+.xm-tile > small { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.xm-tile:hover > b { color: var(--tone-text); }
+
+/* ---------- beside it: what the lecturer said, what was made ---------- */
+.xm-side > .card { padding: 16px 18px; }
+.xm-side .er-h { margin-bottom: 10px; }
+.xm-side .er-h b { font: 600 18px/24px var(--font-display); }
+.xm-page .xm-said .er-item { margin: 0 0 8px; padding: 12px 14px; border-radius: var(--r-tile); background: var(--soft); gap: 6px; }
+.xm-page .xm-said .er-item:hover { background: var(--soft-2); }
+.xm-said .er-text { font-size: 14.5px; font-weight: 500; line-height: 1.45; }
+.xm-said .er-meta { color: var(--text-2); }
+.xm-said .er-more { margin: 2px 0 0; }
+
+/* ---------- the ask bar, kept at the foot of the window ---------- */
+.xm-dock { position: sticky; bottom: -34px; z-index: 4; margin: -6px -12px 0; padding: 24px 12px 12px; background: linear-gradient(transparent, var(--sheet) 26px); }
+.xm-ask-bar { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 18px; border-radius: 18px; background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-3); }
+.xm-ask-bar > .i { color: var(--text-2); }
+.xm-ask-bar:focus-within { box-shadow: inset 0 0 0 2px var(--strong), var(--shadow-2); }
+.xm-ask-in { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: none; font-size: 15px; }
+.xm-ask-in::placeholder { color: var(--text-2); }
+.xm-idea { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--soft); color: var(--blue); font-weight: 500; white-space: nowrap; }
+.xm-idea:hover { background: var(--soft-2); }
+.xm-send { flex: none; width: 40px; height: 40px; border: 0; border-radius: 13px; display: grid; place-items: center; background: var(--strong); color: var(--on-strong); }
+.xm-send:hover:not(:disabled) { background: var(--strong-2); }
+.xm-send .i { transform: rotate(-90deg); }
+.xm-send[aria-disabled="true"] { opacity: .5; }
+
+/* ---------- sizes ---------- */
+/* a wide window: the page widens, what the lecturer said and what was made stand on its right */
+@media (min-width: 1600px) {
+  .view-inner.xm-page:has(> .xm-side) { display: grid; max-width: 1640px; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 22px; row-gap: 18px;
+    grid-template-areas: "main side" "rest side" "dock ."; grid-template-rows: auto 1fr auto; align-items: start; }
+  .xm-page > .xm-main { grid-area: main; } .xm-page > .xm-side { grid-area: side; } .xm-page > .xm-rest { grid-area: rest; } .xm-page > .xm-dock { grid-area: dock; }
+  .xm-cover { min-height: 230px; }
+  .xm-left-row { display: none; }
+  .xm-side .xm-left { display: block; }
+  .xm-side:not(:has(> :not(.xm-left))) { display: flex; }
+}
+@media (max-width: 1180px) {
+  .xm-left-row { flex-wrap: wrap; }
+  .xm-left-row .xm-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
+}
+/* the ideas only where they fit, else once the bar is in use */
+@media (max-width: 1440px) {
+  .xm-idea { display: none; }
+  .xm-ask-bar:focus-within .xm-idea { display: inline-flex; align-items: center; }
+}
+@media (max-width: 1180px) {
+  .xm-page .xm-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .xm-tiles > :nth-child(3) { display: none; }
+  .xm-cover .er-title h1 { font-size: 34px; line-height: 40px; }
+  .xm-count { min-width: 92px; height: 92px; border-radius: 19px; top: 16px; right: 16px; }
+  .xm-count b { font-size: 40px; line-height: 44px; }
+  .xm-cover .cover-text { padding-right: 124px; }
+}
+@media (max-width: 760px) {
+  .xm-page .xm-kind.videos { flex-direction: column; }
+  .xm-kind.videos > .kind-pic { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .xm-topic, .xm-play { transition: none; } }
+@media print {
+  .xm-page { display: block !important; }
+  .xm-cover { background: none !important; color: #000; min-height: 0; }
+  .xm-cover > .art, .xm-cover::before, .xm-count, .xm-dock, .xm-left { display: none !important; }
+  .xm-left-row { display: flex !important; }
+  .xm-cover .cover-text { padding: 12px 14px; text-shadow: none; }
+  .xm-cover .er-title h1, .xm-day, .xm-day > .i, .xm-from, .xm-cover .er-share { color: #000 !important; font-size: inherit; }
+  .xm-cover .er-title h1 { font-size: 20pt; }
+  .xm-topic { background: none; box-shadow: inset 0 0 0 1px #bbb; }
+}

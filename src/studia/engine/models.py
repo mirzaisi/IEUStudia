@@ -34,22 +34,19 @@ MODEL_PRESETS: dict[str, dict[str, Any]] = {
     "large-v3": {
         "repo": "Systran/faster-whisper-large-v3",
         "label": N_("Maximum accuracy"),
-        "description": N_("The best quality for hard audio and long Turkish passages; the slowest, even with an NVIDIA "
-                          "graphics card."),
+        "description": N_("Best for hard audio and long Turkish passages; the slowest."),
         "size_mb": 3090,
     },
     "medium": {
         "repo": "Systran/faster-whisper-medium",
         "label": N_("Medium"),
-        "description": N_("More accurate than Small, but very slow without an NVIDIA graphics card (hours per lecture). "
-                           "With one, Fast & accurate is both quicker and more accurate."),
+        "description": N_("Very slow without an NVIDIA card; with one, pick Fast & accurate."),
         "size_mb": 1530,
     },
     "small": {
         "repo": "Systran/faster-whisper-small",
         "label": N_("Small"),
-        "description": N_("The one for PCs without an NVIDIA graphics card: fast enough on the processor, a bit less "
-                          "accurate."),
+        "description": N_("For PCs without an NVIDIA card: fast enough, a bit less accurate."),
         "size_mb": 484,
     },
 }

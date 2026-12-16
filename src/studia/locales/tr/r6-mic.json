@@ -1,0 +1,8 @@
+{
+  "_unit": "5.0 round 6, the chat's mic writes while you talk (live, on a graphics card only)",
+  "Start talking…": "Konuşmaya başla…",
+  "Getting ready… keep talking.": "Hazırlanıyor… konuşmaya devam et.",
+  "Live typing needs a graphics card this PC can use for the speech model. Windows' own typing by voice works: Win+H.": "Canlı yazma için bu bilgisayarda konuşma modelini çalıştırabilecek bir ekran kartı gerekiyor. Windows'un kendi sesle yazması çalışır: Win+H.",
+  "That took too long. Try the mic again.": "Çok uzun sürdü. Mikrofonu tekrar dene.",
+  "This PC's graphics card is too slow for live typing with this speech model, so the mic is off. Windows' own typing by voice works: Win+H.": "Bu bilgisayarın ekran kartı bu konuşma modeliyle canlı yazma için yavaş, bu yüzden mikrofon kapalı. Windows'un kendi sesle yazması çalışır: Win+H."
+}

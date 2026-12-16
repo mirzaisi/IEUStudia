@@ -577,11 +577,11 @@ def _fit(text: str, key: str, max_tokens: int) -> str:
 
 
 def _course_essentials(brief: str) -> str:
-    """The course line and the announced assessments of a chat's course brief (the rest is too much for the model)."""
+    """The course line and the assessments of a chat's course brief (the rest is too much for the model)."""
     lines = brief.splitlines()
     out = lines[:1]
     for i, line in enumerate(lines):
-        if line.startswith("Assessments the lecturer announced"):
+        if line.startswith("Assessments"):
             out += [line] + list(itertools.takewhile(lambda x: x.startswith("  "), lines[i + 1:]))[:10]
             break
     return "\n".join(out)
@@ -589,7 +589,7 @@ def _course_essentials(brief: str) -> str:
 
 class LocalSession:
     """A chat with the offline model. Its window holds a few thousand tokens, so instead of the whole lectures it gets
-    short instructions, the course's announced assessments and, for each question, the lecture passages that match it
+    short instructions, the course's assessments and, for each question, the lecture passages that match it
     best; earlier turns are kept short."""
 
     def __init__(self, system_prompt: str, key: str, think: bool = False) -> None:

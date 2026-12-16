@@ -164,10 +164,10 @@ def test_the_chip_for_a_quiz_or_cards_names_it_and_opens_the_course_s_practice_t
     assert out["ownTab"] == ""                                     # that tab shows the run already
     assert out["ownCourseOtherTab"].startswith("Writing your quiz") and out["otherCourse"].startswith("Writing your quiz")
     assert out["plansPage"].startswith("Writing your quiz")       # a quiz is not on the Study plans page
-    assert out["cards"].startswith("Making your cards") and out["videos"].startswith("Building your video plan")
+    assert out["cards"].startswith("Making your cards") and out["videos"].startswith("Finding your videos")
     assert out["went"] == [{"name": "course", "courseId": "c1", "tab": "practice"},
                            {"name": "course", "courseId": "c1", "tab": "practice"}, {"name": "plan", "planId": "v1"}]
-    assert out["quizTr"].startswith("Deneme sınavın yazılıyor") and out["cardsTr"].startswith("Kartların hazırlanıyor")
+    assert out["quizTr"].startswith("Quizin yazılıyor") and out["cardsTr"].startswith("Kartların hazırlanıyor")
 
 
 # ------------------------------------------------------------------ PT-4, PT-6, PT-8, PT-10: Practice
@@ -272,20 +272,14 @@ def test_a_quiz_being_written_changes_its_row_in_place_and_says_what_the_ai_does
 @node
 def test_the_practice_page_counts_the_stressed_moments_that_stand_out_and_anki_has_cancel(tmp_path):
     out = run(tmp_path, PRACTICE + """
-  S.view = { name: "practice" };
-  await St.onGo.practice(); await tick();
-  const page = () => plain(St.views.practice({ name: "practice" })).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ");
-  out.page = page();
+  // (the Practice page that counted the moments that stand out went in 5.0)
   await St.practice.load("c1"); await tick();
   A["fc-export"]({ dataset: { cid: "c1" } });
   out.anki = overlay();
   t.load({ lang: "tr", table: turkish });
-  out.pageTr = page();
   A["fc-export"]({ dataset: { cid: "c1" } });
   out.ankiTr = overlay();
 """)
-    assert "Stressed in class: 20 moments that stand out" in out["page"]       # the tab counts all 30 ("30 moments")
-    assert "Derste vurgulananlardan öne çıkan 20 an" in out["pageTr"]
     assert '<button class="btn" data-act="modal-close">Cancel</button>' in out["anki"]
     assert '<button class="btn" data-act="modal-close">İptal</button>' in out["ankiTr"]
 
@@ -294,12 +288,7 @@ def test_the_practice_page_counts_the_stressed_moments_that_stand_out_and_anki_h
 @node
 def test_before_any_course_new_study_plan_search_and_full_sync_say_to_sync_first(tmp_path):
     out = run(tmp_path, """
-  let options = 0;
-  St.mocks.plan_options = () => { options++; return { ok: false, error: "This course is no longer in your list." }; };
-  S.view = { name: "plans" };
-  await A["plan-new"]({ dataset: {} }); await tick();
-  out.plan = { toasts: told(), asked: options, dialog: overlay() };
-  // Search
+  // Search (the old new-plan dialog's own "sync first" went with it in 5.0)
   S.search = { q: "quiz 1", res: { query: "quiz 1", total: 0, counts: {}, courses: [], groups: [] }, items: [], course: "", kind: "" };
   S.view = { name: "library" }; St.renderView();
   out.search = plain(els["#search-results"].innerHTML).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ");
@@ -321,13 +310,13 @@ def test_before_any_course_new_study_plan_search_and_full_sync_say_to_sync_first
   S.courses = []; St.renderView();
   out.searchTr = plain(els["#search-results"].innerHTML).replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ");
 """)
-    assert out["plan"] == {"toasts": ["error: Sync your courses first."], "asked": 0, "dialog": ""}
     assert "Nothing to search yet. Sync your courses first" in out["search"] and "spelling" not in out["search"]
-    assert "No courses yet. Sync first to bring them in" in out["fullSync"]
+    # (5.0: Get lectures ready says it in one line, and its button checks for new)
+    assert "No courses yet. Check for new first." in out["fullSync"]
     assert "transcribed already" not in out["fullSync"] and "Also download materials" not in out["fullSync"]
-    assert 'class="sync-pick"' not in out["fullSync"]                 # (an empty box of courses to pick)
+    assert 'class="sync-pick"' not in out["fullSync"] and "rd-scope" not in out["fullSync"]   # (no courses to pick or count)
     button = out["fullSync"].split('data-act="cu-go"')[1].split(">")[0]
-    assert "disabled" not in button and "Sync now" in out["fullSync"].split('data-act="cu-go"')[1]
+    assert "disabled" not in button and "Check for new" in out["fullSync"].split('data-act="cu-go"')[1]
     assert out["synced"] == {"synced": 1, "dialog": "", "running": None}
     assert "Check the spelling" in out["searchLater"]
     assert "Henüz aranacak bir şey yok. Önce derslerini eşitle" in out["searchTr"]

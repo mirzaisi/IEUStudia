@@ -1,0 +1,20 @@
+{
+  "_unit": "v50-tokens: the AI's tokens for whoever wants them (an answer's hover text, a chat's menu, Settings → AI → Advanced)",
+  "{read} tokens read ({again} of them again from earlier in the chat, which counts much less) · {wrote} tokens written": "{read} token okundu (sohbette daha önce okunanlardan {again} tanesi tekrar, bunlar çok daha az sayılır) · {wrote} token yazıldı",
+  "{read} tokens read · {wrote} tokens written": "{read} token okundu · {wrote} token yazıldı",
+  "≈{n} tokens": "≈{n} token",
+  "Tokens in this chat": "Bu sohbetteki tokenlar",
+  "{read} read · {wrote} written": "{read} okundu · {wrote} yazıldı",
+  "This chat so far": "Bu sohbet şimdiye kadar",
+  "Offline AI": "Çevrimdışı yapay zeka",
+  "Last 7 days": "Son 7 gün",
+  "Last 30 days": "Son 30 gün",
+  "Since {date}": "{date} tarihinden beri",
+  "Every chat's answers and their reading, also from before this count began": "Bütün sohbetlerin cevapları ve okumaları, bu sayım başlamadan öncekiler de",
+  "All your chats": "Bütün sohbetlerin",
+  "Tokens are the small pieces of text AI plans count, a word or part of a word each. Text read again from earlier in a chat counts much less.": "Token, yapay zeka planlarının saydığı küçük metin parçasıdır; her biri bir kelime ya da kelimenin bir parçası. Sohbette daha önce okunan metnin tekrar okunması çok daha az sayılır.",
+  "AI use on this PC": "Bu bilgisayarda yapay zeka kullanımı",
+  "How much the AI read and wrote, in tokens.": "Yapay zekanın ne kadar okuyup yazdığı, token olarak.",
+  "Refresh": "Yenile",
+  "Could not read it.": "Okunamadı."
+}

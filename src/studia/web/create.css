@@ -1,0 +1,129 @@
+/* IEUStudia — the Make window (create.js), as the 5.0 preview draws it. The design tokens (--card, --soft, --strong,
+   --on-strong, --text-2, --r-card, ...) come from styles.css; the fallbacks (today's tokens) keep it readable in both themes
+   before they are there.
+   Every region has a fixed height, so a choice never moves what is under it. */
+.modal.mk { width: min(780px, calc(100vw - 32px)); max-width: none; padding: 22px 24px 20px;
+  background: radial-gradient(circle at 100% 0, var(--blue-soft, var(--accent-soft)) 0 84px, transparent 85px),
+    radial-gradient(circle at calc(100% - 112px) 0, var(--orange-soft, color-mix(in srgb, #f47a20 14%, transparent)) 0 30px, transparent 31px), var(--card, var(--surface));
+  background-attachment: local; }      /* (the corner's circles scroll away with the title, never over the choices) */
+.modal.mk .mk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal.mk .mk-head h2 { margin: 0; font: 600 23px/30px var(--font-display); }
+/* opened with no course: "Make  [MATH 240 · Probability ▾]", the course a dropdown beside the title */
+.modal.mk .mk-head.free h2 { flex: none; }
+.modal.mk .mk-head .mk-course-pick { flex: 0 1 auto; width: auto; max-width: min(430px, 100%); min-width: 0; margin-right: auto; height: 40px;
+  padding-left: 14px; border-radius: 12px; font-size: 14.5px; font-weight: 600; background-color: var(--soft); border-color: transparent; }
+.modal.mk .mk-head .mk-course-pick:hover:not(:disabled) { background-color: var(--soft-2); border-color: transparent; }
+
+.modal.mk .kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+/* the five kinds: each its picture (covers.js) in the course's tint; the chosen one ringed, with a tick in its corner.
+   The ring and the tick are black (white in the dark theme): the tile itself stays grey, never a colour */
+.modal.mk .kind { position: relative; display: grid; justify-items: stretch; gap: 0; border: 0; border-radius: var(--r-card, 18px);
+  padding: 6px 6px 12px; background: var(--soft, var(--surface-2)); color: inherit; text-align: center; cursor: pointer; font: inherit; min-width: 0; }
+.modal.mk .kind:hover { background: var(--soft-2, var(--surface-3)); }
+.modal.mk .kind.on { box-shadow: inset 0 0 0 2.5px var(--strong, var(--accent)); background: var(--soft, var(--surface-2)); }
+.modal.mk .kind b { display: block; margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.modal.mk .kind .kind-pic { height: 98px; }
+.modal.mk .kind:hover .kind-pic .art { transform: translateY(-3px); }
+:root[data-theme="dark"] .modal.mk .kind .kind-pic { background: var(--card, var(--surface)); }
+/* a plan's Update stays its kind: the others are out of reach */
+.modal.mk .kind:disabled { opacity: .4; cursor: default; background: var(--soft, var(--surface-2)); }
+.modal.mk .kind:disabled .kind-pic .art { transform: none; }
+.modal.mk .kind > .kind-icon { justify-self: center; margin-top: 8px; }
+.modal.mk .kind-icon { width: 42px; height: 42px; border-radius: 12px; background: var(--card, var(--surface)); color: var(--text, inherit);
+  display: grid; place-items: center; flex: none; }
+.modal.mk .mk-tick { position: absolute; right: 12px; top: 12px; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--strong, var(--accent)); color: var(--on-strong, var(--on-accent)); box-shadow: 0 0 0 2px var(--card, var(--surface)); visibility: hidden; }
+.modal.mk .mk-tick .i { width: 13px; height: 13px; stroke-width: 3; }
+.modal.mk .on > .mk-tick { visibility: visible; }
+
+/* what you get: three ticks in the green of "done" */
+.modal.mk .checks.in-line { display: flex; gap: 6px 22px; flex-wrap: nowrap; overflow: hidden; margin: 14px 4px 16px; padding: 0;
+  height: 21px; list-style: none; color: var(--text-2); }
+.modal.mk .checks.in-line li { display: flex; gap: 8px; align-items: center; white-space: nowrap; }
+.modal.mk .checks.in-line .i { width: 17px; height: 17px; color: var(--green, var(--success)); stroke-width: 2.4; }
+
+/* (a grid: a fourth choice, a quiz's "My weak spots", goes to a second row instead of cutting every title short) */
+.modal.mk .fors { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.modal.mk .fors .for.more { padding: 10px 14px; gap: 8px; }
+.modal.mk .fors .for .text small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.modal.mk .for { display: flex; gap: 13px; align-items: center; border: 0; border-radius: 16px; background: var(--soft, var(--surface-2));
+  color: inherit; padding: 10px 16px 10px 10px; height: 68px; text-align: left; cursor: pointer; font: inherit; min-width: 0; }
+.modal.mk .for:hover { background: var(--soft-2, var(--surface-3)); }
+.modal.mk .for { position: relative; }
+.modal.mk .for.on { box-shadow: inset 0 0 0 2.5px var(--strong, var(--accent)); background: var(--soft, var(--surface-2)); }
+.modal.mk .for:disabled { opacity: .5; cursor: default; }
+.modal.mk .for .text { display: grid; min-width: 0; flex: 1; }
+.modal.mk .for .mk-tick { position: static; flex: none; }
+.modal.mk .for:not(.on) .mk-tick { display: none; }
+/* an exam's day, as a small calendar leaf in its course's colour */
+.modal.mk .mk-date { width: 44px; height: 48px; flex: none; border-radius: 12px; display: grid; place-content: center; text-align: center;
+  background: var(--tone-fill, var(--strong)); color: #fff; }
+.modal.mk .mk-date b { font: 600 18px/20px var(--font-display); }
+.modal.mk .mk-date small { color: inherit; font-size: 12px; line-height: 14px; font-weight: 500; }
+.modal.mk .mk-topics { overflow: hidden; text-overflow: ellipsis; }
+.modal.mk .for .text b, .modal.mk .for .text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal.mk .for .text small { color: var(--text-2); min-height: 18px; }
+.modal.mk .for .kind-icon { width: 44px; height: 48px; }
+
+.modal.mk .week-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; margin-top: 12px; min-height: 38px; }
+.modal.mk .week-pick button { height: 38px; border: 0; border-radius: 11px; text-align: center; background: var(--soft, var(--surface-2));
+  font: inherit; font-weight: 600; color: var(--text-2); position: relative; cursor: pointer; }
+.modal.mk .week-pick button:hover { background: var(--soft-2, var(--surface-3)); }
+.modal.mk .week-pick button.now { box-shadow: inset 0 0 0 1.5px var(--line-2, var(--border-strong)); }
+.modal.mk .week-pick .on { background: var(--strong, var(--accent)); color: var(--on-strong, var(--on-accent)); }
+.modal.mk .week-pick .on:hover { background: var(--strong-2, var(--accent-hover)); }
+.modal.mk .week-pick .waiting::after { content: ""; position: absolute; right: 5px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #f47a20); }
+.modal.mk .week-pick.off button { opacity: .45; cursor: default; }
+/* what the dot means, under the weeks: its height kept, so nothing moves when a mark comes or goes */
+.modal.mk .mk-legend { display: flex; gap: 16px; height: 18px; margin: 6px 4px 0; font-size: 12px; color: var(--text-2); }
+.modal.mk .mk-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.modal.mk .mk-legend .off { display: none; }
+/* this week: a small week tile with its number, as the week above has it (an empty square read as a box to tick) */
+.modal.mk .lg-now i { min-width: 20px; height: 16px; padding: 0 4px; border-radius: 5px; display: inline-grid; place-items: center; font: 600 10.5px/1 var(--font);
+  font-style: normal; color: var(--text-2); background: var(--soft, var(--surface-2)); box-shadow: inset 0 0 0 1.5px var(--line-2, var(--border-strong)); }
+.modal.mk .lg-now i::before { content: attr(data-no); }
+.modal.mk .lg-wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--orange, #f47a20); }
+
+/* what is missing: one line, or two when it is longer (the Turkish), wrapping between its parts, never cut. Always the
+   height of two lines, in the middle, so a week that makes it wrap moves nothing */
+.modal.mk .missing { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; align-content: center; height: 56px; margin: 4px 4px; color: var(--text-2); }
+.modal.mk .missing .mk-miss { display: inline-flex; gap: 9px; align-items: center; min-width: 0; max-width: 100%; }
+.modal.mk .missing .mk-miss > * { flex: none; }
+.modal.mk .missing .mk-miss > span { flex: 0 1 auto; min-width: 0; }
+.modal.mk .missing .mk-miss > .i { color: var(--orange-text, #b04405); }
+.modal.mk .missing > .mk-topics { white-space: nowrap; min-width: 0; max-width: 100%; }
+.modal.mk .missing .mk-miss > .btn { margin-left: 9px; }
+
+.modal.mk .field.mk-hard { display: flex; flex-direction: row; gap: 11px; align-items: center; background: var(--soft, var(--surface-2)); border-radius: 13px; padding: 0 16px; height: 48px; margin: 0; }
+.modal.mk .field.mk-hard input { flex: 1; height: 100%; border: 0; outline: 0; background: none; font: inherit; color: inherit; min-width: 0; }
+/* a cheatsheet and cards don't use it: no row at all (it left an empty gap there), the footer comes up */
+.modal.mk .field.mk-hard.unused { display: none; }
+
+.modal.mk .mk-foot { display: flex; align-items: center; gap: 10px; margin-top: 16px; min-height: 48px; }
+.modal.mk .mk-foot .text { flex: 1; display: grid; min-width: 0; }
+.modal.mk .mk-foot .text b { font: 600 16px/22px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal.mk .mk-foot .text small { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal.mk .mk-foot .text.wait small { opacity: .6; }
+.modal.mk .mk-foot .btn { height: 44px; padding: 0 18px; }
+.modal.mk .mk-foot .btn.on { background: var(--soft-2, var(--surface-3)); }
+
+.modal.mk .mk-more { margin-top: 14px; border-top: 1px solid var(--line, var(--border)); padding: 12px 0 6px; }
+.modal.mk .mk-cost { padding-bottom: 2px; line-height: 1.5; }
+.modal.mk .mk-opts { display: grid; gap: 10px; }
+.modal.mk .mk-opt { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: center; }
+.modal.mk .mk-opt > .t { color: var(--text-2); }
+.modal.mk .mk-opt.eff-opt { grid-template-columns: 200px minmax(0, 1fr); }
+.modal.mk .mk-opt .segmented { display: inline-flex; gap: 2px; background: var(--soft-2, var(--surface-3)); border-radius: 12px; padding: 3px; justify-self: start; }
+.modal.mk .mk-opt .segmented button { height: 32px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font: inherit; font-weight: 500; cursor: pointer; }
+.modal.mk .mk-opt .segmented .on { background: var(--card, var(--surface)); color: var(--text, inherit); font-weight: 600; box-shadow: var(--shadow-1, 0 1px 2px rgba(0, 0, 0, .08)); }
+.modal.mk .mk-switch { cursor: pointer; }
+.modal.mk .mk-switch input { justify-self: start; }
+.modal.mk .mk-mat { align-items: start; }
+.modal.mk .mk-mat .pk-material { max-height: 240px; overflow: auto; }
+.modal.mk .mk-cost:empty { display: none; }
+
+@media (max-width: 760px) {
+  .modal.mk .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .modal.mk .mk-opt { grid-template-columns: 1fr; gap: 4px; }
+}
+.modal.mk .field.mk-hard:focus-within { box-shadow: inset 0 0 0 2px var(--strong, var(--accent)); }

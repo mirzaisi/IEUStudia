@@ -15,6 +15,7 @@ WEB = Path(i18n.__file__).parent / "web"
 
 SCRIPT = """
 globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
 globalThis.document = { documentElement: {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.CSS = { escape: (s) => s };
@@ -96,6 +97,7 @@ def test_home_and_course_pages_ask_again_only_for_changed_courses_and_draw_once_
 
 PAGE = """
 globalThis.window = globalThis;
+globalThis.addEventListener = () => {};
 globalThis.document = { documentElement: {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.CSS = { escape: (s) => s };

@@ -1,14 +1,13 @@
 /* IEUStudia — Practice: practice quizzes the AI writes from the course material (quizzes.py), the course's flashcards
  * with spaced repetition and their Anki export (cards.py, anki.py), and what the lecturer stressed in class
- * (stressed.py). A "Practice" page in the sidebar's Study group (every course at a glance), a Practice tab on each
- * course page (St.practice.tab, course.js), and a small "cards due" note on Home (St.practice.homeNote). Quizzes and
- * cards made from files run in the background as plans: their events are handled here, not in the plan list.
+ * (stressed.py), on each course page's Study tab (St.practice.tab, course.js). The Make window (create.js) starts
+ * quizzes and cards from files; they run in the background as plans: their events are handled here.
  * What a student knows is kept by Python in their own profile's library; nothing of it is kept in the page's
  * storage, which every profile on the PC shares. Plugs into app.js through window.Studia. */
 (function () {
   "use strict";
   const St = window.Studia;
-  const { S, call, esc, I, SPIN, toast, modal, closeModal, go, renderView, renderSidebar, skeleton, A } = St;
+  const { S, call, esc, I, SPIN, toast, modal, modalOpen, closeModal, go, renderView, renderSidebar, skeleton, A } = St;
   const $ = (s, el = document) => el.querySelector(s);
   const LETTERS = "ABCDEF";
   const dmw = (iso) => (iso ? t.date(String(iso).slice(0, 10), "dmw") : "");
@@ -16,8 +15,31 @@
   const mdLine = (s) => md(s).replace(/^<p>([\s\S]*)<\/p>$/, "$1");       // one paragraph, inline (beside a label)
   const math = () => { const m = $("#overlay .modal"); if (m && St.renderMath) St.renderMath(m); };
   const score = (x) => t.num(x, x % 1 ? 1 : 0);
+  // 5.0's study window (study5.css): the course's colour on the quiz and the cards (.tone with its hue), a key's quiet
+  // hint inside its button (hidden from a screen reader: the button says the same)
+  const tone = (cid) => {
+    const c = St.findCourse && St.findCourse(cid), h = c && St.hue ? St.hue(c) : null;
+    return h == null ? { cls: "", style: "" } : { cls: " tone", style: ` style="--h:${h}"` };
+  };
+  const kbd = (k) => `<kbd class="st-key" aria-hidden="true">${esc(k)}</kbd>`;
+  // the window's moves: a new question or card comes in (st-in), an answer opens under it (st-open); drawn again
+  // for anything else (a pick, a mark come back), it stays still. The bar grows from where it was (--from); a new
+  // quiz or sitting starts it at 0
+  const moved = { key: "", open: false, bar: 0 };
+  const restart = () => { moved.key = ""; moved.open = false; moved.bar = 0; };
+  function bar(key, pct) {
+    const from = key !== moved.key && moved.bar !== pct ? moved.bar : null;
+    return `<i style="width:${pct}%${from == null ? "" : `;--from:${from}%`}"></i>`;
+  }
+  function motion(key, open, pct) {
+    const m = $("#overlay .modal"), cl = m && m.classList;
+    const isNew = key !== moved.key, opened = !isNew && open && !moved.open;
+    moved.key = key; moved.open = open; moved.bar = pct;
+    if (cl && cl.toggle) { cl.add("study5"); cl.toggle("st-in", isNew); cl.toggle("st-open", opened); }
+  }
   const P = S.practice = { summary: null, course: {}, failed: {}, busy: {}, week: {}, more: new Set(), stressing: null, run: null, runs: {}, study: null,
-    picked: {} };       // the stressed moments ticked for "Quiz me on these", by course
+    picked: {}, fresh: {},         // picked: the stressed moments ticked for "Quiz me on these", by course; fresh: a quiz just started
+    stressFail: {}, sumOpen: new Set() };    // why the last ranked list failed, by course; the ranked lists unfolded
   // a quiz in progress (answered, not finished): P.run is the one open last; another quiz opened meanwhile keeps it
   // in P.runs, so each one goes on where it was left
   const runOf = (id) => (P.run && P.run.id === id ? P.run : P.runs[id]) || null;
@@ -31,20 +53,25 @@
     if (!r.ok) return;
     P.summary = r;
     renderSidebar();
-    if (S.view.name === "practice") renderView();
-    else if (S.view.name === "home") { const slot = $("#pr-home"); if (slot) slot.outerHTML = homeNote(); }
+    if (S.view.name === "home" || S.view.name === "study") renderView();     // (Home's Next and My study say the cards due)
   }
   async function loadCourse(cid) {
     if (P.busy[cid]) return;
     P.busy[cid] = true;
     const r = await call("practice_course", cid);
     P.busy[cid] = false;
-    if (!r.ok) { P.failed[cid] = r.error || t("Something went wrong"); if (onTab(cid)) renderView(); return; }
+    if (!r.ok) { P.failed[cid] = r.error || t("Something went wrong"); if (shows(cid)) renderView(); return; }
     delete P.failed[cid];
+    // a quiz just started that the list read now doesn't have yet: its row stays (for two minutes at most)
+    const f = P.fresh[cid];
+    if (f && (r.quizzes || []).some((x) => x.id === f.plan.id)) delete P.fresh[cid];
+    else if (f && Date.now() - f.at < 120000) r.quizzes = [asRow(f.plan, cid), ...(r.quizzes || [])];
     P.course[cid] = r;
-    if (onTab(cid)) renderView();
+    if (shows(cid)) renderView();
   }
   const onTab = (cid) => S.view.name === "course" && S.view.courseId === cid && S.view.tab === "practice";
+  // (5.0: what was stressed shows on From your lecturer, its tab's old keys too)
+  const shows = (cid) => onTab(cid) || (S.view.name === "course" && S.view.courseId === cid && ["alerts", "announcements"].includes(S.view.tab));
   // a quiz or card set just started: its row (its bar has the plan's id) scrolled into view, if it is drawn
   const rowOf = (id) => {
     const bar = id && [...document.querySelectorAll(".pr-prog[data-id]")].find((b) => b.dataset.id === id);
@@ -55,68 +82,62 @@
     if (!row || !row.scrollIntoView) return;
     row.style.scrollMarginBottom = "72px";             // (room for its wait line, which comes a moment later)
     row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    light(id);
   };
-  const refresh = (cid) => { loadCourse(cid); loadSummary(S.view.name === "practice"); if (St.onPracticed) St.onPracticed(cid); };   // (the Exam room's counts)
+  // shown for a moment (a quiz just started, Go over them's Mistakes card): the tab drawn again meanwhile (the course's
+  // list came in) carries on the highlight where it was, not from the start and not cut off
+  const LIT_MS = 1600;
+  const litEl = (k) => (k === "mistakes" ? (document.querySelector('[data-act="mq-weak"]') || { closest: () => null }).closest(".mq-card")
+    : k === "cards" ? document.querySelector("#view .pr-cards") : rowOf(k));
+  function light(k) { P.lit = { k, at: Date.now() }; relight(); }
+  function relight() {
+    const l = P.lit, gone = l ? Date.now() - l.at : LIT_MS, el = l && gone < LIT_MS ? litEl(l.k) : null;
+    if (!l || gone >= LIT_MS) { P.lit = null; return; }
+    if (el && el.classList && !el.classList.contains("flash")) { el.style.animationDelay = `-${gone}ms`; el.classList.add("flash"); }
+  }
+  const refresh = (cid) => { loadCourse(cid); loadSummary(false); if (St.onPracticed) St.onPracticed(cid); };   // (the Exam room's counts)
   const canAI = () => { const ai = S.system.ai || {}; return !!ai.available && ai.can_plans !== false; };
   const weekSpan = (weeks) => (St.pack ? St.pack.weekSpan(weeks) : (weeks || []).join(", "));
 
-  // ------------------------------------------------------------------ the Practice page (sidebar)
-  function courseRow(r) {
-    const c = St.findCourse(r.id) || { id: r.id, code: r.code, display_name: "" };
-    const d = r.deck || {}, last = r.last_try;
-    const cards = d.total ? (d.today ? t.n(d.today, "{n} card to study today", "{n} cards to study today") : t("All cards done for today"))
-      : t("No flashcards yet");
-    const sub = d.total ? t.n(d.total, "{n} card in all", "{n} cards in all") : t("They come from a lecture's flashcards, from files and from the questions you miss in quizzes");
-    const quiz = last ? `${t("Last quiz: {score} of {total}", { score: score(last.score), total: last.total })} · ${t.ago(last.finished_at)}`
-      : r.quizzes ? t.n(r.quizzes, "{n} quiz", "{n} quizzes") : t("No quiz yet");
-    // (those that stand out: the course tab counts every moment, those said in passing too)
-    const stress = r.stressed == null ? "" : `<div class="pr-row">${I("star", "sm")}<div class="grow">${r.stressed
-      ? esc(t.n(r.stressed, "Stressed in class: {n} moment that stands out", "Stressed in class: {n} moments that stand out")) : `<span class="dim">${esc(t("Nothing stressed in the transcribed lectures yet."))}</span>`}</div>
-      ${r.stressed ? `<button class="btn ghost sm" data-act="pr-open" data-cid="${esc(r.id)}">${t("See them")}</button>` : ""}</div>`;
-    return `<div class="card pr-course" style="--h:${St.hue ? St.hue(c) : 220}">
-      <button class="pr-c-head" data-act="pr-open" data-cid="${esc(r.id)}" title="${esc(t("Open this course's Practice tab"))}"><span class="pr-code">${esc(r.code)}</span><span class="grow pr-cname">${esc(c.display_name && St.courseSub ? St.courseSub(c) : c.display_name || "")}</span>${I("chevron-right", "sm")}</button>
-      <div class="pr-row">${I("layers", "sm")}<div class="grow"><div>${esc(cards)}</div><div class="dim sm">${esc(sub)}</div></div>${d.today ? `<button class="btn primary sm" data-act="fc-study" data-cid="${esc(r.id)}">${t("Study now")}</button>` : ""}</div>
-      <div class="pr-row">${I("list-checks", "sm")}<div class="grow"><div>${esc(quiz)}</div>${r.quizzes_busy ? `<div class="dim sm">${SPIN()} ${t("Writing your quiz…")}</div>` : ""}</div>
-        <button class="btn sm" data-act="qz-new" data-cid="${esc(r.id)}" ${canAI() ? "" : "disabled"}>${t("New quiz")}</button></div>
-      ${stress}</div>`;
-  }
-  function practiceView() {
-    const sm = P.summary;
-    const head = `<div class="pl-head"><div><h1>${t("Practice")}</h1>
-      <div class="dim">${t("Practice quizzes from your files and lectures, flashcards that come back just before you would forget them, and what your lecturers stressed in class.")}</div></div>
-      <div class="pl-acts"><button class="btn primary" data-act="qz-new" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("list-checks", "sm")} ${t("New quiz")}</button></div></div>`;
-    if (!sm) return `<div class="view-inner pr-page">${head}${skeleton()}</div>`;
-    if (!sm.courses.length) return `<div class="view-inner pr-page">${head}${St.emptyHTML("book", t("No courses yet"), t("Sync your courses first."))}</div>`;
-    const due = sm.due ? `<div class="callout info pr-due">${I("layers")}<div>${esc(t.n(sm.due, "{n} flashcard to study today. A few minutes a day is enough: each card comes back just before you would forget it.", "{n} flashcards to study today. A few minutes a day is enough: each card comes back just before you would forget it."))}</div></div>` : "";
-    // a course with no transcribed lecture, no file read yet and nothing made: one quiet line, not a card of "nothing yet"
-    const some = sm.courses.filter((r) => r.material || (r.deck || {}).total || r.quizzes), none = sm.courses.filter((r) => !some.includes(r));
-    const named = (r) => {                       // two courses of one code (FENG 495 twice): by their section
-      const c = St.findCourse(r.id) || {};
-      return sm.courses.filter((x) => x.code === r.code).length > 1 && c.section ? `${r.code} (${t("Section {tag}", { tag: c.section })})` : r.code;
-    };
-    const quiet = none.length ? `<p class="dim sm pr-none">${esc(t("Nothing to practise from yet in {list}: transcribe a lecture or download the course's files first.", { list: t.list(none.map(named)) }))}</p>` : "";
-    return `<div class="view-inner pr-page">${head}${due}${some.length ? `<div class="pr-grid">${some.map(courseRow).join("")}</div>` : ""}${quiet}</div>`;
-  }
-
-  // ------------------------------------------------------------------ Home: cards due today
-  function homeNote() {
-    const sm = P.summary;
-    const rows = sm ? sm.courses.filter((r) => (r.deck || {}).today) : [];
-    if (!rows.length) return `<div id="pr-home"></div>`;
-    const each = rows.map((r) => `${esc(r.code)}: ${r.deck.today}`).join(" · ");
-    return `<div id="pr-home"><div class="card pr-home"><span class="pr-home-ico">${I("layers")}</span><div class="grow"><b>${esc(t.n(sm.due, "{n} flashcard due today", "{n} flashcards due today"))}</b><div class="dim sm">${each}</div></div>
-      <button class="btn primary sm" data-act="${rows.length === 1 ? "fc-study" : "go"}" data-cid="${esc(rows[0].id)}" data-view="practice">${t("Study now")}</button></div></div>`;
-  }
-
   // ------------------------------------------------------------------ the course's Practice tab
-  function tab(c) {
+  // (5.0: the course page's Study tab; what the lecturer stressed is on its From your lecturer tab: o.stressed false)
+  function tab(c, d, o = {}) {
     const p = P.course[c.id];
     if (!p) {
       if (P.failed[c.id]) return `<div class="callout error">${I("alert-circle")}<div>${esc(P.failed[c.id])} <button class="link" data-act="pr-reload" data-cid="${esc(c.id)}">${t("Try again")}</button></div></div>`;
       loadCourse(c.id);
       return skeleton();
     }
-    return `<div class="pr-tab">${quizzesHTML(c, p)}${St.mistakes ? St.mistakes.tabHTML(c, p) : ""}${cardsHTML(c, p)}${stressedHTML(c, p)}</div>`;   // (mistakes.js)
+    return `<div class="pr-tab">${quizzesHTML(c, p)}${St.mistakes ? St.mistakes.tabHTML(c, p) : ""}${cardsHTML(c, p)}${o.stressed === false ? "" : stressedHTML(c, p)}</div>`;   // (mistakes.js)
+  }
+  // what the lecturer stressed for From your lecturer (course.js: its rows there), with the ranked list's card and its
+  // Sum up; null until the course's practice is read
+  function lecturerPart(c) {
+    const p = P.course[c.id];
+    if (!p) { if (!P.failed[c.id]) loadCourse(c.id); return null; }
+    const s = p.stressed || { weeks: [], not_needed: [], counts: {}, total: 0 };
+    const items = [...s.weeks.flatMap((w) => w.items), ...(s.not_needed || [])];
+    return { s, picked: P.picked[c.id] || new Set(), canAI: canAI(), busy: P.stressing === c.id, sumBtn: sumBtn(c, s), sumCard: sumCard(c, s, items) };
+  }
+  // Sum up, before there is a ranked list (and not while one is made or after one failed: its card says so)
+  function sumBtn(c, s) {
+    if (!s.total || s.summary || P.stressing === c.id || P.stressFail[c.id]) return "";
+    const ai = St.isChatGPT() && St.effortInline && canAI() ? St.effortInline("st", "chat") : "";
+    return `${ai}<button class="btn sm" data-act="st-sum" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true) || (P.stressing ? St.whyOff(t("{ai} is still ranking another course's moments. Try again when it's done.", { ai: St.aiName() })) : "")} title="${esc(canAI() ? t("One short request to {ai}: a ranked list of what to know, each point with the moments it comes from", { ai: St.aiName() }) : St.aiHint())}">${I("ai", "sm")} ${t("Sum up")}</button>`;
+  }
+  // the ranked list as one card: being made, failed (with Try again), or made, folded to its title until opened
+  function sumCard(c, s, items) {
+    if (P.stressing === c.id) return `<div class="card lt-sum busy">${SPIN()}<span>${esc(t("{ai} is ranking what the lecturer stressed…", { ai: St.aiName() }))}</span></div>`;
+    // (a failed new one leaves the list there was: its line above it)
+    const err = P.stressFail[c.id] ? `<div class="card lt-sum err">${I("alert-circle", "sm")}<span class="grow">${esc(P.stressFail[c.id])}</span>
+        <button class="btn sm" data-act="st-sum" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)}>${I("retry", "sm")} ${t("Try again")}</button></div>` : "";
+    const sm = s.summary;
+    if (!sm || !(sm.items || []).length) return err;
+    const open = P.sumOpen.has(c.id), when = sm.at ? t.date(sm.at.slice(0, 10), "dm") : "";
+    return `${err}<div class="card lt-sum ${open ? "open" : ""}"><button class="lt-sum-h" data-act="st-sum-fold" data-cid="${esc(c.id)}" aria-expanded="${open}">${I("cap", "sm")}
+        <b>${t("Know this for the exam")}</b><span class="dim">${esc(t.n(sm.items.length, "{n} point", "{n} points"))}${when ? ` · ${esc(when)}` : ""}</span>${I("chevron-down", "sm")}</button>
+      ${open ? `<div class="lt-sum-b"><ol>${sm.items.map((x) => `<li><div class="md">${md(x.point)}</div>${x.why ? `<div class="dim sm">${esc(x.why)}</div>` : ""}${(x.cites || []).length ? `<div class="st-cites">${x.cites.map((id) => citeChip(items, id)).join("")}</div>` : ""}</li>`).join("")}</ol>
+        <div class="dim sm">${esc(t("Written by {model}", { model: St.modelLabel ? St.modelLabel(sm.model) : sm.model || "" }))} ${esc(when)}${sm.new ? ` · ${esc(t.n(sm.new, "{n} new moment since: sum it up again to add it.", "{n} new moments since: sum it up again to add them."))}` : ""}</div></div>` : ""}</div>`;
   }
   const tabCount = (cid) => (((P.course[cid] || {}).deck || {}).today) || ((((P.summary || {}).courses || []).find((r) => r.id === cid) || {}).deck || {}).today || 0;
   // a week's flashcards (a week card's menu: course.js), or null while the deck isn't read yet
@@ -135,37 +156,40 @@
     return bits.join(" · ");
   }
   // a quiz or a card set being made: its bar and step (changed where they are while it runs: inPlace)
-  const progHTML = (x, extra = "") => `<div class="pr-prog" data-id="${esc(x.id)}"><span class="bar"><i style="width:${Math.round(100 * (x.progress || 0))}%"></i></span>
+  const progHTML = (x, extra = "", title = "") => `<div class="pr-prog" data-id="${esc(x.id)}"${title ? ` title="${esc(title)}"` : ""}><span class="bar"><i style="width:${Math.round(100 * (x.progress || 0))}%"></i></span>
     <span class="dim sm">${SPIN()} <span class="pr-msg">${esc(x.message || t("Waiting…"))}</span></span>${extra}</div>`;
   function quizRow(q) {
     const busy = ["running", "queued"].includes(q.status);
+    // (5.0 look: the quiz's picture in the course's colours)
+    const pic = window.Covers ? window.Covers.kind("quiz", (St.findCourse && St.findCourse(q.course_id)) || null).replace('class="kind-pic', 'class="kind-pic mini') : "";
     if (busy) {
-      return `<div class="pr-quiz busy"><div class="grow"><b>${esc(q.title || t("Writing your quiz…"))}</b><div class="dim sm">${esc(quizScope(q))}</div>
-        ${progHTML(q)}${St.planWait ? St.planWait(q) : ""}
-        <div class="dim sm">${t("Runs in the background, so you can keep using the app.")}</div></div>
+      return `<div class="pr-quiz busy">${pic}<div class="grow"><b>${esc(q.title || t("Writing your quiz…"))}</b><div class="dim sm">${esc(quizScope(q))}</div>
+        ${progHTML(q, "", t("Runs in the background, so you can keep using the app."))}${St.planWait ? St.planWait(q) : ""}
+        </div>
         <button class="btn ghost sm" data-act="plan-stop" data-id="${esc(q.id)}">${I("stop", "sm")} ${t("Stop")}</button></div>`;
     }
     if (q.status !== "done") {
       // (a stopped quiz's message was saved in the language of then: "Stopped: resume to continue" said in today's)
       const why = q.status === "error" ? `<span class="err-txt">${I("alert-circle", "xs")} ${esc(q.error || t("failed"))}</span>` : esc(q.message ? t(q.message) : t("Stopped"));
-      return `<div class="pr-quiz"><div class="grow"><b>${esc(q.title || t("Practice quiz"))}</b><div class="dim sm">${esc(quizScope(q))}</div><div class="sm">${why}</div></div>
+      return `<div class="pr-quiz">${pic}<div class="grow"><b>${esc(q.title || t("Practice quiz"))}</b><div class="dim sm">${esc(quizScope(q))}</div><div class="sm">${why}</div></div>
         <div class="pr-qacts"><button class="btn sm" data-act="plan-resume" data-id="${esc(q.id)}">${I("retry", "sm")} ${t("Resume")}</button>
         <button class="btn ghost icon sm" data-act="qz-delete" data-id="${esc(q.id)}" title="${esc(t("Delete this quiz"))}">${I("x", "sm")}</button></div></div>`;
     }
     const goingOn = inProgress(runOf(q.id));
     const best = q.best ? `<span class="pr-best ${q.best.score / Math.max(1, q.best.total) >= 0.8 ? "good" : ""}">${esc(t("Best: {score} of {total}", { score: score(q.best.score), total: q.best.total }))}</span>` : "";
-    return `<div class="pr-quiz"><div class="grow"><b>${esc(q.title || t("Practice quiz"))}</b><div class="dim sm">${esc(quizScope(q))} · ${esc(dmw(q.created_at))}</div>
-        ${q.tries ? `<div class="pr-tries sm">${best}<span class="dim">${esc(t.n(q.tries, "{n} try", "{n} tries"))}${q.last ? ` · ${esc(t("last: {score} of {total}", { score: score(q.last.score), total: q.last.total }))}` : ""}</span></div>` : ""}</div>
-      <div class="pr-qacts"><button class="btn primary sm" data-act="qz-play" data-id="${esc(q.id)}">${I("play", "sm")} ${goingOn ? t("Continue") : q.tries ? t("Practise again") : t("Practise")}</button>
+    const bar = q.best && q.best.total ? `<span class="bar pr-bar"><i style="width:${Math.round(100 * q.best.score / q.best.total)}%"></i></span>` : "";
+    return `<div class="pr-quiz">${pic}<div class="grow"><b>${esc(q.title || t("Practice quiz"))}</b><div class="dim sm">${esc(quizScope(q))} · ${esc(dmw(q.created_at))}</div>
+        ${q.tries ? `<div class="pr-tries sm">${best}<span class="dim">${esc(t.n(q.tries, "{n} try", "{n} tries"))}${q.last ? ` · ${esc(t("last: {score} of {total}", { score: score(q.last.score), total: q.last.total }))}` : ""}</span></div>${bar}` : ""}</div>
+      <div class="pr-qacts"><button class="btn sm" data-act="qz-play" data-id="${esc(q.id)}">${I("play", "sm")} ${goingOn ? t("Continue") : q.tries ? t("Practise again") : t("Practise")}</button>
         <button class="btn ghost icon sm" data-act="menu-qz" data-id="${esc(q.id)}" data-cid="${esc(q.course_id)}" title="${esc(t("More"))}">${I("more", "sm")}</button></div></div>`;
   }
   function quizzesHTML(c, p) {
     const list = p.quizzes.map(quizRow).join("");
-    return `<div class="card pr-card"><div class="pr-h">${I("list-checks")}<b>${t("Practice quizzes")}</b><span class="spacer"></span>${St.kit ? St.kit.button(c) : ""}
-      <button class="btn primary sm" data-act="qz-new" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("New quiz")}</button></div>
-      ${list ? `<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty">${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}</p>`
+    return `<div class="card pr-card"><div class="pr-h"><span class="pr-ki">${I("list-checks", "sm")}</span><b>${t("Quizzes")}</b><span class="spacer"></span>
+      <button class="btn sm" data-act="qz-new" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("New quiz")}</button>${St.kit ? `<button class="btn ghost icon sm" data-act="menu-qz-more" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : ""}</div>
+      ${list ? `<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty" title="${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}">${esc(t("No quizzes yet."))}</p>`
         // (no AI here: the way that works without it, ChatGPT or Claude on the web)
-        : `<p class="pr-empty">${esc(t("No quizzes yet. No AI on this PC? Export for AI chat gives you a zip with ready prompts for ChatGPT or Claude on the web. Paste their answer here and the quiz plays on this tab."))} <button class="link" data-act="cx-open" data-id="${esc(c.id)}">${t("Export for AI chat")}</button></p>`}</div>`;
+        : `<p class="pr-empty" title="${esc(t("No quizzes yet. No AI on this PC? Export for AI chat gives you a zip with ready prompts for ChatGPT or Claude on the web. Paste their answer here and the quiz plays on this tab."))}">${esc(t("No quizzes yet. Without AI here, use ChatGPT or Claude on the web."))} <button class="link" data-act="cx-open" data-id="${esc(c.id)}">${t("Export for AI chat")}</button></p>`}</div>`;
   }
   // why a card set failed, in the language of now: cards.py keeps its own reasons as the English words t() looks up,
   // with {ai} to fill in (any other reason, such as the AI's own, stays as it was said)
@@ -179,20 +203,22 @@
           <button class="btn ghost sm" data-act="plan-resume" data-id="${esc(x.id)}">${t("Resume")}</button><button class="btn ghost icon sm" data-act="fc-set-delete" data-id="${esc(x.id)}" title="${esc(t("Delete"))}">${I("x", "sm")}</button></div>`).join("");
     const lectures = t.n(d.lecture_days || 0, "{n} lecture", "{n} lectures");
     // where the cards come from: lectures' flashcards, files, and (mistakes.js) the quiz questions you missed
-    const from = !d.total ? "" : d.lecture_days && d.files ? t("From the flashcards of {lectures} and from files ({files} cards). A few minutes a day is enough.", { lectures, files: d.files })
-      : d.lecture_days ? t("From the flashcards of {lectures}. A few minutes a day is enough.", { lectures })
-        : d.files ? t("Made from files you picked. A few minutes a day is enough.")
-          : t("Questions you missed in your quizzes. A few minutes a day is enough.");
+    const from = !d.total ? "" : d.lecture_days && d.files ? t("From the flashcards of {lectures} and from files ({files} cards).", { lectures, files: d.files })
+      : d.lecture_days ? t("From the flashcards of {lectures}.", { lectures })
+        : d.files ? t("Made from files you picked.")
+          : t("Questions you missed in your quizzes.");
     const missed = d.quiz && (d.lecture_days || d.files) ? ` ${t.n(d.quiz, "{n} card is a question you missed in a quiz.", "{n} cards are questions you missed in quizzes.")}` : "";
-    const empty = `<p class="pr-empty">${esc(t("No flashcards yet. They come from each lecture's flashcards (open a lecture, then Study notes, then Flashcards) and from files you pick here."))}</p>`;
-    return `<div class="card pr-card"><div class="pr-h">${I("layers")}<b>${t("Flashcards")}</b>${d.total ? `<span class="dim">${esc(t.n(d.total, "{n} card", "{n} cards"))}</span>` : ""}<span class="spacer"></span>
-        ${d.today ? `<span class="pill due">${esc(t.n(d.today, "{n} to study today", "{n} to study today"))}</span>` : d.total ? `<span class="pill done">${I("check")}${t("Done for today")}</span>` : ""}</div>
-      ${d.total ? `<p class="pr-sub">${esc(from)}${esc(missed)}${d.learnt ? ` ${esc(t.n(d.learnt, "{n} card learnt.", "{n} cards learnt."))}` : ""}</p>` : empty}
+    const empty = `<p class="pr-empty" title="${esc(t("No flashcards yet. They come from each lecture's flashcards (open a lecture, then Study notes, then Flashcards) and from files you pick here."))}">${esc(t("No flashcards yet."))}</p>`;
+    // (none yet: Make cards in its header, at the right, as Quizzes has New quiz; no Study button with nothing to study)
+    const none = !d.total && !sets.length;
+    const make = `<button class="btn sm" data-act="fc-make" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Cards from the files of the weeks you pick, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("Make cards")}</button>`;
+    const more = (sm) => `<button class="btn ghost icon${sm ? " sm" : ""}" data-act="menu-fc" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>`;
+    return `<div class="card pr-card pr-cards"><div class="pr-h"><span class="pr-ki">${I("layers", "sm")}</span><b>${t("Flashcards")}</b>${d.total ? `<span class="dim" title="${esc(from + missed)}">${esc(t.n(d.total, "{n} card", "{n} cards"))}${d.learnt ? ` · ${esc(t.n(d.learnt, "{n} learnt", "{n} learnt"))}` : ""}</span>` : ""}<span class="spacer"></span>
+        ${d.today ? `<span class="pill due">${esc(t.n(d.today, "{n} to study today", "{n} to study today"))}</span>` : d.total ? `<span class="pill done">${I("check")}${t("Done for today")}</span>` : none ? make + more(true) : ""}</div>
+      ${d.total ? "" : empty}
       ${making}${St.mistakes ? St.mistakes.asideLine(c, d) : ""}
-      <div class="pr-acts"><button class="btn primary" data-act="fc-study" data-cid="${esc(c.id)}" ${d.today ? "" : "disabled"}>${I("play", "sm")} ${d.today ? esc(t.n(d.today, "Study {n} card", "Study {n} cards")) : t("Nothing to study today")}</button>
-        ${(d.weeks || []).length > 1 ? `<button class="btn" data-act="menu-fc-week" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("Only the cards of the week you pick"))}">${I("calendar", "sm")} ${t("Study one week")} ${I("chevron-down", "sm caret")}</button>` : ""}
-        <button class="btn" data-act="fc-make" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("{ai} makes cards from the files you pick", { ai: St.aiName() }) : St.aiHint())}">${I("ai", "sm")} ${t("Make cards from files")}</button>
-        <button class="btn ghost" data-act="fc-export" data-cid="${esc(c.id)}" ${d.total ? "" : "disabled"} title="${esc(t("Your cards as an Anki deck"))}">${I("download", "sm")} ${t("Export to Anki")}</button></div></div>`;
+      ${none ? "" : `<div class="pr-acts"><button class="btn" data-act="fc-study" data-cid="${esc(c.id)}" ${d.today ? "" : "disabled"}>${I("play", "sm")} ${d.today ? esc(t.n(d.today, "Study {n} card", "Study {n} cards")) : t("Nothing to study today")}</button>
+        ${more(false)}</div>`}</div>`;
   }
 
   // ---- what the lecturer stressed
@@ -234,7 +260,7 @@
     const when = sm.at ? t.date(sm.at.slice(0, 10), "dm") : "";
     return `<div class="st-sum"><div class="st-sum-h">${I("cap", "sm")}<b>${t("Know this for the exam")}</b></div>
       <ol>${sm.items.map((x) => `<li><div class="md">${md(x.point)}</div>${x.why ? `<div class="dim sm">${esc(x.why)}</div>` : ""}${(x.cites || []).length ? `<div class="st-cites">${x.cites.map((id) => citeChip(items, id)).join("")}</div>` : ""}</li>`).join("")}</ol>
-      <div class="dim sm">${esc(t("Written by AI ({model}) from the quotes below: check it against them.", { model: St.modelLabel ? St.modelLabel(sm.model) : sm.model || "" }))} ${esc(when)}${sm.new ? ` · ${esc(t.n(sm.new, "{n} new moment since: sum it up again to add it.", "{n} new moments since: sum it up again to add them."))}` : ""}</div></div>`;
+      <div class="dim sm">${esc(t("Written by {model}", { model: St.modelLabel ? St.modelLabel(sm.model) : sm.model || "" }))} ${esc(when)}${sm.new ? ` · ${esc(t.n(sm.new, "{n} new moment since: sum it up again to add it.", "{n} new moments since: sum it up again to add them."))}` : ""}</div></div>`;
   }
   function stressedHTML(c, p) {
     const s = p.stressed || { weeks: [], not_needed: [], counts: {}, total: 0 };
@@ -242,7 +268,7 @@
     const f = P.week[c.id] || "all";
     const key = (w) => (w.no == null ? "other" : String(w.no));
     const shown = s.weeks.filter((w) => f === "all" || key(w) === f);
-    const chips = s.weeks.length > 1 ? `<div class="fchips">${[["all", t("All weeks"), s.total], ...s.weeks.map((w) => [key(w), w.no == null ? t("Other") : t("W{n}", { n: w.no }), w.items.length])]
+    const chips = s.weeks.length > 1 ? `<div class="fchips">${[["all", t("All weeks"), s.total], ...s.weeks.map((w) => [key(w), w.no == null ? t("Other") : t("Week {n}", { n: w.no }), w.items.length])]
       .map(([k, l, n]) => `<button class="fchip ${f === k ? "on" : ""}" data-act="st-week" data-cid="${esc(c.id)}" data-week="${esc(k)}">${esc(l)} <span>${n}</span></button>`).join("")}</div>` : "";
     const list = shown.map((w) => {         // the moments that stand out; the rest (said in passing) one click away
       const open = P.more.has(`${c.id}|${key(w)}`), items = w.items.filter((it) => open || it.top || w.items.every((x) => !("top" in x)));
@@ -254,12 +280,11 @@
     }).join("");
     const nn = s.not_needed.filter((it) => f === "all" || String(it.week == null ? "other" : it.week) === f);
     const ai = St.isChatGPT() && St.effortInline && canAI() ? St.effortInline("st", "chat") : "";
-    const sumBtn = s.total ? `${ai}<button class="btn sm" data-act="st-sum" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true) || (P.stressing === c.id ? "disabled" : P.stressing ? St.whyOff(t("{ai} is still ranking another course's moments. Try again when it's done.", { ai: St.aiName() })) : "")} title="${esc(canAI() ? t("One short request to {ai}: a ranked list of what to know, each point with the moments it comes from", { ai: St.aiName() }) : St.aiHint())}">${I("ai", "sm")} ${s.summary ? t("Sum it up again") : t("Sum it up with AI")}</button>` : "";
+    const sumBtn = s.total ? `${ai}<button class="btn sm" data-act="st-sum" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true) || (P.stressing === c.id ? "disabled" : P.stressing ? St.whyOff(t("{ai} is still ranking another course's moments. Try again when it's done.", { ai: St.aiName() })) : "")} title="${esc(canAI() ? t("One short request to {ai}: a ranked list of what to know, each point with the moments it comes from", { ai: St.aiName() }) : St.aiHint())}">${I("ai", "sm")} ${s.summary ? t("Sum it up again") : t("Sum up")}</button>` : "";
     const left = s.untranscribed ? `<div class="note-sm">${I("info", "sm")}<span>${esc(t.n(s.untranscribed, "{n} lecture of yours isn't transcribed yet, so what was said there isn't here.", "{n} lectures of yours aren't transcribed yet, so what was said there isn't here."))}</span></div>` : "";
     const ticked = (P.picked[c.id] || new Set()).size;
     const quizBtn = s.total ? `<button class="btn sm ${ticked ? "primary" : ""}" data-act="st-quiz" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("A practice quiz on these moments, written by {ai}. Tick some to pick them.", { ai: St.aiName() }) : St.aiHint())}">${I("list-checks", "sm")} ${ticked ? esc(t.n(ticked, "Quiz me on {n} moment", "Quiz me on {n} moments")) : t("Quiz me on these")}</button>` : "";
     return `<div class="card pr-card"><div class="pr-h">${I("star")}<b>${t("What the lecturer stressed")}</b>${s.total ? `<span class="dim">${esc(t.n(s.total, "{n} moment", "{n} moments"))}</span>` : ""}<span class="spacer"></span>${quizBtn}${sumBtn}</div>
-      <p class="pr-sub">${esc(t("Found in your transcribed lectures, free and without AI: when the lecturer said something is important, a common mistake, or on the exam. Repeats are shown once. Click one to read it in the transcript."))}</p>
       ${summaryHTML(c, s, items)}${chips}
       ${list || (s.total ? "" : `<p class="pr-empty">${esc(t("Nothing stressed in the transcribed lectures yet."))}</p>`)}
       ${nn.length ? `<div class="st-week st-not"><div class="st-week-h"><b>${t("The lecturer said these are not needed")}</b></div>${nn.map((it) => stItem(it)).join("")}</div>` : ""}
@@ -276,10 +301,11 @@
   const V = { cid: "", id: "", page: 1, back: null };      // the page viewer
   async function showPage(cid, id, page, back) {
     Object.assign(V, { cid, id, page: +page || 1, back });
-    modal(`<div class="pr-src"><div class="fc-top"><b>${I("file-text", "sm")} ${t("Source")}</b></div>${skeleton()}</div>`);
+    modal(`<div class="pr-src"><div class="fc-top"><b>${I("file-text", "sm")} ${t("Source")}</b></div>${skeleton()}</div>`, { key: "source", fresh: true });
     $(".modal").classList.add("pr-src-modal");
+    const still = modalOpen();
     const r = await call("practice_source", cid, id, V.page);
-    if (V.id !== id) return;
+    if (!still()) return;                                  // closed meanwhile, or another page asked for
     if (!r.ok) { toast(r.error, "error"); if (back) back(); else closeModal(); return; }
     const body = r.picture ? `<img class="pr-src-img" src="${esc(r.picture)}" alt="${esc(t("Page {n}", { n: r.page }))}">`
       : `<div class="pr-src-text">${esc(r.text || t("This page has no text."))}</div>`;
@@ -288,7 +314,7 @@
       <div class="actions"><button class="btn ghost" data-act="pr-page-go" data-d="-1" ${r.page > 1 ? "" : "disabled"}>${I("chevron-left", "sm")} ${t("Previous page")}</button>
         <button class="btn ghost" data-act="pr-page-go" data-d="1" ${r.page < r.pages ? "" : "disabled"}>${t("Next page")} ${I("chevron-right", "sm")}</button>
         <span class="spacer"></span><button class="btn" data-act="mat-open" data-id="${esc(id)}">${I("external", "sm")} ${t("Open the file")}</button>
-        <button class="btn primary" data-act="pr-page-back" autofocus>${back ? t("Back") : t("Close")}</button></div></div>`);
+        <button class="btn primary" data-act="pr-page-back" autofocus>${back ? t("Back") : t("Close")}</button></div></div>`, { key: "source" });
     $(".modal").classList.add("pr-src-modal");
   }
   // (``q``: its question, whose "found" says the source was found by its words: the app's and a chat's quizzes keep it
@@ -301,182 +327,6 @@
     }
     const where = src.ts ? t("From the lecture of {day}, part {part}, {time}", { day: dmw(src.date), part: src.part, time: src.ts }) : t("From the lecture of {day}", { day: dmw(src.date) });
     return `<button class="qz-src" data-act="pr-moment" data-day="${esc(src.day_key)}" data-part="${src.part || 1}" data-t="${src.t || 0}">${I("video", "xs")}<span>${esc(where)}${found}</span>${I("chevron-right", "xs")}</button>`;
-  }
-
-  // ------------------------------------------------------------------ the new-quiz dialog
-  let Q = null;
-  // the next quiz or exam; the Exam room's own one ({mode: "next", key}: "Practice quiz for it")
-  const nextExam = (r) => { const all = r.assessments || [], key = Q && Q.preset && Q.preset.key;
-    return (key && all.find((e) => e.key === key && (e.weeks || []).length)) || all.find((e) => e.ahead && (e.weeks || []).length); };
-  // "Quiz this LO" on the Practice tab: the weeks of the quiz or exam announced to cover that outcome (the one of fewest
-  // weeks: the final covers them all), else none (the dialog's own week: the latest with something to read)
-  const loWeeks = (r, los) => (r.assessments || []).filter((e) => (e.weeks || []).length && (e.los || []).some((n) => los.includes(n)))
-    .sort((a, b) => a.weeks.length - b.weeks.length).map((e) => e.weeks)[0];
-  // the week a dialog starts at: this week, or the latest one so far, that has something to read
-  function latestReady(weeks, ready) {
-    const upTo = weeks.filter((w) => w.past || w.current), pick = [...upTo].reverse().find(ready) || weeks.find(ready);
-    return pick || weeks.find((w) => w.current) || upTo[upTo.length - 1] || weeks[0];
-  }
-  function lectures() {       // the transcribed lectures (your section's, and the one it was opened from), newest first
-    const from = (Q.preset || {}).day;
-    return Q.opts.weeks.flatMap((w) => w.days.filter((d) => d.ready && (d.mine || d.day_key === from)).map((d) => ({ ...d, week: w.no }))).sort((a, b) => b.date.localeCompare(a.date));
-  }
-  function pickWeek(no, on) {   // as the study pack's dialog: a week's files on this PC and your section's lectures
-    const w = Q.opts.weeks.find((x) => x.no === no); if (!w) return;
-    if (on) Q.weeks.add(no); else Q.weeks.delete(no);
-    const kept = new Set(Q.opts.weeks.filter((x) => Q.weeks.has(x.no)).flatMap((x) => x.files.map((f) => f.id)));
-    w.files.forEach((f) => { if (on && f.ready && !f.students) Q.files.add(f.id); else if (!on && !kept.has(f.id)) Q.files.delete(f.id); });
-    w.days.forEach((d) => { if (on && d.ready && d.mine) Q.days.add(d.day_key); else if (!on) Q.days.delete(d.day_key); });
-  }
-  function setMode(mode, weeks) {
-    Q.mode = mode; Q.weeks = new Set(); Q.files = new Set(); Q.days = new Set();
-    if (mode === "next") {
-      const e = nextExam(Q.opts) || { weeks: [] };
-      e.weeks.forEach((n) => pickWeek(n, true));
-      if (St.picks) St.picks.tied(Q.opts, e.key).forEach((id) => Q.files.add(id));     // its posted solutions
-    } else if (mode === "weeks" && (weeks || []).length) weeks.forEach((n) => pickWeek(n, true));     // a week card's
-    else if (mode === "weeks") {
-      const cur = latestReady(Q.opts.weeks, (w) => w.files.some((f) => f.ready) || w.days.some((d) => d.ready && d.mine));
-      if (cur) pickWeek(cur.no, true);
-    } else if (mode === "stressed") Q.stressed.days.forEach((k) => Q.days.add(k));       // the lectures they were said in
-    else if (mode === "lecture") {
-      const days = lectures();
-      Q.day = days.some((d) => d.day_key === Q.day) ? Q.day : (days[0] || {}).day_key || "";
-    }
-  }
-  function qScope() {
-    const e = Q.mode === "next" ? nextExam(Q.opts) : null;
-    const day = Q.mode === "lecture" ? lectures().find((d) => d.day_key === Q.day) : null;
-    if (Q.mode === "stressed") {            // "Quiz me on these": their lectures, the moments as the priorities
-      const weeks = Q.opts.weeks.filter((w) => w.days.some((d) => Q.days.has(d.day_key))).map((w) => w.no);
-      return { kind: "quiz", weeks, files: [], days: [...Q.days], picked: true, focus: "", los: [], stressed_ids: Q.stressed.ids,
-        questions: Q.count, qtypes: Q.kinds, topics: Q.topics, model: Q.model, effort: Q.effort || "" };
-    }
-    const weak = Q.mode === "weak";             // (the files and lectures of the missed questions: practice.weak_scope)
-    return { kind: "quiz", weeks: day ? [day.week] : weak ? [] : [...Q.weeks].sort((a, b) => a - b), files: day || weak ? [] : [...Q.files],
-      days: day ? [day.day_key] : weak ? [] : [...Q.days], picked: true, focus: e ? e.name : "", focus_key: e ? e.key || "" : "", los: (Q.los || []).length ? Q.los : e ? e.los : [], questions: Q.count,
-      qtypes: Q.kinds, topics: Q.topics, model: Q.model, effort: Q.effort || "", ...(weak ? { weak: true } : {}) };
-  }
-  // the new-quiz dialog; preset: where it was opened from, as St.practice.quizDialog is called: {mode: "lecture", day}
-  // (a lecture's page), {mode: "weeks", weeks} (a week card), {mode: "stressed", ids, days, items} (the moments
-  // picked on the Practice tab), {mode: "weak"} or {los, topics} (mistakes.js: "My weak spots", "Quiz this LO")
-  async function quizDialog(cid, preset) {
-    const courses = S.courses.filter((c) => c.code);
-    cid = cid || S.view.courseId || (courses[0] || {}).id;
-    if (!cid) { toast(t("Sync your courses first."), "error"); return; }
-    preset = preset && (preset.mode || preset.los) ? preset : null;
-    Q = { cid, opts: null, mode: "", weeks: new Set(), files: new Set(), days: new Set(), day: (preset && preset.day) || "", count: +(S.settings || {}).quiz_questions || 10,     // (Settings → Practice)
-      kinds: "mixed", topics: "", model: "", effort: (Q && Q.effort) || "", est: null, starting: false, fetching: new Set(),
-      preset, stressed: preset && preset.mode === "stressed" && (preset.ids || []).length ? preset : null };
-    modal(`<div class="cp-scroll"><h2>${I("list-checks")} ${t("New practice quiz")}</h2>${skeleton()}</div>`);
-    $(".modal").classList.add("pd", "pk", "qz-dlg");
-    const r = await call("quiz_options", cid);
-    if (!Q || Q.cid !== cid) return;
-    if (!r.ok) { toast(r.error, "error"); closeModal(); return; }
-    Q.opts = r; Q.model = r.model || "sonnet";
-    // with no preset, "My weak spots" comes first once there are misses after two tries (mistakes.js)
-    const pre = preset || {}, weak = St.mistakes && (pre.mode === "weak" ? (r.weak || {}).missed > 0 : !pre.mode && !pre.los && St.mistakes.weakFirst(r));
-    if (Q.stressed) setMode("stressed");
-    else if (pre.mode === "lecture" && lectures().some((d) => d.day_key === pre.day)) setMode("lecture");
-    else if (pre.mode === "weeks") setMode("weeks", pre.weeks);
-    else if (pre.los && pre.key && (nextExam(r) || {}).key === pre.key) setMode("next");   // "Quiz this LO": the Exam room's own one
-    else if (pre.los) setMode("weeks", loWeeks(r, pre.los));        // (else the weeks where that outcome is, when known)
-    else setMode(weak ? "weak" : nextExam(r) ? "next" : "weeks");
-    if (pre.los) { Q.los = pre.los; Q.topics = pre.topics || ""; }
-    // picks.js: a file downloaded from here is ticked once it is in; a class list let in is ticked
-    if (St.picks) St.picks.live({ state: () => Q, open: () => !!$("#overlay #qz-cost"), refetch: () => call("quiz_options", Q.cid), tie: qTie, redraw: () => { readQuiz(); drawQuiz(); estimateQuiz(); } });
-    drawQuiz(); estimateQuiz();
-  }
-  function quizCost() {
-    const e = Q.est, ai = Q.opts.ai || {};
-    if (!(ai.available && ai.can_plans !== false)) return `<span class="err-txt">${I("alert-circle", "sm")} ${(S.system.ai || {}).provider === "local" ? t("Quizzes need ChatGPT or Claude (the offline model is too small for them).") : t("Set up ChatGPT or Claude in Settings → AI first.")}</span>`;
-    const sc = qScope();
-    if (!sc.files.length && !sc.days.length && !sc.weak) {
-      // (nothing to pick: say what to do instead, the course's weeks still to sync or its material still to get)
-      const picked = (Q.opts.weeks || []).filter((w) => Q.weeks.has(w.no)), of = (w) => [...(w.files || []), ...(w.days || [])];
-      const none = picked.some((w) => of(w).length) && !picked.some((w) => of(w).some((x) => x.ready));
-      return `<span class="dim">${!(Q.opts.weeks || []).length ? t("No weekly plan yet: sync first.") : none ? t("Nothing of these weeks is on this PC yet: download their files or transcribe their lectures first.") : t("Pick at least one file or lecture.")}</span>`;
-    }
-    if (!e) return `<span class="dim">${SPIN()} ${t("Estimating…")}</span>`;
-    const more = St.effortCostNote ? St.effortCostNote(e, { kind: "quiz", effort: Q.effort }) : "";    // (a heavy level's note)
-    const big = e.main_input + e.main_output >= 40000;        // (a midterm's eight weeks: about 70k)
-    return `<div class="pk-heavy light">${I("info", "sm")}<div><b>${big ? t.html("Uses part of your {ai} plan.", { ai: St.aiName() }) : t.html("Uses a little of your {ai} plan.", { ai: St.aiName() })}</b>
-      ${esc(t("About {k} tokens in one request, {minutes}.", { k: St.fmtK(e.main_input + e.main_output), minutes: e.minutes }))}
-      ${St.docLangLine ? St.docLangLine(e, { quiz: true }) : ""}</div></div>${more}`;
-  }
-  function drawQuiz() {
-    const r = Q.opts, courses = S.courses.filter((c) => c.code), e = nextExam(r);
-    const old = $(".modal .cp-scroll"), keep = old ? old.scrollTop : 0;
-    const mode = (k, title, desc, ok = true, why = "") => `<button type="button" class="cp-mode ${Q.mode === k ? "on" : ""}" data-act="qz-mode" data-val="${k}" ${ok ? "" : `disabled${why ? ` title="${esc(why)}"` : ""}`}><span class="cp-mode-t">${title}</span><span class="cp-mode-d">${desc}</span></button>`;
-    const los = e && e.los.length ? ` · LO${e.los.join(", LO")}` : "";
-    const weakBtn = St.mistakes ? St.mistakes.weakModeBtn(Q, mode) : "";            // "My weak spots" (mistakes.js)
-    const modes = `<div class="cp-modes ${weakBtn || Q.stressed ? "four" : ""}">${mode("next", esc(e ? t("For {name}", { name: e.name }) : t("The next exam")), esc(e ? t("The weeks it covers: {weeks}", { weeks: weekSpan(e.weeks) }) + los : t("No quiz or midterm announced yet")), !!e)}
-      ${mode("weeks", esc(t("Weeks you pick")), esc(t("Their files and lectures")))}
-      ${mode("lecture", esc(t("One lecture")), esc(t("A transcribed lecture, with the slides from its video")), lectures().length > 0, t("No lecture of this course is transcribed yet."))}${weakBtn}
-      ${Q.stressed ? mode("stressed", esc(Q.stressed.picked === false ? t("What the lecturer stressed") : t("The moments you picked")), esc(t.n(Q.stressed.ids.length, "{n} moment the lecturer stressed", "{n} moments the lecturer stressed"))) : ""}</div>`;
-    const item = (kind, id, on, ready, label, sub) => `<label class="pk-item ${ready ? "" : "off"}">
-        <input type="checkbox" class="check" data-act="qz-item" data-kind="${kind}" data-id="${esc(id)}" ${on ? "checked" : ""} ${ready ? "" : "disabled"}>
-        ${I(kind === "file" ? "file-text" : "video", "sm")}<span class="grow">${esc(label)}</span><span class="dim sm">${sub}</span></label>`;
-    const picked = r.weeks.filter((w) => Q.weeks.has(w.no)), pk = St.picks;
-    const fileSub = (f) => { const sub = f.ready ? t.n(f.pages, "{n} page", "{n} pages") : Q.fetching.has(f.id) ? t("downloading…") : f.downloaded ? t("not read yet") : t("not on this PC"); return pk ? pk.fileSub(f, sub) : sub; };
-    const material = picked.map((w) => `<div class="pk-week"><div class="pk-week-h">${t("Week {n}", { n: w.no })} <span class="dim">${esc(w.topic || "")}</span></div>
-        ${w.files.map((f) => item("file", f.id, Q.files.has(f.id), f.ready && !f.students, f.name, fileSub(f))).join("")}
-        ${w.days.filter((d) => d.mine || Q.days.has(d.day_key)).map((d) => item("day", d.day_key, Q.days.has(d.day_key), d.ready, `${d.label} · ${d.kind}`, d.ready ? t("transcribed") : t("not transcribed"))).join("")}
-        ${!w.files.length && !w.days.length ? `<div class="dim sm pk-none">${t("Nothing for this week yet.")}</div>` : ""}</div>`).join("")
-      + (pk ? pk.groupHTML(r, Q.files, "qz-item", Q.fetching) : "");         // course-wide and announcement files
-    // what the picked weeks still miss, with Download and Transcribe (as the plan dialog)
-    const gaps = pk && (Q.mode === "next" || Q.mode === "weeks") ? pk.gapsHTML(qMissing(), [...new Set(picked.flatMap((w) => w.todo_days || []))], { download: "qz-download", transcribe: "qz-transcribe" }) : "";
-    const short = (s) => (s.length > 140 ? s.slice(0, 137).trimEnd() + "…" : s);
-    const where = Q.mode === "weak" ? St.mistakes.weakWhere(r) : Q.mode === "stressed"
-      ? `<div class="field"><label class="cp-label">${t("Questions on these moments")} <span class="dim sm">${esc(t.n(Q.days.size, "from {n} lecture", "from {n} lectures"))}</span></label>
-          <ul class="qz-moments">${(Q.stressed.items || []).map((it) => `<li>“${esc(short(it.text || ""))}” <span class="dim sm">${esc(dmw(it.day))} · ${esc(it.ts || "")}</span></li>`).join("")}</ul></div>`
-      : Q.mode === "lecture"
-      ? `<div class="field"><label>${t("Which lecture?")}</label><select class="input" data-act="qz-day">${lectures().map((d) => `<option value="${esc(d.day_key)}" ${d.day_key === Q.day ? "selected" : ""}>${esc(t("Week {n}", { n: d.week }))} · ${esc(d.label)} · ${esc(d.kind)}</option>`).join("")}</select></div>`
-      : !r.weeks.length ? `<div class="field"><div class="dim sm">${t("No weekly plan yet: sync first.")}</div></div>`        // (no "Weeks 0 picked" over nothing)
-      : `<div class="field"><label class="cp-label">${t("Weeks")} <span class="dim sm">${t("{n} picked", { n: Q.weeks.size })}</span></label>
-          <div class="pk-weeks">${r.weeks.map((w) => `<button type="button" class="pk-wk ${Q.weeks.has(w.no) ? "on" : ""} ${w.current ? "now" : ""}" data-act="qz-week" data-no="${w.no}" title="${esc(w.topic || "")}"><b>${t("W{n}", { n: w.no })}</b><span>${esc(w.topic || "—")}</span></button>`).join("")}</div></div>
-        ${gaps}${material ? `<div class="field"><label class="cp-label">${t("Material")} <span class="dim sm">${t.n(Q.files.size, "{n} file", "{n} files")} · ${t.n(Q.days.size, "{n} lecture", "{n} lectures")}</span></label><div class="pk-material">${material}</div></div>` : ""}`;
-    const kinds = [["mixed", t("Mixed")], ["mc", t("Multiple choice")], ["short", t("Short answers")], ...(r.quant ? [["problems", t("Worked problems")]] : [])];
-    const models = [["sonnet", t("Sonnet (recommended)")], ["haiku", t("Haiku (lightest)")], ["opus", t("Opus (best, heavy)")]];
-    const sc = qScope(), ready = (sc.files.length || sc.days.length || sc.weak) && canAI() && !Q.starting;
-    modal(`<div class="cp-scroll">
-      <h2>${I("list-checks")} ${t("New practice quiz")}</h2>
-      <p class="pk-lead">${t("Exam-style questions from your course material: multiple choice with why each wrong answer is wrong, short answers, and worked problems for maths and engineering. Every question says where it comes from.")}</p>
-      <div class="field"><label>${t("Course")}</label><select class="input" data-act="qz-course">${courses.map((c) => `<option value="${esc(c.id)}" ${c.id === Q.cid ? "selected" : ""}>${esc(c.code)} — ${esc(c.display_name)}</option>`).join("")}</select></div>
-      <div class="field"><label>${t("What should it cover?")}</label>${modes}</div>
-      ${where}
-      <div class="cp-opts">
-        <div class="cp-opt"><div class="t">${t("Questions")}</div><span class="seg">${[5, 10, 15, 20].map((n) => `<button type="button" class="${Q.count === n ? "on" : ""}" data-act="qz-count" data-n="${n}">${n}</button>`).join("")}</span></div>
-        <div class="cp-opt"><div class="t">${t("Kinds")}</div><select class="input" data-act="qz-kinds">${kinds.map(([k, l]) => `<option value="${k}" ${Q.kinds === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-        ${St.isChatGPT() ? "" : `<div class="cp-opt"><div class="t">${t("Model")}</div><select class="input" data-qz="model">${models.map(([k, l]) => `<option value="${k}" ${Q.model === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`}
-        ${St.effortField ? St.effortField("qz", "plan", Q.effort, { attrs: 'data-qz="effort"', why: "" }) : ""}
-        <div class="cp-opt qz-wide"><div class="t">${t("Anything to focus on? (optional)")}</div><input class="input" data-qz="topics" value="${esc(Q.topics)}" placeholder="${esc(t("e.g. more on Bayes' theorem, fewer definitions"))}"></div>
-      </div></div>
-      <div class="cp-foot"><div class="cp-cost" id="qz-cost">${quizCost()}</div>
-        <div class="cp-btns"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
-          <button class="btn primary" data-act="qz-go" ${ready ? "" : "disabled"}>${Q.starting ? `${SPIN()} ${t("Starting…")}` : `${I("list-checks", "sm")} ${t("Write the quiz")}`}</button></div></div>`);
-    $(".modal").classList.add("pd", "pk", "qz-dlg");
-    const nb = $(".modal .cp-scroll"); if (nb) nb.scrollTop = keep;
-  }
-  function readQuiz() { document.querySelectorAll(".modal [data-qz]").forEach((el) => { Q[el.dataset.qz] = el.value; }); }
-  // the files not on this PC: the picked weeks', and (For Quiz 3) the course-wide ones tied to it, as its solutions
-  const qTie = () => (Q.mode === "next" ? (nextExam(Q.opts) || {}).key || "" : "");
-  const qMissing = () => [...new Set([...Q.opts.weeks.filter((w) => Q.weeks.has(w.no)).flatMap((w) => w.missing || []),
-    ...(St.picks ? St.picks.tiedMissing(Q.opts, qTie()) : [])])].filter((id) => !Q.fetching.has(id));
-  let estTimer = null;
-  function estimateQuiz() {
-    clearTimeout(estTimer);
-    Q.est = null;
-    const box = $("#qz-cost"); if (box) box.innerHTML = quizCost();
-    const sc = qScope();
-    if (!sc.files.length && !sc.days.length && !sc.weak) return;
-    const asked = Q;
-    estTimer = setTimeout(async () => {
-      const r = await call("quiz_estimate", asked.cid, sc);
-      if (asked !== Q) return;
-      Q.est = r.ok ? r.estimate : null;
-      const el = $("#qz-cost"); if (el) el.innerHTML = quizCost();
-    }, 300);
   }
 
   // ------------------------------------------------------------------ practising a quiz
@@ -498,6 +348,7 @@
         picked: null, checked: false, text: "", only: only || [], started: new Date().toISOString(), saved: false };
     }
     P.run.quiz = quiz; P.run.attempts = r.attempts || [];
+    restart();
     drawRun();
     St.onModalClose = () => { if (onTab(quiz.course_id)) renderView(); };     // closed: its row says Continue
   }
@@ -507,13 +358,15 @@
     const kinds = [k.mc ? t.n(k.mc, "{n} multiple choice", "{n} multiple choice") : "", k.short ? t.n(k.short, "{n} short answer", "{n} short answers") : "",
       k.problem ? t.n(k.problem, "{n} worked problem", "{n} worked problems") : ""].filter(Boolean).join(" · ");
     const covers = [], left = [];
+    // a learning outcome by its own words (its "LO3" stays on the course's About tab)
+    const loName = (x) => (x.text ? (x.text.length > 48 ? `${x.text.slice(0, 47).trimEnd()}…` : x.text) : t("outcome {n}", { n: x.no }));
     const topics = (cov.weeks || []).map((w) => w.topic).filter(Boolean).join("; ");
     const span = weekSpan((cov.weeks || []).map((w) => w.no));             // in the page's language ("7. hafta")
     covers.push(t("{weeks}: {topics}", { weeks: span.charAt(0).toUpperCase() + span.slice(1), topics: topics || "—" }));
     const from = [...(cov.files || []), ...(cov.lectures || []).map((d) => t("the lecture of {day}", { day: dmw(d) }))];
     if (from.length) covers.push(t("Questions from {list}", { list: t.list(from) }));
     if (cov.focus && cov.focus.name) {
-      covers.push((cov.los || []).length ? t("For {name}: {los}", { name: cov.focus.name, los: cov.los.map((x) => `LO${x.no} (${t.n(x.n, "{n} question", "{n} questions")})`).join(", ") })
+      covers.push((cov.los || []).length ? t("For {name}: {los}", { name: cov.focus.name, los: cov.los.map((x) => `${loName(x)} (${t.n(x.n, "{n} question", "{n} questions")})`).join("; ") })
         : t("For {name}", { name: cov.focus.name }));
     }
     if (cov.stressed_total) covers.push(t("Tests {hit} of the {total} moments the lecturer stressed in these weeks", { hit: cov.stressed_hit || 0, total: cov.stressed_total }));
@@ -523,16 +376,19 @@
     if ((cov.files_cut || []).length) left.push(t("Too long to read whole, so only their first pages: {list}", { list: cov.files_cut.join(", ") }));
     if ((cov.lectures_cut || []).length) left.push(t("Only parts of these lectures fitted: {list}", { list: cov.lectures_cut.map(dmw).join(", ") }));
     if ((cov.topics_missing || []).length) left.push(t("No question on: {list}", { list: cov.topics_missing.join(", ") }));
-    const los0 = (cov.los || []).filter((x) => !x.n).map((x) => `LO${x.no}`);
-    if (los0.length) left.push(t("No question tests {los}", { los: los0.join(", ") }));
+    const los0 = (cov.los || []).filter((x) => !x.n).map(loName);
+    if (los0.length) left.push(t("No question tests {los}", { los: los0.join("; ") }));
     if (cov.no_source) left.push(t.n(cov.no_source, "{n} question has no source the app could find", "{n} questions have no source the app could find"));
     const tries = (R.attempts || []).slice(0, 4).map((a) => `<li>${esc(t("{score} of {total}", { score: score(a.score), total: a.total }))} <span class="dim">· ${esc(t.ago(a.finished_at))}${a.only.length ? ` · ${esc(t("only the missed ones"))}` : ""}</span></li>`).join("");
-    return `<div class="qz qz-intro"><h2>${I("list-checks")} ${esc(R.quiz.title || t("Practice quiz"))}</h2>
-      <p class="lead">${esc(t.n(R.order.length, "{n} question", "{n} questions"))}${kinds ? ` · ${esc(kinds)}` : ""}</p>
-      <div class="qz-cover"><div class="qz-cover-h">${I("check", "sm")}<b>${t("What it covers")}</b></div><ul>${covers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-      ${left.length ? `<div class="qz-cover left"><div class="qz-cover-h">${I("info", "sm")}<b>${t("What it left out")}</b></div><ul>${left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-      ${tries ? `<div class="qz-tries"><div class="dim sm">${t("Your tries")}</div><ul>${tries}</ul></div>` : ""}
-      <p class="dim sm">${t("Written by AI from your course material: if a question looks wrong, open its source to check.")}</p>
+    // (5.0: its weeks in one line; what it covers and left out folded, each line kept; rs-lecture.css)
+    const tn = tone(R.cid);
+    return `<div class="qz qz-intro rl-intro${tn.cls}"${tn.style}><div class="rl-intro-h">${window.Covers ? Covers.kind("quiz", St.findCourse(R.cid)) : ""}<div class="grow"><h2>${esc(R.quiz.title || t("Practice quiz"))}</h2>
+      <p class="lead">${esc(t.n(R.order.length, "{n} question", "{n} questions"))}${kinds ? ` · ${esc(kinds)}` : ""}</p></div></div>
+      <p class="rl-assume">${I("calendar", "sm")}<span>${esc(covers[0])}</span></p>
+      <details class="rl-fold"><summary>${t("What it covers")}${left.length ? ` · <span class="rl-left">${esc(t.n(left.length, "{n} left out", "{n} left out"))}</span>` : ""}</summary>
+        <div class="qz-cover"><div class="qz-cover-h">${I("check", "sm")}<b>${t("What it covers")}</b></div><ul>${covers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+        ${left.length ? `<div class="qz-cover left"><div class="qz-cover-h">${I("info", "sm")}<b>${t("What it left out")}</b></div><ul>${left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}</details>
+      ${tries ? `<div class="qz-tries rl-tries"><span class="dim sm">${t("Your tries")}</span><ul>${tries}</ul></div>` : ""}
       <div class="actions"><button class="btn" data-act="modal-close">${t("Close")}</button><button class="btn primary" data-act="qz-start" autofocus>${I("play", "sm")} ${t("Start")}</button></div></div>`;
   }
   function feedbackMC(q, picked) {
@@ -541,7 +397,7 @@
     const others = (q.wrong || []).map((w, i) => (w && i !== q.answer && i !== picked ? `<li><b>${LETTERS[i]}</b>: ${mdLine(w)}</li>` : "")).join("");
     return `<div class="qz-fb ${right ? "ok" : "no"}"><div class="qz-fb-h">${I(right ? "check-circle" : "x-circle", "sm")}<b>${right ? t("Right!") : picked == null ? esc(t("Skipped. The answer is {letter}.", { letter: LETTERS[q.answer] })) : esc(t("Not quite. The answer is {letter}.", { letter: LETTERS[q.answer] }))}</b></div>
       ${q.why ? `<div class="md">${md(q.why)}</div>` : ""}${mine}
-      ${others ? `<details class="qz-others"><summary>${t("Why the other options are wrong")}</summary><ul>${others}</ul></details>` : ""}</div>`;
+      ${others ? `<details class="qz-others rd-more"><summary>${t("Why the other options are wrong")}</summary><ul>${others}</ul></details>` : ""}</div>`;
   }
   function modelHTML(q) {
     if (q.type === "problem") {
@@ -554,9 +410,9 @@
       ${q.why ? `<div class="md">${md(q.why)}</div>` : ""}</div>`;
   }
   function questionHTML(R, q) {
-    const n = R.pos + 1, total = R.order.length;
+    const n = R.pos + 1, total = R.order.length, tn = tone(R.cid);
     const head = `<div class="fc-top"><b>${I("list-checks", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${t("Question {n} of {total}", { n, total })}</span></div>
-      <div class="fc-bar"><i style="width:${Math.round((100 * R.pos) / total)}%"></i></div>`;
+      <div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
     const done = R.answers[q.n];
     let body = "", acts = "";
     if (q.type === "mc") {
@@ -565,50 +421,66 @@
         const mark = R.checked && i === q.answer ? I("check", "sm") : R.checked && R.picked === i ? I("x", "sm") : "";
         return `<button type="button" class="qz-opt ${st}" data-act="qz-pick" data-i="${i}" ${R.checked ? "disabled" : ""} role="radio" aria-checked="${R.picked === i}"><span class="qz-l">${LETTERS[i]}</span><span class="md grow">${md(o)}</span>${mark}</button>`;
       }).join("")}</div>${R.checked ? feedbackMC(q, R.picked) : ""}`;
-      acts = R.checked ? `<button class="btn primary" data-act="qz-next" autofocus>${R.pos + 1 >= total ? t("See my score") : t("Next question")}</button>`
-        : `<button class="btn ghost" data-act="qz-skip">${t("Skip")}</button><button class="btn primary" data-act="qz-check" ${R.picked == null ? "disabled" : ""}>${t("Check my answer")}</button>`;
+      acts = R.checked ? `<button class="btn primary" data-act="qz-next" autofocus>${R.pos + 1 >= total ? t("See my score") : t("Next question")}${kbd("Enter")}</button>`
+        : `<button class="btn ghost" data-act="qz-skip">${t("Skip")}</button><button class="btn primary" data-act="qz-check" ${R.picked == null ? "disabled" : ""}>${t("Check my answer")}${kbd("Enter")}</button>`;
     } else {
       const ck = St.checks ? St.checks.parts(R, q) : null;        // (checks.js: the "Final answer" box the app checks)
       body = R.checked ? `${R.text ? `<div class="qz-your"><div class="dim sm">${t("Your answer")}</div><div class="qz-your-t">${esc(R.text)}</div></div>` : ""}${ck ? ck.verdict : ""}${modelHTML(q)}`
         : `<textarea class="input qz-input" id="qz-text" rows="${q.type === "problem" ? 5 : 3}" placeholder="${esc(q.type === "problem" ? t("Work it out on paper or here, then look at the solution.") : t("Write your answer (or think it through), then check."))}">${esc(R.text)}</textarea>${ck ? ck.box : ""}`;
       acts = !R.checked ? `<button class="btn ghost" data-act="qz-skip">${t("Skip")}</button><button class="btn primary" data-act="qz-check">${(ck && ck.label) || (q.type === "problem" ? t("Show the solution") : t("Check my answer"))}</button>`
-        : done ? `<button class="btn primary" data-act="qz-next" autofocus>${R.pos + 1 >= total ? t("See my score") : t("Next question")}</button>`
+        : done ? `<button class="btn primary" data-act="qz-next" autofocus>${R.pos + 1 >= total ? t("See my score") : t("Next question")}${kbd("Enter")}</button>`
           : (ck && ck.acts) || `<span class="dim sm qz-self-q">${t("How did you do?")}</span><button class="btn" data-act="qz-self" data-got="0">${t("I didn't know it")}</button><button class="btn" data-act="qz-self" data-got="0.5">${t("Partly")}</button><button class="btn primary" data-act="qz-self" data-got="1" autofocus>${t("I got it")}</button>`;
     }
     const level = { easy: t("easy"), medium: t("medium"), hard: t("hard") }[q.level] || "";
-    return `<div class="qz">${head}<div class="qz-kind">${esc(KINDS()[q.type] || "")}${level ? ` · ${esc(level)}` : ""}</div>
-      <div class="qz-text md">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : ""}
+    return `<div class="qz qz-q${tn.cls}"${tn.style}>${head}<div class="st-q"><div class="qz-kind">${esc(KINDS()[q.type] || "")}${level ? ` · ${esc(level)}` : ""}</div>
+      <div class="qz-text md">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : ""}</div>
       <div class="actions">${acts}</div></div>`;
   }
   function endHTML(R) {
     const qs = R.quiz.result.questions, ids = R.order.map((i) => qs[i].n), off = new Set(R.quiz.result.removed || []);
-    const got = ids.reduce((s, n) => s + ((R.answers[n] || {}).got || 0), 0);
-    const missed = ids.filter((n) => ((R.answers[n] || {}).got || 0) < 1 && !off.has(n));
-    const share = ids.length ? got / ids.length : 0;
+    // the score counts Partly as half, so it is said as a score; right, partly right and wrong are said apart under
+    // it and add up to its total (a removed question is in none of them, nor in the total); the retry asks again the
+    // partly and wrong ones, and says how many
+    const g = (n) => (R.answers[n] || {}).got || 0, on = ids.filter((n) => !off.has(n));
+    const got = on.reduce((s, n) => s + g(n), 0), missed = on.filter((n) => g(n) < 1);
+    const share = on.length ? got / on.length : 0;
+    const right = on.filter((n) => g(n) >= 1).length, partly = on.filter((n) => g(n) > 0 && g(n) < 1).length, wrong = on.length - right - partly;
+    const tally = [[right, "check", "ok", t.n(right, "{n} right", "{n} right")], [partly, "minus", "half", t.n(partly, "{n} partly right", "{n} partly right")],
+      [wrong, "x", "no", t.n(wrong, "{n} wrong", "{n} wrong")]].filter(([n]) => n).map(([, icon, cls, label]) => `<span class="qz-tally-n ${cls}">${I(icon, "sm")}${esc(label)}</span>`).join("");
+    const retry = !partly ? t.n(wrong, "Try the {n} wrong one again", "Try the {n} wrong ones again")
+      : !wrong ? t.n(partly, "Try the {n} partly right one again", "Try the {n} partly right ones again")
+        : t("Try these {n} again", { n: missed.length });
     const say = share >= 0.9 ? t("Excellent: you know this well.") : share >= 0.6 ? t("Good. Go over the ones you missed, then try them again.")
       : t("Keep going: read the sources of the ones you missed, then try them again.");
     const rows = R.order.map((i) => {
       const q = qs[i], a = R.answers[q.n] || {}, g = a.got || 0;
       if (St.mistakes) return St.mistakes.endRow(R, q);       // (opens: your answer, the right one, where it was taught)
-      const first = String(q.q).split("\n")[0];                            // its first line, formulas drawn
-      return `<li class="${g >= 1 ? "ok" : g > 0 ? "half" : "no"}">${I(g >= 1 ? "check" : g > 0 ? "minus" : "x", "sm")}<span class="qz-res-t md">${mdLine(first)}</span></li>`;
+      const first = String(q.q).split("\n")[0], line = window.StudiaMath && StudiaMath.plain ? StudiaMath.plain(first) : first;   // (its first line as text: math.js)
+      return `<li class="${g >= 1 ? "ok" : g > 0 ? "half" : "no"}">${I(g >= 1 ? "check" : g > 0 ? "minus" : "x", "sm")}<span class="qz-res-t" title="${esc(line)}">${esc(line)}</span></li>`;
     }).join("");
-    return `<div class="qz qz-end"><h2>${I("check-circle")} ${esc(t("You got {score} of {total}", { score: score(got), total: ids.length }))} <span class="dim">${t.pct(share)}</span></h2>
-      <p class="lead">${esc(say)}</p>${St.mistakes ? `<p class="dim sm">${esc(t("Open a question to see your answer beside the right one, and where it was taught."))}</p>` : ""}<ol class="qz-results">${rows}</ol>
-      ${R.saved ? "" : `<p class="dim sm">${SPIN()} ${t("Saving…")}</p>`}${St.mistakes ? St.mistakes.cardedLine(R) : ""}${St.checks ? St.checks.endBar(R) : ""}
+    // (5.0: the share in a ring beside the score, in the course's colour; study5.css)
+    const tn = tone(R.cid), pct = Math.round(100 * share);
+    return `<div class="qz qz-end${tn.cls}"${tn.style}><div class="qz-score"><div class="qz-ring" style="--st-p:${pct}"><b>${t.pct(share)}</b></div>
+      <div class="grow"><h2>${esc(t("Score: {score} of {total}", { score: score(got), total: on.length }))}</h2><div class="qz-tally">${tally}</div></div></div>
+      <p class="lead">${esc(say)}</p><ol class="qz-results"${St.mistakes ? ` title="${esc(t("Open a question to see your answer beside the right one, and where it was taught."))}"` : ""}>${rows}</ol>
+      <div class="qz-after">${afterHTML(R)}</div>
       <div class="actions"><button class="btn" data-act="modal-close">${t("Close")}</button>
-        ${missed.length ? `<button class="btn primary" data-act="qz-retry" data-id="${esc(R.id)}" data-only="${missed.join(",")}" autofocus>${I("retry", "sm")} ${esc(t.n(missed.length, "Try {n} missed question", "Try {n} missed questions"))}</button>` : ""}</div></div>`;
+        ${missed.length ? `<button class="btn primary" data-act="qz-retry" data-id="${esc(R.id)}" data-only="${missed.join(",")}" autofocus>${I("retry", "sm")} ${esc(retry)}</button>` : ""}</div></div>`;
   }
+  // what changes on the end screen once the try is saved: "Saving…" goes, the carded line and the marking bar come
+  const afterHTML = (R) => `${R.saved ? "" : `<p class="dim sm">${SPIN()} ${t("Saving…")}</p>`}${St.mistakes ? St.mistakes.cardedLine(R) : ""}${St.checks ? St.checks.endBar(R) : ""}`;
   function drawRun() {
     const R = P.run;
     if (!R) return;
     const qs = R.quiz.result.questions;
-    if (R.pos < 0) modal(introHTML(R));
-    else if (R.pos >= R.order.length) { modal(endHTML(R)); if (!R.saving && !R.saved) saveRun(R); }
-    else modal(questionHTML(R, qs[R.order[R.pos]]));
+    const end = R.pos >= R.order.length, key = runKey(R);       // (each question starts at the top)
+    modal(R.pos < 0 ? introHTML(R) : end ? endHTML(R) : questionHTML(R, qs[R.order[R.pos]]), { key });
+    if (end && !R.saving && !R.saved) saveRun(R);
     $(".modal").classList.add("qz-modal");
+    motion(key, !!R.checked, end ? 100 : Math.max(0, Math.round((100 * R.pos) / R.order.length)));
     math();
   }
+  const runKey = (R) => `quiz-${R.id}-${R.pos >= R.order.length ? "end" : R.pos}`;
   async function saveRun(R) {
     R.saving = true;
     // each answer with what was typed and who marked it (practice.MARKS: the app checks a choice; "I got it" is yours)
@@ -618,7 +490,12 @@
     if (!r.ok) { toast(r.error, "error"); return; }
     R.saved = true;
     if (St.mistakes) St.mistakes.saved(R, r);                   // (its missed questions joined the cards: Undo)
-    if (P.run === R && R.pos >= R.order.length && $("#overlay .qz-end")) drawRun();
+    // (only that part, in place: the whole screen drawn again would cut the ring's and the blocks' moves short; drawn
+    // again only when that part can't be found)
+    if (P.run === R && R.pos >= R.order.length && $("#overlay .qz-end")) {
+      const after = $("#overlay .qz-end .qz-after");
+      if (after) after.innerHTML = afterHTML(R); else drawRun();
+    }
     refresh(R.cid);
   }
   function step(fn) { const R = P.run; if (!R) return; fn(R); drawRun(); }
@@ -642,13 +519,15 @@
     if (!r.cards.length) {
       const cram = o.weeks && !o.cram && r.total ? { label: t("Go through them all"), act: "fc-cram", data: { cid, weeks: o.weeks.join(",") } } : undefined;
       toast(o.set ? t("The pasted cards aren't in your deck any more.")
-        : o.days ? (r.aside ? t("This lecture's cards are set aside. Bring them back on the Practice tab.") : t("This lecture's cards aren't in your deck yet."))
+        : o.days ? (r.aside ? t("This lecture's cards are set aside. Bring them back on the Study tab.") : t("This lecture's cards aren't in your deck yet."))
         : o.weeks ? (r.total ? t("Nothing from {weeks} to study today.", { weeks: weekSpan(o.weeks) }) : t("No flashcards from {weeks} yet.", { weeks: weekSpan(o.weeks) }))
           : t("Nothing to study in this course today."), "info", cram);
       return;
     }
-    P.study = { cid, queue: r.cards.slice(), pos: 0, shown: false, done: 0, seen: new Set(), again: 0, cram: !!o.cram || !!r.cram, days: o.days || null };
+    P.study = { cid, queue: r.cards.slice(), pos: 0, shown: false, done: 0, seen: new Set(), again: 0, cram: !!o.cram || !!r.cram, days: o.days || null,
+      total: new Set(r.cards.map((c) => c.id)).size };          // (the cards it started with: one answered Again comes back, it is no new card)
     if (o.days && r.cram && !o.cram) toast(t("None of this lecture's cards is due yet, so going through them now doesn't change when they come back."), "info");
+    restart();
     drawStudy();
   }
   // a sitting ended (Stop, Close, Escape): the counts follow; a lecture's page counts its cards again ("Practise N cards")
@@ -669,32 +548,57 @@
     const later = new Set(X.queue.slice(X.pos).map((c) => c.id));
     return [...(X.seen || [])].filter((id) => !later.has(id)).length;
   };
+  // how far a sitting is: the cards finished of the cards it started with ("4 of 20 done"), its bar the same share:
+  // it never goes back (an answer of Again puts the card later in the queue, but it was never finished). Before,
+  // the bar was the place in a queue that grew with every Again, and "7 left" counted the cards coming back too
+  function studyProgress(X, key) {
+    const total = X.total || new Set(X.queue.map((c) => c.id)).size, done = Math.min(total, doneCards(X));
+    return { done, total, text: t("{n}/{total} done", { n: done, total }), pct: Math.round((100 * done) / Math.max(1, total)),
+      bar: `<div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">${bar(key || "", Math.round((100 * done) / Math.max(1, total)))}</div>` };
+  }
+  // the head of a card: the course and what kind of sitting, how far it is, the card's ⋯ (mistakes.js), the bar
+  function studyHead(X, c, key) {
+    const code = (St.findCourse(X.cid) || {}).code || "", pr = studyProgress(X, key);
+    return { pr, html: `<div class="fc-top"><b>${I("layers", "sm")} ${esc(code)} · ${X.cram ? t("cram") : t("flashcards")}</b><span class="dim sm">${esc(pr.text)}</span>${St.mistakes ? St.mistakes.cardBtn(c) : ""}</div>
+      ${pr.bar}` };
+  }
   function drawStudy() {
     const X = P.study; if (!X) return;
     // Escape or a click beside it ends the session as Stop does: the counts of what is left today come again
     St.onModalClose = () => { const Y = P.study; P.study = null; studyEnded(Y); };
-    const c = X.queue[X.pos], code = (St.findCourse(X.cid) || {}).code || "";
+    const c = X.queue[X.pos], code = (St.findCourse(X.cid) || {}).code || "", tn = tone(X.cid);
     if (!c) {
-      modal(`<div class="fc fc-study"><h2>${I("check-circle")} ${X.cram ? (X.days ? t("Done with this lecture's cards") : t("Done with these weeks' cards")) : t("Done for today")}</h2>
-        <p class="lead">${esc(t.n(doneCards(X), "You went through {n} card.", "You went through {n} cards."))} ${esc(X.cram ? t("Cramming doesn't change when your cards come back.") : t("Each card comes back just before you would forget it, so a few minutes a day keeps it all fresh."))}</p>
-        <div class="actions"><button class="btn primary" data-act="fc-close" autofocus>${t("Close")}</button></div></div>`);
+      // (5.0: a calm end, the course's colour round its tick)
+      modal(`<div class="fc fc-study fc-end${tn.cls}"${tn.style}><div class="st-done">${I("check", "lg")}</div>
+        <h2>${X.cram ? (X.days ? t("Done with this lecture's cards") : t("Done with these weeks' cards")) : t("Done for today")}</h2>
+        <p class="lead">${esc(t.n(doneCards(X), "You went through {n} card.", "You went through {n} cards."))}</p>
+        <p class="dim sm"${X.cram ? "" : ` title="${esc(t("Each card comes back just before you would forget it, so a few minutes a day keeps it all fresh."))}"`}>${esc(X.cram ? t("Cramming doesn't change when your cards come back.") : t("A few minutes a day keeps it fresh."))}</p>
+        <div class="actions"><button class="btn primary" data-act="fc-close" autofocus>${t("Close")}</button></div></div>`, { key: "card-end" });
+      $(".modal").classList.add("fc-modal");
+      motion("card-end", false, 100);
       return;
     }
+    const key = `card-${X.pos}-${c.id}`;
     // a missed multiple-choice question: asked with its options, marked by the app (mistakes.js)
-    if (St.mistakes && St.mistakes.isMC(c)) { modal(St.mistakes.studyHTML(X, c, code)); $(".modal").classList.add("fc-modal"); math(); return; }
+    if (St.mistakes && St.mistakes.isMC(c)) {
+      modal(St.mistakes.studyHTML(X, c, code, key), { key }); $(".modal").classList.add("fc-modal");
+      motion(key, X.picked != null, studyProgress(X).pct); math(); return;
+    }
     // (a lecture's card not due yet, after its due and new ones: its answer leaves its schedule alone, as a cram's)
-    const left = X.queue.length - X.pos, nx = c.next || {}, early = X.cram || !!c.cram, done = doneCards(X);
-    const grade = (g, label, cls) => `<button class="btn fc-g ${cls}" data-act="fc-grade" data-g="${g}" ${g === "good" ? "autofocus" : ""}><b>${label}</b><span>${early ? "" : esc(ivl(nx[g] || 0))}</span></button>`;
-    modal(`<div class="fc fc-study"><div class="fc-top"><b>${I("layers", "sm")} ${esc(code)} · ${X.cram ? t("cram") : t("flashcards")}</b><span class="dim sm">${esc(t("{n} left", { n: left }))}${done ? ` · ${esc(t("{n} done", { n: done }))}` : ""}</span>${St.mistakes ? St.mistakes.cardBtn(c) : ""}</div>
-      <div class="fc-bar"><i style="width:${Math.round((100 * X.pos) / X.queue.length)}%"></i></div>
-      ${c.origin === "quiz" ? `<div class="qz-kind">${esc(t("A question you missed"))}${(c.quiz || {}).title ? ` · ${esc(c.quiz.title)}` : ""}</div>` : ""}
-      <div class="fc-q md">${md(c.q)}</div>
-      ${X.shown ? `<div class="fc-a md">${md(c.a)}</div>` : `<div class="fc-hint dim sm">${t("Think of the answer, then show it.")}</div>`}
-      <div class="fc-meta">${c.stressed ? `<span class="pill due">${I("star")}${t("Stressed by the lecturer")}</span>` : ""}${!c.state ? `<span class="pill">${t.c("card", "New")}</span>` : ""}${c.cram && !X.cram ? `<span class="pill" title="${esc(t("Going over it now doesn't change when it comes back."))}">${t("Not due yet")}</span>` : ""}${X.shown ? sourceHTML(c.source, X.cid) : ""}</div>
-      <div class="actions">${X.shown ? `${grade("again", t("Again"), "again")}${grade("hard", t("Hard"), "hard")}${grade("good", t("Good"), "good")}${grade("easy", t("Easy"), "easy")}`
-        : `<button class="btn ghost" data-act="fc-close">${t.c("flashcards", "Stop")}</button><button class="btn primary" data-act="fc-flip" autofocus>${t("Show the answer")}</button>`}</div>
-      <div class="fc-keys dim sm">${X.shown ? t("Keys: 1 Again, 2 Hard, 3 Good, 4 Easy") : t("Key: Space shows the answer")}</div></div>`);
+    const nx = c.next || {}, early = X.cram || !!c.cram, head = studyHead(X, c, key);
+    const grade = (g, label, cls, no) => `<button class="btn fc-g ${cls}" data-act="fc-grade" data-g="${g}" ${g === "good" ? "autofocus" : ""}><b>${label}</b><span>${early ? "" : esc(ivl(nx[g] || 0))}</span>${kbd(no)}</button>`;
+    const tags = `${c.stressed ? `<span class="pill due">${I("star")}${t("Stressed by the lecturer")}</span>` : ""}${!c.state ? `<span class="pill">${t.c("card", "New")}</span>` : ""}${c.cram && !X.cram ? `<span class="pill" title="${esc(t("Going over it now doesn't change when it comes back."))}">${t("Not due yet")}</span>` : ""}`;
+    // (5.0: the card itself, its front and, once shown, its back under a line; what it comes from under the card)
+    modal(`<div class="fc fc-study${tn.cls}"${tn.style}>${head.html}
+      <div class="fc-card${X.shown ? " shown" : ""}">${tags ? `<div class="fc-tags">${tags}</div>` : ""}
+        ${c.origin === "quiz" ? `<div class="qz-kind">${esc(t("A question you missed"))}${(c.quiz || {}).title ? ` · ${esc(c.quiz.title)}` : ""}</div>` : ""}
+        <div class="fc-q md">${md(c.q)}</div>
+        ${X.shown ? `<div class="fc-a"><div class="fc-a-t md">${md(c.a)}</div></div>` : ""}</div>
+      <div class="fc-meta">${X.shown ? sourceHTML(c.source, X.cid) : ""}</div>
+      <div class="actions${X.shown ? " fc-grades" : ""}" title="${esc(X.shown ? t("Keys: 1 Again, 2 Hard, 3 Good, 4 Easy") : t("Key: Space shows the answer"))}">${X.shown ? `${grade("again", t("Again"), "again", "1")}${grade("hard", t("Hard"), "hard", "2")}${grade("good", t("Good"), "good", "3")}${grade("easy", t("Easy"), "easy", "4")}`
+        : `<button class="btn ghost" data-act="fc-close">${t.c("flashcards", "Stop")}</button><button class="btn primary fc-flip" data-act="fc-flip" autofocus>${t("Show the answer")}${kbd(t.c("key", "Space"))}</button>`}</div></div>`, { key });
     $(".modal").classList.add("fc-modal");
+    motion(key, !!X.shown, head.pr.pct);
     math();
   }
   async function gradeCard(g) {
@@ -714,86 +618,17 @@
     drawStudy();
   }
 
-  // ------------------------------------------------------------------ cards from files, Anki
-  let M = null;      // the cards-from-files dialog
-  async function makeDialog(cid) {
-    M = { cid, opts: null, weeks: new Set(), files: new Set(), effort: (M && M.effort) || "", model: "", est: null, starting: false, fetching: new Set() };
-    modal(`<div class="cp-scroll"><h2>${I("ai")} ${t("Cards from files")}</h2>${skeleton()}</div>`);
-    $(".modal").classList.add("pd", "pk");
-    const r = await call("pack_options", cid);
-    if (!M || M.cid !== cid) return;
-    if (!r.ok) { toast(r.error, "error"); closeModal(); return; }
-    M.opts = r; M.model = r.model || "sonnet";
-    const cur = latestReady(r.weeks, (w) => w.files.some((f) => f.ready));
-    if (cur) mPick(cur.no, true);
-    // picks.js: a file downloaded from here is ticked once it is in; a class list let in is ticked
-    if (St.picks) St.picks.live({ state: () => M, open: () => !!$("#overlay #fm-cost"), refetch: () => call("pack_options", M.cid), redraw: () => { readMake(); drawMake(); estimateMake(); } });
-    drawMake(); estimateMake();
-  }
-  function readMake() { document.querySelectorAll(".modal [data-fm]").forEach((x) => { M[x.dataset.fm] = x.value; }); }
-  function mPick(no, on) {
-    const w = M.opts.weeks.find((x) => x.no === no); if (!w) return;
-    if (on) M.weeks.add(no); else M.weeks.delete(no);
-    const kept = new Set(M.opts.weeks.filter((x) => M.weeks.has(x.no)).flatMap((x) => x.files.map((f) => f.id)));
-    w.files.forEach((f) => { if (on && f.ready && !f.students) M.files.add(f.id); else if (!on && !kept.has(f.id)) M.files.delete(f.id); });
-  }
-  const mScope = () => ({ kind: "cards", weeks: [...M.weeks].sort((a, b) => a - b), files: [...M.files], days: [], picked: true, model: M.model, effort: M.effort || "" });
-  function makeCost() {
-    const e = M.est;
-    if (!canAI()) return `<span class="err-txt">${I("alert-circle", "sm")} ${t("Set up ChatGPT or Claude in Settings → AI first.")}</span>`;
-    if (!M.files.size) return `<span class="dim">${t("Pick at least one file.")}</span>`;
-    if (!e) return `<span class="dim">${SPIN()} ${t("Estimating…")}</span>`;
-    return `<div class="pk-heavy light">${I("info", "sm")}<div><b>${t.html("Uses a little of your {ai} plan.", { ai: St.aiName() })}</b>
-      ${esc(t.n(e.requests, "About {k} tokens in {n} request, {minutes}.", "About {k} tokens in {n} requests, {minutes}.", { k: St.fmtK(e.main_input + e.main_output), minutes: e.minutes }))}
-      <div class="dim sm">${esc(t.n(e.pages, "Up to about {n} cards from {pages} page; cards your deck already has are left out.", "Up to about {n} cards from {pages} pages; cards your deck already has are left out.", { n: e.cards, pages: e.pages }))}</div>
-      ${St.docLangLine ? St.docLangLine(e, { cards: true }) : ""}</div></div>`;
-  }
-  function drawMake() {
-    const r = M.opts, old = $(".modal .cp-scroll"), keep = old ? old.scrollTop : 0, pk = St.picks;
-    const picked = r.weeks.filter((w) => M.weeks.has(w.no));
-    const sub = (f) => { const s = f.ready ? t.n(f.pages, "{n} page", "{n} pages") : M.fetching.has(f.id) ? t("downloading…") : f.downloaded ? t("not read yet") : t("not on this PC"); return pk ? pk.fileSub(f, s) : s; };
-    const files = picked.map((w) => `<div class="pk-week"><div class="pk-week-h">${t("Week {n}", { n: w.no })} <span class="dim">${esc(w.topic || "")}</span></div>
-      ${w.files.map((f) => `<label class="pk-item ${f.ready && !f.students ? "" : "off"}"><input type="checkbox" class="check" data-act="fm-item" data-id="${esc(f.id)}" ${M.files.has(f.id) ? "checked" : ""} ${f.ready && !f.students ? "" : "disabled"}>
-        ${I("file-text", "sm")}<span class="grow">${esc(f.name)}</span><span class="dim sm">${sub(f)}</span></label>`).join("")
-        || `<div class="dim sm pk-none">${t("No files for this week.")}</div>`}</div>`).join("")
-      + (pk ? pk.groupHTML(r, M.files, "fm-item", M.fetching) : "");          // course-wide and announcement files
-    const missing = [...new Set(picked.flatMap((w) => (w.missing || []).filter((id) => !M.fetching.has(id))))];
-    const gaps = pk ? pk.gapsHTML(missing, [], { download: "fm-download" }) : "";       // (cards: from files only)
-    modal(`<div class="cp-scroll"><h2>${I("ai")} ${t("Cards from files")}</h2>
-      <p class="pk-lead">${esc(t("{ai} makes flashcards from the files you pick: definitions, formulas, rules and methods, one idea per card, each with the page it comes from. They join this course's deck.", { ai: St.aiName() }))}</p>
-      <div class="field"><label class="cp-label">${t("Weeks")}</label><div class="pk-weeks">${r.weeks.map((w) => `<button type="button" class="pk-wk ${M.weeks.has(w.no) ? "on" : ""} ${w.current ? "now" : ""}" data-act="fm-week" data-no="${w.no}" title="${esc(w.topic || "")}"><b>${t("W{n}", { n: w.no })}</b><span>${esc(w.topic || "—")}</span></button>`).join("")}</div></div>
-      ${files ? `<div class="field"><label class="cp-label">${t("Files")} <span class="dim sm">${t.n(M.files.size, "{n} file", "{n} files")}</span></label><div class="pk-material">${files}</div></div>` : ""}${gaps}
-      <div class="cp-opts">${St.isChatGPT() ? "" : `<div class="cp-opt"><div class="t">${t("Model")}</div><select class="input" data-fm="model">${[["sonnet", t("Sonnet (recommended)")], ["haiku", t("Haiku (lightest)")], ["opus", t("Opus (best, heavy)")]].map(([k, l]) => `<option value="${k}" ${M.model === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>`}
-        ${St.effortField ? St.effortField("fm", "plan", M.effort, { attrs: 'data-fm="effort"', why: t("Long files are read in several requests, each one at this level.") }) : ""}</div></div>
-      <div class="cp-foot"><div class="cp-cost" id="fm-cost">${makeCost()}</div><div class="cp-btns"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
-        <button class="btn primary" data-act="fm-go" ${M.files.size && canAI() && !M.starting ? "" : "disabled"}>${I("ai", "sm")} ${t("Make cards")}</button></div></div>`);
-    $(".modal").classList.add("pd", "pk");
-    const nb = $(".modal .cp-scroll"); if (nb) nb.scrollTop = keep;
-  }
-  let mTimer = null;
-  function estimateMake() {
-    clearTimeout(mTimer);
-    M.est = null;
-    const box = $("#fm-cost"); if (box) box.innerHTML = makeCost();
-    if (!M.files.size) return;
-    const asked = M, sc = mScope();
-    mTimer = setTimeout(async () => {
-      const r = await call("cards_estimate", asked.cid, sc);
-      if (asked !== M) return;
-      M.est = r.ok ? r.estimate : null;
-      const el = $("#fm-cost"); if (el) el.innerHTML = makeCost();
-    }, 300);
-  }
+  // ------------------------------------------------------------------ Anki
   const X2 = { cid: "", weeks: new Set() };      // the Anki dialog
   function exportDialog(cid) {
     const p = P.course[cid] || {}, d = p.deck || {}, code = (St.findCourse(cid) || {}).code || "";
     if (X2.cid !== cid) { X2.cid = cid; X2.weeks = new Set(); }
     const weeks = d.weeks || [];
     modal(`<h2>${I("download")} ${t("Export to Anki")}</h2>
-      <p class="lead">${esc(t.n(d.total || 0, "Your {code} flashcards as an Anki deck: {n} card, with where it comes from and tags for the course and the week.", "Your {code} flashcards as an Anki deck: {n} cards, each with where it comes from and tags for the course and the week.", { code }))}</p>
+      <p class="lead">${esc(t.n(d.total || 0, "{code}: {n} card, with its source, tagged by course and week.", "{code}: {n} cards, each with its source, tagged by course and week.", { code }))}</p>
       ${weeks.length > 1 ? `<div class="field"><label class="cp-label">${t("Weeks")} <span class="dim sm">${X2.weeks.size ? t("{n} picked", { n: X2.weeks.size }) : t("all weeks")}</span></label>
-        <div class="fchips">${weeks.map((w) => `<button class="fchip ${X2.weeks.has(w) ? "on" : ""}" data-act="ax-week" data-no="${w}">${esc(t("W{n}", { n: w }))}</button>`).join("")}</div></div>` : ""}
-      <div class="callout info">${I("info")}<div>${esc(t("Anki opens the .apkg file with a double click and puts the cards in the deck IEUStudia::{code}. Exporting again later updates them instead of adding them twice. No Anki yet? It is free at apps.ankiweb.net.", { code }))}</div></div>
+        <div class="fchips">${weeks.map((w) => `<button class="fchip ${X2.weeks.has(w) ? "on" : ""}" data-act="ax-week" data-no="${w}">${esc(t("Week {n}", { n: w }))}</button>`).join("")}</div></div>` : ""}
+      <p class="dim sm rl-note" title="${esc(t("Anki opens the .apkg file with a double click and puts the cards in the deck IEUStudia::{code}. Exporting again later updates them instead of adding them twice. No Anki yet? It is free at apps.ankiweb.net.", { code }))}">${esc(t("Exporting again updates the deck, with no doubles."))} ${esc(t("No Anki yet? It is free at apps.ankiweb.net."))}</p>
       <div class="actions"><button class="btn ghost" data-act="ax-go" data-how="txt" title="${esc(t("A text file Anki imports (File, then Import)"))}">${t("Text file…")}</button><span class="spacer"></span>
         <button class="btn" data-act="modal-close">${t("Cancel")}</button>
         <button class="btn" data-act="ax-go" data-how="open" title="${esc(t("Opens it in Anki right away (Anki must be installed)"))}">${t("Open in Anki")}</button>
@@ -815,42 +650,56 @@
     const R = P.run;
     if (!m.querySelector(".qz") || !R || typing || R.pos < 0 || R.pos >= R.order.length) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : "", i = k ? ("1234".includes(k) ? "1234".indexOf(k) : "abcd".indexOf(k)) : -1;
-    if (!R.checked && i >= 0 && m.querySelector(`.qz-opt[data-i="${i}"]`)) { e.preventDefault(); step((x) => { x.picked = i; }); }
-    else if (e.key === "Enter" && !onButton) {
+    if (!R.checked && i >= 0 && m.querySelector(`.qz-opt[data-i="${i}"]`)) {
+      e.preventDefault(); step((x) => { x.picked = i; });
+      // (the focus goes to the choice picked, so Enter then checks it rather than picking the one clicked before)
+      const o = $(`#overlay .qz-opt[data-i="${i}"]`); if (o) o.focus({ preventScroll: true });
+    }
+    // (Enter on the choice already picked checks it, as the Check button's Enter says; on another choice it picks that one)
+    else if (e.key === "Enter" && (!onButton || (!R.checked && tgt.dataset && tgt.dataset.act === "qz-pick" && +tgt.dataset.i === R.picked))) {
       const btn = m.querySelector(R.checked ? "[data-act='qz-next']" : "[data-act='qz-check']:not(:disabled)");
       if (btn) { e.preventDefault(); btn.click(); }
     }
   });
 
+  // a quiz just started (in the Make window, create.js): its row at once, the moments' ticks done with; shown
+  // (show false: another window opened meanwhile) on the Practice tab
+  const asRow = (plan, cid) => ({ ...plan, course_id: plan.course_id || cid, weeks: (plan.scope || {}).weeks || [], days: (plan.scope || {}).days || [], focus: (plan.scope || {}).focus || "", questions: (plan.scope || {}).questions || 0, tries: 0 });
+  function quizStarted(cid, plan, stressed, show = true) {
+    if (stressed) delete P.picked[cid];
+    if (plan) P.fresh[cid] = { plan, at: Date.now() };          // (kept on the tab until the course's list has it)
+    const p = P.course[cid];
+    if (p && plan && !p.quizzes.some((x) => x.id === plan.id)) p.quizzes.unshift(asRow(plan, cid));
+    // no toast: the quiz's own row says it is being written and that the app can be used meanwhile (at 1024×700 the
+    // toast covered the row's Stop button); the row is brought into view instead
+    // (from another page, an Exam room: once the course page is drawn with it, not before)
+    if (onTab(cid)) { renderView(); inView(plan && plan.id); } else if (show) go({ name: "course", courseId: cid, tab: "practice", show: plan && plan.id });
+    loadCourse(cid);
+  }
+
   // ------------------------------------------------------------------ wiring
-  // (quizDialog(cid, preset) and study(cid, {weeks, days}): a lecture's page and a week card open them; refresh,
-  // gradeCard, drawStudy and showRun: mistakes.js)
-  St.practice = { tab, homeNote, tabCount, weekCards, load: loadCourse, refresh, quizDialog, study, gradeCard, drawStudy, doneCards,
+  // (study(cid, {weeks, days}): a lecture's page and a week card open it; quizDialog(cid, preset): the Make window's,
+  // create.js adds it; refresh, gradeCard, drawStudy and showRun: mistakes.js)
+  St.practice = { tab, lect: lecturerPart, tabCount, weekCards, load: loadCourse, refresh, quizStarted, study, gradeCard, drawStudy, doneCards, studyProgress, studyHead, tone, kbd,
     showRun: (R) => { P.run = R; drawRun(); St.onModalClose = () => { if (onTab(R.cid)) renderView(); }; } };
-  St.views.practice = practiceView;
-  St.crumbs.practice = () => `${I("target")} ${t("Practice")}`;
-  St.onGo.practice = () => loadSummary(true);
   const goHome = St.onGo.home;
   St.onGo.home = (v) => { if (goHome) goHome(v); loadSummary(false); };
   const goCourse = St.onGo.course;
-  St.onGo.course = (v) => { if (goCourse) goCourse(v); if (v.tab === "practice") loadCourse(v.courseId); };
+  St.onGo.course = (v) => { if (goCourse) goCourse(v); if (v.tab === "practice" || shows(v.courseId)) loadCourse(v.courseId); };
   // opened from another page to show one thing (v.show: a quiz just started, by its id, or "mistakes" from an Exam
   // room's Go over them): scrolled to once the tab is drawn with the course's details (its heads-up box moves it)
   St.after = St.after || {};
   const afterCourse = St.after.course;
   St.after.course = (v) => {
     if (afterCourse) afterCourse(v);
+    if (P.lit) relight();
     if (!v.show || v.tab !== "practice" || !(S.cd || {})[v.courseId] || !P.course[v.courseId]) return;
-    const weak = v.show === "mistakes" && document.querySelector('[data-act="mq-weak"]');
-    const el = weak ? weak.closest(".mq-card") : v.show !== "mistakes" && rowOf(v.show);
+    // (what was made for the course comes above them a moment later, mystudy.js: scrolled to once it is there, or
+    // they would be pushed out of view again)
+    if (S.mystudy && !S.mystudy.data && !S.mystudy.failed && St.mystudy) return;
+    const k = v.show, el = litEl(k);
     v.show = null;
-    if (el && el.scrollIntoView) { el.style.scrollMarginBottom = "72px"; el.scrollIntoView({ block: "center", behavior: "instant" }); }
-  };
-  const navBefore = St.navExtra;
-  St.navExtra = (v) => {
-    const due = (P.summary || {}).due || 0;
-    return `<button class="nav-item ${v.name === "practice" ? "active" : ""}" data-act="go" data-view="practice">${I("target")}<span class="label"><span class="code">${t("Practice")}</span></span>${due ? `<span class="count new" title="${esc(t.n(due, "{n} flashcard due today", "{n} flashcards due today"))}">${due}</span>` : ""}</button>`
-      + (navBefore ? navBefore(v) : "");
+    if (el && el.scrollIntoView) { el.style.scrollMarginBottom = "72px"; el.scrollIntoView({ block: "center", behavior: "instant" }); light(k); }
   };
   // a run going on: its bar, step and wait line change where they are (the whole tab drawn again on every event, up
   // to twice a second, took the focus away); false when the row isn't drawn that way yet
@@ -869,6 +718,7 @@
   const onPlan = St.onEvents.plan;
   St.onEvents.plan = (e) => {
     if (!["quiz", "cards"].includes(e.kind)) { if (onPlan) onPlan(e); return; }
+    if (St.nowJob) St.nowJob(e);           // (a chat's line that started it)
     const p = P.course[e.course_id];
     const row = p && [...(p.quizzes || []), ...(p.card_sets || [])].find((x) => x.id === e.id);
     const going = !!row && row.status === "running" && e.status === "running" && (e.title || row.title) === row.title;
@@ -876,31 +726,35 @@
     if (going && (!onTab(e.course_id) || inPlace(row))) return;          // (the Practice page shows only that it runs)
     if (e.status === "done") {
       if (e.source !== "chat") {          // (a chat's "/quiz": its card under the answer says so)
-        toast(e.kind === "quiz" ? t("Quiz ready: {title}", { title: e.title || "" }) : t("New cards: {title}", { title: e.title || "" }), "success",
+        // (the course's code before a card set's name: two courses' "Weeks 5–6 cards" are told apart)
+        const code = (St.findCourse && (St.findCourse(e.course_id) || {}).code) || "", named = code && e.title ? `${code} · ${e.title}` : e.title || "";
+        toast(e.kind === "quiz" ? t("Quiz ready: {title}", { title: e.title || "" }) : t("Cards ready: {title}", { title: named }), "success",
           e.kind === "quiz" ? { label: t("Practise"), act: "qz-play", data: { id: e.id } } : null);
       }
       refresh(e.course_id);
     } else if (e.status === "error") {
       toast(e.kind === "quiz" ? t("Quiz: {error}", { error: e.error || t("failed") }) : setError(e), "error");
     }
-    if (onTab(e.course_id) || S.view.name === "practice") {
+    if (onTab(e.course_id)) {
       if (!row && e.status !== "done") loadCourse(e.course_id);
       renderView();
     }
   };
   St.onEvents.stressed = (e) => {
+    delete P.stressFail[e.course_id];
     if (e.phase === "start") P.stressing = e.course_id;
     else {
       P.stressing = null;
-      if (e.phase === "done") { toast(t("Your exam list is ready."), "success"); loadCourse(e.course_id); }
-      else if (!e.cancelled) toast(e.message || t("The AI could not finish"), "error");
+      if (e.phase === "done") { toast(t("Your exam list is ready."), "success"); P.sumOpen.add(e.course_id); loadCourse(e.course_id); }
+      else if (!e.cancelled) { P.stressFail[e.course_id] = e.message || t("The AI could not finish"); toast(P.stressFail[e.course_id], "error"); }
     }
-    if (onTab(e.course_id)) renderView();
+    if (shows(e.course_id)) renderView();
   };
-  St.inputActs = (St.inputActs || []).concat(["qz-item", "fm-item", "st-pick"]);    // checkboxes: app.js passes their clicks on
+  St.inputActs = (St.inputActs || []).concat(["st-pick"]);    // checkboxes: app.js passes their clicks on
 
   Object.assign(A, {
-    "pr-open": (el) => go({ name: "course", courseId: el.dataset.cid, tab: "practice" }),
+    // (data-show: what to bring into view there, "cards" for the Flashcards card, a quiz's id for its row)
+    "pr-open": (el) => go({ name: "course", courseId: el.dataset.cid, tab: "practice", ...(el.dataset.show ? { show: el.dataset.show } : {}) }),
     "pr-reload": (el) => { delete P.failed[el.dataset.cid]; loadCourse(el.dataset.cid); renderView(); },
     "pr-moment": (el) => openMoment(el.dataset.day, +el.dataset.part || 1, +el.dataset.t || 0),
     "pr-page": (el) => {
@@ -910,40 +764,6 @@
     "pr-page-go": (el) => showPage(V.cid, V.id, V.page + +el.dataset.d, V.back),
     "pr-page-back": () => { if (V.back) V.back(); else closeModal(); },
     // quizzes
-    "qz-new": (el) => quizDialog(el && el.dataset.cid),
-    "qz-course": (el) => quizDialog(el.value),
-    "qz-mode": (el) => { readQuiz(); setMode(el.dataset.val); drawQuiz(); estimateQuiz(); },
-    "qz-week": (el) => { readQuiz(); const no = +el.dataset.no; pickWeek(no, !Q.weeks.has(no)); drawQuiz(); estimateQuiz(); },
-    "qz-item": (el) => { readQuiz(); const set = el.dataset.kind === "file" ? Q.files : Q.days; if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id); drawQuiz(); estimateQuiz(); },
-    "qz-day": (el) => { readQuiz(); Q.day = el.value; drawQuiz(); estimateQuiz(); },
-    "qz-download": async () => {                 // the picked weeks' files not on this PC: ticked once they are in
-      readQuiz();
-      const asked = Q, ids = qMissing();
-      if (!(await St.picks.download(ids)) || asked !== Q) return;
-      ids.forEach((id) => Q.fetching.add(id));
-      if ($("#overlay #qz-cost")) { readQuiz(); drawQuiz(); }
-    },
-    "qz-transcribe": () => { readQuiz(); St.picks.transcribe([...new Set(Q.opts.weeks.filter((w) => Q.weeks.has(w.no)).flatMap((w) => w.todo_days || []))]); },
-    "qz-count": (el) => { readQuiz(); Q.count = +el.dataset.n; drawQuiz(); estimateQuiz(); },
-    "qz-kinds": (el) => { readQuiz(); Q.kinds = el.value; },
-    "qz-go": async (el) => {
-      if (!Q || Q.starting) return;            // one click, one quiz (a double click wrote two and used the plan twice)
-      readQuiz();
-      const asked = Q, cid = Q.cid;
-      asked.starting = true; el.disabled = true; el.innerHTML = `${SPIN()} ${t("Starting…")}`;
-      const r = await call("quiz_create", cid, qScope());
-      asked.starting = false;
-      if (!r.ok) { toast(r.error, "error"); if (asked === Q) drawQuiz(); return; }
-      closeModal();
-      if (asked.mode === "stressed") delete P.picked[cid];          // (its ticks are done with)
-      const p = P.course[cid];
-      if (p && r.plan && !p.quizzes.some((x) => x.id === r.plan.id)) p.quizzes.unshift({ ...r.plan, weeks: (r.plan.scope || {}).weeks || [], days: (r.plan.scope || {}).days || [], focus: (r.plan.scope || {}).focus || "", questions: (r.plan.scope || {}).questions || 0, tries: 0 });
-      // no toast: the quiz's own row says it is being written and that the app can be used meanwhile (at 1024×700 the
-      // toast covered the row's Stop button); the row is brought into view instead
-      // (from another page, an Exam room: once the course page is drawn with it, not before)
-      if (onTab(cid)) { renderView(); inView(r.plan && r.plan.id); } else go({ name: "course", courseId: cid, tab: "practice", show: r.plan && r.plan.id });
-      loadCourse(cid);
-    },
     "qz-play": (el) => playQuiz(el.dataset.id),
     "qz-resume": () => { if (P.run) playQuiz(P.run.id); },
     "qz-start": () => step((R) => { R.pos = 0; R.picked = null; R.checked = false; R.text = ""; }),
@@ -973,11 +793,12 @@
       if (!r.ok) { toast(r.error, "error"); return; }
       if (P.run && P.run.id === el.dataset.id) P.run = null;
       delete P.runs[el.dataset.id];
+      Object.keys(P.fresh).forEach((cid) => { if (P.fresh[cid].plan.id === el.dataset.id) delete P.fresh[cid]; });
       // (its missed questions, "Where you lose points" and its mistake cards went with it: its course again)
       const cids = Object.keys(P.course).filter((cid) => (P.course[cid].quizzes || []).some((x) => x.id === el.dataset.id));
       Object.values(P.course).forEach((p) => { p.quizzes = (p.quizzes || []).filter((x) => x.id !== el.dataset.id); });
       renderView();
-      if (cids.length) cids.forEach(refresh); else loadSummary(S.view.name === "practice");
+      if (cids.length) cids.forEach(refresh); else loadSummary(false);
     },
     "menu-qz": (el) => {
       const p = P.course[el.dataset.cid] || {}, q = (p.quizzes || []).find((x) => x.id === el.dataset.id) || {};
@@ -985,7 +806,7 @@
       const last = q.last && (q.last.answers || []).filter((a) => (a.got || 0) < 1 && !off.has(a.n)).map((a) => a.n);
       St.menu(el, [
         ...(last && last.length ? [{ id: "missed", icon: "retry", label: t.n(last.length, "Try {n} missed question", "Try {n} missed questions"), run: () => playQuiz(q.id, last) }] : []),
-        { id: "pdf", icon: "file-text", label: t("Open as PDF"), desc: t("To solve on paper: the questions first, the answer key on its own pages at the end"), run: () => pdf(q.id, "open") },
+        { id: "pdf", icon: "file-text", label: t("Open as PDF"), desc: t("Questions first, answers at the end"), run: () => pdf(q.id, "open") },
         { id: "save", icon: "download", label: t("Save the PDF…"), run: () => pdf(q.id, "save") },
         "-",
         { id: "del", icon: "x", label: t("Delete"), run: () => A["qz-delete"]({ dataset: { id: q.id } }) }]);
@@ -993,6 +814,15 @@
     // flashcards
     "fc-study": (el) => study(el.dataset.cid),
     "fc-cram": (el) => study(el.dataset.cid, { weeks: String(el.dataset.weeks || "").split(",").map(Number).filter(Boolean), cram: true }),
+    // the cards' ⋯ (5.0: one button on the card): one week, cards from files, Anki
+    "menu-fc": (el) => {
+      const cid = el.dataset.cid, d = (P.course[cid] || {}).deck || {}, ds = { dataset: { cid } };
+      St.menu(el, [
+        ...((d.weeks || []).length > 1 ? [{ id: "week", icon: "calendar", label: t("Study one week"), desc: t("Only the cards of the week you pick"), run: () => A["menu-fc-week"](el) }] : []),
+        { id: "make", icon: "ai", label: t("Make cards from files"), run: () => (canAI() ? A["fc-make"](ds) : St.aiOffAsk && St.aiOffAsk(true)) },
+        ...(d.total ? [{ id: "anki", icon: "download", label: t("Export to Anki"), desc: t("Your cards as an Anki deck"), run: () => A["fc-export"](ds) }] : [])]);
+    },
+    "menu-qz-more": (el) => St.menu(el, [{ id: "paste", icon: "inbox", label: t("Paste from ChatGPT or Claude"), desc: t("Play a quiz or cards that ChatGPT or Claude wrote."), run: () => A["kit-paste"]({ dataset: { cid: el.dataset.cid } }) }]),
     "menu-fc-week": (el) => {             // "Study one week": each week with what it has to study today
       const cid = el.dataset.cid, d = (P.course[cid] || {}).deck || {}, each = d.week_counts || {};
       St.menu(el, (d.weeks || []).map((no) => {
@@ -1004,28 +834,6 @@
     "fc-flip": () => { if (P.study) { P.study.shown = true; drawStudy(); } },
     "fc-grade": (el) => gradeCard(el.dataset.g),
     "fc-close": () => { const X = P.study; P.study = null; closeModal(); studyEnded(X); },
-    "fc-make": (el) => makeDialog(el.dataset.cid),
-    "fm-week": (el) => { document.querySelectorAll(".modal [data-fm]").forEach((x) => { M[x.dataset.fm] = x.value; }); const no = +el.dataset.no; mPick(no, !M.weeks.has(no)); drawMake(); estimateMake(); },
-    "fm-item": (el) => { if (el.checked) M.files.add(el.dataset.id); else M.files.delete(el.dataset.id); drawMake(); estimateMake(); },
-    "fm-download": async () => {                 // the picked weeks' files not on this PC: ticked once they are in
-      readMake();
-      const asked = M, ids = [...new Set(M.opts.weeks.filter((w) => M.weeks.has(w.no)).flatMap((w) => (w.missing || []).filter((id) => !M.fetching.has(id))))];
-      if (!(await St.picks.download(ids)) || asked !== M) return;
-      ids.forEach((id) => M.fetching.add(id));
-      if ($("#overlay #fm-cost")) { readMake(); drawMake(); }
-    },
-    "fm-go": async (el) => {
-      if (!M || M.starting) return;
-      document.querySelectorAll(".modal [data-fm]").forEach((x) => { M[x.dataset.fm] = x.value; });
-      const asked = M;
-      asked.starting = true; el.disabled = true;
-      const r = await call("cards_make", asked.cid, mScope());
-      asked.starting = false;
-      if (!r.ok) { toast(r.error, "error"); if (asked === M) drawMake(); return; }
-      closeModal();
-      toast(t("Making your cards. It takes a few minutes; you can keep using the app."), "success");
-      loadCourse(asked.cid);
-    },
     "fc-set-delete": async (el) => { const r = await call("cards_set_delete", el.dataset.id); if (!r.ok) toast(r.error, "error"); Object.keys(P.course).forEach(loadCourse); },
     "fc-export": (el) => exportDialog(el.dataset.cid),
     "ax-week": (el) => { const n = +el.dataset.no; if (X2.weeks.has(n)) X2.weeks.delete(n); else X2.weeks.add(n); exportDialog(X2.cid); },
@@ -1041,15 +849,17 @@
     },
     // what the lecturer stressed
     "st-week": (el) => { P.week[el.dataset.cid] = el.dataset.week; renderView(); },
-    "st-pick": (el) => {
+    "st-pick": (el) => {               // a checkbox, or (From your lecturer) a button that toggles
       const set = P.picked[el.dataset.cid] || (P.picked[el.dataset.cid] = new Set());
-      if (el.checked) set.add(el.dataset.id); else set.delete(el.dataset.id);
+      if ("checked" in el ? el.checked : !set.has(el.dataset.id)) set.add(el.dataset.id); else set.delete(el.dataset.id);
       renderView();
     },
+    "st-sum-fold": (el) => { const cid = el.dataset.cid; if (P.sumOpen.has(cid)) P.sumOpen.delete(cid); else P.sumOpen.add(cid); renderView(); },
     "st-quiz": (el) => {                  // a quiz on the moments ticked (or those that stand out in the weeks shown)
       const cid = el.dataset.cid, items = quizMoments(cid);
       if (!items.length) { toast(t("Tick the moments you want questions on."), "info"); return; }
-      quizDialog(cid, { mode: "stressed", ids: items.map((it) => it.id), days: [...new Set(items.map((it) => it.day_key))],
+      // (the Make window: create.js)
+      if (St.practice.quizDialog) St.practice.quizDialog(cid, { mode: "stressed", ids: items.map((it) => it.id), days: [...new Set(items.map((it) => it.day_key))],
         items: items.map((it) => ({ id: it.id, text: it.text, day: it.day, ts: it.ts })),
         picked: !!(P.picked[cid] && P.picked[cid].size) });        // (none ticked: those that stand out, not "you picked")
     },
@@ -1058,7 +868,8 @@
       const cid = el.dataset.cid;
       const r = await call("stressed_summarize", cid, St.effortPick && St.isChatGPT() ? St.effortPick("st") : "");
       if (!r.ok) { toast(r.error, "error"); return; }
-      P.stressing = cid; if (onTab(cid)) renderView();
+      delete P.stressFail[cid];
+      P.stressing = cid; if (shows(cid)) renderView();
     },
   });
   async function pdf(id, how) {
@@ -1067,8 +878,83 @@
     if (!r.ok) toast(r.error, "error");
     else if (r.saved) toast(t("Saved: {file}", { file: r.saved }), "success");
   }
-  document.addEventListener("change", (e) => {
-    if (Q && e.target.closest && e.target.closest(".modal [data-qz]")) { readQuiz(); estimateQuiz(); }
-    if (M && e.target.closest && e.target.closest(".modal [data-fm]")) { M[e.target.dataset.fm] = e.target.value; estimateMake(); }
-  });
+
+  // ------------------------------------------------------------------ the browser preview's made-up practice
+  const ago = (days) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 19);
+  const mocks = St.mocks || {};
+  mocks.practice_summary = () => ({ ok: true, due: 7, courses: [
+    { id: "17933", code: "MATH 240", deck: { total: 24, today: 5 }, quizzes: 2, material: true, stressed: 3,
+      last_try: { score: 7, total: 10, finished_at: ago(2) } },
+    { id: "19226", code: "EEE 215", deck: { total: 9, today: 2 }, quizzes: 1, material: true, stressed: 1, last_try: null },
+    { id: "17653", code: "EEE 242", deck: { total: 0, today: 0 }, quizzes: 0, material: true, stressed: 0, last_try: null },
+    { id: "16988", code: "MATH 250", deck: { total: 0, today: 0 }, quizzes: 0, material: false, last_try: null }] });
+  // (what was stressed: in the course's transcribed lecture, in its week, so From your lecturer mixes it by date)
+  const stressedMock = (cid) => {
+    const lec = ((St.findCourse(cid) || {}).days || []).find((x) => x.any_done) || { date: ago(6).slice(0, 10), day_key: `${cid}|x|lecture` };
+    const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const no = 7 + Math.floor((Date.parse(lec.date + "T00:00:00") - mon) / (7 * 864e5)), at = { day: lec.date, day_key: lec.day_key };
+    return { total: 3, counts: { exam: 1, stressed: 2, not_needed: 1 }, untranscribed: 1,
+      weeks: [{ no, topic: "", items: [{ id: "s2", kind: "exam", text: "I will ask this in the midterm, so learn the variance formula", hl: [0, 30], ...at, part: 3, t: 1500, ts: "25:00", n: 2, top: true },
+        { id: "s1", kind: "stressed", text: "Be careful with the denominator", hl: [0, 10], ...at, part: 2, t: 300, ts: "05:00", n: 1, top: true },
+        { id: "s3", kind: "stressed", text: "Draw the tree first, then multiply along the branches", hl: [0, 19], ...at, part: 1, t: 1500, ts: "25:00", n: 1, top: true }] }],
+      not_needed: [{ id: "s4", kind: "not_needed", text: "You are not responsible for the proof", hl: [0, 3], ...at, part: 1, t: 50, ts: "00:50", n: 1, week: no }] };
+  };
+  mocks.practice_course = (cid) => ({ ok: true,
+    deck: { total: 24, due: 5, new: 3, today: 5, learnt: 11, lecture: 18, files: 6, lecture_days: 2, weeks: [5, 6] },
+    quizzes: [{ id: "q1", course_id: cid, title: "Bayes' theorem", status: "done", weeks: [5, 6], days: [], focus: "Quiz 2", questions: 10,
+      created_at: ago(5), tries: 2, best: { score: 8, total: 10 }, last: { score: 7, total: 10, answers: [] } },
+    { id: "q2", course_id: cid, title: "Random variables", status: "done", weeks: [6], days: [], focus: "", questions: 8, created_at: ago(1), tries: 0 }],
+    card_sets: [],
+    stressed: stressedMock(cid),
+    mistakes: [5, 8, 9].map((n) => ({ plan_id: "q1", n, title: "Bayes' theorem", at: ago(2), misses: 1, q: mockQs(cid)[n - 1], answer: { n, got: 0, ...(n === 5 ? { chose: 1, mark: "app" } : { text: "0.95", mark: "self" }) }, card_id: `x${n}`, due: "" })),
+    weak: { attempts: 2, quizzes: 1, answers: 20, los: [
+      { no: 3, text: "Use Bayes' theorem", tried: 8, right: 4, questions: 4, quizzes: 1, share: 0.5, status: "shaky", missed: [{ plan_id: "q1", n: 5 }, { plan_id: "q1", n: 8 }] },
+      { no: 2, text: "Tell independent events", tried: 6, right: 5, questions: 3, quizzes: 1, share: 0.83, status: "solid", missed: [] }], topics: [] } });
+  // one made-up quiz, card deck and replay, so every screen of a run can be seen in the preview
+  const lect = (cid, part, sec, ts) => ({ kind: "lecture", day_key: `${cid}|2026-10-21|lecture`, date: "2026-10-21", part, t: sec, ts });
+  const page = (no) => ({ kind: "file", id: "m5", name: "Week05_Student.pdf", page: no });
+  const mockQs = (cid) => {
+    const mc = (n, q, options, answer, why, wrong, source, level = "medium") => ({ n, type: "mc", q, options, answer, why, wrong, source, level, los: [3] });
+    return [
+      mc(1, "What does $P(A \\mid B)$ equal?", ["$P(A \\cap B) / P(B)$", "$P(A) P(B)$", "$P(B) / P(A)$", "$P(A \\cup B)$"], 0, "We look only at the part of $B$ that is also in $A$.", ["", "That is $P(A \\cap B)$ when they are independent.", "This leaves out $A \\cap B$.", "That is “A or B”."], page(12), "easy"),
+      mc(2, "A test finds 95% of ill people and 1% are ill. Of 100 positives, most are…", ["ill", "healthy", "half and half", "impossible to say"], 1, "So few people are ill that the false positives outnumber them.", ["The 95% is about the ill, not about the positives.", "", "That needs equal numbers of both.", "Bayes' theorem says it."], lect(cid, 1, 845, "14:05")),
+      mc(3, "$A$ and $B$ are independent. $P(A) = 0.4$ and $P(B) = 0.5$. What is $P(A \\cap B)$?", ["0.9", "0.2", "0.1", "0.45"], 1, "Multiply them: $0.4 \\cdot 0.5$.", ["That is their sum.", "", "", "That is their mean."], page(4), "easy"),
+      mc(4, "Which one is always true?", ["$P(A) + P(B) = 1$", "$P(A \\cap B) = 0$", "$P(A) + P(A^c) = 1$", "$P(A \\mid B) = P(A)$"], 2, "An event and its complement fill the whole space.", ["Only for complements.", "Only for disjoint events.", "", "Only for independent events."], page(2), "easy"),
+      mc(5, "Are disjoint events with positive probability independent?", ["No", "Yes", "Only if they are equal", "Only in a fair game"], 0, "If one happens, the other cannot.", ["", "Their product is positive, but $P(A \\cap B) = 0$.", "Equal events are not disjoint.", "The game changes nothing."], lect(cid, 2, 300, "05:00")),
+      mc(6, "What is the denominator in Bayes' theorem?", ["The prior", "The posterior", "The total probability of the evidence", "The likelihood"], 2, "It adds the evidence over every case.", ["", "", "", ""], lect(cid, 2, 300, "05:00")),
+      { n: 7, type: "short", q: "Why do we divide by $P(B)$ in $P(A \\mid B)$?", model: "So that the probabilities inside $B$ add up to 1 again.", points: ["$B$ is the new whole", "they must add up to 1"], source: lect(cid, 1, 845, "14:05"), level: "medium" },
+      { n: 8, type: "short", q: "When can a very good test still give mostly false alarms?", model: "When the thing it looks for is very rare.", points: ["a small prior", "many healthy people tested"], source: lect(cid, 1, 845, "14:05"), level: "medium" },
+      { n: 9, type: "problem", q: "1% of people are ill. The test finds 95% of them and is wrong for 5% of healthy people. Find $P(\\text{ill} \\mid +)$.", steps: ["$P(+) = 0.95 \\cdot 0.01 + 0.05 \\cdot 0.99 = 0.059$", "$P(\\text{ill} \\mid +) = 0.0095 / 0.059$"], model: "0.161", numeric: true, verified: true, source: page(14), level: "hard" },
+      { n: 10, type: "problem", q: "Two machines make 60% and 40% of the parts. 2% and 5% of them are bad. Find the share of bad parts.", steps: ["$0.6 \\cdot 0.02 + 0.4 \\cdot 0.05$"], model: "0.032", numeric: true, verified: true, source: page(15), level: "medium" }];
+  };
+  mocks.quiz_get = (id) => ({ ok: true, quiz: { id, course_id: "17933", title: id === "q2" ? "Random variables" : "Bayes' theorem", status: "done", result: { removed: [], not_here: [], questions: mockQs("17933"),
+    coverage: { weeks: [{ no: 5, topic: "Bayes' theorem" }, { no: 6, topic: "Random variables" }], kinds: { mc: 6, short: 2, problem: 2 }, files: ["Week05_Student.pdf"], lectures: ["2026-10-21"], focus: { name: "Quiz 2", week: 5 },
+      los: [{ no: 3, text: "Use Bayes' theorem", n: 8 }], stressed_total: 3, stressed_hit: 2, materials_missing: ["Week06_Student.pdf"], days_missing: [], topics_missing: ["expected value"] } } },
+    attempts: id === "q2" ? [] : [{ score: 7, total: 10, finished_at: ago(2), only: [] }, { score: 8, total: 10, finished_at: ago(4), only: [] }] });
+  mocks.quiz_attempt = (id, a) => ({ ok: true, attempt: { id: "try", ...a }, attempts: [], carded: a.answers.filter((x) => x.got < 1).map((x) => `x${x.n}`) });
+  mocks.quiz_check_number = (id, n, text) => ({ ok: true, verdict: !/^[\d.,\s%]+$/.test(text) ? "unknown" : text.includes(n === 9 ? "16" : "32") ? "right" : "wrong" });
+  mocks.quiz_question = (id, n, what) => ({ ok: true, removed: what === "remove" ? [n] : [], not_here: what === "not_here" ? [n] : [] });
+  mocks.quiz_mark_set = (id, attempt, n, got) => ({ ok: true, attempt: { id: attempt, answers: [{ n, got, mark: "self" }] } });
+  mocks.quiz_mark = (id, attempt) => {
+    const e = { plan_id: id, attempt_id: attempt, course_id: "17933" }, R = P.run;
+    setTimeout(() => St.onEvents.quizmark({ ...e, phase: "done", marked: 2, answers: R.order.map((i) => R.quiz.result.questions[i]).filter((q) => q.type === "short")
+      .map((q) => ({ n: q.n, got: 0.5, mark: "ai", ai_got: 0.5, ai_why: "You left out that it is rare.", ai_by: "Claude" })) }), 3000);
+    return { ok: true, n: 2 };
+  };
+  mocks.practice_source = (cid, id, no) => ({ ok: true, name: "Week05_Student.pdf", page: no, pages: 18, text: "Conditional probability\n\nP(A | B) = P(A and B) / P(B), when P(B) > 0.\n\nExample: two dice are thrown. Their sum is 8. How likely is it that the first one shows a 5?" });
+  const BOARD = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><rect width="960" height="540" fill="#fff"/><g font-family="Segoe UI" fill="#111"><text x="70" y="110" font-size="44" font-weight="700">Total probability</text><text x="70" y="230" font-size="36">P(B) = P(B | A) P(A) + P(B | not A) P(not A)</text></g><path d="M120 400h260M380 400l180-70M380 400l180 70" stroke="#0b6e43" stroke-width="8" fill="none"/></svg>');
+  mocks.practice_moment = (cid, day, part, sec) => ({ ok: true, day_key: day, part, t: sec, ts: "14:05", date: "2026-10-21", slide: { n: 7, range: "13:20–15:50", title: "Total probability", image: BOARD },
+    lines: [{ ts: "13:40", text: "Now look at the denominator." }, { ts: "14:05", text: "This is the total probability rule: add it over every case.", at: true }, { ts: "14:30", text: "If the illness is rare, the second term wins." }],
+    clip: { from: 800, until: 950, range: "13:20–15:50" } });
+  mocks.cards_session = (cid) => {
+    const next = { again: 60, hard: 330, good: 600, easy: 345600 };
+    return { ok: true, total: 24, cards: [
+      { id: "k1", q: "What is $P(A \\mid B)$?", a: "$P(A \\cap B) / P(B)$, when $P(B) > 0$", source: lect(cid, 1, 845, "14:05"), stressed: true, state: null, next },
+      { id: "k2", q: mockQs(cid)[4].q, a: "No", origin: "quiz", source: mockQs(cid)[4].source, state: { step: -1 }, next, quiz: { plan_id: "q1", n: 5, type: "mc", title: "Bayes' theorem", ...mockQs(cid)[4] } },
+      { id: "k3", q: "When are $A$ and $B$ independent?", a: "When $P(A \\cap B) = P(A) P(B)$.", source: page(4), state: { step: -1 }, next: { again: 600, hard: 259200, good: 691200, easy: 5184000 } },
+      { id: "k4", q: "What is a prior?", a: "What we believed before we saw the evidence.", source: page(11), state: { step: -1 }, next: { again: 600, hard: 259200, good: 691200, easy: 5184000 } },
+      { id: "k5", q: "Variance of $X$, in one line?", a: "$E[X^2] - E[X]^2$", source: lect(cid, 2, 300, "05:00"), state: null, next }] };
+  };
+  mocks.cards_grade = (cid, id, g) => ({ ok: true, state: { step: g === "again" ? 0 : -1, due: new Date(Date.now() + (g === "again" ? 6e4 : 864e5)).toISOString().slice(0, 19), next: { again: 60, hard: 330, good: 600, easy: 345600 } } });
+  ["cards_edit", "mistakes_uncard"].forEach((name) => { mocks[name] = () => ({ ok: true }); });
 })();

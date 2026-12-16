@@ -1,0 +1,20 @@
+/* IEUStudia: editing a sent question (chatedit.js). Black and white, as the question box below the chat. */
+
+/* the pencil, left of the question's bubble: shown while the question is pointed at or has the keyboard's focus */
+.msg.user .ce-line { display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; width: 100%; min-width: 0; }
+.ce-line .ce-edit { flex: none; color: var(--text-3); opacity: 0; transition: opacity .12s; }
+.msg.user:hover .ce-edit, .ce-line:focus-within .ce-edit { opacity: 1; }
+.ce-line .ce-edit:hover { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .ce-line .ce-edit, .ce-box { transition: none; } }
+/* (none while the chat answers: app.js renderJump says so on the list) */
+.answering .ce-edit { display: none; }
+
+/* the box in its place: its words, Cancel and Send */
+.msg.user.ce-on { align-items: stretch; }
+.ce-box { background: var(--card); border: 1px solid var(--line-2); border-radius: var(--r-card); padding: 10px 10px 8px 14px; box-shadow: var(--shadow);
+  transition: box-shadow .12s; }
+.ce-box:focus-within { box-shadow: inset 0 0 0 2px var(--strong), var(--shadow); }
+.ce-ta { display: block; width: 100%; min-height: 48px; max-height: 320px; border: 0; outline: 0; resize: none; padding: 0; background: transparent;
+  color: var(--text); font: inherit; font-size: calc(14px * var(--read)); line-height: 1.55; }
+.ce-ta:focus-visible { outline: none; }
+.ce-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }

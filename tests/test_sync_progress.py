@@ -89,4 +89,4 @@ def test_the_top_bar_shows_how_far_the_files_and_announcements_are(tmp_path):
     assert "Looking for new recordings: 3 of 6 courses…" in out["listing"]
     assert "Course files and announcements: 2 of 6 courses…" in out["content"]
     assert "IEULearn is slow to answer (EEE 215): still waiting, 40 s…" in out["slow"]
-    assert "Synced" in out["done"] and "courses…" not in out["done"]
+    assert "Up to date" in out["done"] and "courses…" not in out["done"]

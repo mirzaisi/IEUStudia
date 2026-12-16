@@ -73,15 +73,10 @@ PAGE = """
   out.askTr = (St.views.course({ name: "course", courseId: "p" }).match(/data-why="[^"]*"/) || [""])[0];
   out.tagTr = plain(St.replacedTag({ replaced: true }));
   t.load({ lang: "en", table: {} });
-  // a quiz started: no toast over its row's Stop button; its row is brought into view
+  // a quiz started (the Make window's, create.js): no toast over its row's Stop button; its row is brought into view
   toasts.length = 0;
-  St.mocks.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, language: "English", exams: [],
-    weeks: [{ no: 7, current: true, topic: "Bayes", files: [{ id: "f", name: "Week07.pdf", pages: 12, ready: true, downloaded: true }], days: [] }] });
-  St.mocks.quiz_estimate = () => ({ ok: true, estimate: null });
-  St.mocks.quiz_create = () => ({ ok: true, plan: { id: "q1", course_id: "m", status: "queued", progress: 0, scope: { weeks: [7] } } });
   St.mocks.practice_course = () => ({ ok: true, ...P.course.m });
-  await A["qz-new"]({ dataset: { cid: "m" } }); await tick();
-  await A["qz-go"]({ disabled: false, innerHTML: "" }); await tick();
+  St.practice.quizStarted("m", { id: "q1", course_id: "m", status: "queued", progress: 0, scope: { weeks: [7] } }, false); await tick();
   out.quizToasts = toasts.map((b) => plain(b.innerHTML));
   out.quizRow = P.course.m.quizzes.map((q) => q.id);
 """
@@ -91,13 +86,13 @@ PAGE = """
 def test_the_interface_leftovers_on_the_page(tmp_path):
     out = run(tmp_path, PAGE % {"tr": TR})
     top = out["top"]
-    assert 'class="chip ok gpu-chip"' in top and "Graphics card</span>" in top and "GPU ·" not in top
-    assert "Transcribes on the graphics card (NVIDIA GeForce RTX 4070 Laptop GPU): much faster than on the processor." in top
+    assert "gpu-chip" not in top and "GPU ·" not in top            # 5.0: the graphics card is said only when it is a problem
     assert '<span class="lbl">Background checks off</span>' in top
     assert out["whyOff"] == ['aria-disabled="true" data-why="Because."', ""]
     assert out["whyToast"] == ["Transcribe a lecture first."] and out["ran"] == 0
-    assert 'data-why="Transcribe a lecture of this course first: then you can ask Claude about it."' in out["askNone"]
-    assert "disabled" not in out["askNone"].replace("aria-disabled", "") and "data-why" not in out["askSome"]
+    # (r4-chat: Ask works before a lecture is transcribed, the chat reads the course's information and files)
+    assert out["askNone"] and "data-why" not in out["askNone"] and "disabled" not in out["askNone"]
+    assert "data-why" not in out["askSome"]
     assert out["cxButtons"] == 0                     # one Export menu (exportmenu.js: not loaded here), no second button
     assert 'data-why="Another week&#39;s summary is being written. Try again when it&#39;s done."' in out["digest"]
     assert " disabled " in out["digestHere"] + " " and "data-why" not in out["digestHere"]   # this week's: shown being written
@@ -109,7 +104,7 @@ def test_the_interface_leftovers_on_the_page(tmp_path):
     tr = i18n.table("tr")
     assert tr["None of the picked files is on this PC yet. Download them on the course page first."] in out["cardsTr"]
     assert tr["{ai}'s answer could not be read (it was not valid JSON). Try again."].replace("{ai}", "Claude") in out["cardsTr"]
-    assert tr["Transcribe a lecture of this course first: then you can ask {ai} about it."].replace("{ai}", "Claude") in out["askTr"]
+    assert "yazıya dök" not in out["askTr"]
     assert out["tagTr"] == tr["Replaced on Panopto"]
     assert out["quizToasts"] == [] and out["quizRow"] == ["q1"]
 
@@ -118,14 +113,15 @@ def test_the_top_bar_and_settings_links_fit_a_small_window():
     css = (WEB / "styles.css").read_text(encoding="utf-8")
     assert ".topbar .bg-off .lbl { display: none" not in css                       # readable at 1024 px
     assert re.search(r"@media \(max-width: 1220px\) \{ \.topbar \.gpu-chip \{ display: none; \} \}", css)
-    nav = re.search(r"\.set-nav \{[^}]*\}", css).group(0)
-    assert "flex-wrap: nowrap" in nav and "overflow-x: auto" in nav                # one line, or a sideways scroll
-    assert ".set-nav .btn { flex: none;" in css
+    # (5.0: Settings shows one section at a time from its own list; the row of links and its styles are gone)
+    assert ".set-nav" not in css
     practice = (WEB / "practice.js").read_text(encoding="utf-8")
     assert "Writing your quiz. It takes a few minutes" not in practice
     assert 'P.stressing ? St.whyOff(t("{ai} is still ranking another course\'s moments.' in practice
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "S.ai.dayKey !== d.day_key ? whyOff(t(\"{ai} is still writing for another lecture." in app
+    # (5.0: Study notes is in the lecture's ⋯, hidden while it writes for this lecture, so "running" there means another one)
+    assert "const writing = S.ai.running && S.ai.dayKey === d.day_key;" in app
+    assert "S.ai.running ? toast(t(\"{ai} is still writing for another lecture." in app
 
 
 # ------------------------------------------------------------------ setup.js: switch names, the Codex CLI's Remove
@@ -151,16 +147,18 @@ const out = {};
   U.st = { facts: { disk: {} }, catalog: { speech: [] }, verdict: { blockers: [] } };
   U.ch = { tray: true, startup: true, notify_recordings: true }; U.step = 4;
   out.background = St.setupHTML();
-  St.settingsMore(); await tick();
-  out.settings = St.settingsMore();
+  // (every part of Settings it places one by one)
+  const all = () => { const P = St.settingsParts; return P.background() + P.notify() + P.storage() + P.removable() + P.about() + P.aboutMore(); };
+  all(); await tick();
+  out.settings = all();
   const del = { dataset: { act: "del-component", id: "codex", name: "Codex CLI (for ChatGPT)", about: (out.settings.match(/data-id="codex"[^>]*data-about="([^"]*)"/) || [])[1] } };
   await A["del-component"](del); await tick();
   out.asked = asked.map((o) => [o.title, o.text, o.ok, !!o.danger]);
   out.calls = calls.map((c) => c.join(" "));
-  out.after = St.settingsMore();
+  out.after = all();
   S.boot.app.ai_provider = "codex";
   answers.storage = () => storage(4.1e8, true); U.storage = storage(4.1e8, true);
-  out.inUse = St.settingsMore();
+  out.inUse = all();
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
@@ -177,7 +175,8 @@ def test_switches_have_names_and_the_codex_cli_can_be_removed(tmp_path):
     assert len(switches) == 6 and all("aria-label=" in s for s in switches)
     assert 'data-key="notify_recordings"' in out["background"] and 'aria-label="New lecture recordings"' in out["background"]
     named = re.findall(r'<input type="checkbox" class="switch" data-act="app-bool"[^>]*>', out["settings"])
-    assert len(named) == 7 and all("aria-label=" in s for s in named)
+    assert len(named) == 8 and all("aria-label=" in s for s in named)          # (5.0: the counts' own switch)
+    assert 'data-key="usage_counts"' in out["settings"] and 'aria-label="Count me in, anonymously"' in out["settings"]
     assert 'data-key="check_updates"' in out["settings"] and 'aria-label="Look for new versions by itself"' in out["settings"]
     row = re.search(r'<div class="set-row"><div class="txt"><div class="t">Codex CLI \(for ChatGPT\)</div><div class="d">([^<]*)</div></div>(.*?)</div>', out["settings"])
     assert row and row.group(1) == "391 MB · not in use" and 'data-act="del-component" data-id="codex"' in row.group(2)

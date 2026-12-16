@@ -94,6 +94,10 @@ def markdown(n: dict[str, Any]) -> str:
     params = {**n, "dates": ", ".join(n.get("dates") or []), "text": n.get("text", ""),
               "labels": ", ".join(n.get("labels") or []), "total": n.get("total", count)}
     text = (one if count == 1 else many).format(**params)
+    names = [str(x) for x in n.get("names") or []]
+    if code == "files_missing" and names:          # (the first few, by name)
+        more = int(count) - len(names) if isinstance(count, int) else 0
+        text += " (" + ", ".join(names) + (f" and {more} more" if more > 0 else "") + ")"
     return alert(ALERT_OF.get(n.get("kind", ""), "WARNING"), text)
 
 

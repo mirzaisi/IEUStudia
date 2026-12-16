@@ -1,13 +1,14 @@
 """Video study plans. For a course and a scope (weeks, an upcoming quiz, extra topics, what the student finds hard),
-find YouTube videos that really teach what the course material asks for, verify them through their captions (not their
-titles), and build an ordered viewing plan with a concept checklist, a coverage table, written supplements for the gaps
-and practice drawn from the course material.
+find YouTube videos that really teach what the course material asks for, look into what they say (not their titles), and
+build the list to watch, in order: the lecturer's own explanations, the fewest good videos that teach everything, a
+short note for what no video teaches, a checklist and practice drawn from the course material.
 
 Stages (each one's output is saved, so an interrupted plan resumes where it stopped):
   gather   - the course material for the scope: outcomes, weekly topics, slides/PDF text, lectures (no AI)
   concepts - every topic of the weeks as one concept each, with the skills it takes (including the cases the
-             material practises), whether the focus (a quiz's outcomes) needs it, YouTube queries, caption terms
-             and practice from the material (AI)
+             material practises), what it needs first, whether the focus (a quiz's outcomes) needs it, where in class
+             the lecturer explained it, YouTube queries, caption terms and practice from the material; and the question
+             types the lecturer announced, with their evidence (AI)
   search   - YouTube search per concept (yt-dlp)
   inspect  - captions and chapters of the best candidates (yt-dlp)
   listen   - the candidates whose captions can't show what they teach (none, another language, automatic ones far
@@ -15,14 +16,14 @@ Stages (each one's output is saved, so an interrupted plan resumes where it stop
              deleted (listen.py); the transcript is then read like captions
   verify   - which videos really teach each concept and which of its skills, where, with quotes from the captions
              and the mistakes they show (AI, light model)
-  more     - every concept and skill no checked video teaches yet gets more searches (other words, Turkish, the
-             missing skills themselves), more candidates and another check, until it is covered or nothing new is
-             found; what stays without a good video is said, with why
-  assemble - the plan within the time budget (AI); titles, channels and links come from the real data
+  more     - a concept without any video gets more searches (other words, Turkish, the skills themselves), more
+             candidates and another check
+  assemble - the videos, their parts, order and days are chosen in code (planpicks.py); the AI writes the words: a
+             line per item, the notes, the checklist
 
-The AI's answers are checked in code: quotes must be found in the captions, a skill counts for a video only with a
-quote of it teaching that skill, "full" coverage needs every skill, topics the focus does not ask for are never
-required, and the coverage and completeness statements are computed from the verified skills - not taken from the AI.
+The AI's answers are checked in code: quotes must be found in the captions (a lecture's in its transcript), a skill
+counts for a video only with a quote of it teaching that skill, and what the plan covers is computed from those. The
+check reads parts of a video, so a skill it did not see there is never said to be missing from the video.
 """
 
 from __future__ import annotations
@@ -42,11 +43,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Optional
 
-from . import store, ytprefs
+from . import planpicks as picks, store, ytprefs
 from .cancel import Cancelled
 from .i18n import N_, language, t, tn
 from .notices import ALERTS_JSON, ALERTS_MD
 from .outputs.prompts import STYLE, written_in
+from .callpool import spawn
 
 log = logging.getLogger("studia")
 
@@ -54,25 +56,25 @@ STAGES = [                                           # labels in English: t() to
     ("gather", N_("Reading the course material")),
     ("concepts", N_("Working out what you need to learn")),
     ("search", N_("Searching YouTube")),
-    ("inspect", N_("Reading the videos' captions")),
-    ("listen", N_("Listening to videos without captions")),
-    ("verify", N_("Checking which videos really teach each concept")),
+    ("inspect", N_("Looking into the videos")),
+    ("listen", N_("Listening to some videos")),
+    ("verify", N_("Comparing the videos with your course")),
     ("more", N_("Looking for videos for what isn't covered yet")),
-    ("assemble", N_("Building your plan")),
+    ("assemble", N_("Putting your videos together")),
 ]
 STAGE_NAMES = [s for s, _ in STAGES]
-PREP_STAGES = [("gather", N_("Reading the course material")), ("write", N_("Writing your exam review sheet"))]
+PREP_STAGES = [("gather", N_("Reading the course material")), ("write", N_("Writing your study guide"))]
 LABELS = dict(STAGES + PREP_STAGES)
-PACK_CHARS = 90_000           # course material sent for the concept list (~29k tokens)
-MAT_CHARS = 9_000             # per file
-DAY_CHARS = 12_000            # per lecture day at most
+PACK_CHARS = 160_000          # course material sent for the concept list (~52k tokens; pack_room)
+LECTURES_SHARE = 0.38         # of the room the lectures keep when files and lectures don't all fit
+DAY_CHARS = 12_000            # _shares' and _fit_days' cap when none is given
 DAY_MIN = 1_500               # a lecture day that would get less is left out (and the plan says so)
 CANDIDATES = 5                # kept per concept after the search
 INSPECT = 3                   # inspected per concept the focus needs
 INSPECT_EXTRA = 2             # inspected per extra concept (a topic of these weeks the focus does not ask for)
 MAX_VIDEOS = 40               # inspected in total
 CROSS = 2                     # long videos found for other concepts, also checked for a concept when they talk about it
-CROSS_MIN_S = 15 * 60         # (lectures that teach several topics in one go)
+CROSS_MIN_S = 10 * 60         # (they often teach several topics in one go: one good video instead of three)
 CROSS_SCORE = 6.0             # how much they must talk about it (videos.windows score)
 PREFERRED_SEARCHED = 3        # the student's preferred channels searched themselves for each topic
 VERIFY_BATCH = 3              # concepts per verification request
@@ -81,8 +83,9 @@ EXCERPT_CHARS = 2_000         # caption text per part sent for verification (~2 
 MAX_CONCEPTS = 28
 VERIFY_MODEL = "haiku"
 PROOF_WORDS = 5               # a skill's quote shorter than this proves little
-# more: what no checked video teaches yet gets more searches and candidates, round after round, until it is covered or
-# a round finds nothing new to check
+LIKELY = 4                    # question types the lecturer announced, at most
+# more: a concept no video was found for gets more searches and candidates, round after round, until it has one or a
+# round finds nothing new to check
 MORE_ROUNDS = 3
 MORE_QUERIES = 4              # new searches the AI writes per concept (two a round, plus a Turkish one with both)
 MORE_PER_CONCEPT = 3          # new candidates inspected per concept and round
@@ -100,22 +103,26 @@ SYSTEM = ("You are an expert university tutor who builds video study plans for a
 class Scope:
     kind: str = "videos"         # "videos": a video study plan; "prep": an exam review sheet (no videos)
     weeks: list[int] = dc.field(default_factory=list)
-    focus: str = ""              # an assessment from the course's plan, e.g. "Quiz 2"
+    focus: str = ""              # an assessment from the course's plan, e.g. "Quiz 2", or one typed as it is
     focus_key: str = ""          # and its key (quizzes.assessment_key): two of one name ("Midterm Exam") stay apart
     los: list[int] = dc.field(default_factory=list)   # learning outcomes to focus on
     topics: str = ""             # extra topics to recap
     difficulties: str = ""       # what the student finds hard
-    minutes: int = 180           # viewing time budget
-    deadline: str = ""           # YYYY-MM-DD
+    minutes: int = 180           # viewing time: a ceiling, the plan ends when its weeks are covered
+    deadline: str = ""           # YYYY-MM-DD: plans from before 5.0 only (the days now end before the exam's day)
     allow_tr: bool = False       # Turkish videos too (older plans; now video_lang != "en")
     model: str = ""              # Claude model for the concept list and the plan ("" = the app's setting)
     effort: str = ""             # reasoning level for them, a review sheet, study pack or cheatsheet ("" = Settings')
     verify_effort: str = ""      # reasoning level for checking the videos ("" = Settings')
     extras: bool = False         # with a focus: also videos for the topics of these weeks the focus does not ask for
+    extra_practice: bool = False  # also a video with more worked examples of each topic (planpicks.choose)
     video_lang: str = ""         # the videos' language: "en", "tr" or "both" (ytprefs.LANGS)
     files: list[str] = dc.field(default_factory=list)   # a study pack: the files picked (empty: all of the weeks)
     days: list[str] = dc.field(default_factory=list)    # and the lectures (day keys)
     picked: bool = False         # the chooser's ticks: then an empty files/days list means none of them
+    # with picked days, "not transcribed" still counts every class day of your section in the weeks, as Make does
+    # (views.todo_days): the chooser only offers days with something to read, so its picks never hold the missing ones
+    whole_weeks: bool = False
     questions: int = 0           # a practice quiz (quizzes.py): how many questions (0: its default)
     qtypes: str = ""             # and which kinds: "mixed", "mc", "short", "problems"
     weak: bool = False           # a quiz on the student's weak spots (practice.weak_spots): the material narrowed
@@ -129,6 +136,7 @@ class Scope:
         s.weeks = sorted({int(w) for w in s.weeks or [] if str(w).isdigit()})
         s.los = sorted({int(n) for n in s.los or [] if str(n).isdigit()})
         s.minutes = max(15, min(1200, int(s.minutes or 180)))
+        s.focus = " ".join(str(s.focus or "").split())[:100]       # (an exam the app doesn't know keeps the name typed)
         # pack/sheet: studypack/cheatsheet.py; quiz/cards: the Practice tab's quizzes and cards from files
         s.kind = s.kind if s.kind in ("videos", "prep", "pack", "sheet", "quiz", "cards") else "videos"
         s.questions = int(s.questions) if str(s.questions).isdigit() else 0
@@ -138,6 +146,7 @@ class Scope:
         s.files = [str(x) for x in s.files or []]
         s.days = [str(x) for x in s.days or []]
         s.weak = bool(s.weak)
+        s.extra_practice = s.extra_practice is True or str(s.extra_practice).lower() in ("1", "true")
         s.avoid = [str(x)[:600] for x in s.avoid or [] if str(x).strip()][:60]
         s.stressed_ids = [str(x) for x in s.stressed_ids or []][:40]
         return s
@@ -196,6 +205,24 @@ def _capital(s: str) -> str:
     return first + s[1:]
 
 
+_TR_LETTERS = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
+_CAP_HEAD = re.compile(r"""^([\s"'“‘«(\[¿¡#*-]*)(\S)(\S*)""")
+
+
+def shown_cap(s: str) -> str:
+    """A name shown on the screen (a YouTube title in "Looking into: …") with a big first letter when its first word is
+    written all in small letters, as ui5.js's St.cap does: "vx8 atmos 3 hours" → "Vx8 atmos 3 hours". "iPhone", "eBay"
+    and a link stay as they are; Turkish rules (i → İ) only when it has Turkish letters (a Turkish app shows English
+    titles too). Only what is shown: the title kept stays as YouTube wrote it."""
+    text = str(s or "")
+    m = _CAP_HEAD.match(text)
+    if (not m or not m[2].islower() or any(ch.isupper() for ch in m[3])
+            or re.match(r"(?:https?:|www\.)", text.strip(), re.I)):
+        return text
+    big = "İ" if m[2] == "i" and _TR_LETTERS.search(text) else m[2].upper()
+    return m[1] + big + text[m.end(2):]
+
+
 def _week_span(weeks: list[int], shown: bool = False) -> str:
     """"week 3, weeks 5–7": in English for the AI and the exported files, ``shown`` in the language shown."""
     if not weeks:
@@ -209,13 +236,6 @@ def _week_span(weeks: list[int], shown: bool = False) -> str:
     if shown:
         return ", ".join(t("week {n}", n=a) if a == b else t("weeks {a}–{b}", a=a, b=b) for a, b in runs)
     return ", ".join(f"week {a}" if a == b else f"weeks {a}–{b}" for a, b in runs)
-
-
-def _clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …(cut)"
-
-
-_REST = "…(rest of the file left out)"
 
 
 # ------------------------------------------------------------------ gather (no AI)
@@ -294,10 +314,49 @@ def _excerpt(day: str, room: int) -> str:
     return "\n".join([body[0], note, *body[1:]])
 
 
+def pack_room(scope: Scope, settings: Any) -> int:
+    """The most course material one request carries: PACK_CHARS, less when the model's window is smaller (it also holds
+    the answer and the reasoning before it)."""
+    from . import appconfig, chatlimits
+    from .ai import CHARS_PER_TOKEN, CHARS_PER_TOKEN_BY
+
+    p = appconfig.load().ai_provider
+    p = p if p in ("chatgpt", "codex") else "claude"          # (plans need one of these)
+    window = chatlimits.of(p, main_model(scope, settings)).window
+    return min(PACK_CHARS, int(window * 0.55 * CHARS_PER_TOKEN_BY.get(p, CHARS_PER_TOKEN)))
+
+
+def _stressed_in(lib: Any, course_id: str, recs: list[Any], trans: Any) -> tuple[list[str], set[tuple[str, int]]]:
+    """What the lecturer stressed in a class day: the words of each starred paragraph with its neighbours, and the
+    course-file pages on screen then ((file, page), where the captured slides were matched to one)."""
+    from . import slidepages
+    from .outputs.markdown import part_views
+
+    said: list[str] = []
+    shown: set[tuple[str, int]] = set()
+    try:
+        ids = [r.delivery_id for r in recs]
+        names = slidepages.names(lib, course_id, ids)
+        for p in part_views(recs, trans, {d: store.load_slides(d) for d in ids if names.get(d)}):
+            for i, para in enumerate(p.paragraphs):
+                if para.star:
+                    said.append(" ".join(x.text for x in p.paragraphs[max(0, i - 1):i + 2])[:1_200])
+                    page = (names.get(p.rec.delivery_id) or {}).get(para.slide)
+                    shown |= {(page[0], page[1])} if page else set()
+    except Exception:  # noqa: BLE001 - the pages are then picked by what is on them
+        log.debug("what was stressed could not be read", exc_info=True)
+    return said, shown
+
+
 def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, Any]:
-    """The course material for the scope as one text (for the concept list) and the facts the later stages use."""
+    """The course material for the scope as one text (for the concept list) and the facts the later stages use. Files
+    and lectures go whole when they fit; else they share the room, each with what the lecturer stressed first, then
+    passages from all over it (planpicks.file_excerpt, _excerpt)."""
+    from .chatslides import label_of
     from .outputs.ai_copy import compact_day
-    from .views import course_detail
+    from .outputs.common import select_parts
+    from .stressed import _pack_line, for_pack
+    from .views import course_detail, todo_days
 
     d = course_detail(lib, settings, course_id)
     if d is None:
@@ -317,6 +376,13 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, A
         out.append("LEARNING OUTCOMES on IEULearn (Turkish; numbering may differ):")
         out += [f"  LO{i}: {lo}" for i, lo in enumerate(d["outcomes_tr"], 1)]
     if plan:
+        # (the weeks the student set, or saved from a chat, over the announced ones: what every dialog shows, exams.py)
+        from .exams import every
+        from .quizzes import assessment_key
+
+        theirs = {k: e["weeks"] for e in every(d, lib) if e.get("weeks_from") in ("yours", "chat")
+                  for k in (e["key"], *(e.get("also") or []))}
+        plan = [{**e, "covers": theirs.get(assessment_key(e)) or e.get("covers") or []} for e in plan]
         out.append("ASSESSMENTS ANNOUNCED BY THE LECTURER:")
         out += [f"  {e['name']}: week {e['week'] or '?'}" + (f", covers {_week_span(e['covers'])}" if e.get("covers") else "")
                 + (f", covers LO{', LO'.join(map(str, e['los']))}" if e["los"] else "") for e in plan]
@@ -324,28 +390,63 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, A
     for w in weeks:
         topic = " / ".join(x for x in (w["topic_en"], w["topic_tr"]) if x) or ", ".join(u["title"] for u in w["units"])
         out.append(f"  Week {w['no']} ({w['start']} to {w['end']}): {topic}" + (f" — readings: {w['readings']}" if w["readings"] else ""))
+    # (also what another week's lecture or announcement says of the assessment the plan is for, by its name)
     keys = [a for a in (d.get("alerts") or {}).get("items", []) if a["category"] != "important"
-            and any(w["start"] and w["start"] <= a["date"][:10] <= (w["end"] or w["start"]) for w in weeks)]
+            and (any(w["start"] and w["start"] <= a["date"][:10] <= (w["end"] or w["start"]) for w in weeks)
+                 or (scope.focus and scope.focus.lower() in a["text"].lower()))]
     if keys:
-        out.append("WHAT THE LECTURER SAID ABOUT ASSESSMENTS IN THESE WEEKS:")
+        out.append("WHAT THE LECTURER SAID ABOUT ASSESSMENTS:")
         out += [f"  [{a['category']}] {a['text'][:300]}" for a in keys[:12]]
-    from .materials import left_out
+    from .materials import left_out, name_left_out
     from .studypack import file_where, general_files
+
+    # the lectures first: what was stressed in them says which pages matter most when not all fit
+    done = lib.transcribed_ids()
+    recs = lib.recordings(course_id)
+    days, days_missing = [], []
+    said: list[str] = []
+    shown: set[tuple[str, int]] = set()
+    for w in weeks:
+        for day in reversed(w["days"]):          # in the order they were taught (the course page: newest first)
+            # "not transcribed" as Make and the course header count it (views.todo_days: no speech isn't missing)
+            if todo_days([day]):
+                days_missing.append({"day_key": day["day_key"], "date": day["date"], "week": w["no"]})
+            if not day["any_done"]:
+                continue
+            day_recs = [r for r in recs if r.day_key == day["day_key"]]
+            trans = store.load_transcripts([r.delivery_id for r in day_recs if r.delivery_id in done])
+            full = compact_day(course, day_recs, trans)
+            if full:
+                ref = f"L{len(days) + 1}"
+                urls = {str(i): r.viewer_url for i, r in enumerate(select_parts(day_recs, trans), 1)}
+                days.append(({"ref": ref, "day_key": day["day_key"], "date": day["date"], "week": w["no"], "urls": urls},
+                             f"\n=== LECTURE {ref} (week {w['no']}) ===\n", full))
+                words, pages = _stressed_in(lib, course_id, day_recs, trans)
+                said += words
+                shown |= pages
+    tied = [m for m in for_pack(lib, course_id, d["weeks"], [w["no"] for w in weeks], [x for x, _, _ in days])
+            if m["kind"] == "exam"]
+    if tied:
+        out.append("WHAT THE LECTURER TIED TO AN EXAM IN CLASS (quotes):")
+        out += [_pack_line(m) for m in tied[:12]]
 
     missing, files, students = [], [], []
     seen: set[str] = set()                  # a unit for two weeks ("Hafta 6 ve 7") is in both: its files once
 
     def add_file(m: dict[str, Any], about: dict[str, Any]) -> None:
+        if name_left_out(lib, m):                # grades or a class list by its name: never read, nor downloaded for it
+            students.append(about)
+            return
         if not m["downloaded"] or m["text"] != "done":
             missing.append(about)
             return
         if left_out(lib, m["id"]):               # a class list: classmates' numbers never go to the AI
             students.append(about)
             return
-        pieces = [f"[p.{n}] {' '.join(page.split())}" for n, page in enumerate(lib.material_pages(m["id"]), 1)
-                  if page.strip()]
-        if pieces:
-            files.append((about, f"\n=== FILE ({file_where(about)}): {m['file_name'] or m['title']} ===\n", pieces))
+        pages = [" ".join(page.split()) for page in lib.material_pages(m["id"])]
+        if any(pages):
+            files.append((about, f"\n=== FILE ({file_where(about)}): {m['file_name'] or m['title']} ===\n", pages,
+                          [n for label, n in shown if label == label_of(m)]))
 
     for w in weeks:
         for u in w["units"]:
@@ -360,44 +461,25 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, A
         if g["id"] in scope.files and g["id"] not in seen:
             seen.add(g["id"])
             add_file(general[g["id"]], {"id": g["id"], "title": g["title"], "week": g["week"], "group": g["group"]})
-    # the files share their part of the pack evenly (a short one leaves its share to the others), so the newest
-    # weeks' files are read too and not only the first weeks'; a file whose first page alone is longer than its share
-    # gives a part of that page
-    mat_budget = int((PACK_CHARS - sum(len(x) + 1 for x in out)) * 0.62)
-    fkeep, frooms = _fit_days([len("\n".join(p)) for _, _, p in files], [len(h) + 1 for _, h, _ in files],
-                              mat_budget, cap=MAT_CHARS)
-    used = []
+    # everything whole when it fits. When not, the files get what they need as long as the lectures keep LECTURES_SHARE
+    # of the room (or all they need), and each side shares its part evenly: a short one leaves its share to the others
+    room = pack_room(scope, settings)
+    budget = room - sum(len(x) + 1 for x in out)
+    spoken = sum(len(head) + 1 + len(full) for _, head, full in days)
+    pieces = [[(n, f"[p.{n}] {page}") for n, page in enumerate(pages, 1) if page] for _, _, pages, _ in files]
+    sizes = [sum(len(x) + 1 for _, x in p) for p in pieces]
+    fkeep, frooms = _fit_days(sizes, [len(head) + 1 for _, head, _, _ in files],
+                              max(0, budget - min(spoken, int(budget * LECTURES_SHARE))), cap=room)
+    used, cut = [], []
     for i in fkeep:
-        about, head, pieces = files[i]
-        body, size, room = [], 0, frooms[i] - (0 if frooms[i] >= len("\n".join(pieces)) else len(_REST) + 1)
-        for piece in pieces:
-            if size + len(piece) > room:
-                if not body:
-                    body.append(_clip(piece, room - 8))
-                body.append(_REST)
-                break
-            body.append(piece)
-            size += len(piece) + 1
-        out.append(head + "\n".join(body))
+        about, head, pages, on_screen = files[i]
+        scores = picks.page_scores(pages, said, on_screen) if frooms[i] < sizes[i] else [0.0] * len(pages)
+        text, left = picks.file_excerpt(pieces[i], [scores[n - 1] for n, _ in pieces[i]], frooms[i])
+        out.append(head + text)
         used.append(about)
-    done = lib.transcribed_ids()
-    recs = lib.recordings(course_id)
-    days, days_missing = [], []
-    for w in weeks:
-        for day in reversed(w["days"]):          # in the order they were taught (the course page: newest first)
-            if not day["any_done"]:
-                if day.get("mine") is not False:
-                    days_missing.append({"day_key": day["day_key"], "date": day["date"], "week": w["no"]})
-                continue
-            day_recs = [r for r in recs if r.day_key == day["day_key"]]
-            trans = store.load_transcripts([r.delivery_id for r in day_recs if r.delivery_id in done])
-            full = compact_day(course, day_recs, trans)
-            if full:
-                days.append(({"day_key": day["day_key"], "date": day["date"], "week": w["no"]},
-                             f"\n=== LECTURE (week {w['no']}) ===\n", full))
-    # the lectures share what is left evenly, so a long scope (a final) reaches its last weeks too
-    budget = PACK_CHARS - sum(len(x) + 1 for x in out)
-    keep, rooms = _fit_days([len(full) for _, _, full in days], [len(head) + 1 for _, head, _ in days], budget)
+        cut += [{**about, "pages": left}] if left else []
+    budget = room - sum(len(x) + 1 for x in out)
+    keep, rooms = _fit_days([len(full) for _, _, full in days], [len(head) + 1 for _, head, _ in days], budget, cap=room)
     for i in keep:
         _, head, full = days[i]
         out.append(head + _excerpt(full, rooms[i]))
@@ -406,14 +488,37 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, A
 
     return {"pack": pack, "chars": len(pack), "materials_used": used, "materials_missing": missing,
             "materials_students": students,                      # left out: they list students (materials.left_out)
+            "materials_cut": cut,                                # read in part, with the pages that did not fit
             **document_language(d, settings, {"pack": pack}),       # the plan's (review sheet's) language, the course's
-            "materials_left_out": [about for i, (about, _, _) in enumerate(files) if i not in frooms],
+            "materials_left_out": [about for i, (about, *_) in enumerate(files) if i not in frooms],
             "days_used": [days[i][0] for i in keep], "days_missing": days_missing,
             "days_left_out": [d for i, (d, _, _) in enumerate(days) if i not in rooms],
             "course": {"id": course_id, "code": d["code"], "name": d["display_name"]},
             "weeks": [{"no": w["no"], "start": w["start"], "end": w["end"], "topic": w["topic_en"] or w["topic_tr"]}
                       for w in weeks],
             "los_en": d["outcomes_en"], "los_tr": d["outcomes_tr"], "assessments": plan}
+
+
+def exam_day(lib: Any, settings: Any, course_id: str, scope: Scope, today: Optional[dt.date] = None) -> str:
+    """The day to be ready before: of the quiz or exam the plan is for (examroom.when: announced, the student's own, its
+    week's class days). With only its week known, or several class days, the first day after today it may be on. "" for
+    none, and when it is over. Read when the days are planned, not in gather: it moves with today."""
+    if not (scope.focus or scope.focus_key):
+        return ""
+    from .examroom import find, when
+    from .views import course_detail
+
+    d, today = course_detail(lib, settings, course_id), today or dt.date.today()
+    e = d and ((scope.focus_key and find(d, scope.focus_key, lib)) or (scope.focus and find(d, scope.focus, lib)))
+    if not e:
+        return ""
+    on, now = when(d, e, lib, today), today.isoformat()
+    day = on["date"]
+    if on["from"] == "week" and day <= now:
+        day = min((today + dt.timedelta(days=1)).isoformat(), on.get("end") or day)
+    elif day == now and on["others"]:
+        day = on["others"][0]
+    return day if day >= now else ""
 
 
 def _scope_text(scope: Scope, facts: dict[str, Any]) -> str:
@@ -496,10 +601,13 @@ Rules:
 - Go through the material of every week in scope and list EVERY topic it teaches, so that nothing is silently left out. Each concept is ONE teachable unit: one idea, one procedure or one application. Never lump topics together: e.g. "network flow", "electrical circuits", "migration models" and "Leontief models" are four concepts, not one "applications" concept. 6–{MAX_CONCEPTS} concepts (fewer for a single week), in the order they should be learned, prerequisites first.
 - {in_scope}
 - skills: 2–6 things the student must be able to DO for the concept, including the cases the material practises or tests that one basic example would miss (e.g. a rectangular matrix, a column without a pivot, an inconsistent system, a parameter that changes the number of solutions, the 2×2 shortcut as well as the general method). Short phrases.
+- needs: the ids of the concepts in your list that must be understood before this one ([] if none).
+- lecture: where the lecturer explains the concept in class, from the LECTURE texts below: {{"ref": "L1", "part": 2, "from": "13:10", "to": "23:30", "quote": "8-20 words copied word for word from where the explanation is"}}. The tightest passage that holds the whole explanation, usually 3-20 minutes; null when the lecturer only names it or no lecture has it.
 - For each concept also: id ("c1", "c2", …), name (plain language), summary (what the student must be able to do; 1–2 sentences), weeks (week numbers), los (outcome numbers from the English list; [] if unclear), kind ("concept", "procedure" or "application"), importance ("core", "supporting" or "prerequisite" — prerequisite only if the material clearly assumes it), focus (true if it matches what the student finds hard), cues (2–4 ways an exam question signals that the concept is needed), terms (4–8 words or short phrases a teacher would SAY when explaining the concept and its skills, {terms}; used to find them in video captions), {queries}.
 - practice: for every in-scope concept, one question DRAWN FROM THE COURSE MATERIAL (an example, exercise or slide), preferring its harder skills, with a short worked answer and its source (file and page, or lecture date). Maths in LaTeX between dollars, every backslash doubled as JSON needs (e.g. "$P(A\\\\mid B)=\\\\frac{{P(A\\\\cap B)}}{{P(B)}}$").
-- gaps: what the scope needs but the material does not show ("" if nothing).
-Return JSON: {{"concepts": [{{"id": "c1", "name": "", "summary": "", "weeks": [], "los": [], "kind": "", "importance": "", "in_scope": true, "focus": false, "skills": [], "cues": [], "terms": [], "queries": []}}], "practice": [{{"concept": "c1", "question": "", "answer": "", "source": ""}}], "gaps": ""}}
+- likely: at most {LIKELY} question types that will probably be asked, most certain first, only with evidence in the material: the lecturer said it will be asked or is important for the exam (also when the exam was only mentioned in class and is in no list), a class activity or example they pointed to, a past question. Each: type (the kind of question, at most 10 words), concepts (the ids it needs to be solved), quote (8-25 words of the evidence, copied word for word), where (file and page, or lecture and time). [] when the material shows none.
+- gaps: what the scope needs but the material does not show, in one sentence ("" if nothing).
+Return JSON: {{"concepts": [{{"id": "c1", "name": "", "summary": "", "weeks": [], "los": [], "kind": "", "importance": "", "in_scope": true, "focus": false, "needs": [], "skills": [], "cues": [], "terms": [], "queries": [], "lecture": null}}], "likely": [{{"type": "", "concepts": ["c1"], "quote": "", "where": ""}}], "practice": [{{"concept": "c1", "question": "", "answer": "", "source": ""}}], "gaps": ""}}
 
 {_scope_text(scope, facts)}
 
@@ -534,7 +642,7 @@ def clean_concepts(raw: Any, scope: Optional[Scope] = None) -> tuple[list[dict[s
                          "weeks": ints("weeks"), "los": los,
                          "kind": c.get("kind") if c.get("kind") in ("procedure", "application") else "concept",
                          "importance": importance, "in_scope": in_scope,
-                         "focus": bool(c.get("focus")), "skills": list(dict.fromkeys(lst("skills")))[:6],
+                         "focus": bool(c.get("focus")), "needs": lst("needs"), "skills": list(dict.fromkeys(lst("skills")))[:6],
                          "cues": lst("cues")[:4], "terms": lst("terms")[:14],
                          "queries": lst("queries")[:3] or [str(c["name"]).strip()]})
     concepts = concepts[:MAX_CONCEPTS]
@@ -544,6 +652,8 @@ def clean_concepts(raw: Any, scope: Optional[Scope] = None) -> tuple[list[dict[s
         for c in concepts:
             c["in_scope"] = True
     ids = {c["id"] for c in concepts}
+    for c in concepts:
+        c["needs"] = [x for x in c["needs"] if x in ids and x != c["id"]]
     practice = [{"concept": str(p.get("concept") or ""), "question": str(p.get("question") or "").strip(),
                  "answer": str(p.get("answer") or "").strip(), "source": str(p.get("source") or "").strip()}
                 for p in raw.get("practice") or [] if isinstance(p, dict) and str(p.get("question") or "").strip()]
@@ -551,6 +661,48 @@ def clean_concepts(raw: Any, scope: Optional[Scope] = None) -> tuple[list[dict[s
     rank = {c["id"]: (not c["in_scope"], i) for i, c in enumerate(concepts)}
     practice.sort(key=lambda p: rank.get(p["concept"], (True, len(rank))))
     return concepts, practice, str(raw.get("gaps") or "").strip()
+
+
+def clean_likely(raw: Any, concepts: list[dict[str, Any]], pack: str, days: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The question types the lecturer announced: at most LIKELY, each about listed concepts and with its evidence
+    really in the material ``pack``. Their concepts are marked (``likely``: 1 for the surest) and in scope. A lecture
+    is named by its date (``days``), not by the pack's "L2"."""
+    by_id = {c["id"]: c for c in concepts}
+    dates = {d["ref"]: d["date"] for d in days if d.get("ref")}
+    out: list[dict[str, Any]] = []
+    for x in _listed((raw if isinstance(raw, dict) else {}).get("likely")):
+        if not isinstance(x, dict) or len(out) >= LIKELY:
+            continue
+        of = [c for c in dict.fromkeys(str(c) for c in _listed(x.get("concepts"))) if c in by_id]
+        kind, quote = " ".join(str(x.get("type") or "").split())[:120], str(x.get("quote") or "").strip().strip("\"“”'")
+        hit = match_quote(quote, [{"start": 0, "text": pack}]) if len(_words(quote)) >= 4 else None
+        if not of or not kind or hit is None:
+            continue
+        where = re.sub(r"\bL(\d+)\b", lambda m: dates.get(m.group(0), m.group(0)), " ".join(str(x.get("where") or "").split()))
+        out.append({"type": kind, "concepts": of, "quote": hit[1][:240], "where": where[:80]})
+        for cid in of:
+            by_id[cid]["likely"] = by_id[cid].get("likely") or len(out)
+            by_id[cid]["in_scope"] = True
+    return out
+
+
+def add_lectures(raw: Any, concepts: list[dict[str, Any]], days: list[dict[str, Any]],
+                 text_of: Callable[[str], str]) -> None:
+    """Puts on each concept the passage of class where the lecturer explained it (``lecture``: planpicks.passage),
+    when the AI named one and the transcript bears it out."""
+    texts: dict[str, str] = {}
+
+    def text(key: str) -> str:
+        if key not in texts:
+            texts[key] = text_of(key)
+        return texts[key]
+
+    said = {str(c.get("id") or ""): c.get("lecture") for c in _listed((raw if isinstance(raw, dict) else {}).get("concepts"))
+            if isinstance(c, dict)}
+    for c in concepts:
+        found = picks.passage(said.get(c["id"]), [d for d in days if d.get("ref")], text, match_quote)
+        if found:
+            c["lecture"] = found
 
 
 # ------------------------------------------------------------------ quotes: what the captions really say
@@ -663,12 +815,13 @@ def verify_prompt(batch: list[dict[str, Any]], videos: dict[str, dict[str, Any]]
     return f"""TASK: For each concept, judge each candidate YouTube video ONLY from the evidence given: its chapters and caption excerpts ("[m:ss]" marks the time; automatic captions and transcripts can contain recognition errors). Does the video actually TEACH the concept and its skills the way the course needs them?
 For every (concept, video) pair return:
 - coverage: "full" (teaches the concept and every listed skill), "partial" (teaches some of the skills, or only part of the concept), "none" (does not teach it, or only names it).
+- You read only parts of each video. A skill you don't see in them may well be taught elsewhere in it: leave it out of "skills", and never write that the video lacks it.
 - skills: every listed skill the excerpts show it TEACHING or working through (not one it only names), each as its number n, the time t in seconds and a quote of 8–25 words copied word for word from the excerpt where it does that, e.g. {{"n": 2, "t": 312, "quote": "so to standardize it we subtract the mean and then divide by the standard deviation"}}. A skill without such a quote does not count.
-- start, end: seconds of the part that teaches it (from the [m:ss] marks and the chapters).
+- start, end: seconds of the part that teaches it (from the [m:ss] marks and the chapters); every quote's time lies inside it.
 - level ("intro", "course" or "advanced"); examples (true if it works through an example or problem); quality (1–5: clarity and correctness as far as the captions show).
 - quotes: 1–2 short quotes copied word for word from the excerpts (at most 20 words each) that show the teaching of the concept, each with t, its time in seconds.
-- errors: mistakes of the presenter that the captions show (a wrong sign, rule or definition, an arithmetic slip), each with t and what is wrong and the correct version, e.g. {{"t": 754, "text": "says det = ad + bc; it is ad − bc"}}. Recognition errors are NOT mistakes. Usually [].
-- note: at most 8 words, e.g. "different notation", "square matrices only", "very fast"; usually "".
+- errors: mistakes of the presenter that the captions show (a wrong sign, rule or definition, an arithmetic slip), each with t and what is wrong and the correct version, e.g. {{"t": 754, "text": "says det = ad + bc; it is ad − bc"}}. Recognition errors are NOT mistakes, nor is anything left out. Usually [].
+- note: at most 8 words about the video itself, e.g. "different notation", "very fast"; nothing about captions, excerpts or what was not shown; usually "".
 Reply with the JSON on a single line (no indentation, no code fence, nothing else): {{"verdicts": [{{"concept": "c1", "video": "VIDEO_ID", "coverage": "partial", "skills": [{{"n": 1, "t": 0, "quote": ""}}], "start": 0, "end": 0, "level": "course", "examples": true, "quality": 4, "quotes": [{{"t": 0, "text": ""}}], "errors": [], "note": ""}}]}}
 
 """ + "\n\n".join(blocks)
@@ -744,7 +897,7 @@ def clean_verdicts(raw: Any, asked: dict[str, set[str]], videos: dict[str, dict[
         errors = []
         for e in v.get("errors") or []:
             text = str((e.get("text") if isinstance(e, dict) else e) or "").strip()
-            if not text:
+            if not text or picks.OF_CAPTIONS.search(text):      # (the recognition's mistake, not the presenter's)
                 continue
             try:
                 at = max(0.0, float(e.get("t") or 0)) if isinstance(e, dict) else start
@@ -758,84 +911,77 @@ def clean_verdicts(raw: Any, asked: dict[str, set[str]], videos: dict[str, dict[
             "said": said, "unproven": unproven,
             "start": round(start), "end": round(end), "level": str(v.get("level") or "course"),
             "examples": bool(v.get("examples")), "quality": quality, "quotes": quotes[:2], "errors": errors[:3],
-            "evidence": evidence, "note": str(v.get("note") or "")[:120]}
+            "evidence": evidence, "note": picks.plain(v.get("note"))[:120]}
     return out
 
 
-# ------------------------------------------------------------------ assemble (Claude)
-def assemble_prompt(scope: Scope, facts: dict[str, Any], concepts: list[dict], candidates: dict[str, list[dict]],
-                    previous: Optional[dict[str, Any]], today: dt.date, gaps: Optional[dict[str, list[str]]] = None,
-                    why: Optional[dict[str, dict[str, str]]] = None) -> str:
-    """``gaps``: what no checked video teaches, per concept (with ``why`` the search found none): the plan says so and
-    covers it in a supplement."""
-    from .videos import fmt_ts
+# ------------------------------------------------------------------ assemble: the items (code), their words (AI)
+def choose_items(scope: Scope, concepts: list[dict], rows: dict[str, list[dict]],
+                 previous: Iterable[str] = ()) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """The plan's items in the order to study (planpicks.choose: each concept once, by the lecturer's own part or a
+    good video, whichever is worth its time, one copy of each, in the student's time) and what they leave for a note
+    ({concept: its skills no chosen item teaches})."""
+    previous = list(previous)
+    order = picks.study_order(concepts)
+    rows = picks.drop_unwatched(picks.drop_copies(rows, concepts, previous), concepts)
+    by = {(r["video"], cid): r for cid, rs in rows.items() for r in rs}
+    skills = {c["id"]: c.get("skills") or [] for c in concepts}
 
-    what = target(scope, [w["no"] for w in facts["weeks"]])
-    lines, skipped = [], []
-    gaps, why = gaps or {}, why or {}
-    for c in concepts:
-        if not searched(c, scope):
-            skipped.append(c["name"])
+    def parts(it: dict[str, Any]) -> dict[str, Any]:   # the parts to watch: where each of its concepts is taught
+        rs = [by[(it["video"], cid)] for cid in it["concepts"]]
+        return {**it, "segments": [[r["start"], r["end"]] for r in rs]} if all(r["state"] == "verified" for r in rs) else it
+
+    def cost(it: dict[str, Any]) -> int:               # its minutes, as finalize will count them
+        if it.get("lecture"):
+            return max(1, round((it["lecture"]["end"] - it["lecture"]["start"]) / 60))
+        seen = {cid: by[(it["video"], cid)] for cid in it["concepts"]}
+        dur = float(next(iter(seen.values()), {}).get("duration_s") or 0)
+        return _minutes(_parts(parts(it), dur, seen, skills), dur)
+
+    items = picks.choose(concepts, rows, order, scope.minutes, previous, scope.extra_practice, cost)
+    items = [parts(it) if it.get("video") else it for it in items]
+    return picks.in_order(items, order), picks.untaught(concepts, items, rows)
+
+
+def assemble_prompt(scope: Scope, facts: dict[str, Any], concepts: list[dict], items: list[dict],
+                    notes: dict[str, list[str]], rows: Optional[dict[str, list[dict]]] = None) -> str:
+    """The request for the plan's words: a line for each of its chosen ``items``, and the ``notes`` it needs
+    (choose_items)."""
+    by_id = {c["id"]: c for c in concepts}
+    by = {(r["video"], cid): r for cid, rs in (rows or {}).items() for r in rs}
+    lines = []
+    for it in items:
+        names = ", ".join(by_id[c]["name"] for c in it["concepts"] if c in by_id)
+        if it.get("lecture"):
+            p = it["lecture"]
+            lines.append(f"{it['n']}. the student's own lecture of {p['date']}, part {p['part']}: {names}")
             continue
-        flags = ["IN SCOPE" if c.get("in_scope", True) else f"EXTRA, not on {what}", c["importance"]]
-        flags += ["the student finds it hard"] if c["focus"] else []
-        lines.append(f"{c['id']} [{' · '.join(flags)}] {c['name']} — {c['summary']}")
-        skills = c.get("skills") or []
-        if skills:
-            lines.append("   skills: " + "; ".join(f"{i}) {s}" for i, s in enumerate(skills, 1)))
-        for cand in candidates.get(c["id"], []):
-            seen = [f"{_count(cand['views'])} views" if cand.get("views") else "",
-                    f"{_count(cand['likes'])} likes" if cand.get("likes") is not None and cand.get("views") else "",
-                    "a channel the student prefers" if cand.get("preferred") else ""]
-            head = (f"   - {cand['video']} \"{cand['title']}\" ({', '.join(x for x in [cand['channel'], fmt_ts(cand['duration_s']), *seen] if x)}): ")
-            if cand["state"] != "verified":
-                lines.append(head + ("UNVERIFIED (not checked)" if cand.get("unread") else "UNVERIFIED (no captions)"))
-                continue
-            nums = [str(skills.index(s) + 1) for s in cand.get("skills") or [] if s in skills]
-            taught = (f", teaches skills {', '.join(nums)}" if nums else ", teaches none of the skills") if skills else ""
-            lines.append(head + f"{cand['coverage']} at {fmt_ts(cand['start'])}–{fmt_ts(cand['end'])} ({cand['minutes']} min)"
-                         f"{taught}, level {cand['level']}, quality {cand['quality']}/5{', worked examples' if cand['examples'] else ''}"
-                         + "".join(f"; MISTAKE at {fmt_ts(e['t'])}: {e['text']}" for e in cand.get("errors") or [])
-                         + (f"; {cand['note']}" if cand["note"] else ""))
-        if c["id"] in gaps:
-            missing = gaps[c["id"]]
-            lines.append("   NO CHECKED VIDEO teaches " + (f"skills {', '.join(str(skills.index(s) + 1) for s in missing if s in skills)}"
-                                                           if missing else "this concept")
-                         + (f" ({why[c['id']]['en']})" if (why.get(c["id"]) or {}).get("en") else "")
-                         + ": say so in the summary and cover it in a supplement.")
-    if skipped:
-        lines.append(f"(Also in these weeks but not on {what}, so no videos were searched: {'; '.join(skipped)}.)")
-    prev = ""
-    if previous and previous.get("items"):
-        prev_lines = [f"  {it['n']}. {it['video']} \"{it.get('title', '')}\" {fmt_ts(it.get('start', 0))}–{fmt_ts(it.get('end', 0))} "
-                      f"[{it.get('role')}] for {', '.join(it.get('concepts', []))}" for it in previous["items"]]
-        prev = ("\nThis is an UPDATE of the previous plan below: keep the items that still fit, replace weaker ones, and list "
-                "the changes in changes.added (new item numbers), changes.replaced ([{\"old\": \"old title\", \"new\": n, "
-                "\"why\": \"\"}]) and changes.removed ([{\"old\": \"old title\", \"why\": \"\"}]).\nPREVIOUS PLAN:\n"
-                + "\n".join(prev_lines))
-    deadline = f"Deadline: {scope.deadline} (today is {today.isoformat()})." if scope.deadline else f"Today is {today.isoformat()}."
-    return f"""TASK: Build the final video study plan from the verified candidates.
-Rules:
-- Required and prerequisite items are only for IN SCOPE concepts. For every in-scope concept choose items that TOGETHER teach all its skills (check each candidate's skill numbers): prefer one strong video; combine videos or parts when one does not teach everything. Skills that no candidate teaches go into a supplement.
-- EXTRA concepts are not on {what}: at most one short "optional" item each, and only while the required items leave time in the budget.
-- An item is one video. "segments" lists the parts to watch ([[start, end], …] in seconds; several parts of one video are fine), using the verified parts; a whole video only if most of it is relevant.
-- Time budget: {scope.minutes} minutes for the required and prerequisite items together. If it is not enough, keep the most important in-scope items required, make the rest optional, and say so in the summary.
-- Prefer candidates without a MISTAKE. If you use one with a MISTAKE, say it in limits and correct it in a supplement.
-- Between candidates that teach equally well, prefer the student's preferred channels and the better received videos (more likes per view; many views alone do not make a video good).
-- Order: prerequisites first, then the course order. Number the items 1, 2, 3…
-- role: "required", "prerequisite", "optional" (useful, not needed) or "alternative" (instead of another item: set alternative_to to that item's number).
-- why: what the student gets from the item (at most 20 words). limits: what it leaves out or does differently from the course (at most 15 words; "" if nothing).
-- summary: 2–3 honest sentences: what the plan covers, what is left to the supplements and what it does not cover. Never claim more than the verified skills show.
-- supplements: for every in-scope concept with skills that no chosen item teaches, a short correct explanation of exactly those skills with a small worked example (Markdown; maths in LaTeX, $...$ in a sentence and $$...$$ on lines of their own, every backslash doubled as JSON needs); also the corrections of mistakes in chosen videos.
-- checklist: for every in-scope concept, a plain-language explanation (at most 2 sentences) and how to recognise a question that needs it.
-- notes: per concept, what the student should know about how it is covered (at most 12 words), only when useful.
-- schedule: split the items over the days until the deadline (or over about a week), each day at most ~60 minutes, required items first.
-- Write briefly and plainly, as a tutor would: no filler, no hype, no em dashes. {written_in(facts.get('language', ''), facts.get('taught_in', ''))} Use only video ids from the list.{prev}
-Return JSON: {{"title": "", "summary": "", "items": [{{"n": 1, "video": "VIDEO_ID", "segments": [[0, 0]], "role": "required", "alternative_to": null, "concepts": ["c1"], "why": "", "limits": ""}}], "schedule": [{{"day": "Mon 26 Oct", "items": [1, 2]}}], "notes": [{{"concept": "c1", "note": ""}}], "checklist": [{{"concept": "c1", "explain": "", "recognize": [""]}}], "supplements": [{{"concept": "c3", "text": ""}}], "changes": {{"added": [], "replaced": [], "removed": []}}}}
+        parts = [by.get((it["video"], c)) or {} for c in it["concepts"]]
+        head = next((r for r in parts if r), {})
+        skills = list(dict.fromkeys(s for r in parts for s in r.get("skills") or []))
+        lines.append(f"{it['n']}. video \"{head.get('title', '')}\" ({head.get('channel', '')}): {names}"
+                     + (f"; teaches: {'; '.join(skills)}" if skills else "")
+                     + (f" (a second explanation, for who didn't get {it['alternative_to']})" if it.get("alternative_to") else ""))
+    wanted = [f"{cid} {by_id[cid]['name']}: {'; '.join(left) or by_id[cid]['summary']}" for cid, left in notes.items()]
+    checklist = [f"{c['id']} {c['name']}: {c['summary']}" for c in concepts if c.get("in_scope", True)]
+    return f"""TASK: Build the final video study plan: write its texts. The items and their order are already chosen; the student sees your words beside them.
+- title: what the plan teaches, at most 8 words, without the course code.
+- summary: at most {picks.SUMMARY_WORDS} words: what the plan teaches and in which order.
+- items: for every item its "line": what the student will be able to do after it, about 10 words, at most {picks.LINE_WORDS}, starting with a verb (e.g. "Decide whether a set is a subspace with the three tests."). Concrete, no praise, nothing about what the item lacks.
+- notes: for every entry under NOTES TO WRITE one note that teaches exactly those points: at most 60 words, then one small worked example. Correct and complete in itself (Markdown; maths in LaTeX, $...$ in a sentence and $$...$$ on lines of their own, every backslash doubled as JSON needs). No other notes.
+- checklist: for every concept, "explain": the idea in one plain sentence (at most 20 words), and "recognize": 1-2 signs that a question needs it (at most 10 words each).
+- Say each thing once. Write as a tutor to the student. Never say how the plan was made: no word about captions, excerpts, transcripts, checking, skills, supplements or the AI. No filler, no hype, no em dashes. {written_in(facts.get('language', ''), facts.get('taught_in', ''))}
+Return JSON: {{"title": "", "summary": "", "items": [{{"n": 1, "line": ""}}], "notes": [{{"concept": "c1", "text": ""}}], "checklist": [{{"concept": "c1", "explain": "", "recognize": [""]}}]}}
 
-{_scope_text(scope, facts)}. {deadline} Course: {facts['course']['code']} — {facts['course']['name']}.
-CONCEPTS AND CANDIDATE VIDEOS:
-""" + "\n".join(lines)
+{_scope_text(scope, facts)}. Course: {facts['course']['code']}, {facts['course']['name']}.
+ITEMS:
+{chr(10).join(lines) or '(none)'}
+
+NOTES TO WRITE:
+{chr(10).join(wanted) or '(none)'}
+
+CONCEPTS:
+{chr(10).join(checklist)}"""
 
 
 def _count(n: Any) -> str:
@@ -909,69 +1055,76 @@ def _overlaps(segs: list[list[float]], start: float, end: float) -> bool:
     return any(a < end and start < b for a, b in segs)
 
 
+def _parts(it: dict[str, Any], dur: float, seen: dict[str, dict], skills: dict[str, list[str]]) -> list[list[float]]:
+    """An item's parts to watch as the plan shows them: its own (_segments), the part teaching each of its concepts
+    (``seen``: their verdicts) added when outside them, stretched over every moment a skill was seen being taught."""
+    segs = _segments(it, dur)
+    for c, vd in seen.items():
+        if vd.get("coverage") not in ("full", "partial"):
+            continue
+        if not _overlaps(segs, vd["start"], vd["end"]):              # the teaching part must be in the plan
+            segs = _segments({"segments": [*segs, [vd["start"], vd["end"]]]}, dur)
+        proofs = vd.get("proofs") or {}
+        segs = picks.with_proofs(segs, [proofs[s]["t"] for s in vd.get("skills") or [] if s in skills.get(c, []) and s in proofs], dur)
+    return segs
+
+
+def _minutes(segs: list[list[float]], dur: float) -> int:
+    secs = sum(b - a for a, b in segs)
+    return max(1, round(secs / 60)) if secs > 0 else max(1, round(dur / 60))
+
+
 def _listed(value: Any) -> list[Any]:
     return value if isinstance(value, list) else []
 
 
-def listened_summary(vids: dict[str, dict], used: dict[str, Any]) -> dict[str, Any]:
-    """What the plan listened to: {"heard": how many videos, "silent": how many more it listened to and heard no
-    speech in, "seconds": how long it took, "skipped": [{"n", "why", "why_en"}] - the videos without usable captions
-    it didn't listen to, by reason}."""
-    from .listen import reason_text
-
-    skipped: dict[str, int] = {}
-    for v in vids.values():
-        code = (v.get("listen") or {}).get("skipped")
-        if code and code != "no_speech":
-            skipped[code] = skipped.get(code, 0) + 1
-    return {"heard": sum(1 for v in vids.values() if v.get("caption_kind") == "speech"),
-            "silent": sum(1 for v in vids.values() if (v.get("listen") or {}).get("skipped") == "no_speech"),
-            "seconds": round(float(used.get("wall_s") or 0)),
-            "skipped": [{"n": n, "why": reason_text(code), "why_en": reason_text(code, True)}
-                        for code, n in sorted(skipped.items(), key=lambda x: -x[1])]}
+def lecture_row(it: dict[str, Any], urls: dict[str, str]) -> dict[str, Any]:
+    """An item from the student's own lecture: the passage (planpicks.passage) as the page and the file show it.
+    ``urls``: each recording part's address on Panopto."""
+    p = it["lecture"]
+    url = urls.get(str(p["part"])) or ""
+    url = f"{url}{'&' if '?' in url else '?'}start={p['start']}" if url else ""
+    return {"kind": "lecture", "video": "", "day_key": p["day_key"], "date": p["date"], "part": p["part"],
+            "title": f"Your lecture of {p['date']}, part {p['part']}", "channel": "", "channel_id": "", "url": url,
+            "duration_s": p["end"] - p["start"], "start": p["start"], "end": p["end"], "whole": False,
+            "segments": [{"start": p["start"], "end": p["end"], "url": url}],
+            "minutes": max(1, round((p["end"] - p["start"]) / 60)), "extra": False, "teaches": [], "state": "lecture",
+            "quotes": [{"t": p["t"], "text": p["quote"], "url": ""}], "errors": []}
 
 
-def unheard_text(v: dict[str, Any], english: bool = False) -> str:
-    """How a video without usable captions was judged - by its title, description and chapters only -, with why
-    IEUStudia didn't listen to it when it tried (``v``: the plan's row of the video, or an item's ``not_heard``)."""
-    from .listen import reason_text
-
-    code = str(v.get("not_heard") or (v.get("listen") or {}).get("skipped") or "")
-    if not code:
-        say = N_("title, description and chapters only (no captions available)")
-        return say if english else t(say)
-    if code == "no_speech":                  # (listened to: there was nothing to hear)
-        say = N_("title, description and chapters only: it has no usable captions, and IEUStudia heard no speech in "
-                 "it when it listened")
-        return say if english else t(say)
-    say = N_("title, description and chapters only: it has no usable captions, and IEUStudia didn't listen to it "
-             "because {why}")
-    return say.format(why=reason_text(code, True)) if english else t(say, why=reason_text(code))
-
-
-def finalize(raw: Any, concepts: list[dict], candidates: dict[str, list[dict]], videos: dict[str, dict],
-             practice: list[dict], gaps: str, *, verdicts: Optional[dict[str, dict[str, dict]]] = None,
-             excerpts: Optional[dict[str, dict[str, list]]] = None, scope: Optional[Scope] = None,
-             goal: str = "", goal_en: str = "",
-             blocked: Optional[Callable[[str, str], bool]] = None,
-             why: Optional[dict[str, dict[str, str]]] = None) -> dict[str, Any]:
-    """The AI's plan, checked against the real data: only known videos (none of a ``blocked`` channel), parts within
-    the video, exact titles, channels, views, likes and links, the viewing time recomputed - and what each item
-    teaches, the coverage of every concept and skill and how complete the plan is, all from the verdicts (the AI's own
-    claims about coverage are not used). A video whose captions weren't checked opens at the chapter about it.
-    ``why``: for the concepts the search found no good video for, why ({concept: {"text", "en"}}, see why_no_video)."""
-    from .videos import fmt_ts, watch_url
+def finalize(raw: Any, concepts: list[dict], videos: dict[str, dict], practice: list[dict], gaps: str, *,
+             items: Optional[list[dict]] = None, verdicts: Optional[dict[str, dict[str, dict]]] = None,
+             notes: Optional[dict[str, list[str]]] = None, scope: Optional[Scope] = None, goal: str = "", goal_en: str = "",
+             blocked: Optional[Callable[[str, str], bool]] = None, likely: Optional[list[dict]] = None,
+             lectures: Optional[list[dict]] = None, today: Optional[dt.date] = None, exam_day: str = "",
+             previous: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    """The plan as it is saved and shown: the chosen ``items`` (choose_items; without them the AI's own list) with
+    exact titles, channels, views, links and parts from the real data, what each teaches from the ``verdicts``, the
+    AI's words (``raw``) kept short and free of how the app works inside, the days up to the one before the
+    ``exam_day`` (the scope's own deadline, of plans from before 5.0, no longer counts), the real total of minutes and
+    what changed since the ``previous`` version. Every moment a skill
+    was seen being taught is inside the part to watch: the part is stretched, or one more added."""
+    from .videos import watch_url
 
     raw = raw if isinstance(raw, dict) else {}
-    scope = scope or Scope()
+    scope, today = scope or Scope(), today or dt.date.today()
     by_id = {c["id"]: c for c in concepts}
-    verdict = {(cand["video"], cid): cand for cid, cands in candidates.items() for cand in cands if cand.get("state") == "verified"}
-    for cid, per in (verdicts or {}).items():
-        for vid, vd in per.items():
-            verdict.setdefault((vid, cid), vd)
-    items, by_n = [], {}
-    for it in raw.get("items") or []:
+    urls = {x["day_key"]: {str(k): v for k, v in (x.get("urls") or {}).items()} for x in lectures or []}
+    written = {str(x.get("n")): x for x in _listed(raw.get("items")) if isinstance(x, dict)}
+    out: list[dict[str, Any]] = []
+    by_n: dict[Any, int] = {}
+    for it in items if items is not None else _listed(raw.get("items")):
         if not isinstance(it, dict):
+            continue
+        listed = [c for c in dict.fromkeys(str(x) for x in it.get("concepts") or []) if c in by_id]
+        n = len(out) + 1
+        words = written.get(str(it.get("n"))) or {}
+        said = words.get("line") or words.get("why")
+        if it.get("lecture"):
+            by_n[it.get("n", n)] = n
+            out.append({**lecture_row(it, urls.get(it["lecture"]["day_key"]) or {}), "n": n, "concepts": listed,
+                        "weeks": sorted({w for c in listed for w in by_id[c].get("weeks") or []}), "role": "required",
+                        "alternative_to": None, "why": picks.line_for(said, [by_id[c]["name"] for c in listed])})
             continue
         vid = _video_ref(it.get("video"), videos)
         v = videos.get(vid)
@@ -980,55 +1133,46 @@ def finalize(raw: Any, concepts: list[dict], candidates: dict[str, list[dict]], 
         if blocked is not None and blocked(v.get("channel_id", ""), v.get("channel", "")):
             continue
         dur = float(v.get("duration_s") or 0)
-        listed = [c for c in dict.fromkeys(str(x) for x in it.get("concepts") or []) if c in by_id]
-        concepts_of = [c for c in listed if (verdict.get((vid, c)) or {}).get("coverage") != "none"]
+        seen = {c: vd for c in listed if (vd := ((verdicts or {}).get(c) or {}).get(vid))}
+        concepts_of = [c for c in listed if (seen.get(c) or {}).get("coverage") != "none"]
         if listed and not concepts_of:
-            continue                                  # checked: it teaches none of them
-        segs = _segments(it, dur)
+            continue                                  # looked into: it teaches none of them
+        segs = _parts(it, dur, {c: seen[c] for c in concepts_of if c in seen}, {c: by_id[c].get("skills") or [] for c in concepts_of})
         teaches = []
         for c in concepts_of:
-            vd = verdict.get((vid, c))
-            skills = by_id[c].get("skills") or []
+            vd, skills = seen.get(c), by_id[c].get("skills") or []
             if vd and vd.get("coverage") in ("full", "partial"):
-                if not _overlaps(segs, vd["start"], vd["end"]):              # the teaching part must be in the plan
-                    segs = _segments({"segments": [*segs, [vd["start"], vd["end"]]]}, dur)
                 got = [s for s in vd.get("skills") or [] if s in skills]
                 proofs = vd.get("proofs") or {}
                 teaches.append({"concept": c, "state": vd["coverage"], "skills": got,
-                                "missing": [s for s in skills if s not in got],
+                                "not_seen": [s for s in skills if s not in got],    # (in the parts read: not "missing")
                                 "proofs": [{"skill": s, "t": proofs[s]["t"], "text": proofs[s]["text"],
                                             "url": watch_url(vid, proofs[s]["t"])} for s in got if s in proofs]})
             else:
-                teaches.append({"concept": c, "state": "unchecked", "skills": [], "missing": list(skills)})
-        found = [vd for c in concepts_of if (vd := verdict.get((vid, c)))]
-        said = [*(q for vd in found for q in vd.get("quotes") or []),
-                *({"t": p["t"], "text": p["text"], "skill": s} for vd in found for s, p in (vd.get("proofs") or {}).items())]
+                teaches.append({"concept": c, "state": "unchecked", "skills": [], "not_seen": list(skills)})
+        found = [seen[c] for c in concepts_of if c in seen]
+        heard = [*(q for vd in found for q in vd.get("quotes") or []),
+                 *({"t": p["t"], "text": p["text"], "skill": s} for vd in found for s, p in (vd.get("proofs") or {}).items())]
         quotes: list[dict[str, Any]] = []
-        for q in sorted(said, key=lambda q: q["t"]):                 # each moment once (a skill's quote names it)
+        for q in sorted(heard, key=lambda q: q["t"]):                 # each moment once (a skill's quote names it)
             same = next((x for x in quotes if abs(x["t"] - q["t"]) <= 5), None)
             if same is None:
                 quotes.append({**q, "url": watch_url(vid, q["t"])})
             elif q.get("skill") and not same.get("skill"):
                 same["skill"] = q["skill"]
-        errors = sorted({e["t"]: {**e, "url": watch_url(vid, e["t"])} for vd in found for e in vd.get("errors") or []}.values(),
-                        key=lambda e: e["t"])
-        parts = sorted({(round(p["start"]), round(p["end"])): {"start": round(p["start"]), "end": round(p["end"]), "text": p["text"]}
-                        for c in concepts_of for p in ((excerpts or {}).get(c) or {}).get(vid) or []}.values(),
-                       key=lambda p: p["start"])
+        errors = sorted({e["t"]: {**e, "url": watch_url(vid, e["t"])} for vd in found for e in vd.get("errors") or []
+                         if not picks.OF_CAPTIONS.search(e["text"])}.values(), key=lambda e: e["t"])
         whole = len(segs) == 1 and segs[0][0] == 0 and (not dur or segs[0][1] >= dur - 15)
-        secs = sum(b - a for a, b in segs)
-        state = ("verified" if any(x["state"] in ("full", "partial") for x in teaches)
-                 else "unverified" if not v.get("has_captions") else "unchecked")
+        state = "verified" if any(x["state"] in ("full", "partial") for x in teaches) else "unverified"
         extra = bool(concepts_of) and not any(by_id[c].get("in_scope", True) for c in concepts_of)
         role = it.get("role") if it.get("role") in ("required", "prerequisite", "optional", "alternative") else "required"
         if extra and role in ("required", "prerequisite"):
             role = "optional"                         # the focus does not ask for it
         chapter = None
-        if state != "verified" and whole:             # unchecked: open it where its chapters say the topic starts
+        if state != "verified" and whole:             # not looked into: open it where its chapters say the topic starts
             chapter = _chapter_for(v, [x for c in concepts_of for x in [*(by_id[c].get("terms") or []), by_id[c]["name"]]])
-        n = len(items) + 1
         by_n[it.get("n", n)] = n
-        items.append({
+        out.append({
             "n": n, "video": vid, "title": v.get("title", ""), "channel": v.get("channel", ""),
             "channel_id": v.get("channel_id", ""), "view_count": v.get("view_count"), "like_count": v.get("like_count"),
             "upload_date": v.get("upload_date", ""),
@@ -1037,329 +1181,221 @@ def finalize(raw: Any, concepts: list[dict], candidates: dict[str, list[dict]], 
             "url": watch_url(vid, (chapter["start"] if chapter else segs[0][0]) or None), "duration_s": dur,
             "start": round(segs[0][0]), "end": round(segs[-1][1]), "whole": whole,
             "segments": [{"start": round(a), "end": round(b), "url": watch_url(vid, a or None)} for a, b in segs],
-            "minutes": max(1, round(secs / 60)) if secs > 0 else max(1, round(dur / 60)),
+            "minutes": _minutes(segs, dur), "practice": bool(it.get("practice")),
             "role": role, "alternative_to": it.get("alternative_to"), "concepts": concepts_of, "extra": extra,
-            "why": str(it.get("why") or "").strip(), "limits": str(it.get("limits") or "").strip(),
-            "teaches": teaches, "state": state, "quotes": quotes[:6], "errors": errors[:3], "excerpts": parts[:6],
-            "captions": f"{v.get('caption_kind')}, {v.get('caption_lang')}" if v.get("has_captions") else "",
-            "heard": ({k: (v.get("heard") or {}).get(k) for k in ("model", "device", "why", "upto")}
-                      if v.get("caption_kind") == "speech" else None),
-            "not_heard": str((v.get("listen") or {}).get("skipped") or ""),
-            # with captions this goes only into the exported plan (English); the page shows the other one
-            "inspected": ((f"what it says, transcribed from its sound on this PC ({(v.get('heard') or {}).get('model') or 'speech model'})"
-                           + (f" in its first {round((v.get('heard') or {})['upto'] / 60)} minutes"
-                              if (v.get("heard") or {}).get("upto") else "")
-                           if v.get("caption_kind") == "speech" else f"captions ({v.get('caption_kind')}, {v.get('caption_lang')})")
-                          + f": {len(parts)} part{'s' if len(parts) != 1 else ''} read"
-                          + (f" ({', '.join(f'{fmt_ts(p['start'])}–{fmt_ts(p['end'])}' for p in parts[:4])})" if parts else "")
-                          + (f" + {len(v.get('chapters') or [])} chapters" if v.get("chapters") else ""))
-                         if v.get("has_captions") else unheard_text(v),
-            "evidence": quotes[0]["text"] if quotes else "",
-        })
-    for it in items:
+            "why": picks.line_for(said, [s for x in teaches for s in x["skills"]] or [by_id[c]["name"] for c in concepts_of]),
+            "teaches": teaches, "state": state, "quotes": quotes[:6], "errors": errors[:3]})
+    for it in out:
         if it["alternative_to"] is not None:
             it["alternative_to"] = by_n.get(it["alternative_to"])
     names = {c["id"]: c["name"] for c in concepts}
-    supplements = [{"concept": str(s.get("concept") or ""), "name": names.get(str(s.get("concept")), ""),
-                    "text": str(s.get("text") or "").strip()}
-                   for s in raw.get("supplements") or [] if isinstance(s, dict) and str(s.get("text") or "").strip()]
-    notes: dict[str, str] = {}
-    for x in [*_listed(raw.get("notes")), *_listed(raw.get("coverage"))]:
-        if isinstance(x, dict) and x.get("concept") and str(x.get("note") or "").strip():
-            notes.setdefault(str(x["concept"]), str(x["note"]).strip())
-    why = _left_out(concepts, items, verdict, videos, why, blocked)
-    coverage = _coverage(concepts, items, supplements, notes, scope, why)
-    checklist = [{"concept": str(x.get("concept") or ""), "name": names.get(str(x.get("concept")), ""),
-                  "explain": str(x.get("explain") or "").strip(), "recognize": [str(r) for r in x.get("recognize") or [] if str(r).strip()][:4]}
-                 for x in raw.get("checklist") or [] if isinstance(x, dict) and str(x.get("concept")) in by_id]
+    supplements: list[dict[str, Any]] = []            # (the page calls them notes; plans from before 5.0 use this name)
+    for s in [*_listed(raw.get("notes")), *_listed(raw.get("supplements"))]:
+        cid = str(s.get("concept") or "") if isinstance(s, dict) else ""
+        text = picks.plain_note(s.get("text")) if cid in by_id else ""
+        if text and (notes is None or cid in notes) and not any(x["concept"] == cid for x in supplements):
+            supplements.append({"concept": cid, "name": names[cid], "text": text})
+    order = {cid: i for i, cid in enumerate(picks.study_order(concepts))}
+    supplements.sort(key=lambda s: order[s["concept"]])
+    coverage = _coverage(concepts, out, supplements)
+    checklist = []
+    for x in _listed(raw.get("checklist")):
+        c = by_id.get(str(x.get("concept"))) if isinstance(x, dict) else None
+        if c is not None:                             # (nothing plain left of the AI's words: the concept's own)
+            checklist.append({"concept": c["id"], "name": c["name"], "explain": picks.plain(x.get("explain")) or c["summary"],
+                              "recognize": [r for r in (picks.plain(r) for r in _listed(x.get("recognize"))) if r][:2] or c["cues"][:2]})
     for c in concepts:
         if c.get("in_scope", True) and not any(x["concept"] == c["id"] for x in checklist):
-            checklist.append({"concept": c["id"], "name": c["name"], "explain": c["summary"], "recognize": c["cues"]})
-    order = {c["id"]: i for i, c in enumerate(concepts)}
-    checklist.sort(key=lambda x: (not by_id[x["concept"]].get("in_scope", True), order[x["concept"]]))
-    schedule = [{"day": str(s.get("day") or ""), "items": [by_n[n] for n in s.get("items") or [] if n in by_n]}
-                for s in raw.get("schedule") or [] if isinstance(s, dict)]
-    for s in schedule:
-        s["minutes"] = sum(items[n - 1]["minutes"] for n in s["items"])
-    changes = raw.get("changes") if isinstance(raw.get("changes"), dict) else {}
-    total = sum(it["minutes"] for it in items if it["role"] in ("required", "prerequisite"))
+            checklist.append({"concept": c["id"], "name": c["name"], "explain": c["summary"], "recognize": c["cues"][:2]})
+    checklist.sort(key=lambda x: order[x["concept"]])
+    total = sum(it["minutes"] for it in out if it["role"] in ("required", "prerequisite"))
     return {
-        "title": str(raw.get("title") or "Video study plan").strip(), "summary": str(raw.get("summary") or "").strip(),
-        "items": items, "schedule": [s for s in schedule if s["items"]],
+        "title": str(raw.get("title") or "Video study plan").strip(),
+        "summary": picks.shorten(picks.plain(raw.get("summary")), picks.SUMMARY_WORDS),
+        "items": out, "schedule": picks.study_days(out, today, exam_day),
         "total_minutes": total,
-        "optional_minutes": sum(it["minutes"] for it in items if it["role"] in ("optional", "alternative")),
+        "optional_minutes": sum(it["minutes"] for it in out if it["role"] == "optional"),
         "coverage": coverage, "checklist": checklist, "supplements": supplements, "practice": practice,
-        "completeness": completeness(coverage, scope, goal, total, goal_en),
+        "likely": likely or [], "completeness": completeness(coverage, scope, goal, total, goal_en),
         "concepts": [{k: c.get(k, d) for k, d in (("id", ""), ("name", ""), ("summary", ""), ("importance", "core"),
                                                   ("focus", False), ("weeks", []), ("los", []), ("in_scope", True),
-                                                  ("skills", []))} for c in concepts],
-        "gaps": gaps, "changes": {k: changes.get(k) or [] for k in ("added", "replaced", "removed")},
+                                                  ("skills", []), ("likely", 0))} for c in concepts],
+        "gaps": picks.plain(gaps), "changes": changes_since(previous, out),
     }
 
 
-def _left_out(concepts: list[dict], items: list[dict], verdict: dict[tuple[str, str], dict], videos: dict[str, dict],
-              why: Optional[dict[str, dict[str, str]]], blocked: Optional[Callable[[str, str], bool]] = None
-              ) -> dict[str, dict[str, str]]:
-    """``why`` with, for each in-scope concept, the skills a checked video teaches that no item of the plan does: the
-    plan left those videos out - because of their mistakes or a poor explanation (as the check found), or it didn't use
-    them - and says so."""
-    out = {cid: dict(x) for cid, x in (why or {}).items()}
-    for c in concepts:
-        if not c.get("in_scope", True):
-            continue
-        on_plan = {s for it in items for x in it.get("teaches") or []
-                   if x["concept"] == c["id"] and x["state"] in ("full", "partial") for s in x["skills"]}
-        off = {s for s in c.get("skills") or [] if s not in on_plan}
-        teachers = [vd for (vid, cid), vd in verdict.items() if cid == c["id"] and off & set(vd.get("skills") or [])
-                    and vd.get("coverage") in ("full", "partial")
-                    and not (blocked is not None and blocked((videos.get(vid) or {}).get("channel_id", ""),
-                                                             (videos.get(vid) or {}).get("channel", "")))]
-        if not teachers:
-            continue
-        poor = all(vd.get("errors") or int(vd.get("quality") or 3) <= 2 for vd in teachers)
-        old = out.get(c["id"]) or {}
-        named = bool(old.get("text"))        # with why no checked video teaches its other skills: which ones are these
-        if poor and named:
-            one = N_("The checked video that teaches {what} has mistakes or explains it poorly, so the plan leaves it "
-                     "out.")
-            many = N_("The {n} checked videos that teach {what} have mistakes or explain it poorly, so the plan leaves "
-                      "them out.")
-        elif poor:
-            one = N_("The checked video that teaches this has mistakes or explains it poorly, so the plan leaves it out.")
-            many = N_("The {n} checked videos that teach this have mistakes or explain it poorly, so the plan leaves them "
-                      "out.")
-        elif named:
-            one = N_("A checked video teaches {what}, but the plan doesn't use it.")
-            many = N_("{n} checked videos teach {what}, but the plan doesn't use them.")
-        else:
-            one = N_("A checked video teaches this, but the plan doesn't use it.")
-            many = N_("{n} checked videos teach this, but the plan doesn't use them.")
-        n = len(teachers)
-        skills = [s for s in c.get("skills") or [] if s in off and any(s in (vd.get("skills") or []) for vd in teachers)]
-        say = one if n == 1 else many
-        shown, en = t(say, n=n, what=_named(skills, False)), say.format(n=n, what=_named(skills, True))
-        out[c["id"]] = {"text": " ".join(x for x in (old.get("text"), shown) if x),
-                        "en": " ".join(x for x in (old.get("en"), en) if x)}
-    return out
+def done_line(result: dict[str, Any]) -> str:
+    """A finished plan's line in the list: its videos, the parts of the student's own lectures apart (as the plan's
+    page counts them), and the minutes."""
+    watch = [it for it in result["items"] if it["role"] != "alternative"]
+    own = sum(1 for it in watch if it.get("kind") == "lecture")
+    n, minutes = len(watch) - own, result["total_minutes"]
+    if not own:
+        return tn(n, "{n} video · {minutes} min", "{n} videos · {minutes} min", minutes=minutes)
+    parts = tn(own, "{n} part of your lectures", "{n} parts of your lectures")
+    return (tn(n, "{n} video", "{n} videos") + " + " if n else "") + parts + " · " + t("{m} min", m=minutes)
 
 
-def _coverage(concepts: list[dict], items: list[dict], supplements: list[dict], notes: dict[str, str],
-              scope: Scope, why: Optional[dict[str, dict[str, str]]] = None) -> list[dict[str, Any]]:
-    """Per concept and skill, how the plan covers it - from the verdicts of the items it uses:
-    each skill by "video" (a required item teaches it, with a quote of it doing so), "optional" (only optional items
-    do), "supplement" or "missing"; the concept "verified" (every skill in a checked video), "partial", "supplement",
-    "unverified" (only videos whose captions could not be checked), "missing" - or "skipped": an extra the plan leaves
-    out. A concept with a skill no chosen video teaches says why no good video was found for it (``why``), when the
-    search said."""
-    with_sup = {s["concept"] for s in supplements}
+def changes_since(previous: Optional[dict[str, Any]], items: list[dict[str, Any]]) -> dict[str, list]:
+    """What an update changed: the numbers of the new videos and the titles of the ones no longer in the plan. (A new
+    second explanation is left out: the page shows it under its video, without a number.)"""
+    old = {it.get("video"): it.get("title", "") for it in (previous or {}).get("items") or [] if it.get("video")}
+    if not old:
+        return {"added": [], "replaced": [], "removed": []}
+    now = {it["video"] for it in items if it["video"]}
+    return {"added": [it["n"] for it in items if it["video"] and it["video"] not in old and it["role"] != "alternative"], "replaced": [],
+            "removed": [title for vid, title in old.items() if vid not in now]}
+
+
+def _coverage(concepts: list[dict], items: list[dict], supplements: list[dict]) -> list[dict[str, Any]]:
+    """Per concept and skill, how the plan covers it, from what its items were seen teaching: each skill by "video" (a
+    required item), "optional" (only an optional one or a backup), "note" or "missing"; the concept "verified" (all of
+    it on video), "partial", "note", "unverified" (only a video nobody could look into), "missing", or "skipped": an
+    extra the plan leaves out. ``lecture``: the lecturer's own explanation is in the plan."""
+    noted = {s["concept"] for s in supplements}
     out = []
     for c in concepts:
         cid, skills = c["id"], c.get("skills") or []
-        its = [it for it in items if cid in it["concepts"]]
-        taught = [(it, x) for it in its for x in it.get("teaches", []) if x["concept"] == cid and x["state"] in ("full", "partial")]
+        its = [it for it in items if cid in it["concepts"] and it["state"] != "lecture"]
+        taught = [(it, x) for it in its for x in it["teaches"] if x["concept"] == cid and x["state"] in ("full", "partial")]
         rows = []
         for s in skills:
             ns = [it["n"] for it, x in taught if s in x["skills"]]
             core = any(it["role"] in ("required", "prerequisite") for it, x in taught if s in x["skills"])
-            proof = next(({"item": it["n"], "t": p["t"], "text": p["text"], "url": p.get("url", "")}
-                          for it, x in taught for p in x.get("proofs") or [] if p["skill"] == s), None)
-            rows.append({"text": s, "items": ns, "quote": proof,
-                         "how": "video" if core else "optional" if ns else "supplement" if cid in with_sup else "missing"})
-        if skills:
-            on_video = sum(r["how"] in ("video", "optional") for r in rows)
-            state = "verified" if on_video == len(skills) else "partial" if on_video or taught else ""
-        else:
-            state = "verified" if any(x["state"] == "full" for _, x in taught) else "partial" if taught else ""
-        if not state:
-            state = ("unverified" if its else "supplement" if cid in with_sup else "missing")
+            rows.append({"text": s, "items": ns,
+                         "how": "video" if core else "optional" if ns else "note" if cid in noted else "missing"})
+        whole = all(r["how"] in ("video", "optional") for r in rows) if rows else any(x["state"] == "full" for _, x in taught)
+        state = ("verified" if taught and whole else "partial" if taught else "note" if cid in noted
+                 else "unverified" if its else "missing")
         if not c.get("in_scope", True) and state == "missing":
             state = "skipped"
-        reason = (why or {}).get(cid) or {}
-        lacking = state != "verified" and state != "skipped" and searched(c, scope)
         out.append({"concept": cid, "name": c["name"], "in_scope": c.get("in_scope", True), "state": state,
-                    "items": [it["n"] for it in its], "skills": rows, "supplement": cid in with_sup,
-                    "searched": searched(c, scope), "note": notes.get(cid, ""),
-                    "why": str(reason.get("text") or "") if lacking else "",
-                    "why_en": str(reason.get("en") or "") if lacking else ""})
+                    "lecture": any(cid in it["concepts"] for it in items if it["state"] == "lecture"),
+                    "items": [it["n"] for it in its], "skills": rows, "note": cid in noted})
     return out
 
 
 def completeness(coverage: list[dict], scope: Scope, goal: str, required_minutes: int,
                  goal_en: str = "") -> dict[str, Any]:
-    """How complete the plan is for what it is for, counted over the skills of the in-scope concepts (a concept
-    without skills counts as one), with an honest one-line verdict: ``headline`` for the page (``goal`` in the
-    language shown), ``headline_en`` for the exported plan (``goal_en``, English)."""
+    """What the plan covers of what it is for, counted over the skills of the in-scope concepts (a concept without
+    skills counts as one). Only what is ``missing`` (on no video, in no note, not in the lecturer's part) is shown."""
     units = []
     for cv in coverage:
         if not cv["in_scope"]:
             continue
-        if cv["skills"]:
-            units += [(cv["name"], r["text"], r["how"]) for r in cv["skills"]]
-        else:
-            how = {"verified": "video", "partial": "video", "supplement": "supplement"}.get(cv["state"], "missing")
-            units.append((cv["name"], "", how))
-    count = {k: sum(1 for u in units if u[2] == k) for k in ("video", "optional", "supplement", "missing")}
-    n = len(units)
-    goal = goal or target(scope, shown=True)
-    goal_en = goal_en or target(scope)
-    # how the skills are covered, as a list: "5 in checked video parts, 1 only in the written supplements"
-    ways = [(N_("{n} in checked video parts"), count["video"]), (N_("{n} only in optional videos"), count["optional"]),
-            (N_("{n} only in the written supplements"), count["supplement"])]
-    how, how_en = ", ".join(t(say, n=k) for say, k in ways if k), ", ".join(say.format(n=k) for say, k in ways if k)
-    if not n:
-        level, say = "incomplete", N_("Nothing in your material for {goal} could be planned.")
-    elif count["missing"]:
-        level, say = "incomplete", N_("Not complete for {goal}: {missing} of the {n} skills found in your material have "
-                                      "no checked video and no written supplement.")
-    elif count["video"] == n:
-        level, say = "full", N_("Complete for {goal}: all {n} skills found in your material are taught in checked video "
-                                "parts.")
-    elif count["supplement"] + count["optional"] <= n / 4:
-        level, say = "mostly", N_("Complete for {goal}: all {n} skills found in your material are covered ({how}).")
-    elif count["supplement"] >= count["optional"]:   # covered, but much of it only in writing
-        level, say = "written", N_("Covered for {goal}, but partly only in writing: of the {n} skills found in your "
-                                   "material, {how}.")
-    else:                                        # covered, but much of it only in videos marked optional
-        level, say = "optional", N_("Covered for {goal}, but partly only in optional videos: of the {n} skills found in "
-                                    "your material, {how}.")
-    headline = _capital(t(say, goal=goal, how=how, missing=count["missing"], n=n))   # Turkish may begin with the goal
-    headline_en = say.format(goal=goal_en, how=how_en, missing=count["missing"], n=n)
-    extras = [cv for cv in coverage if not cv["in_scope"]]
-    # the concepts the focus needs with something no checked video teaches, and why the search found none
-    no_video = []
-    for cv in coverage:
-        off = [r["text"] for r in cv["skills"] if r["how"] in ("supplement", "missing")]
-        if cv["in_scope"] and (off or (not cv["skills"] and cv["state"] not in ("verified", "partial"))):
-            no_video.append({"concept": cv.get("concept", ""), "name": cv["name"], "skills": off,
-                             "missing": [r["text"] for r in cv["skills"] if r["how"] == "missing"],
-                             "why": cv.get("why", ""), "why_en": cv.get("why_en", "")})
-    return {"goal": goal, "goal_en": goal_en, "complete": bool(n) and not count["missing"], "level": level,
-            "headline": headline, "headline_en": headline_en, "skills": n, **count, "no_video": no_video,
+        rows = [(r["text"], r["how"]) for r in cv["skills"]] or [
+            ("", {"verified": "video", "partial": "video", "note": "note"}.get(cv["state"], "missing"))]
+        units += [(cv["name"], s, "lecture" if how == "missing" and cv.get("lecture") else how) for s, how in rows]
+    count = {k: sum(1 for u in units if u[2] == k) for k in ("video", "optional", "note", "lecture", "missing")}
+    return {"goal": goal or target(scope, shown=True), "goal_en": goal_en or target(scope),
+            "complete": bool(units) and not count["missing"], "skills": len(units), **count,
             "missing_list": [f"{s} ({name})" if s else name for name, s, how in units if how == "missing"][:15],
-            "supplement_list": [f"{s} ({name})" if s else name for name, s, how in units if how == "supplement"][:15],
-            "extras": [{"name": cv["name"], "items": cv["items"], "state": cv["state"]} for cv in extras],
-            "extras_searched": scope.extras, "focused": focused(scope),
-            "budget": scope.minutes, "required_minutes": required_minutes,
-            "over_budget": max(0, required_minutes - scope.minutes)}
+            "extras": [{"name": cv["name"], "items": cv["items"], "state": cv["state"]} for cv in coverage if not cv["in_scope"]],
+            "focused": focused(scope), "budget": scope.minutes, "required_minutes": required_minutes}
+
+
+def notes_after(result: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
+    """Where each note belongs among the items: {item number: its notes}, after the last item about its concept, else
+    after the items of the concepts studied before it (0: before the first item). The page does the same (plans.js)."""
+    last: dict[str, int] = {}
+    for it in result.get("items") or []:
+        for c in it.get("concepts") or [] if it["role"] != "alternative" else []:
+            last[c] = it["n"]
+    order = [x["concept"] for x in result.get("checklist") or []]
+    out: dict[int, list[dict[str, Any]]] = {}
+    for s in result.get("supplements") or []:
+        before = order[:order.index(s["concept"])] if s["concept"] in order else []
+        at = last.get(s["concept"]) or max((last.get(c, 0) for c in before), default=0)
+        out.setdefault(at, []).append(s)
+    return out
+
+
+def missing_line(result: dict[str, Any]) -> str:
+    """What the plan or review sheet couldn't use: until the student fetches it, or because it did not all fit. In
+    English for its file ("" when nothing)."""
+    def some(n: Any, what: str) -> str:
+        return f"{n} {what}{'s' if n != 1 else ''}"
+
+    days, files = _listed(result.get("days_missing")), _listed(result.get("materials_missing"))
+    bits = []
+    if days:
+        weeks = sorted({d["week"] for d in days if d.get("week")})
+        bits.append(some(len(days), "lecture") + (f" of {_week_span(weeks)}" if weeks else "") + " (not transcribed)")
+    if files:
+        bits.append(f"{some(len(files), 'file')} (not on this PC)")
+    for key, what in (("days_left_out", "lecture"), ("materials_left_out", "file")):
+        bits += [f"{some(result[key], what)} (did not fit)"] if result.get(key) else []
+    out = [f"Not used: {', '.join(bits)}."] if bits else []
+    n = result.get("materials_cut") or 0
+    out += [f"{some(n, 'file')} {'was' if n == 1 else 'were'} read only in part."] if n else []
+    return " ".join(out)
 
 
 def plan_markdown(result: dict[str, Any], course: dict[str, Any], scope: Scope) -> str:
-    """The plan as a Markdown file (Obsidian / VS Code / any editor)."""
+    """The plan as a Markdown file (Obsidian / VS Code / any editor), laid out as the page shows it."""
     from .videos import fmt_ts
 
-    names = {c["id"]: c["name"] for c in result.get("concepts", [])}
     out = [f"# {result['title']}", "", f"*{course.get('code', '')}, {course.get('name', '')} · {_week_span(scope.weeks)}"
            + (f" · for {scope.focus}" if scope.focus else "") + f" · made with IEUStudia on {dt.date.today().day} {dt.date.today():%b %Y}*", ""]
     if result.get("summary"):
         out += [result["summary"], ""]
-    cp = result.get("completeness") or {}
-    if cp.get("headline"):
-        out.append(f"> **{cp.get('headline_en') or cp['headline']}**")
-        if cp.get("missing_list"):
-            out.append(f"> Not covered: {'; '.join(cp['missing_list'])}.")
-        if cp.get("supplement_list"):
-            out.append(f"> In the written supplements: {'; '.join(cp['supplement_list'])}.")
-        for x in cp.get("no_video") or []:
-            out.append(f"> No good video for {x['name']}" + (f" ({'; '.join(x['skills'])})" if x.get("skills") else "")
-                       + (f": {x['why_en']}" if x.get("why_en") else "."))
-        heard = result.get("listened") or {}
-        if heard.get("heard") or heard.get("skipped") or heard.get("silent"):
-            silent = int(heard.get("silent") or 0)
-            out.append("> " + " ".join(x for x in [
-                f"Listened to {heard['heard']} video{'s' if heard['heard'] != 1 else ''} without usable captions "
-                f"(transcribed on this PC)." if heard.get("heard") else "",
-                f"Listened to {silent} more without usable captions and heard no speech in "
-                f"{'it' if silent == 1 else 'them'}." if silent else "",
-                *(f"{x['n']} more {'was' if x['n'] == 1 else 'were'} not listened to: {x['why_en']}."
-                  for x in heard.get("skipped") or [])] if x))
-        if cp.get("extras"):
-            out.append(f"> {extras_line(cp)}")
-        out.append("")
-    out += [f"**Viewing time:** {result['total_minutes']} min required" +
-            (f" + {result['optional_minutes']} min optional" if result.get("optional_minutes") else "")
-            + (f"; {cp['over_budget']} min over your {cp['budget']} min" if cp.get("over_budget") else ""), ""]
-    ch = result.get("changes") or {}
-    if any(ch.get(k) for k in ("added", "replaced", "removed")):
-        out += ["## What changed", ""]
-        for r in ch.get("replaced") or []:
-            out.append(f"- Replaced {r.get('old', '') if isinstance(r, dict) else r}" + (f": {r.get('why')}" if isinstance(r, dict) and r.get("why") else ""))
-        for r in ch.get("removed") or []:
-            out.append(f"- No longer needed: {r.get('old', '') if isinstance(r, dict) else r}" + (f" ({r.get('why')})" if isinstance(r, dict) and r.get("why") else ""))
-        if ch.get("added"):
-            out.append(f"- Added: items {', '.join(map(str, ch['added']))}")
-        out.append("")
-    out += ["## Viewing plan", ""]
-    goal = cp.get("goal_en") or cp.get("goal") or target(scope)
-    for it in result["items"]:
+    cp, items = result.get("completeness") or {}, result["items"]
+    if missing_line(result):
+        out += [f"> {missing_line(result)}", ""]
+    if cp.get("missing_list"):
+        out += [f"> Read these in your slides: {'; '.join(cp['missing_list'])}.", ""]
+    gone = [str(r.get("old", "") if isinstance(r, dict) else r) for r in (result.get("changes") or {}).get("removed") or []]
+    if gone:
+        out += [f"> No longer in the plan: {'; '.join(gone)}.", ""]
+    out += [f"## Watch ({result['total_minutes']} min)", ""]
+    if len(result.get("schedule") or []) > 1:
+        out += [" · ".join(f"**{s['day']}** {', '.join(map(str, s['items']))}" for s in result["schedule"]), ""]
+    likely = {c for x in result.get("likely") or [] for c in x.get("concepts") or []}
+    after = notes_after(result)
+    numbers = {it["n"] for it in items if it["role"] != "alternative"}
+    backups = [it for it in items if it["role"] == "alternative" and it.get("alternative_to") in numbers]
+    main = [it for it in items if it not in backups]
+
+    def part(it: dict[str, Any]) -> str:
+        if it.get("whole"):
+            return ""
         segs = it.get("segments") or [{"start": it["start"], "end": it["end"], "url": it["url"]}]
-        part = ("whole video" if it["whole"] else
-                " and ".join(f"[{fmt_ts(s['start'])}–{fmt_ts(s['end'])}]({s['url']})" for s in segs))
-        seen = "".join(f" · {_count(it[k])} {w}" for k, w in (("view_count", "views"), ("like_count", "likes")) if it.get(k))
-        out.append(f"{it['n']}. **[{it['title']}]({it['url']})**, {it['channel']}{seen} · {part} · {it['minutes']} min · "
-                   f"*{it['role']}*" + (f" (instead of {it['alternative_to']})" if it.get("alternative_to") else "")
-                   + (f" · extra, not on {goal}" if it.get("extra") else ""))
-        if it.get("teaches"):
-            for tch in it["teaches"]:
-                what = ("teaches " + ", ".join(tch["skills"]) if tch["skills"] else
-                        {"full": "teaches it", "partial": "only partly", "unchecked": "not checked for this"}.get(tch["state"], ""))
-                left = f"; not here: {', '.join(tch['missing'])}" if tch["missing"] and tch["state"] != "unchecked" else ""
-                out.append(f"   - {names.get(tch['concept'], tch['concept'])}: {what}{left}")
-        else:
-            out.append(f"   - Teaches: {', '.join(names.get(c, c) for c in it['concepts'])}")
-        if it["why"]:
-            out.append(f"   - Why: {it['why']}")
-        if it.get("limits"):
-            out.append(f"   - Limits: {it['limits']}")
-        for e in it.get("errors") or []:
-            out.append(f"   - ⚠ Possible mistake at [{fmt_ts(e['t'])}]({e['url']}): {e['text']}")
-        inspected = it["inspected"] if it.get("captions") else unheard_text(it, english=True)
-        out.append(f"   - Checked: {inspected}" + (f": “{it['evidence']}”" if it.get("evidence") and not it.get("quotes") else ""))
-        for q in it.get("quotes") or []:
-            out.append(f"     - [{fmt_ts(q['t'])}]({q['url']}) “{q['text']}”" + (f" *({q['skill']})*" if q.get("skill") else ""))
-    if result.get("schedule"):
-        out += ["", "## Schedule", ""]
-        out += [f"- **{s['day']}**: items {', '.join(map(str, s['items']))} ({s['minutes']} min)" for s in result["schedule"]]
-    out += ["", "## Concept checklist", ""]
-    for x in result["checklist"]:
-        out.append(f"- [ ] **{x['name'] or names.get(x['concept'], x['concept'])}**: {x['explain']}")
-        for r in x["recognize"]:
-            out.append(f"  - Recognise it: {r}")
-    mark = {"video": "✓", "optional": "✓ (optional video)", "supplement": "✎ supplement", "missing": "✗"}
-    out += ["", "## Coverage", "", "| Concept | For | State | Skills | Items | Note |", "|---|---|---|---|---|---|"]
-    for cv in result["coverage"]:
-        skills = "; ".join(f"{mark.get(r['how'], '')} {r['text']}" + (f" (#{', #'.join(map(str, r['items']))})" if r["items"] else "")
-                           for r in cv.get("skills") or [])
-        out.append(f"| {names.get(cv['concept'], cv['concept'])} | {'yes' if cv.get('in_scope', True) else 'extra'} | "
-                   f"{cv['state']} | {skills or '—'} | {', '.join(map(str, cv['items'])) or '—'} | "
-                   f"{' '.join(x for x in (cv['note'], cv.get('why_en') or '') if x)} |")
-    if result.get("supplements"):
-        out += ["", "## Written supplements", ""]
-        for s in result["supplements"]:
-            out += [f"### {s['name'] or names.get(s['concept'], s['concept'])}", "", s["text"], ""]
+        return " · " + ", ".join(f"[{fmt_ts(s['start'])}–{fmt_ts(s['end'])}]({s['url']})" if s.get("url") else
+                                 f"{fmt_ts(s['start'])}–{fmt_ts(s['end'])}" for s in segs)
+
+    def notes(n: int) -> list[str]:
+        return [x for s in after.get(n) or [] for x in ("", f"**Note: {s['name']}**", "", s["text"], "")]
+
+    out += notes(0)
+    for it in main:
+        name = f"[{it['title']}]({it['url']})" if it["url"] else it["title"]
+        out.append(f"{it['n']}. **{name}**{', ' + it['channel'] if it['channel'] else ''} · {it['minutes']} min{part(it)}"
+                   + (" · optional" if it["role"] == "optional" else " · extra practice" if it.get("practice")
+                      else " · likely in the exam" if likely & set(it["concepts"]) else ""))
+        out += [f"   - {it['why']}"] if it.get("why") else []
+        out += [f"   - Mistake at [{fmt_ts(e['t'])}]({e['url']}): {e['text']}" for e in (it.get("errors") or [])[:1]]
+        out += [f"   - Didn't get it? Try this: [{b['title']}]({b['url']}), {b['channel']} · {b['minutes']} min{part(b)}"
+                for b in backups if b["alternative_to"] == it["n"]]
+        out += notes(it["n"])
+    out += ["", "## Checklist", ""]
+    out += [f"- [ ] **{x['name']}**: {x['explain']}" + (f" *{'; '.join(x['recognize'])}*" if x["recognize"] else "")
+            for x in result["checklist"]]
     if result.get("practice"):
         out += ["", "## Practice (from your course material)", ""]
         for i, p in enumerate(result["practice"], 1):
             out += [f"**{i}. {p['question']}**" + (f" *({p['source']})*" if p.get("source") else ""), "",
                     f"> {p['answer']}".replace("\n", "\n> "), ""]
+    out += ["", "## How was this checked?", "", "An AI read what the videos say at these moments. It can be wrong.", ""]
+    for it in items:
+        said = [f"[{fmt_ts(q['t'])}]({q['url']}) “{q['text']}”" if q.get("url") else f"{fmt_ts(q['t'])} “{q['text']}”"
+                for q in (it.get("quotes") or [])[:4]]
+        said += [f"mistake at [{fmt_ts(e['t'])}]({e['url']}): {e['text']}" for e in (it.get("errors") or [])[1:]]
+        out += [f"- {it['title']}: {' · '.join(said)}"] if said else []
+    if cp.get("extras"):
+        out += ["", f"Also in these weeks, not on {cp.get('goal_en') or 'this'}: {', '.join(x['name'] for x in cp['extras'])}."]
     if result.get("gaps"):
-        out += ["", f"*Not in the material: {result['gaps']}*"]
-    out += ["", "*The videos were checked by AI through their captions (a video without usable captions through what "
-                "IEUStudia heard in it, transcribed on this PC), and AI can make mistakes: the quotes above let you check "
-                "what each video says.*"]
-    return "\n".join(out).rstrip() + "\n"
-
-
-def extras_line(cp: dict[str, Any]) -> str:
-    """The topics of these weeks that the focus does not ask for, and what the plan does with them."""
-    extras = cp.get("extras") or []
-    with_video = [x["name"] for x in extras if x["items"]]
-    line = f"Also in these weeks but not on {cp.get('goal_en') or cp.get('goal', 'the focus')}: {', '.join(x['name'] for x in extras)}."
-    if with_video:
-        line += f" Optional videos for {', '.join(with_video)}."
-    if len(with_video) < len(extras):
-        rest = "the others" if with_video else "them"
-        line += f" No checked video for {rest}." if cp.get("extras_searched") else f" This plan does not cover {rest}."
-    return line
+        out += ["", f"Not in your material: {result['gaps']}"]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).rstrip() + "\n"
 
 
 # ------------------------------------------------------------------ exam review sheet (one request)
@@ -1369,29 +1405,47 @@ SYSTEM_PREP = ("You are an experienced university tutor writing exam preparation
                "sheet without asking questions.\n" + STYLE + "\n\n" + ALERTS_MD)
 
 
+GUIDES_DIR = "Study guides"          # a course's folder of them (5.0; those made before stay in "Review sheets")
+
+
 def prep_title(scope: Scope, facts: dict[str, Any], shown: bool = False) -> str:
-    """"Quiz 2 review sheet": in English for its file, ``shown`` in the language shown."""
+    """"Quiz 2 study guide": in English for its file, ``shown`` in the language shown."""
     what = scope.focus or _capital(_week_span([w["no"] for w in facts["weeks"]], shown))
-    return t("{what} review sheet", what=what) if shown else f"{what} review sheet"
+    return t("{what} study guide", what=what) if shown else f"{what} study guide"
 
 
-def prep_prompt(scope: Scope, facts: dict[str, Any], questions: int = 10) -> str:
+def _guide_name(stem: str) -> str:
+    """A study guide's title from its file's name: "2026-11-04 - Weeks 1–7 review sheet" → "Weeks 1–7 study guide"
+    (one made before 5.0 keeps its file and folder, under the old name)."""
+    title = stem.split(" - ", 1)[-1] if " - " in stem else stem
+    return re.sub(r"\breview sheet(?=$| \(\d+\)$)", "study guide", title)
+
+
+def prep_words(weeks: int) -> int:
+    """How long a review sheet is, without its practice: about 900 words for up to three weeks, more for a midterm
+    (seven weeks: 1,700) or a final, at most 2,500."""
+    return min(2_500, 900 + 200 * max(0, weeks - 3))
+
+
+def prep_prompt(scope: Scope, facts: dict[str, Any]) -> str:
+    n = len(facts.get("weeks") or [])
+    words = prep_words(n)
+    types = "2-4" if n <= 3 else "4-8"
     return f"""TASK: Write an exam review sheet for the scope below, from the course material only.
+Length: about {words} words without the practice. Say each thing once, in the place where the student needs it.
 Use exactly these sections:
-## What it covers
-A few lines: the assessment (if any), the weeks, the learning outcomes involved and what the lecturer said about it (short quotes with dates).
-## Key ideas
-Per learning outcome or topic: the essential definitions, results and methods, each followed by where it is in the material in brackets (file and page, or lecture date).
-## Formula sheet
-Every formula the scope needs, each with one line on when to use it.
-## Question types
-The kinds of questions to expect (from the material's examples and the lecturer's hints): how to recognise each and the method to use.
+## What to expect
+{types} question types, the one the lecturer announced or stressed most first. One line each: the type, then the evidence: one short quote of the lecturer with its date, or the class example, past question or outcome that points to it. Say "likely" only where the evidence does.
+## How to solve them
+One ### subsection per question type, in the same order. In each: how to recognise it (one line), the steps (numbered), one worked example with the material's own numbers where it has them, and the one trap that costs marks there.
+## Formulas
+A small table: the formula and when it applies. Only formulas these questions use.
 ## Practice
-{questions} questions from easy to exam level in the course's style. After each, its worked solution as a block quote starting with "**Solution.**".
-## Common mistakes
-The traps students fall into on these topics, and how to avoid each.
-## Last-day checklist
-6–10 checkbox items ("- [ ] …").
+3-5 questions in the course's style, the announced type first. After each, its worked solution as a block quote starting with "**Solution.**".
+Rules:
+- Only what this exam's outcomes and weeks ask for. A method, rule or trap appears once: no list of common mistakes, no checklist, no recap.
+- Nothing about the files or lectures you received, what is cut off or missing, or how you wrote the sheet.
+- After a fact that is worth looking up, its place in brackets: file and page, or lecture date.
 {written_in(facts.get('language', ''), facts.get('taught_in', ''))}
 
 {_scope_text(scope, facts)}
@@ -1412,12 +1466,18 @@ def prep_pdf(s: Any, plan: dict[str, Any]) -> Optional[Path]:
     md_path = Path(str(r.get("file") or ""))
     if plan.get("status") != "done" or not r.get("markdown") or not md_path.name:
         return None
+    from .doclang import word, writing_in
+
     course = s.lib.get_course(plan["course_id"])
-    title = md_path.stem.split(" - ", 1)[-1] if " - " in md_path.stem else (r.get("title") or "Review sheet")
+    title = _guide_name(md_path.stem) if " - " in md_path.stem else (r.get("title") or "Study guide")
     day = made_on(plan)
-    doc = D.Doc(title, kicker="Review sheet", course=course.code if course else "",
+    line = missing_line(r)
+    lang = "tr" if D.turkish(r["markdown"]) else "en"
+    with writing_in(lang):
+        kicker = word("Study guide")
+    doc = D.Doc(title, kicker=kicker, course=course.code if course else "",
                 subtitle=f"Made with IEUStudia on {day.day} {day:%b %Y}",
-                blocks=[D.Markdown(r["markdown"], top=1)], lang="tr" if D.turkish(r["markdown"]) else "en")
+                blocks=[D.Markdown((f"> {line}\n\n" if line else "") + r["markdown"], top=1)], lang=lang)
     pdf = md_path.with_suffix(".pdf")
     with tempfile.TemporaryDirectory(prefix="ieus-sheet-") as tmp:
         page = Path(tmp) / "sheet.html"
@@ -1426,7 +1486,7 @@ def prep_pdf(s: Any, plan: dict[str, Any]) -> Optional[Path]:
             pdf.parent.mkdir(parents=True, exist_ok=True)
             return pdf if _print_to(page, pdf) else None
         except OSError:
-            log.warning("The review sheet's PDF could not be made", exc_info=True)
+            log.warning("The study guide's PDF could not be made", exc_info=True)
             return None
 
 
@@ -1469,38 +1529,10 @@ def excerpt_parts(info: Any, terms: list[str], top: int) -> list[dict[str, Any]]
     return [videos.stamped_part(info, w["start"], w["end"], limit=EXCERPT_CHARS) for w in wins]
 
 
-def best_rows(rows: list[dict[str, Any]], n: int) -> list[dict[str, Any]]:
-    """The candidates the plan-writing request gets for a concept: the ``n`` best (``rows`` best first), and after
-    them the best one for each skill none of those teaches. The more searches find videos for the missing skills
-    only, and those rank last: cut to ``n``, the plan never saw them and said it didn't use them."""
-    def teaches(r: dict[str, Any]) -> set[str]:
-        good = r.get("state") == "verified" and r.get("coverage") in ("full", "partial")
-        return set(r.get("skills") or []) if good else set()
-
-    chosen = list(rows[:n])
-    taught = {s for r in chosen for s in teaches(r)}
-    for r in rows[n:]:
-        new = teaches(r) - taught
-        if new:
-            chosen.append(r)
-            taught |= new
-    return chosen
-
-
-def gaps_of(concepts: list[dict[str, Any]], verdicts: dict[str, dict[str, dict]]) -> dict[str, list[str]]:
-    """What no checked video teaches yet: {concept id: its skills without a video quoted teaching them} - a concept
-    without skills is there (with []) when no checked video teaches it at all."""
-    out: dict[str, list[str]] = {}
-    for c in concepts:
-        good = [vd for vd in (verdicts.get(c["id"]) or {}).values() if vd.get("coverage") in ("full", "partial")]
-        skills = c.get("skills") or []
-        if skills:
-            have = {s for vd in good for s in vd.get("skills") or []}
-            if any(s not in have for s in skills):
-                out[c["id"]] = [s for s in skills if s not in have]
-        elif not good:
-            out[c["id"]] = []
-    return out
+def no_video(concepts: list[dict[str, Any]], verdicts: dict[str, dict[str, dict]]) -> dict[str, list[str]]:
+    """The in-scope concepts no video teaches anything of: {concept id: its skills}."""
+    return {c["id"]: list(c.get("skills") or []) for c in concepts if c.get("in_scope", True)
+            and not any(vd.get("coverage") in ("full", "partial") for vd in (verdicts.get(c["id"]) or {}).values())}
 
 
 def more_queries_prompt(scope: Scope, facts: dict[str, Any], concepts: list[dict[str, Any]],
@@ -1548,87 +1580,15 @@ def fallback_queries(c: dict[str, Any], missing: list[str]) -> list[str]:
     return qs + [f"{name} example problem", f"{name} explained"]
 
 
-def _named(skills: Iterable[str], english: bool) -> str:
-    """Skills in quotes, joined as the language joins them: “A”, “B” and “C”."""
-    from .i18n import join
-
-    items = [f"“{s}”" for s in skills]
-    if not english:
-        return join(items)
-    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}" if items else ""
-
-
-def why_no_video(searches: int, found: int, checked: int, unheard: dict[str, str], other_lang: int,
-                 refused: int, blocked: bool, capped: bool = False, stopped: bool = False, silent: int = 0,
-                 what: Optional[list[str]] = None) -> tuple[str, str]:
-    """Why the search found no good video for a concept (or some of its skills), in plain words: (shown, English).
-    ``found``: the candidates it found, ``checked``: those the AI judged, ``unheard``: {video: why it wasn't listened
-    to} for those without usable captions, ``blocked``: YouTube refused the connection (a bot check), ``capped``: the
-    plan's limit of more checks was reached before its new candidates were checked, ``stopped``: the plan's limits
-    were used up before more could be searched for it (not the search being exhausted), ``silent``: videos without
-    usable captions it listened to and heard no speech in, ``what``: the skills this is about, when the concept has
-    others that a checked video does teach (they are named: its other reasons are about those)."""
-    from .listen import reason_text
-
-    def say(english: bool) -> str:
-        def count(one: str, many: str, n: int, **kw: Any) -> str:
-            return (one if n == 1 else many).format(n=n, **kw) if english else tn(n, one, many, **kw)
-
-        def text(s: str) -> str:
-            return s if english else t(s)
-
-        out = []
-        if blocked and not checked:
-            out.append(text(N_("YouTube stopped answering IEUStudia for now (it asked to confirm it isn't a bot), so "
-                               "no video could be checked.")))
-        elif not found:
-            out.append(count(N_("No video in the plan's language came up in {n} YouTube search."),
-                             N_("No video in the plan's language came up in {n} YouTube searches."), searches))
-        elif not checked and other_lang and not unheard:
-            out.append(text(N_("The videos found are in another language.")))
-        elif checked and what:
-            out.append(count(N_("{n} video from {searches} was checked, and it doesn't teach {what}."),
-                             N_("{n} videos from {searches} were checked, and none of them teaches {what}."), checked,
-                             searches=count(N_("{n} YouTube search"), N_("{n} YouTube searches"), searches),
-                             what=_named(what, english)))
-        elif checked:
-            out.append(count(N_("{n} video from {searches} was checked, and it doesn't teach this."),
-                             N_("{n} videos from {searches} were checked, and none of them teaches this."), checked,
-                             searches=count(N_("{n} YouTube search"), N_("{n} YouTube searches"), searches)))
-        if unheard:
-            why = reason_text(next(iter(unheard.values())), english)
-            if checked:
-                out.append(count(N_("{n} more video had no usable captions, and IEUStudia didn't listen to it because "
-                                    "{why}."),
-                                 N_("{n} more videos had no usable captions, and IEUStudia didn't listen to them "
-                                    "because {why}."), len(unheard), why=why))
-            elif len(unheard) == 1:                  # (two texts, not one with a count: the Turkish differs more)
-                say1 = N_("The video found has no usable captions, and IEUStudia didn't listen to it because {why}.")
-                out.append(say1.format(why=why) if english else t(say1, why=why))
-            else:
-                say2 = N_("The {n} videos found have no usable captions, and IEUStudia didn't listen to them because "
-                          "{why}.")
-                out.append(say2.format(n=len(unheard), why=why) if english else t(say2, n=len(unheard), why=why))
-        if silent:
-            out.append(count(N_("IEUStudia listened to {n} video without usable captions and heard no speech in it."),
-                             N_("IEUStudia listened to {n} videos without usable captions and heard no speech in them."),
-                             silent))
-        if refused and not (blocked and not checked):
-            out.append(count(N_("YouTube refused {n} video."), N_("YouTube refused {n} videos."), refused))
-        if capped:
-            out.append(text(N_("More videos were found for it, but the plan's limit of extra checks was reached first.")))
-        elif stopped:
-            out.append(text(N_("The plan's limit of extra videos and checks was reached before IEUStudia could look "
-                               "further for it.")))
-        return " ".join(out)
-
-    return say(False), say(True)
-
-
 def _hit(h: dict[str, Any]) -> Any:
     """A search hit kept in a plan (a dict) as the object videos.rank takes."""
     return SimpleNamespace(**{"description": "", "channel_id": "", "like_count": None, "view_count": None,
                               "duration_s": 0.0, "channel": "", "title": "", **h})
+
+
+def _upload(h: Any) -> dict[str, Any]:
+    """A search hit's title and length, for planpicks.same_upload."""
+    return {"title": h.title, "duration_s": h.duration_s}
 
 
 def _hit_json(h: Any) -> dict[str, Any]:
@@ -1648,7 +1608,7 @@ class PlanRunner:
         self._queue: list[str] = []
         self._cancel: dict[str, threading.Event] = {}
         self._waits: dict[str, Any] = {}  # the run's wait, said with its events (aiwait: what the AI does now)
-        self._worker: Optional[threading.Thread] = None
+        self._worker: Optional[Any] = None       # (callpool.Spawned: alive until _work returns)
         if not getattr(services, "beside_app", False):      # (a command line next to the open app: its plans run)
             services.lib.pause_running_plans()
 
@@ -1658,6 +1618,7 @@ class PlanRunner:
         if scope.get("video_lang") not in ytprefs.LANGS and not scope.get("allow_tr"):
             scope["video_lang"] = ytprefs.load().lang             # the language chosen in Settings
         s = Scope.from_json(scope)
+        s.deadline = ""                               # a new plan's days end before its exam, with none no date
         from .ai import provider
         from .effort import LEGACY, OPENAI
 
@@ -1667,12 +1628,15 @@ class PlanRunner:
             s.model = ""
         pid = uuid.uuid4().hex[:12]
         self._s.lib.create_plan(pid, course_id, s.to_json(), "", parent_id)
+        from . import usage
+
+        usage.used_plan(s.kind)
         return pid
 
     def start(self, plan_id: str, from_stage: str = "") -> None:
         plan = self._s.lib.plan(plan_id)
         if plan is None:
-            raise KeyError(t("This plan no longer exists."))
+            raise KeyError(t("This no longer exists."))
         if from_stage in STAGE_NAMES:                 # redo a stage and everything after it
             data = plan["data"]
             for st in STAGE_NAMES[STAGE_NAMES.index(from_stage):]:
@@ -1687,8 +1651,7 @@ class PlanRunner:
             self._queue.append(plan_id)
             self._cancel[plan_id] = threading.Event()
             if self._worker is None or not self._worker.is_alive():
-                self._worker = threading.Thread(target=self._work, name="plans", daemon=True)
-                self._worker.start()
+                self._worker = spawn(self._work, "plans")      # (callpool: Make never waits for the loader)
         self._s.lib.update_plan(plan_id, status="queued", message=t("Waiting…"), error="")
         self._emit(plan_id)
 
@@ -1744,9 +1707,12 @@ class PlanRunner:
         from . import aiwait
         from .ai import ai_name, provider
 
-        kind = ((self._s.lib.plan_brief(plan_id) or {}).get("scope") or {}).get("kind") or "videos"
+        sc = (self._s.lib.plan_brief(plan_id) or {}).get("scope") or {}
+        kind = sc.get("kind") or "videos"
+        # (the model and level the scope asked for, so the log's start line names them; each request sets its own)
         wait = aiwait.Wait(lambda snap: self._emit(plan_id, wait=snap), ai=ai_name(), provider=provider(),
-                           kind=kind, where=kind)
+                           model=str(sc.get("model") or getattr(self._s.settings, "ai_model", "") or ""),
+                           level=str(sc.get("effort") or ""), kind=kind, where=kind)
         self._waits[plan_id] = wait
         with aiwait.tracking(cancel, wait):
             self._run(plan_id, cancel)
@@ -1823,9 +1789,15 @@ class PlanRunner:
         if "concepts" not in data:
             self._stage(plan_id, "concepts", 0.08, t("Working out what you need to learn ({model})…", model=model_shown(model, level)))
             raw, res = self._ask_json(concepts_prompt(scope, facts), model, cancel, level)
+            from .studypack import lecture_text
+
             concepts, practice, gaps = clean_concepts(raw, scope)
+            likely = clean_likely(raw, concepts, facts["pack"], facts["days_used"])
+            add_lectures(raw, concepts, facts["days_used"], lambda key: lecture_text(self._s.lib, plan["course_id"], key))
+            first = {c["id"]: c.get("likely") or LIKELY + 1 for c in concepts}       # the announced type's question first
+            practice.sort(key=lambda p: first.get(p["concept"], LIKELY + 2))
             add_usage("concepts", res)
-            data["concepts"] = {"concepts": concepts, "practice": practice, "gaps": gaps}
+            data["concepts"] = {"concepts": concepts, "practice": practice, "gaps": gaps, "likely": likely}
             save()
         concepts = data["concepts"]["concepts"]
         todo_c = [c for c in concepts if searched(c, scope)]
@@ -1870,7 +1842,8 @@ class PlanRunner:
                             seen.add(h.id)
                             hits.append(h)
                 ranked = videos.rank(hits, c["terms"] + [c["name"]], allow=prefs.is_allowed, block=prefs.is_blocked,
-                                     lang="" if scope.video_lang == "both" else scope.video_lang)[:CANDIDATES]
+                                     lang="" if scope.video_lang == "both" else scope.video_lang)
+                ranked = picks.first_uploads(ranked, _upload)[:CANDIDATES]          # a re-upload: not looked into
                 cands[c["id"]] = [h.to_json() for h in ranked]
             if failures and not any(cands.values()):
                 err = next((r for r in found.values() if isinstance(r, Exception)), None)
@@ -1892,10 +1865,10 @@ class PlanRunner:
 
             def on_inspect(n: int, total: int, label: str) -> None:
                 self._stage(plan_id, "inspect", 0.40 + 0.13 * n / max(1, total),
-                            t("Reading captions: {title} ({n}/{total})", title=label[:60], n=n, total=total))
+                            t("Looking into: {title} ({n}/{total})", title=shown_cap(label[:60]), n=n, total=total))
 
-            self._stage(plan_id, "inspect", 0.40, tn(len(ids), "Reading the captions of {n} video…",
-                                                     "Reading the captions of {n} videos…"))
+            self._stage(plan_id, "inspect", 0.40, tn(len(ids), "Looking into {n} video…",
+                                                     "Looking into {n} videos…"))
             infos = videos.inspect_many(ids, langs=langs, cancel=cancel, progress=on_inspect)
             check()
 
@@ -1915,8 +1888,8 @@ class PlanRunner:
                         next_ids += [v] if v not in next_ids else []
                         need -= 1
             if next_ids:
-                self._stage(plan_id, "inspect", 0.53, tn(len(next_ids), "Reading the captions of {n} video…",
-                                                         "Reading the captions of {n} videos…"))
+                self._stage(plan_id, "inspect", 0.53, tn(len(next_ids), "Looking into {n} video…",
+                                                         "Looking into {n} videos…"))
                 infos.update(videos.inspect_many(next_ids, langs=langs, cancel=cancel))
                 check()
             chosen = {c["id"]: [h["id"] for h in cands.get(c["id"], []) if h["id"] in infos and usable(h["id"])][:per[c["id"]]]
@@ -2000,7 +1973,6 @@ class PlanRunner:
                     for cid in {*excerpts, *(more.get("excerpts") or {})}}
         verdicts = {cid: {**(data["verify"].get(cid) or {}), **((more.get("verdicts") or {}).get(cid) or {})}
                     for cid in {*data["verify"], *(more.get("verdicts") or {})}}
-        why = self._why(todo_c, cands, qs_of, vids, verdicts, more, data.get("search_failed") or {})
         check()
         # assemble
         candidates: dict[str, list[dict]] = {}
@@ -2026,23 +1998,21 @@ class PlanRunner:
                     rows.append({**base, "state": "verified", **vd, "minutes": max(1, round((vd["end"] - vd["start"]) / 60))})
                 elif not v.get("has_captions"):
                     rows.append({**base, "state": "unverified", "unread": bool(v.get("uninspected"))})
-            rows.sort(key=lambda r: (r["state"] != "verified", r.get("coverage") != "full", -len(r.get("skills") or []),
-                                     bool(r.get("errors")), -(r.get("quality") or 0), not r["preferred"], -r["received"]))
             if any(r["state"] == "verified" for r in rows):
-                rows = [r for r in rows if r["state"] == "verified"]       # unchecked ones only when nothing was verified
-            candidates[c["id"]] = best_rows(rows, 5 if c.get("in_scope", True) else 2)
-        previous = None
-        if plan.get("parent_id"):
-            parent = self._s.lib.plan(plan["parent_id"])
-            previous = (parent or {}).get("result") or None
-        self._stage(plan_id, "assemble", 0.88, t("Building your plan ({model})…", model=model_shown(model, level)))
-        raw, res = self._ask_json(assemble_prompt(scope, facts, concepts, candidates, previous, dt.date.today(),
-                                                  gaps_of(todo_c, verdicts), why), model, cancel, level)
+                rows = [r for r in rows if r["state"] == "verified"]       # the others only when nobody could look inside any
+            candidates[c["id"]] = rows
+        previous = (self._s.lib.plan(plan["parent_id"]) or {}).get("result") if plan.get("parent_id") else None
+        items, notes = choose_items(scope, todo_c, candidates,
+                                    [it.get("video", "") for it in (previous or {}).get("items") or []])
+        self._stage(plan_id, "assemble", 0.88, t("Putting your videos together ({model})…", model=model_shown(model, level)))
+        raw, res = self._ask_json(assemble_prompt(scope, facts, concepts, items, notes, candidates), model, cancel, level)
         add_usage("assemble", res)
-        result = finalize(raw, concepts, candidates, vids, data["concepts"]["practice"], data["concepts"]["gaps"],
-                          verdicts=verdicts, excerpts=excerpts, scope=scope,
+        result = finalize(raw, concepts, vids, data["concepts"]["practice"], data["concepts"]["gaps"], items=items,
+                          verdicts=verdicts, notes=notes, scope=scope,
                           goal=target(scope, [w["no"] for w in facts["weeks"]], shown=True),
-                          goal_en=target(scope, [w["no"] for w in facts["weeks"]]), blocked=prefs.is_blocked, why=why)
+                          goal_en=target(scope, [w["no"] for w in facts["weeks"]]), blocked=prefs.is_blocked,
+                          likely=data["concepts"].get("likely"), lectures=facts["days_used"], previous=previous,
+                          exam_day=exam_day(self._s.lib, self._s.settings, plan["course_id"], scope))
         try:                                     # the channels' pictures for the plan's cards (cached for a month)
             pics = videos.channels([it["channel_id"] for it in result["items"] if it.get("channel_id")], cancel=cancel)
         except Exception as exc:  # noqa: BLE001 - a missing picture never fails a plan
@@ -2051,20 +2021,25 @@ class PlanRunner:
         for it in result["items"]:
             ch = pics.get(it.get("channel_id") or "")
             it["channel_avatar"] = ch.avatar if ch else ""
-        result["listened"] = listened_summary(vids, data.get("listened") or {})
+        from .videos import BLOCKING_KINDS
+
+        refused = {*(data.get("search_failed") or {}).values(), *(more.get("failed") or {}).values(),
+                   *(v.get("error_kind") for v in vids.values())}
+        # YouTube stopped answering (a bot check) and some concept has no video: worth an update later
+        result["refused"] = bool(refused & set(BLOCKING_KINDS) and no_video(todo_c, verdicts))
         result["materials_missing"] = facts.get("materials_missing", [])
-        result["days_missing"] = len(facts.get("days_missing", []))
+        result["days_missing"] = facts.get("days_missing", [])
         result["days_used"] = len(facts.get("days_used", []))
         result["days_left_out"] = len(facts.get("days_left_out", []))
         result["materials_used"] = len(facts.get("materials_used", []))
         result["materials_left_out"] = len(facts.get("materials_left_out", []))
+        result["materials_cut"] = len(facts.get("materials_cut", []))
         try:
             result["file"] = str(self._write_markdown(plan, result, facts, scope, data, save))
         except OSError:
             log.warning("Could not write the plan file", exc_info=True)
         save(result=result, title=result["title"], status="done", stage="done", progress=1.0,
-             message=tn(len(result["items"]), "{n} video · {minutes} min", "{n} videos · {minutes} min",
-                        minutes=result["total_minutes"]))
+             message=done_line(result))
 
     def _judge(self, plan_id: str, stage: str, work: list[tuple[str, list[dict], dict[str, dict[str, list]]]],
                vids: dict[str, dict], finished: dict[str, dict], who: tuple[str, str, str], cancel: threading.Event,
@@ -2082,13 +2057,13 @@ class PlanRunner:
             raw, res = self._ask_json(verify_prompt(batch, vids, parts), model, cancel, level)
             return clean_verdicts(raw, asked, vids, batch, parts), res
 
-        say = (lambda n, total: t("Checking the captions against the course ({n}/{total}, {model})…", n=n, total=total,
+        say = (lambda n, total: t("Comparing the videos with your course ({n}/{total}, {model})…", n=n, total=total,
                                   model=shown)) if stage == "verify" else \
-            (lambda n, total: t("Checking more videos against the course ({n}/{total}, {model})…", n=n, total=total,
+            (lambda n, total: t("Comparing more videos with your course ({n}/{total}, {model})…", n=n, total=total,
                                 model=shown))
         if stage == "verify":
-            first = tn(len(left), "Checking the captions against the course ({n} request, {model})…",
-                       "Checking the captions against the course ({n} requests, {model})…", model=shown)
+            first = tn(len(left), "Comparing the videos with your course ({n} request, {model})…",
+                       "Comparing the videos with your course ({n} requests, {model})…", model=shown)
         else:
             first = say(len(work) - len(left), len(work))
         from . import aiwait
@@ -2116,14 +2091,13 @@ class PlanRunner:
               base_verdicts: dict[str, dict[str, dict]], prefs: Any, langs: tuple[str, ...], data: dict[str, Any],
               cancel: threading.Event, save: Callable[..., None], add_usage: Callable[[str, dict], None],
               who: tuple[str, str, str]) -> dict[str, Any]:
-        """More searches, candidates and checks for what no checked video teaches yet: round after round (at most
-        MORE_ROUNDS), each concept with a gap gets new searches (the AI's, aimed at the missing skills: other words,
-        Turkish, the skills themselves; made in code when the AI wrote none), its best new candidates - also the ones
-        the first search found but didn't read, and videos read for other concepts that talk about it -, listening
-        where their captions can't be used, and a check; until nothing is missing or a round finds nothing new to
-        check (the search is exhausted). Returns what was found: {"videos", "excerpts", "verdicts", "hits", "queries",
-        "rounds", "failed"}. The rounds' finished requests are kept in data["more_parts"] (a plan stopped meanwhile
-        goes on from them: the searches and videos come from the cache)."""
+        """More searches, candidates and checks for the concepts no video was found for at all (a missing skill gets a
+        note): round after round (at most MORE_ROUNDS), each gets new searches (the AI's; made in code when the AI
+        wrote none), its best new candidates - also the ones the first search found but didn't read, and videos read
+        for other concepts that talk about it -, listening where their captions can't be used, and a check; until each
+        has a video or a round finds nothing new to check. Returns what was found: {"videos", "excerpts", "verdicts",
+        "hits", "queries", "rounds", "failed"}. The rounds' finished requests are kept in data["more_parts"] (a plan
+        stopped meanwhile goes on from them: the searches and videos come from the cache)."""
         from . import videos
 
         parts = data.setdefault("more_parts", {})
@@ -2135,9 +2109,6 @@ class PlanRunner:
         tried = {cid: list(qs) for cid, qs in qs_of.items()}
         rounds: list[dict[str, Any]] = []
         failed: dict[str, str] = {}
-        capped: dict[str, int] = {}                                   # concepts the plan's limits left candidates
-        checked: dict[str, int] = {}                                  # unchecked for, and got checks for: the round
-        stopped: set[str] = set()                                     # concepts the limits stopped looking for
         requests = inspected = 0
         lang = "" if scope.video_lang == "both" else scope.video_lang
 
@@ -2151,28 +2122,26 @@ class PlanRunner:
             return {*(base_verdicts.get(cid) or {}), *(mvd.get(cid) or {}), *(base_excerpts.get(cid) or {}),
                     *(mx.get(cid) or {})}
 
-        def verdicts_now() -> dict[str, dict[str, dict]]:
-            return {cid: {**(base_verdicts.get(cid) or {}), **(mvd.get(cid) or {})} for cid in {*base_verdicts, *mvd}}
+        def without_video() -> dict[str, list[str]]:
+            now = {cid: {**(base_verdicts.get(cid) or {}), **(mvd.get(cid) or {})} for cid in {*base_verdicts, *mvd}}
+            return no_video(todo_c, now)
 
         for r in range(1, MORE_ROUNDS + 1):
             if cancel.is_set():
                 raise Cancelled()
-            gaps = gaps_of(todo_c, verdicts_now())
-            if not gaps:
-                break
-            if r > 1 and requests >= MORE_REQUESTS:      # nothing more can be checked: no more searches either (they
-                stopped.update(gaps)                     # would find only what nobody reads)
+            gaps = without_video()
+            if not gaps or (r > 1 and requests >= MORE_REQUESTS):     # (nothing more can be checked: no searches either)
                 break
             searching = r == 1 or inspected < MORE_VIDEOS     # no new video can be read: only the ones read, again
-            # what matters most first (the plan's limits may not reach the last ones): what the focus needs, the core
-            # concepts, then the ones missing the most
+            # what matters most first (the plan's limits may not reach the last ones): what the lecturer announced, what
+            # the focus needs, the core concepts
             rank = {"core": 0, "supporting": 1, "prerequisite": 2}
-            gaps = dict(sorted(gaps.items(), key=lambda g: (not by_id[g[0]].get("in_scope", True), not by_id[g[0]].get("focus"),
-                                                            rank.get(by_id[g[0]].get("importance"), 1),
-                                                            -max(1, len(g[1])))))
+            gaps = dict(sorted(gaps.items(), key=lambda g: (not by_id[g[0]].get("likely"), not by_id[g[0]].get("in_scope", True),
+                                                            not by_id[g[0]].get("focus"),
+                                                            rank.get(by_id[g[0]].get("importance"), 1))))
             lo, hi = 0.74 + 0.04 * (r - 1), 0.74 + 0.04 * r
-            self._stage(plan_id, "more", lo, tn(len(gaps), "More searches for {n} concept no checked video covers yet…",
-                                                "More searches for {n} concepts no checked video covers yet…"))
+            self._stage(plan_id, "more", lo, tn(len(gaps), "Searching again for {n} topic without a video…",
+                                                "Searching again for {n} topics without a video…"))
             if "queries" not in parts:                                # the AI's searches, once for all the rounds
                 try:
                     raw, res = self._ask_json(more_queries_prompt(scope, facts, todo_c, gaps, tried), who[0], cancel,
@@ -2227,19 +2196,18 @@ class PlanRunner:
                     if h.id not in skip and not bad and h.id not in uniq:
                         uniq[h.id] = h
                 pick = videos.rank(list(uniq.values()), find_terms(c, missing), allow=prefs.is_allowed,
-                                   block=prefs.is_blocked, lang=lang)[:MORE_PER_CONCEPT]
+                                   block=prefs.is_blocked, lang=lang)
+                pick = picks.first_uploads(pick, _upload)[:MORE_PER_CONCEPT]
                 known = {h["id"] for h in hits_of.get(cid, [])}
                 hits_of.setdefault(cid, []).extend(_hit_json(h) for h in pick if h.id not in known)
                 pairs[cid] = [h.id for h in pick]
             ids = [vid for vid in dict.fromkeys(v for vs in pairs.values() for v in vs)
                    if vid not in mv and (vid not in base_vids or base_vids[vid].get("uninspected"))]
-            cut = set(ids[max(0, MORE_VIDEOS - inspected):])               # beyond the plan's limit of videos read
             ids = ids[:max(0, MORE_VIDEOS - inspected)]
-            capped.update({cid: r for cid, vs in pairs.items() if set(vs) & cut})
 
             def on_inspect(n: int, total: int, label: str) -> None:
                 self._stage(plan_id, "more", lo + (hi - lo) * (0.25 + 0.2 * n / max(1, total)),
-                            t("Reading captions: {title} ({n}/{total})", title=label[:60], n=n, total=total))
+                            t("Looking into: {title} ({n}/{total})", title=shown_cap(label[:60]), n=n, total=total))
 
             infos = videos.inspect_many(ids, langs=langs, cancel=cancel, progress=on_inspect) if ids else {}
             inspected += len(ids)
@@ -2292,11 +2260,7 @@ class PlanRunner:
                 part[cid] = new
             if batch:
                 work.append((f"r{r} " + " ".join(f"{k}:{','.join(sorted(v))}" for k, v in part.items()), batch, part))
-            left_out = work[max(0, MORE_REQUESTS - requests):]
             work = work[:max(0, MORE_REQUESTS - requests)]
-            capped.update({cid: r for _, b, _ in left_out for cid in (c["id"] for c in b)})
-            if not searching:                           # (nothing read for it again either: the limits stopped it)
-                stopped.update(cid for cid in gaps if not any(cid in part_ for _, _, part_ in work))
             rounds.append({"round": r, "gaps": {cid: len(m) for cid, m in gaps.items()}, "queries": new_q,
                            "inspected": len(ids), "heard": len(listened["heard"]),
                            "pairs": sum(len(x) for _, _, ps in work for x in ps.values()), "requests": len(work)})
@@ -2309,51 +2273,9 @@ class PlanRunner:
             for k, _, _ in work:
                 for cid, per in finished.get(k, {}).items():
                     mvd.setdefault(cid, {}).update(per)
-                    if per:
-                        checked[cid] = r
             save()
-        left = gaps_of(todo_c, verdicts_now())
-        # left unchecked by the limits after its last check (a concept checked in a later round was looked at again)
-        cut_off = sorted(cid for cid, at in capped.items() if cid in left and at >= checked.get(cid, 0))
         return {"videos": mv, "excerpts": mx, "verdicts": mvd, "hits": hits_of, "rounds": rounds, "failed": failed,
-                "capped": cut_off, "stopped": sorted(cid for cid in stopped if cid in left and cid not in cut_off),
                 "queries": {cid: qs[len(qs_of.get(cid, [])):] for cid, qs in tried.items() if qs[len(qs_of.get(cid, [])):]}}
-
-    def _why(self, todo_c: list[dict], cands: dict[str, list[dict]], qs_of: dict[str, list[str]], vids: dict[str, dict],
-             verdicts: dict[str, dict[str, dict]], more: dict[str, Any],
-             search_failed: dict[str, str]) -> dict[str, dict[str, str]]:
-        """For each concept with something no checked video teaches: why the search found no good video for it, from
-        what was searched, found, checked, listened to and refused."""
-        from .videos import BLOCKING_KINDS
-
-        failed = {**search_failed, **(more.get("failed") or {})}
-        out: dict[str, dict[str, str]] = {}
-        skills_of = {c["id"]: list(c.get("skills") or []) for c in todo_c}
-        for cid, missing in gaps_of(todo_c, verdicts).items():
-            queries = {*qs_of.get(cid, []), *((more.get("queries") or {}).get(cid) or [])}
-            found = {h["id"] for h in cands.get(cid, [])} | {h["id"] for h in (more.get("hits") or {}).get(cid) or []}
-            checked = set(verdicts.get(cid) or {})
-            unheard: dict[str, str] = {}
-            other = refused = silent = 0
-            for vid in found:
-                rw = vids.get(vid) or {}
-                if rw.get("wrong_lang"):
-                    other += 1
-                elif rw.get("error"):
-                    refused += 1
-                elif vid not in checked and (rw.get("listen") or {}).get("skipped") == "no_speech":
-                    silent += 1                   # listened to: nothing to hear
-                elif vid not in checked and (rw.get("listen") or {}).get("skipped"):
-                    unheard[vid] = rw["listen"]["skipped"]
-            blocked = (any(failed.get(q) in BLOCKING_KINDS for q in queries)
-                       or any((vids.get(v) or {}).get("error_kind") in BLOCKING_KINDS for v in found))
-            some = missing and len(missing) < len(skills_of.get(cid) or [])   # (its other skills: a video teaches them)
-            text, en = why_no_video(len(queries), len(found), len(checked), unheard, other, refused, blocked,
-                                    capped=cid in set(more.get("capped") or []),
-                                    stopped=cid in set(more.get("stopped") or []), silent=silent,
-                                    what=list(missing) if some else None)
-            out[cid] = {"text": text, "en": en}
-        return out
 
     def _listen(self, plan_id: str, stage: str, todo: list[dict[str, Any]], vids: dict[str, dict],
                 excerpts: dict[str, dict[str, list]], by_id: dict[str, dict], langs: tuple[str, ...],
@@ -2380,8 +2302,8 @@ class PlanRunner:
             if what == shown[1] and now - shown[0] < 0.5:
                 return
             shown[0], shown[1] = now, what
-            head = tn(n, "Listening to {n} video without captions: {i} of {n}",
-                      "Listening to {n} videos without captions: {i} of {n}", i=i)
+            head = tn(n, "Listening to {n} video: {i} of {n}",
+                      "Listening to {n} videos: {i} of {n}", i=i)
             self._stage(plan_id, stage, lo + (hi - lo) * (i - 1 + max(0.0, min(1.0, frac))) / max(1, n),
                         f"{head} · {t(steps.get(step, steps['transcribe']))}")
 
@@ -2390,7 +2312,7 @@ class PlanRunner:
                                [(vid, SimpleNamespace(duration_s=(vids.get(vid) or {}).get("duration_s") or 0,
                                                      language=(vids.get(vid) or {}).get("language") or ""),
                                  x.get("problem", "")) for vid, x in rows.items()],
-                               used, langs, cancel, progress)
+                               used, langs, cancel, progress, who=plan_id)
         save()
         for vid, res in heard.items():
             x = rows[vid]
@@ -2415,14 +2337,14 @@ class PlanRunner:
         return out
 
     def _reusable(self, parent_id: str, scope: Scope, facts: dict[str, Any]) -> dict[str, Any]:
-        """The finished stages of the plan being updated, when only the viewing time or the deadline changed and the
-        course material is the same: the concepts and the checked videos would be the same, so only the plan itself
-        is built again."""
+        """The finished stages of the plan being updated, when only the viewing time, extra practice or the deadline
+        changed and the course material is the same: the concepts and the checked videos would be the same, so only
+        the plan itself is built again."""
         parent = self._s.lib.plan(parent_id) or {}
         old = parent.get("data") or {}
 
         def rest(s: Scope) -> dict[str, Any]:
-            return {**s.to_json(), "minutes": 0, "deadline": ""}
+            return {**s.to_json(), "minutes": 0, "deadline": "", "extra_practice": False}
 
         same = old.get("gather") == json.loads(json.dumps(facts))          # as it was saved
         if not same or rest(Scope.from_json(parent.get("scope") or {})) != rest(scope):
@@ -2447,7 +2369,7 @@ class PlanRunner:
         from .ai import one_shot
 
         pid = plan["id"]
-        self._stage(pid, "write", 0.15, t("Writing your exam review sheet ({model})…", model=model_shown(model, levels(scope, self._s.settings)[0])))
+        self._stage(pid, "write", 0.15, t("Writing your study guide ({model})…", model=model_shown(model, levels(scope, self._s.settings)[0])))
         progress = [0.15, 0.0]
 
         def on_text(so_far: str) -> None:       # the sheet is long: show that it is being written
@@ -2456,7 +2378,7 @@ class PlanRunner:
                 progress[1] = now
                 progress[0] = min(0.95, 0.15 + len(so_far) / 30_000)
                 self._stage(pid, "write", progress[0],
-                            t("Writing your exam review sheet… ({k}k characters)", k=len(so_far) // 1000))
+                            t("Writing your study guide… ({k}k characters)", k=len(so_far) // 1000))
 
         prompt = prep_prompt(scope, facts)
         run = self._ask_text or one_shot
@@ -2465,22 +2387,24 @@ class PlanRunner:
         add_usage("write", res)
         md = (res.get("text") or "").strip()
         if len(md) < 200:
-            raise RuntimeError(t("The AI returned an empty review sheet. Try again."))
+            raise RuntimeError(t("The AI returned an empty study guide. Try again."))
         title = prep_title(scope, facts, shown=True)
         english = prep_title(scope, facts)                     # the file's name and heading stay English
         result = {"kind": "prep", "title": title, "markdown": md,
                   "materials_missing": facts.get("materials_missing", []),
                   "materials_used": len(facts.get("materials_used", [])), "days_used": len(facts.get("days_used", [])),
-                  "days_left_out": len(facts.get("days_left_out", [])),
-                  "materials_left_out": len(facts.get("materials_left_out", []))}
+                  "days_missing": facts.get("days_missing", []), "days_left_out": len(facts.get("days_left_out", [])),
+                  "materials_left_out": len(facts.get("materials_left_out", [])),
+                  "materials_cut": len(facts.get("materials_cut", []))}
+        line = missing_line(result)
         try:
             result["file"] = str(self._write_file(plan, english, f"# {english}\n\n*{facts['course']['code']} · made with "
-                                                  f"IEUStudia on {dt.date.today().day} {dt.date.today():%b %Y}*\n\n{md}\n",
-                                                  "Review sheets",
+                                                  f"IEUStudia on {dt.date.today().day} {dt.date.today():%b %Y}*\n\n"
+                                                  + (f"> {line}\n\n" if line else "") + f"{md}\n", GUIDES_DIR,
                                                   data, save))
         except OSError:
-            log.warning("Could not write the review sheet file", exc_info=True)
-        save(result=result, title=title, status="done", stage="done", progress=1.0, message=t("Review sheet ready"))
+            log.warning("Could not write the study guide's file", exc_info=True)
+        save(result=result, title=title, status="done", stage="done", progress=1.0, message=t("Study guide ready"))
 
     def _write_file(self, plan: dict[str, Any], title: str, text: str, sub: str,
                     data: Optional[dict[str, Any]] = None, save: Callable[[], None] = lambda: None) -> Path:
@@ -2523,7 +2447,7 @@ def estimate(lib: Any, settings: Any, course_id: str, scope: dict[str, Any]) -> 
     if s.kind == "prep":
         return {"main_model": main_model(s, settings), "verify_model": "", "main_input": pack,
                 "effort": levels(s, settings)[0], "verify_effort": "", "verify_requests": 0,
-                "main_output": 7000, "verify_input": 0, "verify_output": 0, "concepts": 0, "weeks": facts["weeks"],
+                "main_output": 2500 + 2 * prep_words(len(facts["weeks"])), "verify_input": 0, "verify_output": 0, "concepts": 0, "weeks": facts["weeks"],
                 "materials_used": facts["materials_used"], "materials_missing": facts["materials_missing"],
                 "days_used": facts["days_used"], "days_left_out": facts["days_left_out"],
                 "language": facts["language"], "taught_in": facts["taught_in"],       # (the dialog's line)
@@ -2533,16 +2457,16 @@ def estimate(lib: Any, settings: Any, course_id: str, scope: dict[str, Any]) -> 
     batches = -(-m // VERIFY_BATCH)
     excerpts_in = int((INSPECT + 1) * 2.5 * EXCERPT_CHARS / per)   # per concept: ~4 videos, 2–3 parts each
     verify_in = batches * (PROMPT_OVERHEAD + 900 + VERIFY_BATCH * excerpts_in)
-    # the more searches: about half the concepts still miss a skill after the first check; for them the searches'
-    # request, then their new candidates checked MORE_PAIRS at a time
-    pairs = (m + 1) // 2 * (MORE_PER_CONCEPT + 1)
+    # the more searches: about one concept in six has no video after the first check; for them the searches' request,
+    # then their new candidates checked MORE_PAIRS at a time
+    pairs = -(-m // 6) * (MORE_PER_CONCEPT + 1)
     more = min(MORE_REQUESTS, -(-pairs // MORE_PAIRS))
-    more_in = PROMPT_OVERHEAD + 300 * m + more * (PROMPT_OVERHEAD + 900 + int(MORE_PAIRS * 2.5 * EXCERPT_CHARS / per))
-    assemble_in = PROMPT_OVERHEAD + 1800 + m * 380
+    more_in = PROMPT_OVERHEAD + 50 * m + more * (PROMPT_OVERHEAD + 900 + int(MORE_PAIRS * 2.5 * EXCERPT_CHARS / per))
+    assemble_in = PROMPT_OVERHEAD + 900 + m * 150
     effort, verify_effort = levels(s, settings)
     return {"main_model": main_model(s, settings), "verify_model": getattr(settings, "verify_model", "") or VERIFY_MODEL,
             "effort": effort, "verify_effort": verify_effort, "verify_requests": batches + 1 + more,
-            "main_input": pack + assemble_in, "main_output": n * 220 + 1500 + 5000, "verify_input": verify_in + more_in,
+            "main_input": pack + assemble_in, "main_output": n * 280 + 1500 + 2500 + m * 60, "verify_input": verify_in + more_in,
             "verify_output": (batches * VERIFY_BATCH * 4 + pairs) * 220 + 60 * m, "concepts": n,
             "weeks": facts["weeks"], "materials_used": facts["materials_used"],
             "materials_missing": facts["materials_missing"], "days_used": facts["days_used"],

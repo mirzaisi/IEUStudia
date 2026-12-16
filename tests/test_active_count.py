@@ -1,6 +1,6 @@
-"""The anonymous daily count of copies in use (fx-contact, approved by the owner): with the update check, and only
-when it is on, an installed copy downloads the tiny active.txt of its own version's GitHub release, at most once a
-day, never retried in a loop, with nothing about the student (no ID, no cookie); a 404 (an older release without the
+"""The anonymous daily count of copies in use (fx-contact, approved by the owner; 5.0: with the other anonymous
+counts, under their own switch, test_usage_counts.py): an installed copy downloads the tiny active.txt of its own
+version's GitHub release, at most once a day, never retried in a loop, with nothing about the student (no ID, no cookie); a 404 (an older release without the
 file) is passed over in silence. The release workflow attaches the file to every release, the notices say it, and
 scripts/usage.py prints the numbers. No network: GitHub is a stand-in."""
 
@@ -101,14 +101,15 @@ def test_a_clock_set_back_doesnt_stop_the_count_for_good():
     assert updates.count_in(session=GitHub()) is True
 
 
-def test_the_app_counts_only_with_the_update_check_on_and_only_an_installed_copy(monkeypatch):
-    from studia import appconfig
+def test_the_app_counts_with_its_own_switch_not_the_update_checks_and_only_an_installed_copy(monkeypatch):
+    """(5.0: the counts, active.txt with them, have their own switch: usage.count decides, test_usage_counts.py)"""
+    from studia import appconfig, usage
     from studia.api import Api
 
     counted, checked = [], []
     monkeypatch.setattr(updates, "installed", lambda: True)
     monkeypatch.setattr(updates, "cleanup", lambda: None)
-    monkeypatch.setattr(updates, "count_in", lambda session=None: counted.append(1) or True)
+    monkeypatch.setattr(usage, "count", lambda session=None: counted.append(1) or [])
     monkeypatch.setattr(updates, "check", lambda *a, **k: checked.append(1) or {"available": False})
     monkeypatch.setattr(updates, "due", lambda: True)
     waits = []
@@ -123,7 +124,7 @@ def test_the_app_counts_only_with_the_update_check_on_and_only_an_installed_copy
         appconfig.update({"check_updates": on})
         with pytest.raises(SystemExit):
             Api._update_loop(types.SimpleNamespace(_push=lambda e: None), sleep=sleep)
-        assert (counted, checked) == (([1, 1], [1, 1]) if on else ([], [])), on
+        assert (counted, checked) == ([1, 1], [1, 1] if on else []), on
     monkeypatch.setattr(updates, "installed", lambda: False)          # from source or the portable zip: nothing
     appconfig.update({"check_updates": True})
     counted.clear()
@@ -131,19 +132,23 @@ def test_the_app_counts_only_with_the_update_check_on_and_only_an_installed_copy
     assert counted == []
 
 
-def test_the_background_helper_counts_with_its_update_check_too(monkeypatch):
-    from studia import agent, appconfig
+def test_the_background_helper_counts_too_whether_or_not_it_looks_for_updates(monkeypatch):
+    from studia import agent, appconfig, usage
 
-    counted = []
+    counted, checked = [], []
     monkeypatch.setattr(updates, "installed", lambda: True)
-    monkeypatch.setattr(updates, "check", lambda *a, **k: {"available": False, "version": ""})
-    monkeypatch.setattr(updates, "count_in", lambda session=None: counted.append(1) or True)
+    monkeypatch.setattr(updates, "check", lambda *a, **k: checked.append(1) or {"available": False, "version": ""})
+    monkeypatch.setattr(usage, "count", lambda session=None: counted.append(1) or [])
     for on in (True, False):
-        counted.clear()
+        counted.clear(), checked.clear()
         helper = types.SimpleNamespace(cfg=appconfig.update({"check_updates": on}), paused=False,
                                        tray=types.SimpleNamespace(notify=lambda *a: None))
         agent.Helper._check_update(helper)
-        assert counted == ([1] if on else []), on
+        assert (counted, checked) == ([1], [1] if on else []), on
+    monkeypatch.setattr(updates, "installed", lambda: False)          # from source or the portable zip: nothing
+    counted.clear()
+    agent.Helper._check_update(helper)
+    assert counted == []
 
 
 # ------------------------------------------------------------------ the release, the notices, the numbers
@@ -158,9 +163,11 @@ def test_every_release_attaches_active_txt_and_its_checksums_stay_as_they_were()
 def test_the_notices_say_what_the_daily_look_does():
     setup = (WEB / "setup.js").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    said = "fetches a tiny file there so the number of people using each version can be counted. Nothing about you is sent."
+    said = "downloads tiny files there so GitHub can count copies in use and parts used. No ID, nothing about you."
     assert said in setup.split("const NOTICE", 1)[1].split("St.NOTICE", 1)[0]    # the setup's notice (and About's)
-    assert said in setup.split('"Look for new versions by itself"', 1)[1].split("\n", 1)[0]
+    # (5.0: the count has its own switch, under the update check's, and says what it sends)
+    row = setup.split('"Look for new versions by itself"', 1)[1].split("su-notice-small", 1)[0]
+    assert '"Count me in, anonymously"' in row and "No ID, nothing about you." in row
     privacy = readme.split("## Privacy", 1)[1].split("\n## ", 1)[0]
     assert "active.txt" in privacy and "once a day" in privacy and "nothing about you" in privacy.lower()
     assert "no analytics" not in privacy                                  # true no more: one anonymous count

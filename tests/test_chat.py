@@ -598,3 +598,43 @@ def test_a_new_chatgpt_chat_takes_the_settings_level_not_its_model_s(env):
     env.lib.create_chat("old", "c", {"days": [DAY1], "focus": "full", "slides": False}, "opus")
     assert env.svc.summary(env.lib.get_chat("old"))["effort"] == "high"   # the chat list shows each chat's level
     assert env.svc.summary(env.lib.get_chat(chat["id"]))["effort"] == "high"
+
+
+def test_an_answer_keeps_the_lectures_its_lecture_numbers_mean(env):
+    """(r5-chat review) "L2" is the chat's second lecture as numbered for that answer: kept with it (usage.days), so
+    its chip still names that lecture after Add week numbers them anew. Only for an answer that cites one."""
+    chat = env.svc.create("c", [DAY1, DAY2])
+    cited = ask(env, chat["id"], "Explain [L2 P1 05:10] again")
+    assert cited["usage"]["days"] == [DAY1, DAY2]
+    plain = ask(env, chat["id"], "And in short?")
+    assert "days" not in plain["usage"]
+
+
+def test_a_live_claude_hears_of_a_request_the_app_answered(env):
+    """(r5-chat review) "Make a quiz on week 1", answered by the app with no AI request: Claude keeps its own
+    conversation, so its next question tells it of that turn (once); a new process gets it with the replay."""
+    log = env.tmp / "claude.log"
+    env.mp.setenv("FAKE_CLAUDE_LOG", str(log))
+    chat = env.svc.create("c", [DAY1])
+    ask(env, chat["id"], "q1")
+    r = env.svc.send(chat["id"], "Make a quiz on week 1")
+    assert r["by_app"] is True
+    assert env.svc._live[chat["id"]].app_turns[0][0] == "Make a quiz on week 1"
+    ask(env, chat["id"], "q2")
+    sent = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    told = " ".join(b.get("text") or "" for b in sent)
+    assert "the app answered these requests itself" in told and "Student: Make a quiz on week 1" in told
+    assert "You: Starting your practice quiz for week 1." in told and env.svc._live[chat["id"]].app_turns == []
+    ask(env, chat["id"], "q3")
+    sent = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+    assert "the app answered" not in " ".join(b.get("text") or "" for b in sent)
+
+
+def test_the_offline_model_gets_no_make_shortcut(env):
+    """(r5-chat review) What the app makes needs ChatGPT or Claude: with the offline model the request goes to it
+    (which says so), not a "Starting your practice quiz" that then fails."""
+    chat = env.lib.get_chat(env.svc.create("c", [DAY1])["id"])
+    assert env.svc._make_request(chat, "Make a quiz on week 1") is not None
+    env.mp.setattr(ai, "provider", lambda: "local")
+    assert env.svc._make_request(chat, "Make a quiz on week 1") is None
+    assert env.svc.make_answer("c", "Make a quiz on week 1") is None

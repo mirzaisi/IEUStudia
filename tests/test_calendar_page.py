@@ -1,5 +1,6 @@
-"""4.0.0, the Calendar page (calendar.js) in node: the month with today and this week standing out, a week's items in
-its row's band, classes as small marks, the picked day's list with how sure each date is; the list by weeks with each
+"""4.0.0, the Calendar page (calendar.js) in node: the month with today and this week standing out, a week's items
+dashed inside the days they may be on (5.0: no band above the row), classes as dots with their times, the picked day's
+list with how sure each date is; the list by weeks with each
 day's classes on one line and past weeks folded away; the kinds and a course shown alone; your own entry's dialog;
 the reminders' choices; and what Home's Coming up and a course's strip take from it."""
 
@@ -13,12 +14,12 @@ import pytest
 from test_v4_pages import HARNESS, WEB
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-PAGES = '["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js", "digest.js", "calendar.js"]'
+PAGES = '["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js", "digest.js", "calendar.js", "home.js"]'
 
 
 def run(tmp_path, body):
     script = tmp_path / "page.js"
-    src = HARNESS.replace('["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js"]', PAGES)
+    src = HARNESS.replace('["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "youtube.js", "home.js"]', PAGES)
     assert PAGES in src
     script.write_text(src % {"web": json.dumps(WEB.as_posix()), "body": body}, encoding="utf-8")
     r = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
@@ -66,17 +67,34 @@ def test_the_month_shows_today_this_week_and_how_sure_each_date_is(tmp_path):
   const h = view();
   out.today = (h.match(/class="cal-cell[^"]*today[^"]*"/) || [""])[0];
   out.nowRow = /class="cal-row now"/.test(h);
-  out.band = (h.split('class="cal-row now"')[1] || "").split('class="cal-days"')[0];
+  out.band = h.includes("cal-band");
+  const cell = (d) => (h.split(`data-act="cal-day" data-date="${d}"`)[1] || "").split('class="cal-cell')[0];
+  out.q2 = [cell(at(2)), cell(at(4)), cell(at(3))].map((c) => [c.includes("Quiz 2") && /cal-chip[^"]*s-week/.test(c), c.includes('data-date="' + at(2) + '"')]);
+  out.or = [text(cell(at(2))).includes("or " + t.date(at(4), "weekday") + " " + Number(at(4).slice(8))), (h.match(/class="cal-chip[^"]*" data-act="cal-pick" data-id="a-quiz-2"/g) || []).length];
   out.dots = (h.match(/class="cal-dot[ "]/g) || []).length;
+  out.dot = (h.match(/<span class="cal-dot[ "][\\s\\S]*?<\\/span>/) || [""])[0].replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  out.folded = (cell(shift(1)).match(/<div class="cal-cls-more"[\\s\\S]*?<\\/div>/) || [""])[0].replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim();
+  St.A["cal-pick"]({ dataset: { id: "a-quiz-2", date: at(4) } });
+  out.picked = S.cal.sel === at(4);
+  St.A["cal-day"]({ dataset: { date: today } });
   out.dayList = text(h.split('class="cal-day-head"')[1] || "");
+  out.open = [...(h.split('class="cal-day-head"')[1] || "").matchAll(/<button[^>]*data-act="ready-open"[^>]*>([\\s\\S]*?)<\\/button>/g)].map((m) => text(m[1]));
   out.sel = S.cal.sel === today;
   St.A["cal-day"]({ dataset: { date: shift(1) } });
   out.tomorrow = text(view().split('class="cal-day-head"')[1] || "");
 """)
     assert "today" in out["today"] and "sel" in out["today"] and out["nowRow"]
-    assert "Quiz 2" in out["band"] and "s-week" in out["band"]                 # a week's item, dashed, in its row
-    assert out["dots"] == 2 and out["sel"]
-    assert "Quiz 2" in out["dayList"] and "Week from an announcement" in out["dayList"] and "Exam room" in out["dayList"]
+    assert not out["band"]                                                     # 5.0: no band above the row
+    # dashed, once, on the first of its two class days, saying the other ("or Fri 18"): two copies looked like two
+    # quizzes (the owner's pick, 14 Dec)
+    assert out["q2"] == [[True, True], [False, False], [False, False]]
+    assert out["or"][0] and out["or"][1] == 1
+    assert out["dots"] == 2 and out["sel"] and out["picked"]
+    assert out["dot"] == "10:20 MATH 250"                                     # a class: its dot, time and code
+    assert out["folded"] == "+2 classes"                                       # under a day's deadline, folded
+    assert "Quiz 2" in out["dayList"] and "Week from an announcement" in out["dayList"]
+    assert out["open"] and set(out["open"]) == {"Open"}                       # the exam page's button
+    assert "Exam room" not in out["dayList"]
     t = out["tomorrow"]
     assert "Lab 3" in t and "due 15:40" in t and "Exact time from IEULearn" in t
     assert "MATH 250 10:20–12:10" in t and "EEE 242 Lab 14:10–15:40" in t      # the day's classes on one line
@@ -147,7 +165,7 @@ def test_the_reminders_choices_and_what_home_and_a_course_take(tmp_path):
   out.dialog = overlay();
   await St.A["cal-rem"]({ dataset: { key: "due_hours" }, value: "6" });
   out.patch = asked.find((x) => x[0] === "reminders");
-  out.soon = text(St.calSoon());
+  out.soon = St.calSoon().map((x) => `${x.title} ${x.when}`).join(" | ");
   const d = { assignments: [{ id: "3", title: "Lab 3", due: shift(1), time: "15:40", done: false, week: 7, url: "https://learn.ieu.edu.tr/student#assignments/3" },
                             { id: "2", title: "Lab 2", due: shift(-3), time: "", done: true, week: 7, url: "u" }] };
   out.pills = text(St.calPills(S.courses[1], d));

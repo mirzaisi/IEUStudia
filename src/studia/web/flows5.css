@@ -1,0 +1,72 @@
+/* IEUStudia 5.0: the last screens in the 5.0 look. The course's Study tab (Practice quizzes, Mistakes, Where you lose
+   points, Flashcards: practice.js, mistakes.js), the quiz's end, the exam page's queued line (examroom.js) and the Quick
+   videos window (quickvideos.js). Cards, the course's tint (.tone, styles.css), soft rows instead of hairlines. */
+
+/* ---- the Study tab: each list a card with its kind's tinted icon, its rows soft tiles */
+.pr-tab { gap: 16px; }
+.pr-tab .pr-card { padding: 16px 18px; border-radius: var(--r-card, 18px); }
+.pr-tab .pr-h { gap: 10px; }
+.pr-ki { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none;
+  background: var(--tone-mid); color: var(--tone-text); }
+.pr-tab .pr-h b { font: 600 16px/1.3 var(--font-display); }
+.pr-tab .pr-empty { margin: 10px 0 2px; }
+.pr-tab .pr-list { gap: 8px; margin-top: 12px; }
+.pr-tab .pr-quiz { border-top: 0; padding: 10px 12px; border-radius: var(--r-tile, 13px); background: var(--tone-soft); }
+.pr-quiz > .kind-pic.mini { width: 64px; height: 46px; border-radius: 11px; padding: 5px 3px 0; background: var(--card); }
+.pr-quiz .pr-bar { display: block; max-width: 240px; margin-top: 7px; }
+.pr-quiz .pr-bar i { background: var(--tone-bar); }
+/* a quiz just made, and Go over them's Mistakes card: shown for a moment, ending on their own colours (no jump) */
+.pr-tab .pr-quiz.flash { animation: pr-flash 1.6s ease; }
+@keyframes pr-flash { 0%, 30% { background: color-mix(in srgb, var(--accent) 18%, var(--tone-soft)); } 100% { background: var(--tone-soft); } }
+.pr-tab .mq-card.flash { animation: mq-flash 1.6s ease; }
+@keyframes mq-flash { 0%, 30% { outline: 2px solid var(--tone-bar, var(--accent)); outline-offset: 2px; }
+  100% { outline: 2px solid transparent; outline-offset: 2px; } }
+.pr-tab .pr-qacts .btn:not(.icon) { background: var(--card); }
+
+/* Mistakes and Where you lose points: rows as soft tiles */
+.mq-card .mq-list { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 4px; }
+.mq-card .mq-list li.mq { border-top: 0; border-radius: var(--r-tile, 13px); background: var(--tone-soft); }
+.mq-card .mq-h { padding: 10px 12px; font-size: 14px; border-radius: var(--r-tile, 13px); }
+.mq-card .mq-h:hover { background: var(--tone-mid); }
+.mq-card .mq-more { padding: 2px 12px 12px 36px; }
+.mq-card .mq-skills { gap: 6px; margin-top: 12px; }
+.mq-card .mq-skill { border-top: 0; border-radius: var(--r-tile, 13px); background: var(--tone-soft); }
+.mq-card .mq-skill-h { padding: 10px 12px; font-size: 14px; border-radius: var(--r-tile, 13px); }
+.mq-card button.mq-skill-h:not(:disabled):hover { background: var(--tone-mid); }
+.mq-card .mq-skill > .mq-list { margin: 0 10px 10px; }
+.mq-card .mq-skill > .mq-list li.mq { background: var(--card); }
+.mq-card > .link { margin-top: 6px; }
+
+/* Flashcards: its count and today's in one row, its button a real one */
+.pr-cards .pr-acts { margin-top: 14px; }
+.pr-cards .pr-acts .btn:not(.icon) { min-width: 150px; }
+
+/* ---- the quiz's end: right, partly and wrong, each counted */
+.qz-tally { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.qz-tally-n { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.qz-tally-n.ok { background: var(--green-soft); color: var(--green); }
+.qz-tally-n.half { background: var(--amber-soft); color: var(--amber); }
+.qz-tally-n.no { background: var(--red-soft); color: var(--red); }
+
+/* ---- the exam page: what Transcribe missing lectures queued, with Cancel */
+.er-queued { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; color: var(--text-2); }
+.er-queued .btn { margin-left: 2px; }
+.xm-busy .er-queued { margin-top: 0; font-size: 14px; color: var(--text); font-weight: 600; }
+.xm-busy .er-queued .btn { font-weight: 500; }
+
+/* ---- Quick videos: the course's tint, its kind's icon, each topic a soft card */
+.qv h2, .qv-pick h2 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qv-ki { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none;
+  background: var(--tone-mid); color: var(--tone-text); }
+.qv-for { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: var(--r-s, 9px); background: var(--tone-soft);
+  color: var(--tone-text); font-size: 13px; font-weight: 600; }
+.qv-for:empty { display: none; }
+.qv-list { gap: 10px; }
+.qv-topic { padding: 12px 14px 14px; border-radius: var(--r-tile, 13px); background: var(--tone-soft); gap: 10px; }
+.qv-t { border-bottom: 0; padding-bottom: 0; }
+.qv-t b { font: 600 15px/1.3 var(--font-display); }
+.qv-card { padding: 8px; border-radius: 12px; background: var(--card); }
+.qv-card .pl-thumb { border-radius: 10px; overflow: hidden; }
+.qv-todo li { padding: 8px 12px; border-radius: 11px; background: var(--tone-soft); }
+.qv-busy { padding: 6px 2px; }
+.qv-chip { background: var(--tone-soft); }

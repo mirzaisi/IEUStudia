@@ -13,19 +13,19 @@
     const ai = St.aiName ? St.aiName() : "AI", only = [...new Set(kinds)];
     if (only.length > 1) return t.n(only.length, "{ai} is still working on {n} thing you asked for.", "{ai} is still working on {n} things you asked for.", { ai: esc(ai) });
     return ({ chat: t.html("{ai} is still writing an answer in a chat.", { ai }), notes: t.html("{ai} is still writing study notes.", { ai }),
-      digest: t.html("{ai} is still writing the weekly digest's summary.", { ai }), pack: t.html("{ai} is still writing a study pack.", { ai }),
-      sheet: t.html("{ai} is still making a cheatsheet.", { ai }), prep: t.html("{ai} is still writing a review sheet.", { ai }),
-      videos: t.html("{ai} is still making a study plan.", { ai }), quiz: t.html("{ai} is still writing a practice quiz.", { ai }),
+      digest: t.html("{ai} is still writing the weekly digest's summary.", { ai }), pack: t.html("{ai} is still writing a study guide.", { ai }),
+      sheet: t.html("{ai} is still making a cheatsheet.", { ai }), prep: t.html("{ai} is still writing a study guide.", { ai }),
+      videos: t.html("{ai} is still finding videos.", { ai }), quiz: t.html("{ai} is still writing a practice quiz.", { ai }),
       cards: t.html("{ai} is still making flashcards.", { ai }) })[only[0]] || t.html("{ai} is still working on something you asked for.", { ai });
   }
   St.onEvents["close-ask"] = (e) => {
     call("close_seen");                  // shown: a second close doesn't fall back to Windows' own question
     const ai = (e && e.ai) || [], tx = !e || e.transcribing !== false;
     const lines = [];
-    if (tx) lines.push(t("Lectures are still being transcribed. If you close IEUStudia now, the work stops here."),
-      t("Nothing that's done is lost: next time, press Continue on the home page and it goes on where it stopped."));
+    if (tx) lines.push(t("Lectures are still being transcribed; closing pauses them."),
+      t("Nothing done is lost. Next time, press Continue on Home."));
     if (ai.length) {
-      lines.push(aiLine(ai), tx ? "" : t("If you close IEUStudia now, it stops."),
+      lines.push(aiLine(ai), tx ? "" : t("Closing stops it."),
         ai.some((k) => PLANS.includes(k)) ? t("What's finished is kept: press Resume on its page next time.") : t("You can ask again next time."));
     }
     modal(`<div id="close-ask"><h2>${I("pause")} ${t("Close IEUStudia?")}</h2>

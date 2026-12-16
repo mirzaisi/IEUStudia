@@ -27,7 +27,9 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
+from . import usage
 from .i18n import t
+from .callpool import spawn
 
 log = logging.getLogger("studia")
 PRACTICE_KINDS = ("quiz", "cards")
@@ -502,6 +504,19 @@ def weak_scope(lib: Any, course_id: str, scope: dict[str, Any]) -> dict[str, Any
             "avoid": list(dict.fromkeys([*(scope.get("avoid") or []), *w["avoid"]]))[:60]}
 
 
+def _watched(plan: dict[str, Any], prefs: Any = None) -> list[int]:
+    """[ticked, all] of a video plan's videos as its page lists them (plans.js resultHTML), in its order: a blocked
+    channel's videos left out first (prefs: ytprefs.Prefs), then a second explanation that hangs under a video still
+    there (the backup of a blocked one is a video of its own)."""
+    items = [it for it in ((plan.get("result") or {}).get("items") or []) if isinstance(it, dict)]
+    if prefs is not None:
+        items = [it for it in items if it.get("kind") == "lecture" or not prefs.is_blocked(str(it.get("channel_id") or ""), str(it.get("channel") or ""))]
+    numbers = {it.get("n") for it in items if it.get("role") != "alternative"}
+    main = [it for it in items if not (it.get("role") == "alternative" and it.get("alternative_to") in numbers)]
+    marks = plan.get("marks") or {}
+    return [sum(1 for it in main if marks.get(f"v:{it.get('n')}")), len(main)]
+
+
 class PracticeApi:
     """The Practice tools' API methods (api.Api inherits them)."""
 
@@ -530,8 +545,12 @@ class PracticeApi:
             saved["new"] = len(known - set(saved.get("from") or []))
             saved.pop("from", None)
         out["summary"] = saved if isinstance(saved, dict) else None
-        out["untranscribed"] = sum(1 for w in d.get("weeks") or [] for day in w["days"]
-                                   if day.get("mine") is not False and day.get("parts") and not day.get("any_done"))
+        # the course header's count (views.lecture_counts): a day with no speech isn't one "not transcribed yet"
+        from .views import lecture_counts
+
+        counts = d.get("counts") or {}
+        out["untranscribed"] = (counts["lectures_todo"] if "lectures_todo" in counts else
+                                lecture_counts(day for w in d.get("weeks") or [] for day in w["days"])["todo"])
         return out
 
     @_safe
@@ -567,6 +586,59 @@ class PracticeApi:
                     row["stressed"] = 0
             out.append(row)
         return {"ok": True, "courses": out, "due": sum(r["deck"]["today"] for r in out)}
+
+    @_safe
+    def study_list(self) -> dict[str, Any]:
+        """My study (5.0): everything made in every course, newest first, as plain rows (video plans, review sheets,
+        study packs, cheatsheets, quizzes with their best whole try, card sets), and each course's cards for today and
+        the questions missed in its quizzes that are still open."""
+        from .cards import summary
+
+        lib = self._s.lib
+        # every course, a dropped or last term's one too: what was made for it keeps opening (as on Study plans)
+        active = {c.id for c in lib.courses()}
+        codes = {c.id: c.code or c.name or c.title for c in lib.courses(True)}
+        tries: dict[str, list[dict[str, Any]]] = {}
+        for a in attempts(lib):
+            tries.setdefault(a["plan_id"], []).append(a)
+        items, yt = [], None
+        for p in lib.plans():
+            sc = p.get("scope") or {}
+            row = {"id": p["id"], "course_id": p["course_id"], "course_code": codes.get(p["course_id"]) or t("Course"),
+                   "kind": sc.get("kind") or "videos",
+                   "title": p.get("title") or "", "status": p["status"], "message": p.get("message", ""),
+                   "progress": p.get("progress", 0), "error": p.get("error", ""), "created_at": p.get("created_at", ""),
+                   "weeks": sc.get("weeks") or [], "focus": sc.get("focus") or "", "parent_id": p.get("parent_id") or ""}
+            if row["kind"] == "quiz":
+                row.update({k: v for k, v in quiz_brief(p, tries.get(p["id"], [])).items()
+                            if k in ("questions", "tries", "best", "last")})
+            elif row["kind"] == "cards" and (row["weeks"] or row["focus"]) and p["status"] == "done":
+                from .cards import set_title
+                row["title"] = set_title(row["weeks"], focus=row["focus"])    # (one named by its files before 5.0 too)
+            elif row["kind"] == "videos" and p["status"] == "done":
+                if yt is None:
+                    from . import ytprefs
+                    yt = ytprefs.load()                           # (the blocked channels, read once)
+                seen = _watched(lib.plan(p["id"]) or {}, yt)      # (its card's "2 of 7 watched")
+                if seen[1]:
+                    row["watched"] = seen
+            items.append(row)
+        courses = []
+        held = {x["course_id"] for x in items}
+        for cid, code in codes.items():
+            if cid not in active and cid not in held:
+                continue
+            try:
+                deck = summary(lib, self._deck(cid), cid, new_per_day=self._s.settings.cards_per_day)
+            except Exception:  # noqa: BLE001 - one course's deck that can't be read leaves the others
+                log.warning("The flashcards of %s could not be read", code, exc_info=True)
+                deck = {"total": 0, "due": 0, "new": 0, "today": 0}
+            try:
+                missed = len(mistakes(lib, cid))
+            except Exception:  # noqa: BLE001
+                missed = 0
+            courses.append({"id": cid, "code": code, "deck": deck, "missed": missed})
+        return {"ok": True, "items": items, "courses": courses, "due": sum(c["deck"].get("today", 0) for c in courses)}
 
     @_safe
     def practice_course(self, course_id: str) -> dict[str, Any]:
@@ -643,9 +715,15 @@ class PracticeApi:
         effort = resolve("chat", str(level or ""), settings=self._s.settings)
 
         def run() -> None:
+            from . import aiwait
+            from .ai import provider
+
             try:
                 self._push({"type": "stressed", "phase": "start", "course_id": course_id})
-                raw, res = ask_json(stressed.SYSTEM, prompt, model=model, effort=effort, cancel=cancel)
+                # (its start and end lines in the log, as every AI job's: aiwait.tracking)
+                with aiwait.tracking(cancel, aiwait.Wait(kind="stressed", where="stressed", provider=provider(),
+                                                         model=model, level=str(effort or ""))):
+                    raw, res = ask_json(stressed.SYSTEM, prompt, model=model, effort=effort, cancel=cancel)
                 points = stressed.clean_summary(raw, by_ref)
                 if not points:
                     raise RuntimeError(t("{ai} found nothing to list. Try again.", ai=ai_name()))
@@ -663,7 +741,7 @@ class PracticeApi:
             finally:
                 self._ai_cancel = None
 
-        threading.Thread(target=run, name="stressed", daemon=True).start()
+        spawn(run, "stressed")      # (callpool: no wait for the loader)
         return {"ok": True}
 
     # ---- quizzes
@@ -737,6 +815,7 @@ class PracticeApi:
         if p is None:
             return {"ok": False, "error": t("This quiz no longer exists.")}
         row = save_attempt(lib, plan_id, p["course_id"], attempt or {})
+        usage.used("quiz-taken")
         carded = add_missed(lib, p["course_id"], plan_id, p.get("result") or {}, row["answers"]) \
             if getattr(self._s.settings, "mistake_cards", True) and p.get("status") == "done" else []
         if carded:            # a question the deck has already (asked again in another quiz) stays one card: not new
@@ -798,8 +877,9 @@ class PracticeApi:
             return {"ok": False, "error": t("This course is no longer in your list.")}
         los = None
         if focus:
-            named = [e for e in quizzes.of(d) if e["name"] == focus]
-            e = next((x for x in named if x["ahead"]), named[0] if named else None)
+            from .exams import match
+
+            e = match(d, focus)
             los = list(e["los"]) if e else None
         m = mastery(self._s.lib, course_id, focus, los=los, outcomes=d.get("outcomes_en") or d.get("outcomes_tr") or [])
         open_ = mistakes(self._s.lib, course_id)
@@ -888,6 +968,7 @@ class PracticeApi:
 
         if grade not in GRADES:
             return {"ok": False, "error": "grade"}
+        usage.used("cards-studied")
         return {"ok": True, "state": keep(self._s.lib, course_id, str(card_id), grade, cram=bool(cram))}
 
     @_safe
@@ -968,6 +1049,7 @@ class PracticeApi:
         notes = anki_notes(cards, code)
         deck_name = f"IEUStudia::{code}"
         desc = t("Flashcards from your {code} lectures and files, made with IEUStudia.", code=code)
+        usage.used("export")
         stem = safe_name(f"{code} flashcards" + (f" (weeks {min(nos)}-{max(nos)})" if nos else ""), 100)
         if how == "open":
             path = course_dir(self._s.output_root, course, lib.courses(True)) / "Flashcards" / f"{stem}.apkg"

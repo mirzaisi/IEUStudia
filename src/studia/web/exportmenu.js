@@ -32,7 +32,7 @@
     ...(place === "chat" ? [] : [["sub", t("Subtitles")]])];
   const hint = (fmt) => ({ pdf: t("Best for reading and printing."), docx: t("Best for editing, in Word or LibreOffice."),
     md: t("Headings and formulas kept as text, for Obsidian, Notion or GitHub."), txt: t("Just the words, for any program."),
-    sub: t("With their times, to watch the recording with captions in a video player.") }[fmt] || "");
+    sub: t("Timed captions, for a video player.") }[fmt] || "");
 
   // ------------------------------------------------------------------ the button (app.js and course.js draw it)
   St.exportBtn = (place, id, small, off) => `<button class="btn ${small ? "ghost icon " : ""}sm xp-btn" data-act="menu-export" data-place="${place}" data-id="${esc(id || "")}" aria-haspopup="menu" ${off ? "disabled" : ""}
@@ -67,8 +67,9 @@
   function menuHTML() {
     const c = prefs(M.place);
     const subs = c.fmt === "sub";
-    const head = `<div class="xp-head"><b>${t("Export")}</b><span>${t("Pick a format, then what to save.")}</span></div>
-      <div class="seg sm xp-fmts" role="group" aria-label="${esc(t("Format"))}">${formats(M.place).map(([k, label]) => `<button class="${c.fmt === k ? "on" : ""}" data-act="xp-fmt" data-fmt="${k}" aria-pressed="${c.fmt === k}">${esc(label)}</button>`).join("")}</div>
+    // (5.0: the title alone; how to use it is the formats' tooltip)
+    const head = `<div class="xp-head"><b>${t("Export")}</b></div>
+      <div class="seg sm xp-fmts" role="group" aria-label="${esc(t("Format"))}" title="${esc(t("Pick a format, then what to save."))}">${formats(M.place).map(([k, label]) => `<button class="${c.fmt === k ? "on" : ""}" data-act="xp-fmt" data-fmt="${k}" aria-pressed="${c.fmt === k}">${esc(label)}</button>`).join("")}</div>
       <div class="xp-hint">${esc(hint(c.fmt))}</div>
       ${subs ? `<div class="seg sm xp-subs" role="group" aria-label="${esc(t("Subtitles"))}">${[["srt", t("SRT (most players)")], ["vtt", t("VTT (web players)")]].map(([k, label]) => `<button class="${c.sub === k ? "on" : ""}" data-act="xp-sub" data-sub="${k}" aria-pressed="${c.sub === k}">${esc(label)}</button>`).join("")}</div>` : ""}`;
     let body;
@@ -78,7 +79,7 @@
     else body = `<div class="xp-rows">${rows(c).map(rowHTML).join("")}</div>`;
     let opts = "";                      // a course's options: under the format, in view however small the window is
     if (M.place === "course" && M.lectures) {
-      opts = subs ? `<div class="xp-note dim">${t("Subtitles come as a zip, with a file for each part of each lecture.")}</div>`
+      opts = subs ? `<div class="xp-note dim">${t("A zip, with a file for each part of a lecture.")}</div>`
         : `${M.notes ? `<label class="xp-opt"><input type="checkbox" class="check" data-act="xp-opt" data-k="notes" ${c.notes ? "checked" : ""}> ${t("With the study notes, exam focus and flashcards")}</label>` : ""}
           <label class="xp-opt"><input type="checkbox" class="check" data-act="xp-opt" data-k="zip" ${c.zip ? "checked" : ""}> ${t("A file for each lecture, in a zip")}</label>`;
     }
@@ -86,7 +87,7 @@
   }
   // a course's zip for ChatGPT (export.js's dialog, as Home's Export for AI chat button opens it for every course):
   // its own row under the others, in any format and also before a lecture is transcribed (files, announcements)
-  const aiChatHTML = () => `<hr><div class="xp-rows xp-ai"><div class="xp-row"><button class="xp-go" data-act="xp-aichat" role="menuitem">${I("archive")}<span class="xp-l">${t("Export for AI chat")}<span class="d">${t("One zip for ChatGPT with the weeks you pick: transcripts, screens, files and announcements")}</span></span></button></div></div>`;
+  const aiChatHTML = () => `<hr><div class="xp-rows xp-ai"><div class="xp-row"><button class="xp-go" data-act="xp-aichat" role="menuitem">${I("archive")}<span class="xp-l">${t("Export for AI chat")}<span class="d">${t("One zip for an AI chat: transcripts, screens, files, announcements")}</span></span></button></div></div>`;
 
   // ------------------------------------------------------------------ the menu
   function close() {

@@ -165,7 +165,7 @@ def test_the_first_screen_names_the_ai_chosen_now(monkeypatch):
 
 
 SIDEBAR = """
-  const label = () => (els["#nav"].innerHTML.match(/data-view="chat">.*?<span class="code">(.*?)<\\/span>/s) || [])[1];
+  const label = () => (els["#nav"].innerHTML.match(/data-view="chat"[^>]*>.*?<span class="code">(.*?)<\\/span>/s) || [])[1];
   els["#nav"] = { innerHTML: "" }; els["#sfoot"] = { innerHTML: "" };
   S.profiles = []; S.view = { name: "home" };
   S.system.ai = { available: false };                    // nothing known yet (no look on this PC so far)
@@ -180,8 +180,8 @@ SIDEBAR = """
 @node
 def test_the_sidebar_shows_the_ais_name_once_it_is_known_and_never_a_wrong_one(tmp_path):
     out = run(tmp_path, SIDEBAR)
-    assert "Ask" not in out["unknown"] and "skel" in out["unknown"]     # nothing to read until it's known
-    assert out["known"] == "Ask ChatGPT" and out["none"] == "Ask AI"
+    # 5.0 (v5-home): the sidebar's item is "Ask" (Sor) whatever the AI is, so it never names a wrong one
+    assert out["unknown"] == out["known"] == out["none"] == "Ask"
 
 
 # ------------------------------------------------------------------ a copy the clipboard refuses

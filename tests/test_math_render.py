@@ -200,18 +200,16 @@ def test_math_js_repairs_to_and_neq_read_as_json_escapes(tmp_path):
     assert _drawn(lines) and "<mi>a</mi>" in lines and "<mi>b</mi>" in lines             # a real new line stays one
 
 
-def test_a_kept_page_loads_katex_from_a_copy_next_to_it(tmp_path):
+def test_a_kept_page_has_katex_written_into_it(tmp_path):
+    """(5.0: no katex folder of 20 files beside the student's cheatsheets and study packs; the page works anywhere,
+    moved, synced or on another PC, with nothing beside it)"""
+    (tmp_path / "Study packs").mkdir()
     tags = katex_tags(tmp_path / "Study packs")
     assert "file:" not in tags and "StudiaMath.renderMath(document.body)" in tags
-    (tmp_path / "Study packs").rename(tmp_path / "moved")                      # another PC, a synced or moved folder
-    refs = re.findall(r'(?:href|src)="([^"]+)"', tags)
-    assert len(refs) == 4 and all((tmp_path / "moved" / r).is_file() for r in refs)
-    css = (tmp_path / "moved" / "katex" / "katex.min.css").read_text(encoding="utf-8")
-    assert all((tmp_path / "moved" / "katex" / f).is_file() for f in re.findall(r"url\((fonts/[^)]+\.woff2)\)", css))
-    js = tmp_path / "moved" / "katex" / "math.js"
-    js.write_text("old", encoding="utf-8")                                     # an app update: copied again
-    katex_tags(tmp_path / "moved")
-    assert js.read_bytes() == (WEB / "math.js").read_bytes()
+    assert not list((tmp_path / "Study packs").iterdir()) and not re.findall(r'<(?:link|script)\b[^>]*\b(?:href|src)=', tags)
+    css = (WEB / "vendor/katex/katex.min.css").read_text(encoding="utf-8")
+    assert tags.count("data:font/woff2;base64,") == len(re.findall(r"url\((fonts/[^)]+\.woff2)\)", css))
+    assert (WEB / "math.js").read_text(encoding="utf-8")[:200] in tags
 
 
 def test_a_page_to_print_loads_katex_from_the_app_files():

@@ -1,9 +1,8 @@
-/* IEUStudia — what the material pickers share: the course's files that belong to no week ("Course-wide and
+/* IEUStudia — what the material pickers share: the course's files that belong to no week ("Other and
  * announcement files", studypack.general_files: unticked unless tied to the quiz or exam picked, as its posted
  * solutions), a class list's mark ("Left out: it lists students", materials.left_out) with its "Include anyway", and
- * the Download / Transcribe rows for what the picked weeks still miss. The quiz and cards dialogs (practice.js), the
- * study pack and cheatsheet dialog (studypack.js) and the plan dialog (plans.js) use it. Plugs in through
- * window.Studia. */
+ * the Download / Transcribe for what the picked weeks still miss. The Make window (create.js) uses it. Plugs in
+ * through window.Studia. */
 (function () {
   "use strict";
   const St = window.Studia;
@@ -17,12 +16,17 @@
   // ...and those not on this PC yet: they join the dialog's Download (ticked once they are in)
   const tiedMissing = (opts, key) => tiedTo(opts, key).filter((f) => !f.downloaded).map((f) => f.id);
   // what a file's line says on its right: a class list's mark with Include anyway, else ``other``
+  // (``f.named``: its name says grades or a class list, materials.private_name: left out also before it is on this PC)
   function fileSub(f, other) {
     if (!f.students) return other;
-    return `${esc(t("Left out: it lists students"))} <button type="button" class="link" data-act="students-ok" data-id="${esc(f.id)}" data-name="${esc(f.name || f.title || "")}">${t("Include anyway")}</button>`;
+    return `${esc(f.named ? t("Left out: grades or a class list") : t("Left out: it lists students"))} <button type="button" class="link" data-act="students-ok" data-id="${esc(f.id)}" data-name="${esc(f.name || f.title || "")}"${f.named ? ' data-named="1"' : ""}>${t("Include anyway")}</button>`;
   }
+  // the warning before Include anyway (picks.js and chatfiles.js): by what it holds, or by its name
+  const askText = (el) => (el.dataset.named
+    ? t("By its name, {name} holds grades or a list of students. Your classmates' details shouldn't go to the AI. Include it only if it's yours to share.", { name: el.dataset.name || t("This file") })
+    : t("{name} seems to list students by their numbers (grades or groups). Your classmates' details shouldn't go to the AI. Include it only if it isn't a class list.", { name: el.dataset.name || t("This file") }));
   // where a course-wide or announcement file comes from, under its name
-  const fromWhere = (f) => (f.group === "announcement" ? (f.week ? t("From an announcement, week {n}", { n: f.week }) : t("From an announcement")) : f.unit || t("Course-wide"));
+  const fromWhere = (f) => (f.group === "announcement" ? (f.week ? t("From an announcement, week {n}", { n: f.week }) : t("From an announcement")) : f.unit || t("Other files"));
   // the group: one line per file with its tick (``act``: the dialog's own checkbox action, data-kind "file")
   function groupHTML(opts, on, act, busy) {
     const files = (opts && opts.general) || [];
@@ -33,19 +37,16 @@
       return `<label class="pk-item ${ok ? "" : "off"}"><input type="checkbox" class="check" data-act="${act}" data-kind="file" data-id="${esc(f.id)}" ${on.has(f.id) ? "checked" : ""} ${ok ? "" : "disabled"}>
         ${I(f.group === "announcement" ? "megaphone" : "file-text", "sm")}<span class="grow">${esc(f.name)} <span class="dim sm">· ${esc(fromWhere(f))}</span></span><span class="dim sm">${fileSub(f, esc(sub))}</span></label>`;
     };
-    return `<div class="pk-week pk-gen"><div class="pk-week-h">${t("Course-wide and announcement files")} <span class="dim">· ${t("Tick the ones you want.")}</span></div>${files.map(line).join("")}</div>`;
-  }
-  // the files of the picked weeks (and the course-wide ones ticked) not on this PC, and your class days not
-  // transcribed (studypack.options: "missing", "todo_days"), as the plan dialog's rows
-  function gapsHTML(missing, todo, acts, texts) {
-    if (!missing.length && !todo.length) return "";
-    return `<div class="pd-gaps">
-      ${missing.length ? `<div class="pd-gap">${I("file")}<span class="grow">${(texts && texts.missing) || t.n(missing.length, "{n} file of these weeks is not on this PC.", "{n} files of these weeks are not on this PC.")}</span><button class="btn sm" data-act="${acts.download}">${I("download", "sm")} ${t("Download {n}", { n: missing.length })}</button></div>` : ""}
-      ${todo.length ? `<div class="pd-gap">${I("video")}<span class="grow">${t.n(todo.length, "{n} class day of these weeks is not transcribed.", "{n} class days of these weeks are not transcribed.")}</span><button class="btn sm" data-act="${acts.transcribe}">${I("wave", "sm")} ${t("Transcribe {n}", { n: todo.length })}</button></div>` : ""}</div>`;
+    return `<div class="pk-week pk-gen"><div class="pk-week-h">${t("Other and announcement files")} <span class="dim">· ${t("Tick the ones you want.")}</span></div>${files.map(line).join("")}</div>`;
   }
   // a file let in: its mark goes in every list the open dialog holds
   function allow(opts, id) {
-    ((opts && opts.weeks) || []).forEach((w) => (w.files || []).forEach((f) => { if (f.id === id) f.students = false; }));
+    ((opts && opts.weeks) || []).forEach((w) => (w.files || []).forEach((f) => {
+      if (f.id !== id) return;
+      f.students = false;
+      // (one left out by its name before it was on this PC: now the dialog's Download gets it)
+      if (!f.downloaded && Array.isArray(w.missing) && !w.missing.includes(id)) w.missing.push(id);
+    }));
     ((opts && opts.general) || []).forEach((f) => { if (f.id === id) f.students = false; });
     ((opts && opts.weeks) || []).forEach((w) => { if (Array.isArray(w.students)) w.students = w.students.filter((x) => (x.id || x) !== id); });
   }
@@ -98,14 +99,14 @@
     }, 300);
   };
 
-  St.picks = { usable, tied, tiedMissing, fileSub, groupHTML, gapsHTML, allow, transcribe, download, live: setLive, onAllow: null };
+  St.picks = { usable, tied, tiedMissing, fileSub, groupHTML, allow, transcribe, download, askText, live: setLive, onAllow: null };
   Object.assign(A, {
     // a class list let in, after a warning: the open dialog marks it (St.picks.onAllow) and ticks it again
     "students-ok": async (el) => {
-      const yes = await St.ask({ title: t("Include this file?"), ok: t("Include anyway"), danger: true,
-        text: t("{name} seems to list students by their numbers (grades or groups). Your classmates' details shouldn't go to the AI. Include it only if it isn't a class list.", { name: el.dataset.name || t("This file") }) });
+      const yes = await St.ask({ title: t("Include this file?"), ok: t("Include anyway"), danger: true, text: askText(el) });
       if (!yes) return;
-      const r = await call("students_include", el.dataset.id);
+      // (``named``: let in by its name only; what it holds is still checked once it is here: materials.allow_named)
+      const r = await call("students_include", el.dataset.id, null, "", !!el.dataset.named);
       if (!r.ok) { toast(r.error, "error"); return; }
       if (St.picks.onAllow) St.picks.onAllow(el.dataset.id);
     },

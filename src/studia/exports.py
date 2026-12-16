@@ -59,7 +59,7 @@ class Job:
     key: str                       # the class day's key, the course's id or the chat's id
     what: str                      # day: transcript · notes:<kind> · pack; course: all · week:<n>; chat: chat
     fmt: str                       # pdf · docx · md · txt · srt · vtt
-    course: Course
+    course: Optional[Course]       # (None: a chat with no course)
     folder: Path                   # where the save dialog starts
     name: str                      # the name it suggests
     ext: str                       # the file's ending (".zip" for a zip)
@@ -209,10 +209,13 @@ def _plan_course(s: Any, course_id: str, what: str, fmt: str, opts: dict[str, An
                wait)
 
 
-def _chat_row(s: Any, chat_id: str) -> tuple[dict[str, Any], Course]:
+def _chat_row(s: Any, chat_id: str) -> tuple[dict[str, Any], Optional[Course]]:
+    """A chat and its course (None for a chat with no course: a general chat, r4-chat)."""
     chat = next(iter(s.lib.chats(chat_id)), None)              # (with its first question)
     if chat is None:
         raise ExportError(t("This chat no longer exists."))
+    if not chat.get("course_id"):
+        return chat, None
     course = s.lib.get_course(chat["course_id"])
     if course is None:
         raise ExportError(t("This course is no longer in your list."))
@@ -235,7 +238,7 @@ def _plan_chat(s: Any, chat_id: str, fmt: str) -> Job:
         raise ExportError(t("This chat has no messages yet."))
     stamp = (chat.get("created_at") or "")[:10]
     title = _chat_title(s, chat)
-    folder = _folder(s, course)
+    folder = _folder(s, course) if course is not None else Path(s.output_root)    # (a general chat: no course's)
     return Job("chat", chat_id, "chat", fmt, course, folder,
                file_name(folder, f"{stamp} - {title}" if stamp else title, EXT[fmt]), EXT[fmt],
                wait=4.0 if fmt == "pdf" else 1.0)
@@ -459,7 +462,7 @@ def chat_doc(s: Any, chat_id: str) -> D.Doc:
                                ai.answered_by(answers[-1]) if answers else "")
     except Exception:  # noqa: BLE001 - the chat's own model name will do
         model = chat.get("model") or ""
-    meta = [D.label("Course", course_display(course))]
+    meta = [D.label("Course", course_display(course))] if course is not None else []
     if days:
         meta.append(D.label("Class days", ", ".join(days)))
     if model:
@@ -490,7 +493,8 @@ def chat_doc(s: Any, chat_id: str) -> D.Doc:
             md = dollar_math(readable(text, usage).strip()) + (" *(stopped)*" if m.get("status") == "stopped" else "")
             blocks.append(D.Markdown(md, top=2))
             texts.append(text)
-    return D.Doc(_chat_title(s, chat), kicker=f"Chat with {ais}", course=course.code or course.name,
+    return D.Doc(_chat_title(s, chat), kicker=f"Chat with {ais}",
+                 course=(course.code or course.name) if course is not None else "",
                  meta=meta, blocks=blocks, lang="tr" if D.turkish(" ".join(texts)) else "en")
 
 

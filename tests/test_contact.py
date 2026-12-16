@@ -77,14 +77,14 @@ DRAW = """
   S.mode = "app"; S.view = { name: "home" }; St.render();
   out.shell = els["#root"].innerHTML;
   S.mode = "setup"; St.setup.step = 0; out.welcome = St.setupHTML();
-  S.mode = "app"; S.view = { name: "settings" }; out.about = St.settingsMore();
+  S.mode = "app"; S.view = { name: "settings" }; out.about = St.settingsParts.about() + St.settingsParts.aboutMore();
   const opened = [];
   St.Mock.open_url = (url) => { opened.push(url); return { ok: true }; };
   for (const m of out.shell.matchAll(/data-act="url" data-url="([^"]+)"/g)) await A.url({ dataset: { url: m[1].replace(/&amp;/g, "&") } });
   out.opened = opened;
   t.load({ lang: "tr", table: %(tr)s });
   S.mode = "setup"; out.welcomeTr = St.setupHTML();
-  S.mode = "app"; out.aboutTr = St.settingsMore(); out.sideTr = St.contact.side();
+  S.mode = "app"; out.aboutTr = St.settingsParts.about() + St.settingsParts.aboutMore(); out.sideTr = St.contact.side();
 """
 
 
@@ -111,12 +111,12 @@ def test_both_links_are_in_the_sidebar_the_welcome_step_and_settings_about(tmp_p
     assert line.count("<svg") == 2
     # Settings → About: a small card with the note and both links, named
     card = out["about"].split('id="set-about"')[1].split('class="contact-card"')[1]
-    assert "<b>Contact</b>" in card and "Questions, ideas, or something not working? Message me" in card
+    assert "<b>Contact</b>" in card and "Questions, ideas or a problem? Message me" in card
     assert f'data-url="{IG}"' in card and f'data-url="{IN}"' in card and "Instagram</button>" in card and "LinkedIn</button>" in card
     assert 'title="Opens instagram.com/mirzaisi in your browser"' in card
     # in Turkish ("sen"), the names as they are
     assert "Soru ya da çalışmayan bir şey mi var? Bana yaz." in out["welcomeTr"]
-    assert "Bana yaz, duymak isterim." in out["aboutTr"] and "<b>İletişim</b>" in out["aboutTr"]
+    assert "Soru, fikir ya da aksaklık mı var? Bana yaz." in out["aboutTr"] and "<b>İletişim</b>" in out["aboutTr"]
     side_tr = html.unescape(out["sideTr"])                               # (its tooltips are escaped: &#39;)
     assert 'title="Instagram\'dan bana yaz"' in side_tr and 'title="LinkedIn\'den bana yaz"' in side_tr
 

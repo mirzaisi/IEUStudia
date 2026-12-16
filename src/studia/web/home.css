@@ -1,0 +1,56 @@
+/* Home (5.0, home.js): Next, This week and Courses; the top bar's one status; the sidebar's first group; Settings in
+   sections. The tokens are styles.css's (--card, --soft, --text-2, --r-card ...), with the older names as fallbacks. */
+
+/* ---------- the top bar's status */
+.topbar .top-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.topbar .top-status.warn { color: var(--orange-text, var(--amber)); }
+.topbar .top-status .i, .topbar .top-status svg { flex: none; }
+
+/* ---------- rows (My study's stand-in below; Home's own look is home5.css) */
+.h-greet { font: 600 23px/30px var(--font-display); margin: 4px 2px 18px; }
+.h-rows { padding: 4px 0; overflow: hidden; }
+.h-row { display: flex; align-items: center; gap: 12px; padding: 10px var(--pad, 18px); min-height: 56px; }
+.h-row + .h-row { border-top: 1px solid var(--line, var(--border)); }
+.h-row .h-ico { width: 34px; height: 34px; border-radius: var(--r-s, 9px); background: var(--soft, var(--surface-2)); color: var(--text-2);
+  display: grid; place-items: center; flex: none; }
+.h-row.tone .h-ico { background: var(--tone-soft, var(--soft, var(--surface-2))); color: var(--tone-text, var(--text-2)); }
+.h-row .h-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.h-row .h-text b, .h-row .h-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-row .h-text b { font-weight: 600; }
+.h-row .h-text small { font-size: 13px; color: var(--text-2); }
+.h-row .h-acts { display: flex; gap: 6px; flex: none; }
+.h-none { padding: 14px var(--pad, 18px); color: var(--text-2); }
+
+/* ---------- Ctrl+K: pages, features and settings by name, above the search's results (places.js) */
+.qs-places { padding: 4px 0; border-bottom: 1px solid var(--line, var(--border)); }
+.qs-places .qs-place { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 0; background: none; text-align: left; color: var(--text); cursor: pointer; border-radius: var(--r-s, 7px); }
+.qs-places .qs-place:hover, .qs-places .qs-place.on, .qs-places .qs-place:focus-visible { background: var(--soft, var(--surface-2)); }
+.qs-places .qs-place .dim { font-size: 13px; }
+
+/* ---------- My study until its own page comes (home.js: a list of where things are) */
+.study-links { max-width: 720px; }
+
+/* ---------- Settings: the sections on the left, one at a time */
+.set5 { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 22px; max-width: 1000px; align-items: start; }
+.set5 .set5-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.set5 .set5-nav button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border: 0; background: none; border-radius: var(--r-control, 9px);
+  text-align: left; color: var(--text); font-weight: 500; cursor: pointer; }
+.set5 .set5-nav button:hover { background: var(--soft, var(--surface-2)); }
+.set5 .set5-nav button.on { background: var(--strong, var(--accent)); color: var(--on-strong, var(--on-accent)); font-weight: 600; }
+.set5 .set5-nav button .i, .set5 .set5-nav button svg { color: inherit; opacity: .8; }
+.set5 .set-sec > h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 6px; font: 600 18px/24px var(--font-display); }
+.set5 .set-sec > h2 .spacer { flex: 1; }
+.set5 .set-sec .set-card { box-shadow: none; border: 0; padding: 0; margin: 0; background: none; }
+.set5 .set-sec .set-card > h3 { font-size: 14.5px; margin-top: 16px; }
+.set5 .set-sec .set-row .d:empty { display: none; }
+.set-adv { margin: 6px 0 14px; border-top: 1px solid var(--line, var(--border)); }
+.set-adv > .set-adv-btn { display: flex; align-items: center; gap: 6px; width: 100%; padding: 12px 0; border: 0; background: none; color: var(--text-2);
+  font-weight: 500; cursor: pointer; text-align: left; }
+.set-adv > .set-adv-btn:hover { color: var(--text); }
+.set-adv-body > .set-row:first-child { border-top: 0; }
+@media (max-width: 860px) {
+  .set5 { grid-template-columns: minmax(0, 1fr); }
+  .set5 .set5-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
+  .set5 .set5-nav button { flex: none; }
+}

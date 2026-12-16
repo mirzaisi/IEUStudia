@@ -108,11 +108,11 @@ const out = {};
   S.mode = "app"; S.view = { name: "settings" }; S.boot.app = { tray: true, start_with_windows: true };
   U.storage = { usage: {}, catalog: { speech: [], llm: [] } };
   U.startupReal = false; U.startupAt = now;
-  out.settingsOff = St.settingsMore();
+  out.settingsOff = St.settingsParts.background();
   answers.startup = true; toasts.length = 0;
   await A["startup-fix"]();
   out.fixToasts = toasts.slice();
-  out.settingsOn = St.settingsMore();
+  out.settingsOn = St.settingsParts.background();
   // this PC's check failed (IEUStudia still starting, say): the reason, and Try again on the same step
   S.mode = "setup";
   answers.setup_state = () => ({ ok: false, error: "IEUStudia is still starting. Try again in a moment." });

@@ -111,6 +111,9 @@ const out = {};
   key("ArrowRight"); out.keys.push(v.currentTime); key("j"); out.keys.push(v.currentTime); key("L"); out.keys.push(v.currentTime); key("ArrowLeft"); out.keys.push(v.currentTime);
   const input = { closest: (s) => (s.includes("input") ? input : null) };
   out.typing = [key("l", input), key(" ", input), v.currentTime];
+  // in the Ask panel beside it (its buttons, its edge moved with the arrows): its keys, not the player's
+  const side = { closest: (s) => (s === "#chat-panel" ? side : null) };
+  out.panel = [key("ArrowLeft", side), key(" ", side), key("j", side), v.currentTime, v.paused];
   els["#overlay"].innerHTML = "<div class=modal></div>"; out.dialog = key("l"); els["#overlay"].innerHTML = "";
   // the speed, kept for next time
   A["lp-speed"]({ dataset: { v: "1.5" } });
@@ -222,6 +225,7 @@ def test_the_lecture_player_page(tmp_path):
     # Space pauses; → +5, J −10, L +10, ← −5; nothing while typing or with a dialog open
     assert out["keys"] == [True, True, 105, 95, 105, 100]
     assert out["typing"] == [False, False, 100] and out["dialog"] is False
+    assert out["panel"][:4] == [False, False, False, 100]
     assert out["speed"][:2] == [1.5, "1.5"] and 'class="on" data-act="lp-speed" data-v="1.5"' in out["speed"][2]
     assert out["panopto"] == [["open_url", "https://panopto.example/Viewer.aspx?id=d1&start=754"], True]
     # broke off with a picture it can't decode: the sound-only podcast from 800 s, the old stream closed

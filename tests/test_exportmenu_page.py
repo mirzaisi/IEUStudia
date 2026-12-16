@@ -179,7 +179,7 @@ def test_the_export_menu(tmp_path):
     assert "No lecture of this course is transcribed yet." in out["none"]
     # Export for AI chat: a row of every course menu (also with nothing transcribed yet), not of a lecture's or a chat's
     for menu in (out["course"], out["loading"], out["none"]):
-        assert 'data-act="xp-aichat"' in menu and "Export for AI chat" in menu and "One zip for ChatGPT" in menu
+        assert 'data-act="xp-aichat"' in menu and "Export for AI chat" in menu and "One zip for an AI chat" in menu
     assert "xp-aichat" not in out["day"] and "xp-aichat" not in out["chat"]
     assert ["cx-open", "c"] in out["calls"] and out["afterAi"] == ""
     # a chat: no subtitles
@@ -191,10 +191,13 @@ def test_the_export_menu(tmp_path):
 
 def test_the_menu_is_on_the_lecture_the_course_and_the_chat():
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert 'Studia.exportBtn("day", d.day_key, false, !hasText)' in app
+    # (5.0: the lecture's ⋯ opens it, its button the anchor: data-place="day")
+    assert 'data-act="menu-day" data-place="day"' in app and 'run: () => A["menu-export"](el)' in app
     assert 'Studia.exportBtn("chat", c.id, true, !c.messages.length)' in app
     assert 'data-act="export"' not in app and "chat_export" not in app.split("const Mock")[0]   # (the old buttons)
     course = (WEB / "course.js").read_text(encoding="utf-8")
-    assert 'St.exportBtn("course", c.id)' in course and 'data-act="cx-open" data-id="${c.id}"' not in course
+    # 5.0: the course page's ⋯ (its button is the menu's anchor: data-place="course")
+    assert 'data-act="menu-course" data-place="course"' in course and 'A["menu-export"](el)' in course
+    assert 'data-act="cx-open" data-id="${c.id}"' not in course
     page = (WEB / "index.html").read_text(encoding="utf-8")
     assert page.index('src="export.js"') < page.index('src="exportmenu.js"') and 'href="export.css"' in page

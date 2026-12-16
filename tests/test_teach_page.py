@@ -147,11 +147,11 @@ def test_the_dialog_says_what_it_reads_and_costs_and_sends_nothing_until_teach_m
     d = out["dialog"]
     assert "Teach me this" in d and "Ohm's law" in d and "What it reads" in d
     assert "Week01.pdf, pages 2–4 · with its picture" in d and "Lecture of Tue 20 Oct, part 1, 04:40–08:40" in d
-    assert "~2.4k tokens it reads" in d and "~2.5k tokens it writes" in d and "Nothing is sent until you press Teach me" in d
+    assert "≈4 pages to read ≈4 pages to write" in d and "token" not in d and "Nothing is sent until you press Teach me" in d
     assert out["before"] == ["preview"]                                # nothing started before Teach me
     assert out["calls"][1] == ["start", {"chat_id": "c1", "text": "Ohm's law $v=iR$ [L2 P1 06:40]"}, "", "Ohm's law"]
     assert out["opened"] == ["tc1"]
-    assert "Nothing in your course material matched it" in out["nothing"]
+    assert "Not in your course material: taught from general knowledge." in out["nothing"]   # (5.0: shorter)
     assert out["off"] == 2                                             # AI off: not even a preview
 
 

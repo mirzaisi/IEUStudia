@@ -15,6 +15,7 @@ import requests
 
 from . import __version__, store
 from .config import Settings, apply_patch, load_settings, save_settings, unreadable as config_unreadable
+from .config import replaced_model as config_replaced_model
 from .domain import Course, Recording
 from .i18n import N_, date_long, t
 from .library import Library
@@ -400,6 +401,11 @@ class Services:
             self.notes.append(t("IEUStudia couldn't read your settings, so it started with the default ones. Check "
                                 "your sections and your IEUStudia folder in Settings. The old file is kept in {folder}.",
                                 folder=str(settings_path().parent)))
+        elif config_replaced_model():
+            from .dictate import model_label
+
+            self.notes.append(t("The speech model in your settings isn't one IEUStudia knows, so it uses {model}. You "
+                                "can pick another in Settings → Lectures.", model=model_label(self.settings.model)))
         written = _written_at(db_path())                           # (before this start writes it: adopt_shared_audio)
         self.lib = self._open_library(migrate_output)              # a new version keeps a copy first
         self.lib.index.notes, self.lib.index.note_days = self.notes_for_search, self.days_for_search
@@ -501,7 +507,7 @@ class Services:
         lib.set_meta(RELINK_KEY, dt.date.today().isoformat())     # transcripts made after the copy: linked again
         if backup is not None:
             self.notes.append(t("Your library file was damaged, so IEUStudia went back to the copy it kept on {date}. "
-                                "Chats, practice and plans from after that day may be missing. The damaged file is "
+                                "Chats and what you made after that day may be missing. The damaged file is "
                                 "kept in {folder}.", date=date_long(dt.date.fromtimestamp(backup.stat().st_mtime)),
                                 folder=str(path.parent)))
         else:

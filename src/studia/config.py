@@ -14,6 +14,7 @@ from typing import Any, Optional
 from .paths import default_output_path, settings_path
 
 log = logging.getLogger("studia")
+CHAT_PANEL_W, CHAT_PANEL_MIN, CHAT_PANEL_MAX = 400, 320, 2400    # Ask beside a page: its first, least and most width (px)
 
 
 @dc.dataclass
@@ -43,11 +44,14 @@ class Settings:
     verify_model: str = "haiku"        # checking video captions against the course (many small requests)
     ai_model_light: str = "haiku"      # weekly digest
     ai_effort: dict[str, str] = dc.field(default_factory=dict)   # reasoning level per "provider.use" (effort.py)
+    claude_raised: str = ""            # 5.0 moved Claude's low to medium: "new" (to say once) | "done" (effort.py)
     doc_language: str = "course"       # study documents in: "course" (its own language) | "en" | "tr" (doclang.py)
     quiz_questions: int = 10           # a new practice quiz starts with this many questions (QUIZ_SIZES)
     cards_per_day: int = 20            # new flashcards a day per course at most (CARDS_PER_DAY; cards.py)
     mistake_cards: bool = True         # missed quiz questions join the course's flashcards (cards.py, practice.py)
     export_prefs: dict[str, Any] = dc.field(default_factory=dict)   # the Export menu's last format per place (exports.py)
+    chat_panel: bool = False           # Ask open beside the other pages (chatpanel.js): kept from page to page and start to start
+    chat_panel_w: int = CHAT_PANEL_W   # its width in px, as dragged at its left edge (the page shows at most half the window)
     course_prefs: dict[str, CoursePrefs] = dc.field(default_factory=dict)
 
     def prefs(self, course_id: str) -> CoursePrefs:
@@ -95,12 +99,19 @@ def _from_dict(raw: dict[str, Any]) -> Settings:
         s.theme = "system"
     if s.device not in ("auto", "cuda", "cpu"):
         s.device = "auto"
+    from .engine.models import MODEL_PRESETS
+
+    # a speech model it doesn't know (an old or hand-edited file): every lecture would fail with it. The default one
+    # instead, and said (load_settings, Services.notes)
+    if s.model not in MODEL_PRESETS:
+        s.model = Settings().model
     for key, fallback in (("ai_model", "sonnet"), ("plan_model", ""), ("verify_model", "haiku"), ("ai_model_light", "haiku")):
         if getattr(s, key) not in ("haiku", "sonnet", "opus") and not (key == "plan_model" and getattr(s, key) == ""):
             setattr(s, key, fallback)
-    from .effort import clean, migrate         # settings saved before reasoning levels: the levels they meant
+    from .effort import clean, migrate, raise_claude     # settings saved before reasoning levels: the levels they meant
 
-    s.ai_effort = {**migrate(raw), **clean(s.ai_effort)}
+    moved, s.claude_raised = raise_claude(raw)
+    s.ai_effort = {**migrate(raw), **clean(s.ai_effort), **moved}
     from .doclang import CHOICES, DEFAULT
 
     if s.doc_language not in CHOICES:
@@ -110,6 +121,7 @@ def _from_dict(raw: dict[str, Any]) -> Settings:
     if s.quiz_questions not in QUIZ_SIZES:
         s.quiz_questions = min(QUIZ_SIZES, key=lambda n: abs(n - s.quiz_questions))
     s.cards_per_day = max(1, min(200, s.cards_per_day))
+    s.chat_panel_w = max(CHAT_PANEL_MIN, min(CHAT_PANEL_MAX, s.chat_panel_w))
     return s
 
 
@@ -121,17 +133,34 @@ def unreadable() -> bool:
     return str(settings_path()) in _unreadable
 
 
+_model_replaced: dict[str, str] = {}   # settings files whose speech model IEUStudia doesn't know: {path: that model}
+
+
+def replaced_model() -> str:
+    """The speech model the active profile's settings.json named at the last load that IEUStudia doesn't know ("" if
+    none): the default one is used instead, and the first screen says so (Services.notes)."""
+    return _model_replaced.get(str(settings_path()), "")
+
+
 def load_settings() -> Settings:
     path = settings_path()
     with _lock:
         try:
-            raw = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+            raw = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else {}    # (a BOM: saved by hand)
             _unreadable.discard(str(path))
         except (OSError, ValueError):
             log.warning("settings.json is unreadable; using defaults (the file is kept aside, not written over)")
             _unreadable.add(str(path))
             raw = {}
-    return _from_dict(raw if isinstance(raw, dict) else {})
+    raw = raw if isinstance(raw, dict) else {}
+    s = _from_dict(raw)
+    stored = str(raw.get("model", s.model) or "")
+    if stored != s.model:
+        log.warning("settings.json names a speech model IEUStudia doesn't know (%s): %s is used", stored[:40], s.model)
+        _model_replaced[str(path)] = stored
+    else:
+        _model_replaced.pop(str(path), None)
+    return s
 
 
 def save_settings(settings: Settings, path: Optional[Path] = None) -> None:
@@ -170,12 +199,13 @@ def apply_patch(settings: Settings, patch: dict[str, Any]) -> Settings:
 # picked for this PC, the folder the files are in (moving it moves them), the AI service, the language, running in
 # the background and starting with Windows.
 GROUPS: dict[str, dict[str, tuple[str, ...]]] = {
-    "transcription": {"settings": ("device", "capture_slides", "ask_before_closing", "min_duration_s")},
+    # (General: the rows 5.0 shows there, so that each section's button puts back only what that section shows)
+    "general": {"settings": ("ask_before_closing",), "app": ("sync_minutes",)},
+    "transcription": {"settings": ("device", "capture_slides", "min_duration_s")},
     "files": {"settings": ("write_srt", "keep_audio")},
     "ai": {"settings": ("ai_model", "plan_model", "verify_model", "ai_model_light", "ai_effort", "doc_language")},
     "practice": {"settings": ("quiz_questions", "cards_per_day", "mistake_cards")},
-    "notifications": {"app": ("notify_recordings", "notify_announcements", "notify_materials", "notify_reminders",
-                              "sync_minutes"),
+    "notifications": {"app": ("notify_recordings", "notify_announcements", "notify_materials", "notify_reminders"),
                       "reminders": ("exams", "due_days", "due_hours")},
     "appearance": {"settings": ("theme", "text_size")},
 }

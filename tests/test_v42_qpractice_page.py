@@ -46,6 +46,9 @@ window.Studia = { S, views: {}, onEvents: {}, onGo: {}, crumbs: {}, after: {}, m
   esc: (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   I: (n) => `[${n}]`, SPIN: () => "~", toast: (m, level, act) => toasts.push([m, level, act && act.label, act && act.act, act && act.data]),
   modal: (h) => { shown.html = h; }, closeModal: () => { shown.html = ""; if (window.Studia.onModalClose) { const f = window.Studia.onModalClose; window.Studia.onModalClose = null; f(); } },
+  modalOpen: () => () => !!shown.html,          // (app.js's helpers for a dialog, in short)
+  costLine: (st, { id, html, ask, done }) => { const paint = () => { const el = document.querySelector("#" + id); if (el) el.innerHTML = html(); }; paint();
+    if (ask) Promise.resolve(ask()).then((r) => { st.est = (r && r.ok && r.estimate) || null; st.estFailed = !st.est; paint(); if (done) done(st.est); }); },
   go: () => {}, renderView: () => {}, renderSidebar: () => {}, renderNotes: () => { notes.drawn++; }, skeleton: () => "<skel>",
   mdToHtml: (s) => String(s), renderMath: () => {}, findCourse: (id) => S.courses.find((c) => c.id === id), hue: () => 200,
   aiName: () => "Claude", aiHint: () => "Set up AI", aiBtn: (ok) => (ok ? "" : "disabled"), isChatGPT: () => false, emptyHTML: (i, a) => a, fmtK: (n) => `${n}`,
@@ -97,7 +100,7 @@ def test_a_lecture_s_cards_open_as_a_run_that_leaves_their_schedule_alone(tmp_pa
     assert out["grades"][:2] == [["c1", "k1", "good", True], ["c1", "k2", "again", True]]       # (cram: schedule kept)
     assert "Done with this lecture's cards" in out["end"] and "doesn't change when your cards come back" in out["end"]
     assert out["recount"] == ["cards_session", "c1", [], [DAY_KEY]] and out["practise"] == 1 and out["drawn"] == 1
-    assert out["aside"] == "This lecture's cards are set aside. Bring them back on the Practice tab."
+    assert out["aside"] == "This lecture's cards are set aside. Bring them back on the Study tab."
     assert out["none"] == "This lecture's cards aren't in your deck yet."
 
 
@@ -167,9 +170,9 @@ def test_the_flashcards_card_says_where_its_cards_come_from_and_an_old_try_s_ans
   out.empty = row({ n: 2, got: 0, chose: null, skipped: false, text: "", mark: "self" });
   out.typed = row({ n: 2, got: 0.5, text: "it shrinks the space", mark: "self" });
 """)
-    assert "Questions you missed in your quizzes. A few minutes a day is enough." in out["quizOnly"]
+    assert "Questions you missed in your quizzes." in out["quizOnly"]   # (5.0: no "A few minutes a day")
     assert "Made from files you picked" not in out["quizOnly"]
-    assert ("From the flashcards of 1 lecture. A few minutes a day is enough. 4 cards are questions you missed in quizzes."
+    assert ("From the flashcards of 1 lecture. 4 cards are questions you missed in quizzes."
             in out["mixed"])
     assert "questions you missed" not in out["lectures"]
     assert "1 card is set aside." in out["oneAside"] and "Bring it back" in out["oneAside"]
@@ -214,7 +217,7 @@ def test_a_quiz_stopped_before_says_so_in_the_language_of_now(tmp_path):
   out.tab = St.practice.tab(S.courses[0]);
 """ % json.dumps(table, ensure_ascii=False))
     assert table["Stopped: resume to continue"] in out["tab"] and "Stopped: resume" not in out["tab"]
-    assert table["Questions you missed in your quizzes. A few minutes a day is enough."] in out["tab"]
+    assert table["Questions you missed in your quizzes."] in out["tab"]
 
 
 @node
@@ -279,26 +282,6 @@ def test_a_quizs_brief_names_the_questions_removed():
 
 
 @node
-def test_quiz_this_lo_picks_the_weeks_of_the_assessment_that_names_it(tmp_path):
-    out = _page(tmp_path, """
-  const wk = (no, current) => ({ no, current, past: !current, topic: "T" + no, files: [{ id: "f" + no, name: "W" + no + ".pdf", pages: 3, ready: true, downloaded: true }], days: [] });
-  ANSWERS.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, weak: { missed: 0, attempts: 0 },
-    weeks: [wk(3), wk(5), wk(7, true)],
-    assessments: [{ key: "quiz:2", kind: "quiz", no: 2, name: "Quiz 2", week: 4, weeks: [3], los: [2], ahead: false, files: [] },
-                  { key: "final:0", kind: "final", no: 0, name: "Final", week: 16, weeks: [3, 5, 7], los: [1, 2], ahead: true, files: [] }] });
-  ANSWERS.quiz_estimate = () => ({ ok: true, estimate: null });
-  ANSWERS.quiz_create = (cid, sc) => ({ ok: true, plan: { id: "z", scope: sc, status: "queued" } });
-  const made = async (no) => { await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: String(no), text: "outcome " + no } }); await tick();
-    await A["qz-go"]({ disabled: false, innerHTML: "" }); await tick(); const sc = calls.filter((c) => c[0] === "quiz_create").pop()[2];
-    return [sc.weeks, sc.los, sc.topics]; };
-  out.two = await made(2); out.one = await made(1); out.nine = await made(9);
-""")
-    assert out["two"] == [[3], [2], "LO2: outcome 2"]          # Quiz 2 names it: its week (not the whole final's)
-    assert out["one"] == [[3, 5, 7], [1], "LO1: outcome 1"]    # only the final names it
-    assert out["nine"] == [[7], [9], "LO9: outcome 9"]         # none does: the latest week with something to read
-
-
-@node
 def test_the_lecture_page_counts_the_cards_its_run_holds(tmp_path):
     harness = (Path(__file__).parent / "test_quizme_page.py").read_text(encoding="utf-8")
     start, end = harness.index('HARNESS = """') + len('HARNESS = """'), harness.index('"""', harness.index('HARNESS = """') + 14)
@@ -342,4 +325,3 @@ def test_the_answer_buttons_stay_in_view_and_the_answer_boxes_are_tall_enough():
     assert "height: auto" in _rule(mistakes, ".mq-ed") and "padding: 8px 12px" in _rule(export, ".kit-text")
     # the end screen's own rows only: an opened row's steps and points keep their list look
     assert ".qz-results > li {" in practice and not re.search(r"\.qz-results li[ .{]", practice)
-    assert "grid-column: 1 / -1" in _rule(mistakes, ".modal.qz-dlg .cp-modes.four > .cp-mode:last-child:nth-child(odd)")

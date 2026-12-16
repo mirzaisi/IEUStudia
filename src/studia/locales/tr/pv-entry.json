@@ -1,0 +1,11 @@
+{
+  "_unit": "The screens before the app (5.0): sign-in and the first-start setup, said shorter",
+  "Sign in with your IEULearn (EkoID) account.": "IEULearn (EkoID) hesabınla giriş yap.",
+  "Your IEULearn courses, lectures, files and announcements in one place.": "IEULearn derslerin, ders kayıtların, dosyaların ve duyuruların tek yerde.",
+  "Lectures become text on this PC. Recommended suits it best.": "Dersler bu bilgisayarda yazıya dökülür. Önerilen, bu bilgisayara en uygunu.",
+  "Pick what you have. Everything else works without AI.": "Hangisi sende varsa onu seç. Gerisi yapay zeka olmadan da çalışır.",
+  "New things on IEULearn, told even with IEUStudia closed.": "IEUStudia kapalıyken de IEULearn'deki yenilikleri haber verir.",
+  "Nothing is sent to an AI unless you use an AI feature.": "Bir yapay zeka özelliğini kullanmadıkça hiçbir şey yapay zekaya gönderilmez.",
+  "Go on and sign in: it keeps downloading meanwhile.": "Devam edip giriş yap: indirme bu arada sürer.",
+  "Only if you already use OpenAI's Codex CLI. Else pick ChatGPT.": "Yalnızca OpenAI'ın Codex CLI'ını zaten kullanıyorsan. Yoksa ChatGPT'yi seç."
+}

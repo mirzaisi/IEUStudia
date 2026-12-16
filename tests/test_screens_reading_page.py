@@ -40,7 +40,7 @@ for (const f of ["setup.js", "settings.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S;
 const ev = (e) => window.__lsEvent(e);
 const plain = (h) => String(h).replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\\s+/g, " ").trim();
-const storage = () => { const h = St.settingsMore(); return h.slice(h.indexOf('id="set-storage"'), h.indexOf('id="set-about"')); };
+const storage = () => St.settingsParts.storage();
 const out = {};
 S.mode = "app"; S.view = { name: "settings" }; S.boot = { app: {} };
 out.idle = storage();
@@ -66,7 +66,7 @@ def test_settings_storage_says_quietly_that_earlier_lectures_screens_are_being_r
     out = json.loads(r.stdout)
     assert 'id="set-scr-reading" hidden' in out["idle"] and "Reading the screens" not in out["idle"]
     assert "Reading the screens of earlier lectures" in out["started"] and "Lectures read: 0 of 72" in out["started"]
-    assert "waits while a lecture is transcribed" in out["started"]
+    assert "can read the slides and the board" in out["started"]            # (5.0: one idea, its how left out)
     assert "Lectures read: 12 of 72" in out["line"] and 'class="set-row" id="set-scr-reading"' in out["line"]
     assert out["done"] == '<div id="set-scr-reading" hidden></div>' and "Reading the screens" not in out["after"]
     assert out["toasts"] == 0                                         # nothing pops up

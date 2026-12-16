@@ -7,7 +7,7 @@
 (function () {
   "use strict";
   const St = window.Studia;
-  const { S, call, esc, I, toast, modal, closeModal, A } = St;
+  const { S, call, esc, I, toast, modal, modalOpen, closeModal, A } = St;
   const M = () => window.StudiaMath;
 
   // where it is offered: a chat's answers, a cheatsheet's page, a review sheet's page; the items a button goes on
@@ -18,7 +18,7 @@
   // what the words are read against: the chat (its lectures), or the plan (a cheatsheet's topic)
   function whereOf(el) {
     if (!el || !el.closest || !el.closest(PLACES)) return null;
-    if (el.closest(".msg.ai")) return S.view.name === "chat" && S.chat.id && !S.chat.draft ? { chat_id: S.chat.id } : null;
+    if (el.closest(".msg.ai")) return St.chatOn() && S.chat.id && !S.chat.draft ? { chat_id: S.chat.id } : null;
     if (S.view.name !== "plan" || !S.view.planId) return null;
     const sec = el.closest("section.cs-topic");
     return { plan_id: S.view.planId, ...(sec && sec.id ? { topic: sec.id } : {}) };
@@ -179,9 +179,12 @@
   // "Ask about this": the words go above this chat's question box as a quote (app.js), and the box gets the focus
   function ask(x) {
     stopPointing(); hide();
-    if (!x || !x.ask || !St.chatQuote || !St.chatQuote(x.ask)) return;
+    if (!x || !x.ask || !St.chatQuote || !St.chatCanAsk || !St.chatCanAsk()) return;
+    // the picked words go first: cleared after the box had the focus, the selection took the caret out of it, so the
+    // student had to click into the box before typing (the owner, 16 Dec)
     const sel = document.getSelection ? document.getSelection() : null;
     if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    St.chatQuote(x.ask);
   }
 
   // ---- the dialog: what it reads and what that costs, before anything is sent
@@ -193,21 +196,25 @@
     if (!ai.available) { toast(t("Set up ChatGPT or Claude in Settings → AI first."), "info"); return; }
     const head = `<h2>${I("ai")} ${t("Teach me this")}</h2>
       <div class="teach-quote md">${St.mdToHtml(x.spec.text.length > QUOTE_SHOWN ? x.spec.text.slice(0, QUOTE_SHOWN).trimEnd() + " …" : x.spec.text)}</div>`;
-    modal(`${head}<div class="teach-wait">${St.SPIN()} ${t("Finding what it points to…")}</div>`);
+    modal(`${head}<div class="teach-wait">${St.SPIN()} ${t("Finding what it points to…")}</div>`, { key: "teach", fresh: true });
+    const still = modalOpen();
     const r = await call("teach_preview", x.spec);
+    if (!still()) return;                                  // closed meanwhile
     if (!r.ok) { closeModal(); toast(r.error, "error"); return; }
     const local = ai.provider === "local";
     const src = (r.sources || []).map((s) => `<li>${I(s.kind === "page" ? "file-text" : "video", "sm")}<span>${esc(s.label)}${s.picture ? ` <span class="dim">· ${esc(t("with its picture"))}</span>` : ""}</span></li>`).join("");
-    const how = r.how === "search" ? `<p class="dim sm">${esc(t("It cites nothing, so the app picked the pages and lecture minutes that match its words best."))}</p>`
-      : !r.how ? `<div class="callout warning">${I("alert")}<div>${esc(t("Nothing in your course material matched it, so the AI teaches it from general knowledge and says so."))}</div></div>` : "";
+    // (5.0: short lines; how the sources were found is the list's tooltip; the reasoning level under Options)
+    const how = r.how === "search" ? t("It cites nothing, so the app picked the pages and lecture minutes that match its words best.") : "";
+    const none = !r.how ? `<div class="callout warning rl-quiet">${I("alert")}<div>${esc(t("Not in your course material: taught from general knowledge."))}</div></div>` : "";
     modal(`${head}
-      <p class="lead">${t.html("A new chat teaches it from zero, step by step, with the lecture's own example. It reads only what is listed here, so it uses little of {plan}. Nothing is sent until you press Teach me.", { plan: St.aiPlan() })}</p>
-      ${src ? `<div class="field"><label>${t("What it reads")}</label><ul class="teach-src">${src}</ul></div>` : ""}${how}
-      ${St.effortField ? `<div class="cp-opts">${St.effortField("teach", "chat", "")}</div>` : ""}
+      <p class="lead">${t.html("A new chat teaches it step by step, using little of {plan}.", { plan: St.aiPlan() })}</p>
+      ${src ? `<div class="field"><label>${t("What it reads")}</label><ul class="teach-src"${how ? ` title="${esc(how)}"` : ""}>${src}</ul></div>` : ""}${none}
       <div class="est">${local ? `<div><b>${t("Offline model")}</b><span>${t("runs on this PC")}</span></div>`
-        : `<div><b>~${St.fmtK(r.tokens || 0)}</b><span>${t("tokens it reads")}</span></div><div><b>~${St.fmtK(r.output || 0)}</b><span>${t("tokens it writes")}</span></div>`}</div>
+        : `<div><b>≈${St.pagesOf(r.tokens || 0)}</b><span>${t("to read")}</span></div><div><b>≈${St.pagesOf(r.output || 0)}</b><span>${t("to write")}</span></div>`}</div>
+      ${St.effortField ? `<details class="rl-fold"><summary>${t("Options")}</summary><div class="cp-opts">${St.effortField("teach", "chat", "")}</div></details>` : ""}
+      <p class="dim sm rl-note">${t("Nothing is sent until you press Teach me.")}</p>
       <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
-        <button class="btn grad" data-act="teach-go">${I("ai", "sm")} ${t("Teach me")}</button></div>`);
+        <button class="btn primary" data-act="teach-go">${I("ai", "sm")} ${t("Teach me")}</button></div>`, { key: "teach" });
     St.teachPending = x;
   }
   async function go(el) {

@@ -1,12 +1,11 @@
-/* IEUStudia — the Exam room (4.2): one page for each coming quiz or exam, a final known only from the syllabus too, in
- * place of Get ready. It says what the assessment covers and where that comes from (the student can change the weeks
- * and set the exact day), what is still missing with one Get everything button, what the lecturer said about it and
- * stressed in those weeks, how much was practised and condensed (counts, never one percentage), and opens the tools
- * that exist already, set to those weeks: a practice quiz, a cram session of their flashcards (the spaced-repetition
- * schedule left alone), a cheatsheet, a review sheet, a chat, the export for AI chat. Every way in that opened Get
- * ready opens it ("ready-open", St.openReady: Home, the course page, Calendar, the digest, a chat's action, a
- * notification); the course page's top has a "Quiz 3 in 4 days" chip. It prints (examroom.css). The class days read
- * are kept in the library (course.js imports the page's old ticks once). Python's side: examroom.py. */
+/* IEUStudia — an exam's page (5.0, in place of the Exam room): one page for each quiz or exam, a final known only from
+ * the syllabus too, titled with its name ("Quiz 3"). Its day and weeks, editable, with where they come from; one line
+ * for what is missing, with Get ready; the things to make or open for it (videos, a study guide, a cheatsheet, a quiz,
+ * cards) and a chat; at most five lines of what the lecturer said; what was already made for it. What was taught, the
+ * outcomes, how well it is known and the read ticks are folded. A past one says "Go over it". Every way in opens it
+ * ("ready-open", St.openReady: Home, the course page, Calendar, the digest, a chat's action, a notification). It
+ * prints (examroom.css). The class days read are kept in the library (course.js imports the page's old ticks once).
+ * Python's side: examroom.py. */
 (function () {
   "use strict";
   const St = window.Studia;
@@ -21,7 +20,8 @@
   const pctOf = (w) => t("{n}%", { n: t.num(+w, (String(w).split(".")[1] || "").length > 1 ? 2 : (String(w).split(".")[1] || "").length) });
   const canAI = () => { const ai = S.system.ai || {}; return !!ai.available && ai.can_plans !== false; };
   const busyFile = (id) => !!(S.mat && S.mat[id] && ["queued", "downloading"].includes(S.mat[id].state));
-  const ER = S.examroom = { cid: "", key: "", room: null, error: "", gone: false, asked: 0, back: null, pick: null };
+  // open: the folded parts opened (and shut: those closed that open by themselves), kept while the page is drawn again
+  const ER = S.examroom = { cid: "", key: "", room: null, error: "", gone: false, asked: 0, back: null, pick: null, open: new Set(), shut: new Set() };
 
   // ------------------------------------------------------------------ data
   async function load(cid, key, quiet) {
@@ -34,8 +34,9 @@
     else {
       ER.room = r.room; ER.error = ""; ER.gone = false; ER.key = r.room.assessment.key;
       if (S.view.name === "exam" && S.view.courseId === cid) S.view.key = ER.key;      // (opened by its name)
+      fetchPlan(r.room);                                  // (its videos, watched on their page meanwhile)
     }
-    if (S.view.name === "exam" && S.view.courseId === cid) renderView();
+    if (S.view.name === "exam" && S.view.courseId === cid) { renderView(); if (St.renderTop) St.renderTop(); }    // (the top bar names it)
   }
   let again = 0;
   function reloadSoon() {          // something of the room changed (a lecture, a file, a plan): read it again, once
@@ -43,12 +44,18 @@
     clearTimeout(again);
     again = setTimeout(() => load(ER.cid, ER.key, true), 700);
   }
+  // what was folded or opened is that exam's: another one starts with its own defaults (the weeks hint opens itself)
+  function foldsFor(cid, key) {
+    const k = `${cid}|${key || ""}`;
+    if (ER.foldsOf !== k) { ER.foldsOf = k; ER.open = new Set(); ER.shut = new Set(); }
+  }
   // the room of a course's quiz or exam: by its key ("quiz:3", "syllabus:Final Exam:16") or its name ("Quiz 3")
   function open(cid, key) {
     if (!cid || !St.findCourse(cid)) { toast(t("This course is no longer in your list."), "error"); return; }
     if (S.view.name !== "exam") ER.back = { ...S.view };
     if ($("#overlay .modal")) St.closeModal();
     ER.cid = cid; ER.key = String(key || ""); ER.room = null; ER.error = ""; ER.pick = null; ER.allStressed = false;
+    foldsFor(cid, ER.key);
     go({ name: "exam", courseId: cid, key: ER.key });
   }
 
@@ -62,15 +69,21 @@
     const others = (w.others || []).length ? ` ${t("or {days}", { days: t.list(w.others.map(dmw), "disjunction") })}` : "";
     return { day: dmw(w.date) + (w.time ? `, ${w.time}` : "") + others, rel };
   }
+  // [7, 8] → "LO7–LO8", [1, 3] → "LO1, LO3"
+  const loRuns = (los) => { const out = []; [...new Set(los.map(Number))].sort((a, b) => a - b).forEach((n) => { const r = out[out.length - 1]; if (r && n === r[1] + 1) r[1] = n; else out.push([n, n]); });
+    return out.map(([a, b]) => (a === b ? `LO${a}` : `LO${a}–LO${b}`)).join(", "); };
   const FROM = () => ({ announced: t("the day announced"), yours: t("the day you set"), class: t("its week's class day: the day wasn't announced"),
     week: t("its week starts then: the exam schedule on IEULearn has the day") });
   function originHTML(c, a) {
     const o = a.origin || {};
     if (o.from === "yours") return esc(t("the weeks you set"));
+    if (o.from === "chat") return esc(t("from your chat"));
     if (o.from === "announced") {
       return o.announcement ? `<button class="link" data-act="plan-ann" data-cid="${esc(c.id)}" data-ann="${esc(o.announcement.id)}">${esc(t("as announced in “{title}”", { title: o.announcement.title || t("an announcement") }))}</button>`
         : esc(t("as announced"));
     }
+    // (its announced outcomes are taught from an earlier week: the guess starts there)
+    if ((o.los || []).length) return esc(t("a guess from its outcomes ({los})", { los: loRuns(o.los) }));
     return esc(a.kind === "final" ? t("a guess: every week up to it") : o.since ? t("a guess: the weeks since {name}", { name: o.since }) : t("a guess: the weeks up to it"));
   }
   function shareHTML(sh) {
@@ -80,20 +93,80 @@
   }
   // its day (or its week) is behind it: the room says so and offers nothing to get ready with
   const isOver = (w) => w.days != null && w.days < 0 && !thisWeek(w);
-  function headHTML(c, r) {
+  // its name, its day and its weeks (each with where it comes from and a way to change it), its part of the grade: on
+  // the course's cover (covers.js) with the days left, then its weeks as cards in the course's colour (pv-exam.css)
+  const Cv = () => window.Covers;
+  function headHTML(c, r, vp) {
     const a = r.assessment, w = whenParts(r.when), from = FROM()[r.when.from] || "";
-    const los = (a.los || []).map((l) => `<div class="er-lo"><span class="lo-chip">LO${l.no}</span><span>${esc(l.en || l.tr || "")}</span></div>`).join("");
+    const days = r.when.days, count = !isOver(r.when) && !!r.when.date && days > 0 && !thisWeek(r.when);   // (its own box says "in 4 days")
     const day = isOver(r.when) ? `<b>${esc(r.when.from === "week" ? t("It was in the week of {day}.", { day: dmw(r.when.date) }) : t("It was on {day}.", { day: w.day }))}</b>`
-      : `<b>${esc(w.day)}</b>${w.rel ? `<span class="er-rel">${esc(w.rel)}</span>` : ""}${from ? `<span class="dim">· ${esc(from)}</span>` : ""}
+      : `<b>${esc(w.day)}</b>${w.rel && !count ? `<span class="er-rel">${esc(w.rel)}</span>` : ""}${from ? `<span class="xm-from" title="${esc(from)}">· ${esc(r.when.from === "class" ? t("a guess") : from)}</span>` : ""}
         ${r.when.from === "announced" ? "" : `<button class="link noprint" data-act="er-day">${r.when.from === "yours" ? t("Change the day") : t("Set the exact day")}</button>`}`;
-    return `<div class="card er-head">
-      <div class="er-eyebrow">${I("cap", "sm")}<span>${t("Exam room")}</span><span class="dim">· ${esc(c.code)}</span><span class="spacer"></span>
-        <button class="btn ghost sm noprint" data-act="er-print" title="${esc(t("Print this page, or save it as a PDF"))}">${I("file", "sm")} ${t("Print")}</button></div>
-      <div class="er-title"><h1>${esc(a.name)}</h1>${shareHTML(r.share)}</div>
-      <div class="er-line">${I("calendar", "sm")}${day}</div>
-      <div class="er-line">${I("layers", "sm")}<b>${esc(t("Covers {weeks}", { weeks: span(a.weeks) }))}</b><span class="dim">· ${originHTML(c, a)}</span>
-        <button class="link noprint" data-act="er-weeks">${t("Change the weeks")}</button></div>
-      ${taughtHTML(c, r)}${los ? `<div class="er-los">${los}</div>` : ""}</div>`;
+    return `<div class="card er-head xm-head"><div class="cover xm-cover">${Cv() ? Cv().art(c) : ""}<div class="cover-text">
+        <span class="code">${esc(c.code)}</span>
+        <div class="er-title"><h1>${esc(a.name)}</h1>${shareHTML(r.share)}</div>
+        <div class="er-line xm-day">${I("calendar", "sm")}${day}</div></div>
+      ${count ? `<span class="xm-count"><b>${days}</b><small>${esc(t.n(days, "day left", "days left"))}</small></span>` : ""}</div>
+      <div class="xm-topics"><div class="xm-topics-h"><h2>${esc(t("Covers {weeks}", { weeks: span(a.weeks) }))}</h2><span class="xm-origin">· ${originHTML(c, a)}</span><span class="spacer"></span>
+        <button class="btn sm noprint" data-act="er-weeks">${I("pencil", "sm")} ${t("Change the weeks")}</button>
+        <button class="btn ghost icon sm noprint" data-act="er-more-menu" aria-haspopup="menu" title="${esc(t("Export or print"))}" aria-label="${esc(t("Export or print"))}">${I("more", "sm")}</button></div>
+      ${missingHTML(r)}${topicsHTML(r, vp)}${leftHTML(c, r, vp, false)}</div></div>`;
+  }
+  // each part with its own count (never one number for all) and the one next step, as Home's cover has them
+  // (home.js: St.examParts): under the weeks, and on a wide window as the first card beside the page. A step that is
+  // "transcribe" or "download" is the Still missing line's own button, just above it.
+  const makeAttrs = (c, r, k) => { const a = r.assessment; return `data-act="pg-make" data-kind="${k}" data-cid="${esc(c.id)}" data-key="${esc(a.key)}" data-name="${esc(a.name)}" data-weeks="${a.weeks.join(",")}" data-day="${esc(r.when.date || "")}" data-old="${OLD[k]}"`; };
+  function stepBtn(c, r, vp, s, main) {
+    const [icon, attrs] = { transcribe: ["download", 'data-act="er-get"'], download: ["download", 'data-act="er-get"'], videos: ["plus", makeAttrs(c, r, "videos")],
+      finish: ["play", vp && s.it ? opens(vp.p, s.it) : ""], guide: ["plus", makeAttrs(c, r, "guide")], quiz: ["plus", makeAttrs(c, r, "quiz")],
+      take: ["play", s.q ? `data-act="qz-play" data-id="${esc(s.q.id)}"` : ""] }[s.k] || [];
+    if (!attrs) return "";
+    const P = St.examParts;
+    return `<button class="btn ${main ? "primary" : ""} xm-step noprint" ${attrs}>${I(icon, "sm")}<span>${esc(P.cap(P.stepText(s)))}</span></button>`;
+  }
+  function leftHTML(c, r, vp, side) {
+    const P = St.examParts;
+    if (!P || isOver(r.when)) return "";
+    const meters = `<div class="h5-meters xm-meters">${P.parts(r, vp).map(P.meterHTML).join("")}</div>`;
+    // (transcribing and downloading are the Still missing line's own button: not a second one, here or beside the page;
+    // any other step is the page's one black button, in the row or beside the page, whichever shows)
+    const s = P.stepOf(r, vp), btn = s && !["transcribe", "download"].includes(s.k) ? stepBtn(c, r, vp, s, true) : "";
+    return side ? `<div class="card xm-left"><div class="er-h"><b>${t("What's left")}</b></div>${btn}${meters}</div>` : `<div class="xm-left-row">${meters}${btn}</div>`;
+  }
+  // a run of parts, each filled as far as it got (a week's lectures transcribed, its videos watched): [weight, 0..1]
+  const partsHTML = (xs) => `<span class="xm-parts">${xs.map(([n, f]) => `<i style="flex:${n}"><b style="width:${Math.round(f * 100)}%"></b></i>`).join("")}</span>`;
+  // its weeks, each a card with its topic: the plan's videos of that week watched, or else its lectures transcribed;
+  // a final's many weeks only by number and topic. A card opens the week on the course page.
+  function topicsHTML(r, vp) {
+    const nos = r.assessment.weeks || [], m = r.material, many = nos.length > 4;
+    const of = new Map(r.weeks.map((w) => [w.no, w]));
+    const card = (no) => {
+      const topic = (of.get(no) || {}).topic || t("Week {n}", { n: no });
+      let state = "", bar = "";
+      const vids = vp && !many ? vp.items.filter((it) => (it.weeks || []).includes(no)) : [];
+      if (vids.length) {
+        const seen = vids.filter(vp.seen).length;
+        state = `<span class="xm-st" title="${esc(t("{seen} of {n} watched", { seen, n: vids.length }))}">${I("youtube", "xs")}${seen}/${vids.length}</span>`
+          + (vp.likely.has(no) ? `<span class="xm-likely">${I("target", "xs")}${esc(t("Likely"))}</span>` : "");
+        bar = partsHTML(vids.map((it) => [+it.minutes || 1, vp.seen(it) ? 1 : 0]));
+      } else if (!many) {
+        const days = m.days.filter((x) => x.week === no), files = m.files.filter((f) => f.week === no);
+        const done = days.filter((x) => x.transcribed).length;
+        if (days.length) {
+          state = `<span class="xm-st" title="${esc(t.n(days.length, "{done} of {n} lecture transcribed", "{done} of {n} lectures transcribed", { done }))}">${I("lecture", "xs")}${done}/${days.length}</span>`;
+          bar = partsHTML(days.map((x) => [1, x.transcribed ? 1 : 0]));
+        } else if (files.length) state = `<span class="xm-st">${I("file", "xs")}${esc(t.n(files.length, "{n} file", "{n} files"))}</span>`;
+      }
+      return `<button class="xm-topic" data-act="xm-week" data-no="${no}"><span class="xm-no">${no}</span><span class="xm-topic-t"><b>${esc(St.cap ? St.cap(topic, "ui") : topic)}</b>${state ? `<span class="xm-state">${state}</span>` : ""}${bar}</span></button>`;
+    };
+    return nos.length ? `<div class="xm-topic-grid ${many ? "many" : ""}">${nos.map(card).join("")}</div>` : "";
+  }
+  // a part shown folded: its title opens it (kept open while the page is drawn again); dflt: open until closed once
+  function fold(k, title, body, dflt) {
+    if (!body) return "";
+    const open = ER.open.has(k) || (!!dflt && !ER.shut.has(k));
+    return `<div class="card xm-fold ${open ? "open" : ""}" data-fold="${k}"><button class="xm-fold-h" data-act="xm-fold" data-k="${k}" data-dflt="${dflt ? 1 : ""}" aria-expanded="${open}">
+      <b>${esc(title)}</b><span class="spacer"></span>${I(open ? "chevron-up" : "chevron-down", "sm")}</button><div class="xm-fold-b" ${open ? "" : "hidden"}>${body}</div></div>`;
   }
   // what was taught before it (taught.py, without AI): how far class got by the last class before it, the files of its
   // weeks no recorded lecture showed, the class days recorded only in part, and the scope the lecturer said in class,
@@ -105,7 +178,7 @@
     const a = r.assessment, out = [];
     const page = (x) => `<button class="link" data-act="pr-page" data-cid="${esc(c.id)}" data-id="${esc(x.id)}" data-page="${x.page}">${esc(t("{file} p.{page}", { file: x.name, page: x.page }))}</button>`;
     const use = (weeks, label) => `<button class="btn sm noprint" data-act="er-use-weeks" data-weeks="${weeks.join(",")}" title="${esc(t("{name} then covers {weeks}: every tool here uses them. “Change the weeks” undoes it.", { name: a.name, weeks: span(weeks) }))}">${esc(label)}</button>`;
-    const why = t("Matched on this PC from the lectures' screens to the pages of the course files, without AI. A page not seen in a recorded lecture may still have been taught: on the board, in a part that wasn't recorded or in another section.");
+    const why = t("Matched from the lecture screens, without AI. Unseen pages may still be taught.");
     if (k.reached) {
       const x = k.reached, last = k.last || {};
       // (the furthest page is often an older class's: the last one went back over earlier weeks before the exam, or
@@ -135,24 +208,25 @@
     }
     return out.join("");
   }
-  // readiness as three counts: material, practised, condensed (never one percentage)
-  function countsHTML(r) {
-    const k = r.counts, p = r.practice, cards = p.cards || {};
-    const practised = [k.practised.quizzes ? t.n(k.practised.quizzes, "in {n} quiz", "in {n} quizzes") : t("no quiz taken yet"),
-      cards.reviews ? t.n(cards.reviews, "{n} flashcard answer", "{n} flashcard answers") : ""].filter(Boolean).join(" · ");
-    const making = k.condensed.of - k.condensed.done;
-    const tile = (cls, label, big, sub) => `<div class="er-count ${cls}"><span class="er-k">${esc(label)}</span><b>${esc(big)}</b><span class="dim sm">${esc(sub)}</span></div>`;
-    return `<div class="er-counts">
-      ${tile(k.material.of && k.material.have === k.material.of ? "ok" : "", t("Material"), t("{done} of {n}", { done: k.material.have, n: k.material.of }), t("lectures transcribed and files on this PC"))}
-      ${tile(k.practised.answers ? "ok" : "", t("Practised"), t.n(k.practised.answers, "{n} question answered", "{n} questions answered"), practised)}
-      ${tile(k.condensed.done ? "ok" : "", t("Condensed"), t.n(k.condensed.done, "{n} sheet ready", "{n} sheets ready"),
-        making ? t.n(making, "{n} more not finished yet", "{n} more not finished yet") : t("cheatsheets, review sheets and study packs for it"))}</div>`;
+  // its weeks' lectures in the transcription queue (app.js S.queue): those being transcribed and those waiting, as
+  // class days (a lecture's parts are one); before the queue says it, the room's count is taken as waiting
+  const jobsOf = (r) => { const keys = new Set(r.material.days.map((x) => x.day_key)); return (S.queue || []).filter((j) => keys.has(j.day)); };
+  function queued(r) {
+    const run = new Set(), wait = new Set();
+    jobsOf(r).forEach((j) => (j.stage === "queued" ? wait : run).add(j.day));
+    run.forEach((d) => wait.delete(d));
+    return { run: run.size, wait: run.size + wait.size ? wait.size : r.material.busy || 0 };
   }
+  // one line for what is still missing, with Transcribe missing lectures (nothing when all of it is here); once
+  // pressed, what is queued or being transcribed, with Cancel
   function missingHTML(r) {
-    if (isOver(r.when)) return "";              // (Get everything for an exam that is over: hours of transcribing for nothing)
-    const m = r.material, files = m.missing.filter((id) => !busyFile(id)), fetching = m.missing.length - files.length;
-    const busy = [m.busy ? `<div class="dim sm">${SPIN()} ${esc(t.n(m.busy, "{n} lecture is being transcribed now: the queue at the bottom shows how long it takes.", "{n} lectures are being transcribed now: the queue at the bottom shows how long it takes."))}</div>` : "",
-      fetching ? `<div class="dim sm">${SPIN()} ${esc(t.n(fetching, "Downloading {n} file…", "Downloading {n} files…"))}</div>` : ""].join("");
+    if (isOver(r.when)) return "";              // (an exam that is over: hours of transcribing for nothing)
+    const m = r.material, files = m.missing.filter((id) => !busyFile(id)), fetching = m.missing.length - files.length, q = queued(r);
+    const lines = [q.run ? t.n(q.run, "{n} lecture being transcribed", "{n} lectures being transcribed") : "", q.wait ? t.n(q.wait, "{n} lecture queued", "{n} lectures queued") : "",
+      fetching ? t.n(fetching, "Downloading {n} file…", "Downloading {n} files…") : ""].filter(Boolean).join(" · ");
+    // (only those still waiting: one being transcribed goes on, its work kept; the queue's Stop is for it)
+    const cancel = q.wait ? `<button class="btn sm noprint" data-act="er-cancel" title="${esc(t("Takes the waiting ones off the queue"))}">${I("x", "sm")} ${t("Cancel")}</button>` : "";
+    const busy = lines ? `<div class="er-queued sm">${SPIN()}<span>${esc(lines)}</span>${cancel}</div>` : "";
     // weeks already taught with no lecture here, after the course's last one (a class held since the last sync): no
     // "everything is here" (a week without lectures before a recorded one had no class: a holiday)
     const d = (S.cd || {})[r.course.id], nos = new Set(r.assessment.weeks);
@@ -160,47 +234,141 @@
     const unseen = last ? r.weeks.filter((w) => nos.has(w.no) && w.no > last && (w.past || w.current) && !w.exam
       && !m.days.some((x) => x.week === w.no)).map((w) => w.no) : [];
     if (m.todo.length || files.length) {
-      const what = [m.todo.length ? t.n(m.todo.length, "{n} lecture to transcribe", "{n} lectures to transcribe") : "",
-        files.length ? t.n(files.length, "{n} file to download", "{n} files to download") : ""].filter(Boolean).join(" · ");
-      const notHere = unseen.length ? `<div class="dim sm">${esc(t("No lecture of {weeks} is in IEUStudia yet.", { weeks: span(unseen) }))} ${esc(t("A class held since the last sync comes with the next one."))}</div>` : "";
-      return `<div class="card er-missing"><span class="er-ico warn">${I("download")}</span><div class="grow"><b>${esc(t("Still missing: {what}", { what }))}</b>
-          <div class="dim sm">${esc(m.todo.length ? t("Lectures are transcribed on this PC, before anything from a full sync; files come from IEULearn.") : t("They come from IEULearn."))}</div>${notHere}${busy}</div>
-        <button class="btn primary noprint" data-act="er-get">${I("download", "sm")} ${t("Get everything")}</button></div>`;
+      // (what is done with them is the button's: "Transcribe missing lectures")
+      const what = [m.todo.length ? t.n(m.todo.length, "{n} lecture", "{n} lectures") : "", files.length ? t.n(files.length, "{n} file", "{n} files") : ""].filter(Boolean).join(" · ");
+      const notHere = unseen.length ? `<div class="dim sm">${esc(t("No lecture of {weeks} is in IEUStudia yet.", { weeks: span(unseen) }))}</div>` : "";
+      return `<div class="er-missing xm-warn"><span class="er-ico warn">${I("download")}</span><div class="grow"><b>${esc(t("Still missing: {what}", { what }))}</b>${notHere}${busy}</div>
+        <button class="btn primary noprint" data-act="er-get">${I("download", "sm")} ${m.todo.length ? t("Transcribe missing lectures") : t("Download missing files")}</button></div>`;
     }
-    if (busy) return `<div class="card er-missing"><span class="er-ico">${I("wave")}</span><div class="grow">${busy}</div></div>`;
-    if (!m.lectures && !m.files.length) return `<div class="card er-missing"><span class="er-ico">${I("info")}</span><div class="grow dim">${esc(t("No lectures or files are listed for these weeks yet."))}</div></div>`;
+    if (busy) return `<div class="er-missing xm-warn xm-busy"><span class="er-ico">${I("wave")}</span><div class="grow">${busy}</div></div>`;
+    if (!m.lectures && !m.files.length) return `<div class="er-missing xm-warn"><span class="er-ico">${I("info")}</span><div class="grow dim">${esc(t("No lectures or files are listed for these weeks yet."))}</div></div>`;
     if (unseen.length) {
-      return `<div class="card er-missing"><span class="er-ico">${I("info")}</span><div class="grow"><b>${esc(t("No lecture of {weeks} is in IEUStudia yet.", { weeks: span(unseen) }))}</b>
-        <div class="dim sm">${esc(t("A class held since the last sync comes with the next one."))}</div></div>
+      return `<div class="er-missing xm-warn"><span class="er-ico">${I("info")}</span><div class="grow"><b>${esc(t("No lecture of {weeks} is in IEUStudia yet.", { weeks: span(unseen) }))}</b></div>
         <button class="btn noprint" data-act="sync" ${S.sync && S.sync.running ? "disabled" : ""}>${I("refresh", "sm")} ${t("Sync now")}</button></div>`;
     }
-    return `<div class="card er-missing ok"><span class="er-ico ok">${I("check")}</span><div class="grow"><b>${esc(t("Everything of these weeks is on this PC."))}</b>
-      ${m.silent ? `<div class="dim sm">${esc(t.n(m.silent, "{n} lecture has no speech on Panopto", "{n} lectures have no speech on Panopto"))}</div>` : ""}</div></div>`;
+    return "";
   }
-  // the tools, set to these weeks (the first one is the obvious next step once nothing is missing)
-  function stepsHTML(c, r) {
-    const ai = S.system.ai || {}, m = r.material, cards = r.practice.cards || {};
-    const ready = !m.todo.length && !m.missing.length;
-    const read = m.days.filter((x) => x.any_done).length;
-    const aiTip = (s) => (canAI() ? s : St.aiHint());
-    return `<div class="card er-steps noprint"><div class="er-h">${I("zap", "sm")}<b>${isOver(r.when) ? t("Go over it") : t("Get ready for it")}</b><span class="dim sm">${esc(t("each one opens set to these weeks"))}</span></div>
-      <div class="er-btns">
-        <button class="btn ${ready ? "primary" : ""}" data-act="er-quiz" ${St.aiBtn(canAI(), true)} title="${esc(aiTip(t("Exam-style questions on these weeks, written by {ai}", { ai: St.aiName() })))}">${I("list-checks", "sm")} ${t("Practice quiz for it")}</button>
-        ${cards.total ? `<button class="btn" data-act="er-cram" title="${esc(t("Go through all these weeks' flashcards, due or not. Their schedule doesn't change."))}">${I("layers", "sm")} ${esc(t.n(cards.total, "Cram {n} card", "Cram {n} cards"))}</button>`
-          : `<button class="btn" data-act="fc-make" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(aiTip(t("No flashcards from these weeks yet: {ai} makes them from the files you pick", { ai: St.aiName() })))}">${I("layers", "sm")} ${t("Cards from files")}</button>`}
-        <button class="btn" data-act="er-sheet" ${St.aiBtn(canAI(), true)} title="${esc(aiTip(t("The formulas and rules of these weeks on a few pages")))}">${I("sigma", "sm")} ${t("Cheatsheet")}</button>
-        <button class="btn" data-act="er-prep" ${St.aiBtn(canAI(), true)} title="${esc(aiTip(t("What to know for it, with practice questions")))}">${I("cap", "sm")} ${t("Review sheet")}</button>
-        <button class="btn" data-act="er-ask" ${!ai.available ? St.aiBtn(false) : read ? "" : St.whyOff(t("Transcribe a lecture of these weeks first: then you can ask {ai} about it.", { ai: St.aiName() }))} title="${esc(!ai.available ? St.aiHint()
-          : read ? t.n(read, "A chat about {n} transcribed lecture of these weeks", "A chat about {n} transcribed lectures of these weeks") : t("Transcribe a lecture of these weeks first: then you can ask {ai} about it.", { ai: St.aiName() }))}">${I("chat", "sm")} ${t("Ask about these weeks")}</button>
-        <button class="btn" data-act="er-export" title="${esc(t("A zip of these weeks for ChatGPT or Claude on the web"))}">${I("archive", "sm")} ${t("Export for AI chat")}</button></div></div>`;
+  // what to make for it, or open once it is made: videos, a study guide, a cheatsheet, a quiz, cards; and a chat. Make
+  // opens the Make window set to it (mystudy.js "pg-make"; before 5.0's window: the dialog each one had, data-old).
+  const KINDS = () => [["videos", t("Videos"), "youtube"], ["guide", t("Study guide"), "book"], ["sheet", t("Cheatsheet"), "sigma"], ["quiz", t("Quiz"), "list-checks"], ["cards", t("Cards"), "layers"]];
+  const OF_KIND = { videos: ["videos"], guide: ["prep", "pack"], sheet: ["sheet"] };
+  const planState = (s) => ({ done: t.c("plan", "ready"), running: t.c("plan", "running"), queued: t.c("plan", "queued"), error: t.c("plan", "error"), paused: t.c("plan", "paused") })[s] || s;
+  const busyQ = (q) => ["running", "queued"].includes(q.status);
+  const OLD = { videos: "er-videos", guide: "er-prep", sheet: "er-sheet", quiz: "er-quiz", cards: "fc-make" };
+  const againHTML = (c, r, k) => { const a = r.assessment; return `<button class="btn ghost icon sm noprint" data-act="pg-make" data-kind="${k}" data-cid="${esc(c.id)}" data-key="${esc(a.key)}" data-name="${esc(a.name)}" data-weeks="${a.weeks.join(",")}" data-day="${esc(r.when.date || "")}"
+      data-old="${OLD[k]}" title="${esc(t("Make a new one"))}" aria-label="${esc(t("Make a new one"))}">${I("plus", "sm")}</button>`; };
+  // each kind's picture (covers.js): a study guide made in full is the study pack's
+  const picOf = (c, k, p) => (Cv() ? Cv().kind(k === "guide" ? (p && p.kind === "pack" ? "pack" : "prep") : k, c) : "");
+  function kindCard(c, r, [k, name, icon], main) {
+    const a = r.assessment, cards = r.practice.cards || {};
+    const make = (old, extra = "") => `<button class="btn ${main ? "primary" : ""} sm noprint" data-act="pg-make" data-kind="${k}" data-cid="${esc(c.id)}" data-key="${esc(a.key)}" data-name="${esc(a.name)}"
+      data-weeks="${a.weeks.join(",")}" data-day="${esc(r.when.date || "")}" data-old="${old}" ${extra} ${St.create || St.make ? "" : St.aiBtn(canAI(), true)}>${I("plus", "sm")} ${t("Make")}</button>`;     // (the Make window says itself what needs the AI)
+    const again = againHTML(c, r, k);
+    let st = "", act = "", bar = "", made = null;
+    if (OF_KIND[k]) {
+      const p = made = r.condensed.find((x) => OF_KIND[k].includes(x.kind || "videos"));
+      if (p) {
+        st = [k === "guide" ? (p.kind === "pack" ? t.c("guide", "full") : t.c("guide", "short")) : "", span(p.weeks), p.status === "done" ? "" : planState(p.status)].filter(Boolean).join(" · ");
+        act = `<button class="btn ${main ? "primary" : ""} sm" data-act="plan-open" data-id="${esc(p.id)}">${t("Open")}</button>${again}`;
+      } else act = make({ videos: "er-videos", guide: "er-prep", sheet: "er-sheet" }[k]);
+    } else if (k === "quiz") {
+      const q = made = r.practice.quizzes[0];
+      if (!q) act = make("er-quiz");
+      else {
+        st = q.status === "done" ? (q.best ? t("Best: {score} of {total}", { score: score(q.best.score), total: q.best.total }) : t("not taken yet")) : busyQ(q) ? t("being written") : planState(q.status);
+        if (q.status === "done" && q.best && q.best.total) bar = `<span class="bar"><i style="width:${Math.round(100 * q.best.score / q.best.total)}%"></i></span>`;
+        act = (q.status === "done" ? `<button class="btn ${main ? "primary" : ""} sm" data-act="qz-play" data-id="${esc(q.id)}">${q.tries ? t("Practise again") : t("Practise")}</button>`
+          : busyQ(q) ? SPIN() : `<button class="btn sm" data-act="plan-resume" data-id="${esc(q.id)}">${t("Resume")}</button>`) + again;
+      }
+    } else if (cards.total) {
+      made = cards;
+      st = [t.n(cards.total, "{n} card", "{n} cards"), cards.due ? t.n(cards.due, "{n} due today", "{n} due today") : ""].filter(Boolean).join(" · ");
+      if (cards.learnt) bar = `<span class="bar"><i style="width:${Math.round(100 * cards.learnt / cards.total)}%"></i></span>`;
+      act = `<button class="btn ${main ? "primary" : ""} sm" data-act="er-cram" title="${esc(t("Go through all these weeks' flashcards, due or not. Their schedule doesn't change."))}">${t("Start")}</button>${again}`;
+    } else act = make("fc-make");
+    return `<div class="card xm-kind ${k}" data-made="${made ? 1 : 0}">${picOf(c, k, made)}<div class="xm-kind-body"><div class="xm-kind-text"><b><span class="xm-ki">${I(icon, "sm")}</span>${esc(name)}</b>${st ? `<small>${esc(st)}</small>` : ""}${bar}</div>
+      <div class="xm-kind-acts">${act}</div></div></div>`;
+  }
+  // the exam's video plan, once made (plans.js keeps it in S.planCache; load() reads it again): its videos without the
+  // backups that hang under another, the blocked channels' left out as its page does; which are watched; the weeks
+  // whose topics the lecturer said will be in it
+  const isLec = (it) => it.kind === "lecture";
+  const videoOf = (r) => r.condensed.find((x) => (x.kind || "videos") === "videos");
+  function videoPlan(r) {
+    const p = videoOf(r), full = p && p.status === "done" ? (S.planCache || {})[p.id] : null;
+    if (!full || !full.result) return null;
+    const marks = full.marks || {};
+    // (in its page's order, plans.js resultHTML: the blocked channels' first, then the backups of a video still there;
+    // a backup of a blocked video is one of its own. My study counts the same: practice.py _watched)
+    let items = full.result.items || [];
+    if (St.yt && St.yt.hidden && !St.yt.showHidden(full)) items = items.filter((it) => isLec(it) || !St.yt.hidden(it));
+    const main = new Set(items.filter((it) => it.role !== "alternative").map((it) => it.n));
+    items = items.filter((it) => !(it.role === "alternative" && main.has(it.alternative_to)));
+    const told = new Set((full.result.likely || []).flatMap((x) => x.concepts || []));
+    const likely = new Set(items.filter((it) => (it.concepts || []).some((k) => told.has(k))).flatMap((it) => it.weeks || []));
+    return { p: full, items, likely, seen: (it) => !!marks["v:" + it.n] };
+  }
+  function fetchPlan(room) {
+    const p = videoOf(room);
+    if (!p || p.status !== "done") return;
+    call("plan_get", p.id).then((x) => {
+      if (!x.ok) return;
+      (S.planCache = S.planCache || {})[p.id] = x.plan;
+      if (S.view.name === "exam" && ER.room === room) renderView();
+    });
+  }
+  // a video opens where its part begins (YouTube, or the player for the lecturer's own recording), as on its plan's page
+  const opens = (p, it) => (isLec(it)
+    ? `data-act="plan-lecture" data-id="${esc(p.id)}" data-day="${esc(it.day_key)}" data-part="${esc(it.part)}" data-from="${esc(it.start)}" data-until="${esc(it.end)}"`
+    : `data-act="url" data-url="${esc(it.url || "")}"`);
+  const mins = (m) => { const h = Math.floor(m / 60); return !h ? t("{m} min", { m }) : m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{h} h", { h }); };
+  // a video's picture: YouTube's own (as its plan's page shows it), over the kind's picture when it doesn't come; the
+  // lecturer's recording on the course's cover
+  function tileHTML(c, p, it) {
+    const lec = isLec(it), title = lec ? t("Your lecture of {date}, part {n}", { date: dmw(it.date), n: it.part }) : it.title || "";
+    const pic = lec ? (Cv() ? Cv().art(c, true) : "") : `${picOf(c, "videos")}${it.video ? `<img src="${it.thumb ? esc(it.thumb) : `https://i.ytimg.com/vi/${encodeURIComponent(it.video)}/mqdefault.jpg`}" alt="" loading="lazy">` : ""}`;
+    return `<button class="xm-tile" ${opens(p, it)}><span class="xm-thumb ${lec ? "own" : ""}">${pic}<span class="xm-play">${I("play", "sm")}</span>
+        ${it.minutes ? `<span class="xm-len">${esc(t("{m} min", { m: it.minutes }))}</span>` : ""}${lec ? `<span class="xm-own">${I("cap", "xs")}${esc(t("Your lecturer"))}</span>` : ""}</span>
+      <b>${esc(title)}</b>${it.why ? `<small>${esc(it.why)}</small>` : ""}</button>`;
+  }
+  function videosHTML(c, r, vp, main) {
+    const rest = vp.items.filter((it) => !vp.seen(it)), next = rest[0];
+    const left = Math.round(rest.reduce((n, it) => n + (+it.minutes || 0), 0));
+    const said = [t("{seen} of {n} watched", { seen: vp.items.length - rest.length, n: vp.items.length }), left ? t("{time} left", { time: mins(left) }) : ""].filter(Boolean).join(" · ");
+    return `<div class="card xm-kind videos" data-made="1"><div class="xm-vids-h"><span class="xm-ki">${I("youtube")}</span><div class="xm-kind-text"><b>${esc(t("Videos"))}</b><small>${esc(said)}</small></div>
+        <div class="xm-kind-acts"><button class="btn sm" data-act="plan-open" data-id="${esc(vp.p.id)}">${I("list-checks", "sm")} ${t("All videos")}</button>
+        ${next ? `<button class="btn ${main ? "primary" : ""} sm" ${opens(vp.p, next)}>${I("play", "sm")} ${t("Continue")}</button>` : ""}${againHTML(c, r, "videos")}</div></div>
+      <div class="xm-tiles">${(rest.length ? rest : vp.items).slice(0, 3).map((it) => tileHTML(c, vp.p, it)).join("")}</div></div>`;
+  }
+  function kindsHTML(c, r, vp) {
+    const m = r.material, missing = !isOver(r.when) && (m.todo.length || m.missing.length), k = KINDS();
+    // (the next step's button above is the black one when there is one: not a second here)
+    const P = St.examParts, s = P && !isOver(r.when) ? P.stepOf(r, vp) : null, stepped = !!s && !!stepBtn(c, r, vp, s, true) && !["transcribe", "download"].includes(s.k);
+    const main = !missing && !stepped;
+    return `<div class="xm-kinds noprint">${isOver(r.when) ? `<h2>${t("Go over it")}</h2>` : ""}
+      ${vp && vp.items.length ? videosHTML(c, r, vp, main) : kindCard(c, r, k[0], main)}
+      <div class="xm-kind-grid">${k.slice(1).map((x) => kindCard(c, r, x, false)).join("")}</div></div>`;
+  }
+  // the ask bar at the page's foot: a question typed here starts a chat on this exam and is sent at once
+  function askHTML(r) {
+    const ai = S.system.ai || {}, read = r.material.days.filter((x) => x.any_done).length, name = r.assessment.name;
+    const why = read ? "" : t("Transcribe a lecture of these weeks first: then you can ask {ai} about it.", { ai: St.aiName() });
+    const off = !ai.available ? St.aiBtn(false) : St.whyOff(why);
+    const ideas = [t("What will be in it?"), r.assessment.kind === "quiz" ? t("Give me one like the quiz") : t("Give me one like the exam")];
+    return `<div class="xm-dock noprint"><div class="xm-ask-bar">${I("chat")}
+      <input id="xm-ask-in" class="xm-ask-in" data-act="xm-ask" value="${esc(ER.ask || "")}" placeholder="${esc(t("Ask anything about {name}", { name }))}" aria-label="${esc(t("Ask about {name}", { name }))}" autocomplete="off" spellcheck="false">
+      ${ideas.map((q) => `<button class="xm-idea" data-act="xm-idea" data-q="${esc(q)}" ${off}>${esc(q)}</button>`).join("")}
+      <button class="xm-send" data-act="er-ask" ${off} title="${esc(!ai.available ? St.aiHint() : why)}" aria-label="${esc(t("Ask about {name}", { name }))}">${I("arrow-right")}</button></div></div>`;
   }
   function markHL(text, hl) {
     if (!hl || !(hl[1] > hl[0])) return esc(text);
     return esc(text.slice(0, hl[0])) + `<mark>${esc(text.slice(hl[0], hl[1]))}</mark>` + esc(text.slice(hl[1]));
   }
+  // what the lecturer said about it, then what was stressed in its weeks: at most five lines, the rest one click away
+  const SAID_SHOWN = 5;
+  const GET_ASK = 6;                 // Get ready asks first above this many lectures (a quiz's two weeks: fewer)
   function saidHTML(c, r) {
-    if (!r.said.length) return "";
-    const row = (a) => {
+    const said = (a) => {
       const lecture = a.source === "lecture";
       const target = lecture ? `data-day="${esc(a.day_key)}" data-part="${a.part}" data-t="${a.t}"` : `data-cid="${esc(c.id)}" data-ann="${esc(a.announcement_id)}"`;
       const meta = lecture ? `${I("video", "xs")} ${esc(t("Lecture"))} · ${esc(dmw(a.date))}${a.part ? ` · ${esc(t("part {n}", { n: a.part }))}` : ""} · ${esc(a.ts || "")}${a.other_section
@@ -209,17 +377,13 @@
       return `<button class="er-item" data-act="alert-open" ${target}><span class="er-text">${lecture ? "“" : `<b>${esc(a.title || "")}</b>: `}${markHL(a.text || "", a.hl)}${lecture ? "”" : ""}</span>
         <span class="er-meta">${meta}</span></button>`;
     };
-    return `<div class="card er-card"><div class="er-h">${I("megaphone", "sm")}<b>${t("What the lecturer said about it")}</b></div>${r.said.map(row).join("")}</div>`;
-  }
-  const STRESSED_SHOWN = 4;          // the ones that stand out most; the rest one click away (the page stays short)
-  const GET_ASK = 6;                 // Get everything asks first above this many lectures (a quiz's two weeks: fewer)
-  function stressedHTML(r) {
-    if (!r.stressed.length) return "";
-    const more = ER.allStressed ? 0 : Math.max(0, r.stressed.length - STRESSED_SHOWN);
-    return `<div class="card er-card"><div class="er-h">${I("star", "sm")}<b>${t("Stressed in class in those weeks")}</b></div>
-      ${r.stressed.slice(0, r.stressed.length - more).map((s) => `<button class="er-item" data-act="alert-open" data-day="${esc(s.day_key)}" data-part="${s.part}" data-t="${s.t}" title="${esc(t("Read it in the transcript"))}">
+    const stressed = (s) => `<button class="er-item" data-act="alert-open" data-day="${esc(s.day_key)}" data-part="${s.part}" data-t="${s.t}" title="${esc(t("Read it in the transcript"))}">
         <span class="er-text">${s.kind === "exam" ? `<span class="pill due">${I("cap")}${esc(t("About the exam"))}</span> ` : ""}“${markHL(s.text || "", s.hl)}”</span>
-        <span class="er-meta">${I("video", "xs")} ${s.week ? `${esc(t("Week {n}", { n: s.week }))} · ` : ""}${esc(dmw(s.day))} · ${esc(t("part {n}", { n: s.part }))} · ${esc(s.ts || "")}${s.n > 1 ? ` · ${esc(t.n(s.n, "said {n} time", "said {n} times"))}` : ""}</span></button>`).join("")}
+        <span class="er-meta">${I("video", "xs")} ${s.week ? `${esc(t("Week {n}", { n: s.week }))} · ` : ""}${esc(dmw(s.day))} · ${esc(t("part {n}", { n: s.part }))} · ${esc(s.ts || "")}${s.n > 1 ? ` · ${esc(t.n(s.n, "said {n} time", "said {n} times"))}` : ""}</span></button>`;
+    const all = [...r.said.map(said), ...r.stressed.map(stressed)];
+    if (!all.length) return "";
+    const more = ER.allStressed ? 0 : Math.max(0, all.length - SAID_SHOWN);
+    return `<div class="card er-card xm-said"><div class="er-h"><b>${t("Your lecturer said")}</b></div>${all.slice(0, all.length - more).join("")}
       ${more ? `<button class="link noprint er-more" data-act="er-more">${esc(t.n(more, "Show {n} more", "Show {n} more"))}</button>` : ""}</div>`;
   }
   function practiceHTML(c, r) {
@@ -242,19 +406,19 @@
     return `<div class="card er-card"><div class="er-h">${I("target", "sm")}<b>${t("How well you know it")}</b></div>
       ${rows ? `<p class="dim sm er-sub">${esc(t("From your answers in its quizzes: counts, with recent ones counting more."))}</p><div class="mq-skills">${rows}</div>`
         : `<p class="dim sm er-sub">${esc(p.quizzes.length ? t("Take one of its quizzes: then this shows, per learning outcome, where you lose points.") : t("No quiz on these weeks yet. Take one and this shows, per learning outcome, where you lose points."))}</p>`}
-      ${untested.length ? `<div class="mq-sub">${t("Not tested yet")}</div><div class="mq-skills">${untested.map((x) => `<div class="mq-skill"><div class="mq-skill-h"><span class="lo-no">LO${x.no}</span><span class="grow">${esc(x.text || "")}</span>
+      ${untested.length ? `<div class="mq-sub">${t("Not tested yet")}</div><div class="mq-skills">${untested.map((x) => `<div class="mq-skill"><div class="mq-skill-h"><span class="grow" title="LO${x.no}">${esc(x.text || "")}</span>
           <button class="btn ghost sm noprint" data-act="mq-quiz-lo" data-cid="${esc(c.id)}" data-key="${esc(r.assessment.key)}" data-no="${x.no}" data-text="${esc(x.text || "")}" ${St.aiBtn(canAI(), true)}>${t("Quiz this LO")}</button></div></div>`).join("")}</div>` : ""}
       ${p.missed ? `<div class="er-note">${I("retry", "sm")}<span>${esc(t.n(p.missed, "{n} question you missed is still open.", "{n} questions you missed are still open."))}</span> <button class="link noprint" data-act="er-practice" data-cid="${esc(c.id)}">${t("Go over them")}</button></div>` : ""}
       ${p.quizzes.length ? `<div class="mq-sub ${p.quizzes.slice(0, 5).some((q) => q.status === "done") ? "" : "noprint"}">${t("Its quizzes")}</div>${p.quizzes.slice(0, 5).map(quiz).join("")}` : ""}
       <div class="er-note">${I("layers", "sm")}<span>${esc(cardLine)}</span></div></div>`;
   }
-  const KIND = () => ({ sheet: [t("Cheatsheet"), "sigma"], prep: [t("Review sheet"), "cap"], pack: [t("Study pack"), "book"], videos: [t("Video plan"), "youtube"] });
-  const planState = (s) => ({ done: t.c("plan", "ready"), running: t.c("plan", "running"), queued: t.c("plan", "queued"), error: t.c("plan", "error"), paused: t.c("plan", "paused") })[s] || s;
-  function condensedHTML(r) {
-    if (!r.condensed.length) return "";
-    return `<div class="card er-card"><div class="er-h">${I("book", "sm")}<b>${t("Made for it")}</b></div>
-      ${r.condensed.map((p) => { const [name, icon] = KIND()[p.kind] || KIND().videos; return `<button class="er-item row" data-act="plan-open" data-id="${esc(p.id)}">${I(icon, "sm")}
-        <span class="er-text"><b>${esc(name)}</b>${p.title ? ` · ${esc(p.title)}` : ""}</span><span class="er-meta">${esc(span(p.weeks))} · ${esc(planState(p.status))}</span></button>`; }).join("")}</div>`;
+  // what was already made for it: its videos, guides and sheets, and its quizzes (plain rows, as My study has them)
+  function madeHTML(c, r) {
+    const items = [...r.condensed.map((p) => ({ ...p, course_id: c.id })), ...r.practice.quizzes.map((q) => ({ ...q, kind: "quiz", course_id: c.id }))]
+      .sort((x, y) => String(y.created_at || "").localeCompare(String(x.created_at || "")));
+    if (!items.length) return "";
+    const row = St.madeRow || ((x) => `<button class="er-item row" data-act="${x.kind === "quiz" ? "qz-play" : "plan-open"}" data-id="${esc(x.id)}"><span class="er-text"><b>${esc(x.title || x.kind)}</b></span></button>`);
+    return `<div class="card er-card xm-made"><div class="er-h"><b>${t("What you already made")}</b></div><div class="my-rows">${items.map((x) => row(x, false)).join("")}</div></div>`;
   }
   function weeksHTML(c, r) {
     const nos = new Set(r.assessment.weeks), m = r.material;
@@ -273,10 +437,10 @@
     return `<div class="card er-card er-weeks"><div class="er-h">${I("calendar", "sm")}<b>${t("Its weeks")}</b>
         ${m.readable ? `<span class="dim sm">${esc(t("Lectures read: {done} of {n}", { done: m.read, n: m.readable }))}</span>` : ""}</div>
       ${weeks.filter(has).map((w) => `<div class="er-week">
-        <div class="er-week-h"><b>${esc(t("Week {n}", { n: w.no }))}</b><span class="grow">${esc(w.topic || "")}</span><span class="dim sm">${esc(dmw(w.start))}</span></div>
+        <div class="er-week-h"><b>${esc(t("Week {n}", { n: w.no }))}</b><span class="grow">${esc(St.cap ? St.cap(w.topic || "", "ui") : w.topic || "")}</span><span class="dim sm">${esc(dmw(w.start))}</span></div>
         ${m.days.filter((x) => x.week === w.no).map(day).join("")}${m.files.filter((f) => f.week === w.no).map(file).join("")}</div>`).join("")}
       ${empty.length ? `<div class="er-week dim sm er-none">${esc(t("Nothing yet for {weeks}.", { weeks: span(empty) }))}</div>` : ""}
-      ${tied.length ? `<div class="er-week"><div class="er-week-h"><b>${esc(t("Course-wide and announcement files"))}</b></div>${tied.map(file).join("")}</div>` : ""}</div>`;
+      ${tied.length ? `<div class="er-week"><div class="er-week-h"><b>${esc(t("Other and announcement files"))}</b></div>${tied.map(file).join("")}</div>` : ""}</div>`;
   }
   // the evening before, with the background checks off: offer them once (a reminder comes when the app is closed)
   function trayHTML(r) {
@@ -297,34 +461,36 @@
     }
     const r = ER.room;
     if (!r || r.course.id !== v.courseId) return `<div class="view-inner er-page">${skeleton()}</div>`;
-    const right = saidHTML(c, r) + stressedHTML(r), made = condensedHTML(r);
-    const cols = right ? [practiceHTML(c, r) + made, right] : made ? [practiceHTML(c, r), made] : [practiceHTML(c, r)];
-    return `<div class="view-inner er-page" style="--h:${St.hue ? St.hue(c) : 220}">${headHTML(c, r)}${trayHTML(r)}${countsHTML(r)}${missingHTML(r)}${stepsHTML(c, r)}
-      <div class="er-grid ${cols.length === 1 ? "one" : ""}">${cols.map((x) => `<div class="er-col">${x}</div>`).join("")}</div>
-      ${weeksHTML(c, r)}${St.sq ? St.sq.line(c) : ""}<p class="dim sm er-foot">${esc(t("Worked out on this PC from your lectures, files, announcements and practice, without AI."))}</p></div>`;
+    const k = r.taught || {}, suggest = !!(k.suggest || (k.spoken || []).some((s) => s.use));      // (a better guess at its weeks: open)
+    const los = (r.assessment.los || []).map((l) => `<div class="er-lo"><span title="LO${l.no}">${esc(l.en || l.tr || "")}</span></div>`).join("");
+    const vp = videoPlan(r), side = leftHTML(c, r, vp, true) + saidHTML(c, r) + madeHTML(c, r);
+    // (the page is in the course's tone: its cover, its week cards and bars take the course's colour; side: what the
+    // lecturer said and what was made, beside the page on a wide window, under its kinds on a narrower one)
+    return `<div class="view-inner er-page xm-page tone" style="--h:${St.hue ? St.hue(c) : 220}">
+      <div class="xm-main">${headHTML(c, r, vp)}${trayHTML(r)}${kindsHTML(c, r, vp)}</div>
+      ${side ? `<div class="xm-side">${side}</div>` : ""}
+      <div class="xm-rest">${fold("taught", t("What was taught before it"), taughtHTML(c, r), suggest)}
+      ${fold("know", t("How well you know it"), practiceHTML(c, r))}
+      ${fold("weeks", t("Its weeks"), weeksHTML(c, r))}
+      ${fold("los", t("Learning outcomes"), los ? `<div class="er-los">${los}</div>` : "")}
+      ${St.sq ? St.sq.line(c) : ""}</div>${askHTML(r)}</div>`;
   }
-  // the course page's top: the next quiz or exam, as a chip that opens its room ("Quiz 3 in 4 days")
-  function chip(c, d) {
-    const today = localToday();
-    const e = ((d && d.assessments) || []).filter((x) => x.ahead && x.on && x.on.date && (x.on.date >= today || thisWeek(x.on)))
-      .sort((a, b) => a.on.date.localeCompare(b.on.date))[0];
-    if (!e) return "";
-    const n = daysTo(e.on.date);
-    if (n > 28) return "";
-    const label = n < 0 ? t("{name} this week", { name: e.name }) : n === 0 ? t("{name} today", { name: e.name }) : n === 1 ? t("{name} tomorrow", { name: e.name }) : t.n(n, "{name} in {n} day", "{name} in {n} days", { name: e.name });
-    const tip = [t("Open its Exam room: what it covers, what is still missing and how to practise"), e.on.from === "week" ? t("The exam schedule on IEULearn has the day; this counts to its week's start.") : ""].filter(Boolean).join("\n");
-    return `<button class="stat er-chip ${n <= 2 ? "soon" : ""}" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(e.key)}" data-name="${esc(e.name)}" title="${esc(tip)}">${I("cap", "xs")}<b>${esc(label)}</b></button>`;
+  // a question typed into the ask bar, into the new chat's box (when the chat could not be started to send it)
+  function typeIn(q) {
+    if (!q || !S.chat) return;
+    S.chat.input = q;
+    const box = document.getElementById("chat-input");
+    if (box && typeof box.value === "string") { box.value = q; box.dispatchEvent(new Event("input", { bubbles: true })); box.focus(); }
   }
-
   // ------------------------------------------------------------------ dialogs: the weeks, the day
   function weeksDialog() {
     const r = ER.room; if (!r) return;
     const a = r.assessment;
     ER.pick = new Set(ER.pick || a.weeks);
-    const back = a.weeks_from === "yours" ? (a.covers.length ? t("Back to the announced weeks ({weeks})", { weeks: span(a.covers) }) : t("Back to the guessed weeks ({weeks})", { weeks: span(a.guessed) })) : "";
+    const back = ["yours", "chat"].includes(a.weeks_from) ? (a.covers.length ? t("Back to the announced weeks ({weeks})", { weeks: span(a.covers) }) : t("Back to the guessed weeks ({weeks})", { weeks: span(a.guessed) })) : "";
     St.modal(`<h2>${I("layers")} ${t.html("Which weeks does {name} cover?", { name: a.name })}</h2>
-      <p class="lead">${esc(t("Every tool here uses these weeks: the quiz, the cards, the sheets and Get everything."))}</p>
-      <div class="pk-weeks er-pick">${r.weeks.map((w) => `<button type="button" class="pk-wk ${ER.pick.has(w.no) ? "on" : ""} ${w.current ? "now" : ""}" data-act="er-wk" data-no="${w.no}" title="${esc(w.topic || "")}"><b>${t("W{n}", { n: w.no })}</b><span>${esc(w.topic || "—")}</span></button>`).join("")}</div>
+      <p class="lead">${esc(t("Everything made for it uses these weeks."))}</p>
+      <div class="pk-weeks er-pick">${r.weeks.map((w) => `<button type="button" class="pk-wk ${ER.pick.has(w.no) ? "on" : ""} ${w.current ? "now" : ""}" data-act="er-wk" data-no="${w.no}" title="${esc(w.topic || "")}"><b>${t("Week {n}", { n: w.no })}</b><span>${esc(w.topic || "—")}</span></button>`).join("")}</div>
       <div class="actions">${back ? `<button class="btn ghost" data-act="er-weeks-reset">${esc(back)}</button><span class="spacer"></span>` : ""}
         <button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn primary" data-act="er-weeks-save" ${ER.pick.size ? "" : "disabled"}>${t("Save")}</button></div>`);
   }
@@ -332,7 +498,7 @@
     const r = ER.room; if (!r) return;
     const w = r.when;
     St.modal(`<h2>${I("calendar")} ${t.html("When is {name}?", { name: r.assessment.name })}</h2>
-      <p class="lead">${esc(t("Set the day once you know it (the exam schedule on IEULearn has the midterms' and finals'). This page, the Calendar and your reminders use it."))}</p>
+      ${["midterm", "final"].includes(r.assessment.kind) ? `<p class="lead">${esc(t("IEULearn's exam schedule has midterm and final days."))}</p>` : ""}
       <div class="field"><label for="er-day-in">${t("Day")}</label><input class="input" type="date" id="er-day-in" value="${esc(w.date || "")}"></div>
       <div class="actions">${w.from === "yours" ? `<button class="btn ghost" data-act="er-day-clear">${t("Forget the day I set")}</button><span class="spacer"></span>` : ""}
         <button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn primary" data-act="er-day-save">${t("Save")}</button></div>`);
@@ -349,16 +515,29 @@
   St.views.exam = view;
   // the page's name first, the course's code after it (cut with "…" when the bar is full: Turkish at 1024 px cut the
   // name to "Sınav…"; the code is on the page itself too)
-  St.crumbs.exam = (v) => { const c = St.findCourse(v.courseId); return `<button class="btn ghost sm" data-act="er-back">${I("arrow-left", "sm")} ${t("Back")}</button> ${t("Exam room")}${c ? ` <span class="dim">· ${esc(c.code)}</span>` : ""}`; };
+  St.crumbs.exam = (v) => {
+    const c = St.findCourse(v.courseId), r = ER.room && ER.room.course.id === v.courseId ? ER.room : null;
+    return `<button class="btn ghost sm" data-act="er-back">${I("arrow-left", "sm")} ${t("Back")}</button> ${r ? esc(r.assessment.name) : ""}${c ? ` <span class="dim">· ${esc(c.code)}</span>` : ""}`;
+  };
   St.onGo.exam = (v) => {
     if (ER.cid !== v.courseId || ER.key !== (v.key || "")) ER.allStressed = false;
     ER.cid = v.courseId; ER.key = v.key || "";
+    foldsFor(ER.cid, ER.key);
     if (!S.cd[v.courseId]) call("course_detail", v.courseId).then((r) => { if (r.ok && !S.cd[v.courseId]) S.cd[v.courseId] = r.course; });   // (its files open from here)
     load(v.courseId, v.key || "");
   };
   St.openReady = open;               // (Get ready's way in: notifications, a chat's action)
-  St.examroom = { open, chip, load, state: ER };
+  St.examroom = { open, load, when: whenParts, state: ER };      // (when: the course page's next row)
   St.inputActs = (St.inputActs || []).concat(["er-read"]);      // its read ticks: app.js passes their clicks on
+  // the ask bar: what is typed stays while the page is drawn again; Enter asks
+  (St.inputs = St.inputs || {})["xm-ask"] = (el) => { ER.ask = el.value; };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing || !e.target || e.target.id !== "xm-ask-in") return;
+    e.preventDefault();
+    const send = document.querySelector(".xm-send"); if (send) send.click();     // (as a click: a greyed-out one says why)
+  });
+  // a video's picture that doesn't come (offline): the kind's picture under it shows instead
+  document.addEventListener("error", (e) => { const x = e.target; if (x && x.tagName === "IMG" && x.parentElement && x.parentElement.classList.contains("xm-thumb")) x.remove(); }, true);
   // what changes the room: a lecture transcribed or queued, a file in, a quiz or sheet made
   const onCourses = St.onEvents.courses;
   St.onEvents.courses = (e) => { if (onCourses) onCourses(e); reloadSoon(); };
@@ -370,41 +549,94 @@
   St.onPracticed = (cid) => { if (cid === ER.cid) reloadSoon(); };        // a flashcard sitting or a quiz try ended (practice.js)
   const onPlan = St.onEvents.plan;
   St.onEvents.plan = (e) => { if (onPlan) onPlan(e); if (e && ["done", "error", "queued", "paused"].includes(e.status)) reloadSoon(); };
+  // the transcription queue changed: its line ("1 lecture queued") drawn again when its weeks' part of it changed
+  let queueWas = "";
+  const onQueue = St.onEvents.queue;
+  St.onEvents.queue = (e) => {
+    if (onQueue) onQueue(e);
+    if (S.view.name !== "exam" || !ER.room) return;
+    const q = JSON.stringify(jobsOf(ER.room).map((j) => [j.id, j.stage === "queued"]));
+    if (q !== queueWas) { queueWas = q; renderView(); reloadSoon(); }      // (one done or cancelled: its counts again)
+  };
+  // Transcribe missing lectures and Cancel take each other's place when the line is drawn again: the keyboard goes on
+  // from the one that came, not from the top of the window (for a few seconds: the queue's line can come a moment
+  // later; not when the student has moved on to something else meanwhile)
+  const focusNext = (act, from) => { ER.focusTo = { act, from, until: Date.now() + 5000 }; };
+  St.after = St.after || {};
+  const afterExam = St.after.exam;
+  St.after.exam = (v) => {
+    if (afterExam) afterExam(v);
+    const f = ER.focusTo, a = document.activeElement;
+    if (!f) return;
+    const ours = !a || a === document.body || (a.dataset && a.dataset.act === f.from);
+    if (Date.now() > f.until || !ours) { ER.focusTo = null; return; }
+    const b = document.querySelector(`#view [data-act="${f.act}"]`);
+    if (b && !b.disabled) { b.focus({ preventScroll: true }); ER.focusTo = null; }
+  };
 
   Object.assign(A, {
     "ready-open": (el) => open(el.dataset.cid, el.dataset.key || el.dataset.name),
     "er-back": () => { const b = ER.back; go(b && b.name && b.name !== "exam" ? b : { name: "course", courseId: ER.cid }); },
     "er-reload": () => load(ER.cid, ER.key),
     "er-print": () => window.print(),
+    // its export and print, in one ⋯ menu beside Change the weeks
+    "er-more-menu": (el) => St.menu && St.menu(el, [{ id: "export", icon: "archive", label: t("Export for AI chat"), run: () => A["er-export"]() },
+      { id: "print", icon: "file", label: t("Print or save as PDF"), run: () => window.print() }]),
+    // Transcribe missing lectures undone: its weeks' lectures leave the queue
+    "er-cancel": async (el) => {
+      if (el) el.disabled = true;
+      const r = await call("exam_cancel", ER.cid, ER.key);
+      if (!r.ok) { if (el) el.disabled = false; toast(r.error, "error"); return; }
+      focusNext("er-get", "er-cancel");
+      load(ER.cid, ER.key, true);
+    },
     "er-more": () => { ER.allStressed = true; renderView(); },
     "er-get": async (el) => {
       // many lectures at once (a final's whole term): hours of transcribing, so asked first
       const todo = ER.room ? ER.room.material.todo.length : 0;
       if (todo > GET_ASK && !(await St.ask({ title: t.n(todo, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: (St.findCourse(ER.cid) || {}).code || "" }),
-        text: t("They are transcribed one after another on this PC, which can take hours. The queue at the bottom shows how long, and you can keep using the app."), ok: t("Get everything") }))) return;
+        text: t("Transcribed one after another on this PC; this can take hours."), ok: t("Transcribe missing lectures") }))) return;
       el.disabled = true;
       const r = await call("exam_get_everything", ER.cid, ER.key);
       if (!r.ok) { el.disabled = false; toast(r.error, "error"); return; }
-      const bits = [r.lectures ? t.n(r.lectures, "{n} lecture queued ({parts}), before anything from a full sync", "{n} lectures queued ({parts}), before anything from a full sync",
-        { parts: t.n(r.parts, "{n} part", "{n} parts") }) : "",
-        r.files ? t.n(r.files, "{n} file downloading", "{n} files downloading") : ""].filter(Boolean);
-      if (bits.length || !(r.unknown || r.needs_section)) toast(bits.join(" · ") || t("Nothing new to get: the rest is on its way."), bits.length ? "success" : "info");
+      // (what was queued, the Still missing line says itself from now on: "1 lecture queued · Cancel")
+      if (!r.lectures && !r.files && !(r.unknown || r.needs_section)) toast(t("Nothing new to get: the rest is on its way."), "info");
       if (St.sectionLeftOut) St.sectionLeftOut((St.findCourse(ER.cid) || {}).code || "", { unknown: r.unknown || 0, needs_section: !!r.needs_section });
       (ER.room ? ER.room.material.missing : []).forEach((id) => { S.mat[id] = { ...(S.mat[id] || {}), state: "queued" }; });
+      if (r.lectures) focusNext("er-cancel", "er-get");
       load(ER.cid, ER.key, true);
     },
     // (a quiz known only by its day isn't among the dialogs' assessments: they open on its weeks, not the next one's)
     "er-quiz": () => St.practice && St.practice.quizDialog(ER.cid, ER.room && ER.room.assessment.listed === false
       ? { mode: "weeks", weeks: ER.room.assessment.weeks } : { mode: "next", key: ER.key }),
     "er-cram": () => St.practice && ER.room && St.practice.study(ER.cid, { weeks: ER.room.assessment.weeks, cram: true }),
-    "er-sheet": () => ER.room && A["pack-new"]({ dataset: { id: ER.cid, kind: "sheet", weeks: ER.room.assessment.weeks.join(",") } }),
-    "er-prep": () => ER.room && A["plan-new"]({ dataset: { id: ER.cid, kind: "prep", focus: ER.room.assessment.name, key: ER.room.assessment.key,
+    // its videos (the video plan's dialog for it, as its review sheet's: the Make window takes both over)
+    "er-videos": () => ER.room && A["plan-new"]({ dataset: { id: ER.cid, kind: "videos", focus: ER.room.assessment.name, key: ER.room.assessment.key, day: ER.room.when.date || "",
       ...(ER.room.assessment.listed === false ? { weeks: ER.room.assessment.weeks.join(",") } : {}) } }),
-    "er-ask": () => {
+    "xm-fold": (el) => {
+      const k = el.dataset.k, open = el.getAttribute ? el.getAttribute("aria-expanded") === "true" : ER.open.has(k);
+      if (open) { ER.open.delete(k); if (el.dataset.dflt) ER.shut.add(k); } else { ER.open.add(k); ER.shut.delete(k); }
+      renderView();
+    },
+    "er-sheet": () => ER.room && A["pack-new"]({ dataset: { id: ER.cid, kind: "sheet", weeks: ER.room.assessment.weeks.join(",") } }),
+    "er-prep": () => ER.room && A["plan-new"]({ dataset: { id: ER.cid, kind: "prep", focus: ER.room.assessment.name, key: ER.room.assessment.key, day: ER.room.when.date || "",
+      ...(ER.room.assessment.listed === false ? { weeks: ER.room.assessment.weeks.join(",") } : {}) } }),
+    "er-ask": (el) => {
       const r = ER.room; if (!r) return;
       const days = r.material.days.filter((x) => x.any_done).map((x) => x.day_key);
-      St.chatPicker(ER.cid, { days, focus: "full", slides: false, model: (S.settings || {}).ai_model || "sonnet" });
+      const box = $("#xm-ask-in"), typed = box && typeof box.value === "string" ? box.value.trim() : "";
+      const idea = el && el.dataset && el.dataset.q, q = idea || typed;
+      // an idea chip sends its own words: what was typed in the box stays there
+      if (!idea) { if (typed) box.value = ""; ER.ask = ""; }
+      // the empty chat (chatauto.js) reads the exam's weeks first, else this page's lectures; a question typed here is
+      // sent at once (the chat opens with its answer coming)
+      const opened = St.askNew && ER.key ? St.askNew(ER.cid, { kind: "exam", key: ER.key, days })
+        : St.chatPicker(ER.cid, { days, focus: "full", slides: false, model: (S.settings || {}).ai_model || "sonnet" });
+      if (q) Promise.resolve(opened).then(() => (S.chat && S.chat.draft && A["chat-suggest"] ? A["chat-suggest"]({ dataset: { text: q } }) : typeIn(q)));
+      return opened;
     },
+    "xm-idea": (el) => A["er-ask"](el),
+    "xm-week": (el) => go({ name: "course", courseId: ER.cid, tab: "weeks", jumpWeek: +el.dataset.no }),
     "er-export": () => ER.room && A["cx-open"]({ dataset: { id: ER.cid, key: ER.key, weeks: ER.room.assessment.weeks.join(",") } }),   // (export.js: "For" it)
     "er-read": async (el) => {
       const r = await call("reads_set", [el.dataset.day], !!el.checked);
@@ -421,7 +653,8 @@
     "er-day-clear": async () => saved(await call("exam_set_day", ER.cid, ER.key, "")),
     "er-tray-on": () => { try { localStorage.setItem("studia-room-tray", "1"); } catch (e) { /* private mode */ } if (A["bg-on"]) A["bg-on"](); renderView(); },
     "er-tray-no": () => { try { localStorage.setItem("studia-room-tray", "1"); } catch (e) { /* private mode */ } renderView(); },
-    "er-practice": (el) => go({ name: "course", courseId: el.dataset.cid, tab: "practice", show: "mistakes" }),    // (its Mistakes card: practice.js)
+    // (its Mistakes card: practice.js), with Back to where it was pressed (My study, an exam's page)
+    "er-practice": (el) => go({ name: "course", courseId: el.dataset.cid, tab: "practice", show: "mistakes", from: S.view.name === "course" ? null : { ...S.view } }),
   });
 
   // ------------------------------------------------------------------ browser preview (mock)
@@ -430,12 +663,15 @@
     const d = S.cd[cid] || {};
     const a = ((d.assessments || []).find((x) => x.key === key || x.name === key)) || { key: "quiz:3", kind: "quiz", no: 3, name: "Quiz 3", week: 10, weeks: [8, 9], weeks_from: "announced", guessed: [9, 10], covers: [8, 9], los: [5, 6], sources: [{ id: "a2", title: "Quiz Takvimi" }], files: [], ahead: true };
     const day = (n, k, done, read) => ({ day_key: `${cid}|2026-11-${n}|lecture`, date: `2026-11-${n}`, label: "", kind_label: "Lecture", week: k, transcribed: done, any_done: done, live: false, busy: false, read });
+    const on = a.on && a.on.date ? a.on.date : "2026-11-30", now = new Date();
+    const last = `${cid}|2026-11-16|lecture`, inQueue = (S.queue || []).some((j) => j.day === last);     // (queued by Transcribe missing lectures)
+    const days = Math.round((new Date(`${on}T00:00:00`) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);   // (as Home counts them)
     return { ok: true, room: { course: { id: cid, code: c.code, name: c.display_name || "" },
       assessment: { ...a, los: (a.los || []).map((n) => ({ no: n, en: `Outcome ${n}`, tr: "" })), origin: { from: a.weeks_from, since: "Quiz 2", announcement: a.weeks_from === "announced" ? { id: "a2", title: "Quiz Takvimi" } : null } },
-      when: { date: a.on && a.on.date ? a.on.date : "2026-11-30", time: "", from: "class", others: [], days: 3 }, share: { activity: "Quizzes / Studio Critiques", weight: 20, number: 4, each: 5 },
+      when: { date: on, time: (a.on || {}).time || "", from: (a.on || {}).from || "class", others: [], days },      // (as the course says it: Home agrees) share: { activity: "Quizzes / Studio Critiques", weight: 20, number: 4, each: 5 },
       weeks: (d.weeks || []).map((w) => ({ no: w.no, start: w.start, end: w.end, topic: w.topic_en || "", current: !!w.current, past: !!w.past, exam: !!w.exam })),
       material: { days: [day(9, a.weeks[0], true, true), day(11, a.weeks[0], true, false), day(16, a.weeks[a.weeks.length - 1], false, false)], files: [{ id: "m1", title: "Week08", name: "Week08.pdf", ext: "pdf", downloaded: true, week: a.weeks[0], tied: false }, { id: "m2", title: "Week09", name: "Week09.pdf", ext: "pdf", downloaded: false, week: a.weeks[a.weeks.length - 1], tied: false }],
-        lectures: 3, silent: 0, transcribed: 2, busy: 0, readable: 2, read: 1, downloaded: 1, todo: [`${cid}|2026-11-16|lecture`], missing: ["m2"] },
+        lectures: 3, silent: 0, transcribed: 2, busy: inQueue ? 1 : 0, readable: 2, read: 1, downloaded: 1, todo: inQueue ? [] : [last], missing: mockFile ? [] : ["m2"] },
       said: [], stressed: [], practice: { quizzes: [], answers: 0, tried: 0, cards: { total: 12, due: 3, new: 9, learnt: 0, reviews: 0 }, mastery: { los: [], topics: [] }, mistakes: [], missed: 0 },
       condensed: [], counts: { material: { have: 3, of: 5 }, practised: { answers: 0, quizzes: 0, reviews: 0 }, condensed: { done: 0, of: 0 } }, others: [],
       taught: { reached: { id: "m1", name: "Week08", page: 12, pages: 20, week: a.weeks[0], date: "2026-11-11" }, last: { date: "2026-11-11", day_key: `${cid}|2026-11-11|lecture`, mapped: true }, left: 0,
@@ -443,7 +679,15 @@
   };
   St.mocks.exam_set_weeks = (cid, key) => St.mocks.exam_room(cid, key);
   St.mocks.exam_set_day = (cid, key) => St.mocks.exam_room(cid, key);
-  St.mocks.exam_get_everything = () => ({ ok: true, lectures: 1, parts: 2, files: 1, unknown: 0, needs_section: false });
+  // (the preview: the lecture waits in the queue until Cancel; the file is "downloaded" at once)
+  let mockFile = false;
+  const mockQueue = (jobs) => setTimeout(() => window.__lsEvent && window.__lsEvent({ type: "queue", jobs, batch: {}, paused: false }), 0);
+  St.mocks.exam_get_everything = (cid) => {
+    mockFile = true;
+    mockQueue([{ id: "xm-r1", day: `${cid}|2026-11-16|lecture`, course_id: cid, title: "Lecture · 16 Nov", stage: "queued", progress: 0, detail: "" }]);
+    return { ok: true, lectures: 1, parts: 2, files: 1, unknown: 0, needs_section: false };
+  };
+  St.mocks.exam_cancel = () => { mockQueue([]); return { ok: true, cancelled: 1 }; };
   St.mocks.reads_set = () => ({ ok: true, changed: 1 });
   St.mocks.reads_import = (keys) => ({ ok: true, added: (keys || []).length });
 })();

@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-from . import __version__, net, store, views
+from . import __version__, net, store, usage, views
 from . import search as search_mod
 from .cancel import Cancelled
 from .i18n import t, tn
@@ -26,6 +26,7 @@ from .checks import ChecksApi                            # 4.2: results the app 
 from .services import NOTE_KINDS, Services
 from .osutil import (TaskbarProgress, flash_taskbar, idle_seconds, is_foreground, normal_priority, open_in_browser,
                      open_path, reveal, set_clipboard)
+from .callpool import spawn                              # (threads a page call starts: never waiting for the loader)
 
 log = logging.getLogger("studia")
 AUTO_SYNC_S = 30 * 60        # while the app is open: look for new lectures, materials and announcements
@@ -36,6 +37,7 @@ AWAY_S = 5 * 60              # no key, mouse or touch this long: nobody is at th
 # so more often only meant more calls into the window (each one waits for its thread and Python's lock)
 EVENT_GAP_S = 0.25
 DOUBLE_START_S = 30.0        # the same plan asked for again this soon, while the first one runs: the first one answers
+MAX_DAYS_AT_ONCE = 400       # class days one Transcribe missing lectures queues (a course's term has ~40)
 _EVENTS_JS = ("(function (a) { var f = window.__lsEvent; if (!f) return; "
               "for (var i = 0; i < a.length; i++) { try { f(a[i]); } catch (x) { console.error(x); } } })(%s)")
 
@@ -209,8 +211,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
     def _update_loop(self, sleep: Callable[[float], None] = time.sleep) -> None:
         """About once a day (and shortly after the start), if allowed: is there a new version? The page shows it. With
-        it, at most once a calendar day, the anonymous count of copies in use (updates.count_in), only while it is on
-        too and once the student has seen the notice that says so."""
+        it the anonymous counts that are due (usage.count: its own switch, not the update check's, and only once the
+        student has seen the notice that says so)."""
         from . import appconfig, updates
 
         if not updates.installed():               # run from source or the portable zip: nothing to update with
@@ -219,14 +221,16 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         updates.cleanup()
         while True:
             try:
-                if appconfig.load().check_updates:
-                    if updates.due():
-                        st = updates.check()
-                        if st["available"]:
-                            self._push({"type": "update", **st})
-                    updates.count_in()
+                if appconfig.load().check_updates and updates.due():
+                    st = updates.check()
+                    if st["available"]:
+                        self._push({"type": "update", **st})
             except Exception:  # noqa: BLE001
                 log.debug("Update check failed", exc_info=True)
+            try:
+                usage.count()
+            except Exception:  # noqa: BLE001
+                log.debug("Usage count failed", exc_info=True)
             sleep(3 * 3600)
 
     def _auto_sync_loop(self, sleep: Callable[[float], None] = time.sleep) -> None:
@@ -501,6 +505,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {"ok": True, **health.snapshot()}
 
     @safe
+    def ai_usage(self) -> dict[str, Any]:
+        """Settings → AI → Advanced: the AI's tokens on this PC (aiuse.py) and every chat's so far."""
+        from . import aiuse
+
+        return {"ok": True, **aiuse.summary(), "chats": aiuse.chat_total(self._s.lib.chat_usages())}
+
+    @safe
     def services_copy(self) -> dict[str, Any]:
         """Copy details: what the developer needs to fix a service that changed, with nothing personal in it."""
         from . import health
@@ -555,7 +566,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             cached_system = json.loads(self._s.lib.get_meta("system_info") or "null")
         except ValueError:
             cached_system = None
-        from . import appconfig, drawing, health, updates
+        from . import appconfig, drawing, health, launch, updates
         from .ai import chosen_now, usage_limits
 
         # the AI as chosen now, also when the last look at this PC is from before another one was chosen (or there is
@@ -573,7 +584,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             "ok": True, "version": __version__, "signed_in": signed_in, "system": cached_system,
             "services": health.snapshot(),
             "limits": usage_limits(), "app": appconfig.load().to_json(), "open": target, "update": updates.status(),
-            "updated_from": updates.note_version(),
+            "updated_from": updates.note_version(), "usage_note": self._usage_note(),
             "first_run": not self._s.settings.first_run_done,
             "profile": profile.__dict__ if profile else None,
             "settings": self._s.settings.to_json(), "last_sync": self._s.lib.get_meta("last_sync"),
@@ -581,8 +592,25 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             "paused": self._s.jobs.paused(), "resume": self._s.jobs.leftover_view() if signed_in else None,
             "pending_downloads": self._pending_downloads(), "downloading": self._setup_running,
             "notes": notes, "draw": drawing.guarded(),     # chat answers' drawings shown (web/chatdraw.js)
+            "startup_here": launch.startup_here(),        # (from source or a test home: no Start with Windows)
             **self._profiles_view(),
         }
+
+    @staticmethod
+    def _usage_note() -> bool:
+        """True while a copy set up before 5.0 hasn't been told, in one quiet line, that the anonymous counts now include
+        which parts are used: the page says it once and notes it (app_config's usage_notice "told"); until then
+        usage.py sends none of the counts. Whoever had turned the update check off, and with it the old count, finds
+        the new switch off too, and isn't told."""
+        from . import appconfig
+
+        cfg = appconfig.load()
+        if not cfg.onboarded or not cfg.terms_accepted or cfg.usage_notice:
+            return False
+        if not cfg.check_updates:
+            appconfig.update({"usage_notice": "told", "usage_counts": False})
+            return False
+        return True
 
     def _pending_downloads(self) -> list[dict[str, Any]]:
         """What the setup started downloading and isn't on this PC yet (IEUStudia was closed during it)."""
@@ -637,7 +665,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         cfg = appconfig.load()
         return {"ok": True, "facts": facts, "verdict": verdict, "catalog": catalog(facts), "app": cfg.to_json(),
                 "startup": launch.startup_enabled(), "model": self._s.settings.model,
-                "output_dir": self._s.settings.output_dir, "frozen": launch.frozen()}
+                "output_dir": self._s.settings.output_dir, "frozen": launch.frozen(),
+                "startup_here": launch.startup_here()}
 
     @safe
     def setup_plan(self, speech: str, llm: str = "") -> dict[str, Any]:
@@ -822,7 +851,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         """Read or change the machine-wide settings (AI choice, background helper, notifications)."""
         from . import agent, appconfig, launch
 
+        if patch and "start_with_windows" in patch and not launch.startup_here():
+            # (from source or a test home: kept as the installed app set it, or its Settings would say off while its
+            # Run entry still starts it)
+            patch = {k: v for k, v in patch.items() if k != "start_with_windows"}
         cfg = appconfig.update(patch) if patch else appconfig.load()
+        if patch and "usage_counts" in patch and not cfg.usage_counts:
+            usage.forget()                     # (the parts noted this week, and anything waiting to go)
         if patch and "start_with_windows" in patch:
             launch.set_startup(bool(cfg.start_with_windows and cfg.tray))
         if patch and "tray" in patch:
@@ -836,7 +871,15 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             claude_cli_info.cache_clear()
             codex_cli_info.cache_clear()
             threading.Thread(target=self._system_info, daemon=True).start()
-        return {"ok": True, "app": cfg.to_json(), "startup": launch.startup_enabled(), "helper": agent.running()}
+        return {"ok": True, "app": cfg.to_json(), "startup": launch.startup_enabled(), "helper": agent.running(),
+                "startup_here": launch.startup_here()}
+
+    @safe
+    def usage_used(self, feature: str) -> dict[str, Any]:
+        """A page that counts as a part used when it is opened (the Calendar, an exam's page): usage.used."""
+        if feature in ("calendar", "exam-page"):
+            usage.used(feature)
+        return {"ok": True}
 
     @safe
     def ai_status(self, which: str = "") -> dict[str, Any]:
@@ -997,7 +1040,10 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def finish_setup(self) -> dict[str, Any]:
         from . import agent, appconfig
 
-        cfg = appconfig.update({"onboarded": True, "terms_accepted": dt.date.today().isoformat()})
+        before = appconfig.load()
+        cfg = appconfig.update({"onboarded": True, "terms_accepted": dt.date.today().isoformat(),
+                                # (the setup's notice says what is counted; a first setup's copy counts as installed)
+                                "usage_notice": before.usage_notice or ("told" if before.onboarded else "setup")})
         if not self._s.settings.first_run_done:
             self._s.update_settings({"first_run_done": True})
         if cfg.tray:
@@ -1221,7 +1267,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             if not self._sync_lock.acquire(blocking=False):
                 self._sync_asked = True           # the running sync answers you: aloud, or once more right after it
                 return {"ok": True, "running": True}
-        threading.Thread(target=self._run_sync, name="sync", daemon=True).start()
+        spawn(self._run_sync, "sync")      # (callpool: no wait for the loader)
         return {"ok": True}
 
     @safe
@@ -1271,8 +1317,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             push({"type": "sync", "phase": "start", "message": t("Syncing…")})
             slow = getattr(self._s.sync, "slow", None)
             if callable(slow):                             # a sync that seems to stand still says what it waits for
-                threading.Thread(target=self._watch, args=(slow, moved, push, done), name="sync-watch",
-                                 daemon=True).start()
+                spawn(self._watch, "sync-watch", args=(slow, moved, push, done))
             if not quiet:                                  # you asked: a sign-in that failed a moment ago may try again
                 getattr(self._s.sync, "allow_sign_in", lambda: None)()
             res = again(lambda: self._s.sync.sync(
@@ -1316,7 +1361,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 if not more:
                     self._sync_lock.release()
             if more:                                      # (it keeps the lock: nothing starts in between)
-                threading.Thread(target=self._run_sync, name="sync", daemon=True).start()
+                spawn(self._run_sync, "sync")
             try:
                 self._tell_found(found)
             except Exception:  # noqa: BLE001 - a notification never fails a sync
@@ -1435,7 +1480,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 log.exception("catch-up failed")
                 self._push({"type": "catchup", "phase": "error", "scope": scope, "message": str(exc) or t("Failed")})
 
-        threading.Thread(target=run, name="catch-up", daemon=True).start()
+        spawn(run, "catch-up")
         return {"ok": True}
 
     # ------------------------------------------------------------------ transcription
@@ -1516,6 +1561,45 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {**self.transcribe(ids), "unknown": unknown, "needs_section": needs_section}
 
     @safe
+    def transcribe_days(self, day_keys: list[str]) -> dict[str, Any]:
+        """The course page's Transcribe week and Transcribe missing lectures: these class days' lectures not
+        transcribed yet, queued as the exam page's Transcribe missing lectures queues them (your section's, as a
+        batch: transcribe_day), before a full sync's batch. {"lectures" (class days queued), "queued" (recordings),
+        "unknown", "needs_section"}."""
+        lectures = parts = unknown = 0
+        needs_section = False
+        for key in list(dict.fromkeys(str(k) for k in day_keys or [] if k))[:MAX_DAYS_AT_ONCE]:
+            res = self.transcribe_day(key, batch=True)
+            if res.get("ok"):
+                lectures += 1 if res.get("queued") else 0
+                parts += res.get("queued") or 0
+                unknown += res.get("unknown") or 0
+                needs_section = needs_section or bool(res.get("needs_section"))
+        return {"ok": True, "lectures": lectures, "queued": parts, "unknown": unknown, "needs_section": needs_section}
+
+    def _cancel_waiting(self, day_keys: Any) -> int:
+        """These class days' lectures still waiting in the queue leave it (Cancel beside Transcribe week, Transcribe
+        missing lectures and the exam page's). One being downloaded or transcribed goes on, as does a waiting one
+        with work kept from before (a cancelled job's transcribed part is thrown away: jobs.py _finish), and with it
+        the rest of its class day; the queue's own Stop is for those. How many class days left the queue."""
+        from .engine.checkpoint import path_for
+
+        keys = {str(k) for k in day_keys or ()}
+        jobs = [j for j in self._s.jobs.snapshot() if j.get("day") in keys]
+        going = {j["day"] for j in jobs if j.get("stage") != "queued" or j.get("progress") or path_for(j["id"]).exists()}
+        days = set()
+        for j in jobs:
+            if j["day"] not in going:
+                self._s.jobs.cancel(j["id"])
+                days.add(j["day"])
+        return len(days)
+
+    @safe
+    def transcribe_cancel_days(self, day_keys: list[str]) -> dict[str, Any]:
+        """Transcribe week or Transcribe missing lectures undone: {"cancelled": class days} (see _cancel_waiting)."""
+        return {"ok": True, "cancelled": self._cancel_waiting(day_keys)}
+
+    @safe
     def cancel(self, job_id: Optional[str] = None) -> dict[str, Any]:
         self._s.jobs.cancel(job_id or None)
         return {"ok": True}
@@ -1558,6 +1642,63 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         for p in paths or []:
             self._s.jobs.enqueue_local(Path(p))
         return {"ok": True, "queued": len(paths or [])}
+
+    # ------------------------------------------------------------------ the chat's mic (dictate.py)
+    @safe
+    def dictate_available(self) -> dict[str, Any]:
+        """Is the mic offered in the chat's box? Only where its words come while the student talks (a graphics card
+        for the speech model): {"live": bool}."""
+        from .dictate import live_available
+
+        return {"ok": True, "live": live_available(self._s.jobs, self._s.settings)}
+
+    @safe
+    def dictate_warm(self) -> dict[str, Any]:
+        """The chat's box with the mic is shown: its speech model loads now, so the first words come at once."""
+        from .dictate import warm
+
+        return {"ok": True, "loading": warm(self._s.jobs, self._s.settings)}
+
+    @safe
+    def dictate_ready(self) -> dict[str, Any]:
+        """The mic was pressed: can what is said be written here, with the speech model picked in Settings?
+        {"ready", "why", "error", "model", "label"}. Its model starts loading meanwhile."""
+        from .dictate import ready
+
+        return {"ok": True, **ready(self._s.jobs, self._s.settings)}
+
+    @safe
+    def dictate_start(self) -> dict[str, Any]:
+        """The microphone is on: the words are written while the student talks. {"id"}."""
+        from .dictate import live_start
+
+        return live_start(self._s.jobs)
+
+    @safe
+    def dictate_feed(self, sid: str, pcm_b64: str) -> dict[str, Any]:
+        """A quarter second more of sound (16 kHz, 16-bit, base64): the words so far {"text", "tail", "state"}."""
+        from .dictate import live_feed
+
+        return live_feed(str(sid or ""), str(pcm_b64 or ""))
+
+    @safe
+    def dictate_stop(self, sid: str, pcm_b64: str = "") -> dict[str, Any]:
+        """Stop: the last bit of sound, then all the words {"text", "lang"}, or {"ok": False, "error", "why"}.
+        Nothing is kept."""
+        from .dictate import live_stop
+
+        out = live_stop(str(sid or ""), str(pcm_b64 or ""))
+        if isinstance(out, dict) and (out.get("text") or "").strip():
+            usage.used("mic")                        # (the anonymous parts-used count: only the key, nothing said)
+        return out
+
+    @safe
+    def dictate_cancel(self, sid: str = "") -> dict[str, Any]:
+        """The mic was pressed but nothing is sent (Esc, the chat left, the microphone refused): the lectures go on."""
+        from .dictate import cancel
+
+        cancel(self._s.jobs, str(sid or ""))
+        return {"ok": True}
 
     # ------------------------------------------------------------------ reading
     @safe
@@ -1675,13 +1816,20 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {"ok": True, "course": detail}
 
     @safe
-    def students_include(self, resource_id: str = "", spec: Any = None, upload_id: str = "") -> dict[str, Any]:
+    def students_include(self, resource_id: str = "", spec: Any = None, upload_id: str = "",
+                         named: bool = False) -> dict[str, Any]:
         """A course file (``resource_id``) or a chat's upload (``spec``, ``upload_id``) that lists students goes to
-        the AI after all: the student said to include it anyway (the page warned first). materials.left_out."""
+        the AI after all: the student said to include it anyway (the page warned first). materials.left_out.
+        ``named``: the warning was about the file's name (grades or a class list): that lets it in by its name only,
+        and what it holds is still checked once it is on this PC (materials.allow_named)."""
         if upload_id:
             from . import chatfiles, chatinputs
 
             chatfiles.allow_students(chatinputs.spec_of(self._s.chat, spec)["target"], str(upload_id))
+        elif named:
+            from .materials import allow_named
+
+            allow_named(self._s.lib, str(resource_id or ""))
         else:
             from .materials import allow_students
 
@@ -1700,7 +1848,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         for i in fresh:
             self._push({"type": "material", "id": i, "state": "queued"})
         if start:
-            threading.Thread(target=self._material_worker, name="materials", daemon=True).start()
+            spawn(self._material_worker, "materials")
         return {"ok": True, "queued": len(fresh)}
 
     def _material_worker(self) -> None:
@@ -1859,7 +2007,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             from .net import plain_error
 
             return {"ok": False, "error": t("The folder for your transcripts ({folder}) can't be created. {error} "
-                                            "You can choose another folder in Settings → Files.",
+                                            "You can choose another folder in Settings → Files and storage.",
                                             folder=self._s.output_root, error=plain_error(exc))}
         open_path(self._s.output_root)
         return {"ok": True}
@@ -1886,6 +2034,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         path = self._s.output_root / "IEUStudia - calendar.ics"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(ics(events, prefs=reminder_prefs(self._s.lib)).encode("utf-8"))
+        usage.used("export")
         reveal(path)
         return {"ok": True, "count": len(events), "path": str(path)}
 
@@ -1953,6 +2102,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             if day_key in exporting:
                 return {"ok": True, "running": True}
             exporting.add(day_key)
+        usage.used("export")
 
         def run() -> None:
             try:
@@ -1971,7 +2121,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                     exporting.discard(day_key)
 
         try:
-            threading.Thread(target=run, name="export", daemon=True).start()
+            spawn(run, "export")
         except RuntimeError:                       # no thread could be started: nothing is being made
             with self._starts_lock:
                 exporting.discard(day_key)
@@ -2007,10 +2157,11 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                    "cancel": threading.Event(), "last": {}}
             self._cexp = run
         try:
-            threading.Thread(target=self._course_export, args=(run, ch), name="course-export", daemon=True).start()
+            spawn(self._course_export, "course-export", args=(run, ch))
         except RuntimeError:                       # no thread could be started: nothing is being made
             run["running"] = False
             raise
+        usage.used("export")
         return {"ok": True, "id": run["id"]}
 
     def _course_export(self, run: dict[str, Any], choice: Any) -> None:
@@ -2261,6 +2412,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             out = exports.write(self._s, job, Path(path), progress)
         except exports.ExportError as exc:
             return {"ok": False, "error": str(exc)}
+        usage.used("export")
         self.__dict__.setdefault("_xp_saved", set()).add(str(out))
         prefs = exports.remembered(self._s.settings, job)
         try:
@@ -2358,7 +2510,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 return {"ok": False, "error": t("{ai} is already working on something.", ai=ai_name())}
             self._ai_cancel = cancel
         try:
-            threading.Thread(target=run, name="claude", daemon=True).start()
+            spawn(run, "claude")      # (callpool: no wait for the loader)
         except BaseException:                    # nothing runs: the AI isn't left "working" for good
             self._ai_cancel = None
             raise
@@ -2376,7 +2528,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         """What the new-plan dialog offers: the weeks (with what is downloaded and transcribed) and the assessments
         with the weeks each covers (d["assessments"], as the quiz dialog and Get ready show them)."""
         from .ai import claude_info
-        from .materials import left_out
+        from .materials import left_out, name_left_out
         from .studypack import general_files
 
         d = views.course_detail(self._s.lib, self._s.settings, course_id)
@@ -2385,20 +2537,31 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         weeks = []
         for w in d["weeks"]:
             mats = [m for u in w["units"] for m in u["materials"]]
-            # your section's class days, without one that has no speech on Panopto (nothing to transcribe or read)
-            own = [x for x in w["days"] if x.get("mine") is not False and not (x.get("no_sound") and not x["transcribed"])]
+            # your section's class days, without one that has no speech on Panopto (nothing to transcribe or read), as
+            # every page counts them (views.lecture_counts)
+            own = [x for x in w["days"] if x.get("mine") is not False and not views.silent_day(x)]
             weeks.append({"no": w["no"], "start": w["start"], "end": w["end"], "current": w["current"], "past": w["past"],
                           "topic": w["topic_en"] or w["topic_tr"] or " · ".join(u["title"] for u in w["units"]),
                           "exam": w["exam"], "files": len(mats),
                           "files_ready": sum(1 for m in mats if m["downloaded"] and m["text"] == "done"),
-                          "missing": [m["id"] for m in mats if not m["downloaded"]],
+                          # (grades or a class list by its name: left out, and never downloaded for the plan)
+                          "missing": [m["id"] for m in mats if not m["downloaded"] and not name_left_out(self._s.lib, m)],
                           "students": [{"id": m["id"], "name": m["file_name"] or m["title"]} for m in mats
-                                       if m["downloaded"] and left_out(self._s.lib, m["id"])],   # (class lists: left out)
+                                       if name_left_out(self._s.lib, m)
+                                       or m["downloaded"] and left_out(self._s.lib, m["id"])],   # (class lists: left out)
                           "lectures": len(own), "lectures_done": sum(1 for x in own if x["any_done"]),
-                          "todo_days": [x["day_key"] for x in own if not x["transcribed"]]})
+                          "todo_days": [x["day_key"] for x in views.todo_days(own)]})
         return {"ok": True, "course": {"id": d["id"], "code": d["code"], "name": d["display_name"]}, "weeks": weeks,
                 "assessments": d["assessments"], "general": general_files(self._s.lib, d), "ai": claude_info(),
                 "model": self._s.settings.plan_model or self._s.settings.ai_model}
+
+    @safe
+    def create_options(self, course_id: str) -> dict[str, Any]:
+        """Everything the Make window (create.js) offers, in one call instead of plan_options, pack_options and
+        quiz_options: each week's files (with their pages) and lectures, what is missing and not transcribed, the
+        course-wide files, the assessments with their weeks and days, the student's weak spots, the documents'
+        language and the AI. The page guesses the time from it at once."""
+        return self.quiz_options(course_id)
 
     @safe
     def plan_estimate(self, course_id: str, scope: dict[str, Any]) -> dict[str, Any]:
@@ -2412,10 +2575,10 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
         info = claude_info()
         if not info["available"]:
-            return {"ok": False, "error": t("Set up ChatGPT or Claude in Settings → AI first (needed to build the plan).")}
+            return {"ok": False, "error": t("Set up ChatGPT or Claude in Settings → AI first.")}
         if info.get("can_plans") is False:
-            return {"ok": False, "error": t("Study plans need ChatGPT or Claude: the offline model is too small for "
-                                            "them.")}
+            return {"ok": False, "error": t("Videos and study guides need ChatGPT or Claude: the offline model is too "
+                                            "small for them.")}
         return self._start_plan(["new", course_id, scope or {}], lambda: self._s.plans.create(course_id, scope or {}))
 
     def _start_plan(self, ask: list[Any], create: Callable[[], str]) -> dict[str, Any]:
@@ -2444,7 +2607,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def plan_get(self, plan_id: str) -> dict[str, Any]:
         p = self._s.lib.plan(plan_id)
         if p is None:
-            return {"ok": False, "error": t("This plan no longer exists.")}
+            return {"ok": False, "error": t("This no longer exists.")}
         from .plans import STAGE_NAMES
 
         data = p.pop("data", {}) or {}
@@ -2455,7 +2618,22 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             from .studypack import progress_info
 
             p.update(progress_info(data, kind))
+        if kind == "prep":
+            p["refs"] = self._guide_refs(data.get("gather") or {})
         return {"ok": True, "plan": p}
+
+    def _guide_refs(self, facts: dict[str, Any]) -> dict[str, Any]:
+        """What a study guide's references in brackets can open ("[Week05.pdf, pp. 24–26]", "[28 October 2026]"): the
+        files and lectures it was written from, by their names and days."""
+        files = []
+        for m in facts.get("materials_used") or []:
+            row = self._s.lib.get_material(str(m.get("id") or "")) or {}
+            files.append({"id": m.get("id") or "", "name": row.get("file_name") or m.get("title") or "",
+                          "title": m.get("title") or row.get("title") or ""})
+        # (a lecture's mark too: the guide cites "[L1 P2 14:05]")
+        days = [{"day_key": x.get("day_key") or "", "date": x.get("date") or "", "ref": x.get("ref") or ""}
+                for x in facts.get("days_used") or []]
+        return {"files": [f for f in files if f["id"]], "days": [x for x in days if x["day_key"]]}
 
     @safe
     def plan_resume(self, plan_id: str, from_stage: str = "") -> dict[str, Any]:
@@ -2477,7 +2655,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def plan_mark(self, plan_id: str, key: str, done: bool) -> dict[str, Any]:
         p = self._s.lib.plan_brief(plan_id)
         if p is None:
-            return {"ok": False, "error": t("This plan no longer exists.")}
+            return {"ok": False, "error": t("This no longer exists.")}
         full = self._s.lib.plan(plan_id) or {}
         marks = dict(full.get("marks") or {})
         if done:
@@ -2493,7 +2671,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         added, replaced or is no longer needed. The old version stays until deleted."""
         old = self._s.lib.plan_brief(plan_id)
         if old is None:
-            return {"ok": False, "error": t("This plan no longer exists.")}
+            return {"ok": False, "error": t("This no longer exists.")}
         scope = {**(old.get("scope") or {}), **(patch or {})}
         return self._start_plan(["update", plan_id, scope],
                                 lambda: self._s.plans.create(old["course_id"], scope, parent_id=plan_id))
@@ -2503,7 +2681,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         p = self._s.lib.plan(plan_id) or {}
         f = (p.get("result") or {}).get("file")
         if not f or not Path(f).is_file():
-            return {"ok": False, "error": t("The plan file was not found.")}
+            return {"ok": False, "error": t("The file was not found.")}
         open_path(f)
         return {"ok": True}
 
@@ -2602,7 +2780,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
         p = self._s.lib.plan(plan_id)
         if p is None:
-            return {"ok": False, "error": t("This plan no longer exists.")}
+            return {"ok": False, "error": t("This no longer exists.")}
         facts = (p.get("data") or {}).get("gather") if isinstance(p.get("data"), dict) else None
         return {"ok": True, "html": shown_body(self._s, p), "lang": code(language_of(facts or {}))}
 
@@ -2633,7 +2811,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
         p = self._s.lib.plan(plan_id)
         if p is None:
-            return {"ok": False, "error": t("This plan no longer exists.")}
+            return {"ok": False, "error": t("This no longer exists.")}
         with self._pdf_lock:                     # Save and Open pressed together: printed once, the second one waits
             pdf = make_pdf(self._s, self._s.lib.plan(plan_id) or p)      # (read again: printed meanwhile?)
         if pdf is None:
@@ -2724,7 +2902,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             finally:
                 self._ai_cancel = None
 
-        threading.Thread(target=run, name="digest", daemon=True).start()
+        spawn(run, "digest")
         return {"ok": True}
 
     # ------------------------------------------------------------------ chat with Claude
@@ -2750,6 +2928,36 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                                    str(model or ""), None if read_all is None else bool(read_all))
         return {"ok": True, "tokens": ctx["tokens"] if days else 0, "images": len(ctx["images"]),
                 "slides_total": ctx["slides_total"], "days": len(days), "read": ctx["read"], "max_tokens": ctx["limit"]}
+
+    # the chat without a set-up (chatauto.py): what a new chat reads, picked from its question and the page it came from
+    @safe
+    def chat_auto(self, course_id: str, question: str = "", came_from: Any = None, model: str = "",
+                  uploads: str = "", change: Any = None) -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.auto_preview(str(course_id or ""), str(question or ""), came_from,
+                                                        str(model or ""), str(uploads or ""), change)}
+
+    @safe
+    def chat_start(self, course_id: str, question: str = "", came_from: Any = None, model: Optional[str] = None,
+                   level: str = "", uploads: str = "", change: Any = None) -> dict[str, Any]:
+        chat = self._s.chat.create_auto(str(course_id or ""), str(question or ""), came_from,
+                                        model or self._s.settings.ai_model, str(level or ""), str(uploads or ""), change)
+        return {"ok": True, "chat": chat}
+
+    @safe
+    def chat_starters(self, course_id: str, came_from: Any = None) -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.starters(str(course_id or ""), came_from)}
+
+    @safe
+    def chat_sources(self, spec: Any) -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.sources(spec)}
+
+    @safe
+    def chat_set_sources(self, chat_id: str, change: Any) -> dict[str, Any]:
+        return {"ok": True, "chat": self._s.chat.set_sources(str(chat_id or ""), change)}
+
+    @safe
+    def chat_add_weeks(self, chat_id: str, weeks: Any) -> dict[str, Any]:
+        return {"ok": True, "chat": self._s.chat.add_weeks(str(chat_id or ""), weeks)}
 
     @safe
     def chat_list(self) -> dict[str, Any]:
@@ -2804,6 +3012,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {"ok": True, **chatinputs.remove_upload(self._s.chat, spec, str(upload_id or ""))}
 
     @safe
+    def chat_cite_ref(self, chat_id: str, name: str) -> dict[str, Any]:
+        """A file's page cited in an answer: which of the chat's files it is, for the viewer (chatinputs.cite_ref)."""
+        from . import chatinputs
+
+        return {"ok": True, "ref": chatinputs.cite_ref(self._s.chat, str(chat_id or ""), str(name or ""))}
+
+    @safe
     def chat_file_view(self, spec: Any, ref: str, page: int = 0, zoom: float = 1.0) -> dict[str, Any]:
         from . import chatinputs
 
@@ -2820,8 +3035,25 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                                                          None if read_all is None else bool(read_all))}
 
     @safe
-    def chat_send(self, chat_id: str, text: str) -> dict[str, Any]:
-        return {"ok": True, **self._s.chat.send(chat_id, text)}
+    def chat_send(self, chat_id: str, text: str, answer: Any = None) -> dict[str, Any]:
+        # ``answer``: the picks on a question card that ``text`` says, kept with it only when it goes (r4-chat)
+        out = {"ok": True, **self._s.chat.send(chat_id, text, answer if isinstance(answer, dict) else None)}
+        usage.used("ask")
+        return out
+
+    @safe
+    def chat_is_make(self, course_id: str, text: str, focus: str = "", chat_id: str = "",
+                     uploads: str = "") -> dict[str, Any]:
+        """Would this message be started by the app with no reading ("make a quiz on week 6": chat.make_answer)? The
+        page skips its "read N pages first" question then. A new chat's (``course_id``; with files added: no, the
+        AI reads them) or a chat's (``chat_id``). No AI request."""
+        svc = self._s.chat
+        if chat_id:
+            chat = self._s.lib.get_chat(str(chat_id))
+            made = svc._make_request(chat, str(text or "")) if chat else None
+        else:
+            made = None if uploads else svc.make_answer(str(course_id or ""), str(text or ""), str(focus or ""))
+        return {"ok": True, "make": made is not None}
 
     @safe
     def chat_stop(self, chat_id: str) -> dict[str, Any]:
@@ -2840,12 +3072,32 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     @safe
     def chat_export(self, chat_id: str) -> dict[str, Any]:
         path = self._s.chat.export(chat_id)
+        usage.used("export")
         reveal(path)
         return {"ok": True, "path": str(path)}
 
     @safe
     def chat_retry(self, chat_id: str, seq: int) -> dict[str, Any]:
         return {"ok": True, **self._s.chat.retry(chat_id, int(seq))}
+
+    # the student's question in other words: it and everything after it removed, then asked again (refused while
+    # that chat is answering)
+    @safe
+    def chat_edit(self, chat_id: str, seq: int, text: str) -> dict[str, Any]:
+        out = {"ok": True, **self._s.chat.edit(str(chat_id or ""), int(seq), str(text or ""))}
+        usage.used("ask")
+        return out
+
+    # a clear request's job from an answer (chatactions.js): claimed once (no record), then what was started
+    @safe
+    def chat_act(self, chat_id: str, seq: int, i: int, record: Optional[dict[str, Any]] = None,
+                 pressed: bool = False) -> dict[str, Any]:
+        return {"ok": True, **self._s.chat.act(chat_id, int(seq), int(i), record, bool(pressed))}
+
+    # what was made from a chat in the Make window, listed in it (r4-chat)
+    @safe
+    def chat_made(self, chat_id: str, record: Any) -> dict[str, Any]:
+        return {"ok": True, "made": self._s.chat.note_made(str(chat_id or ""), record)}
 
     # Teach me this (teach.py): ``spec``: the words picked, {"text", "chat_id"} or {"text", "plan_id", "topic"}
     @safe
@@ -2889,15 +3141,38 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
     @safe
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        from .engine.models import MODEL_PRESETS
+
+        if "model" in (patch or {}) and str(patch["model"]) not in MODEL_PRESETS:
+            # never saved: the lectures would fail with it, or a later fix might pick another model for it
+            return {"ok": False, "error": t("Unknown model '{model}'.", model=str(patch["model"]))}
         old_out, old_min = self._s.settings.output_dir, self._s.settings.min_duration_s
         s = self._s.update_settings(patch or {})
+        note = self._model_note(s.model) if "model" in (patch or {}) else ""
         if s.output_dir != old_out:
             threading.Thread(target=self._rewrite_all, args=(old_out,), daemon=True).start()
         if {"model", "device"} & set(patch or {}):         # the GPU chip and Settings follow the choice
             threading.Thread(target=self._system_info, daemon=True).start()
         if s.min_duration_s != old_min:                    # "Hide very short recordings": the course pages follow now
             self._push({"type": "courses", "courses": self._course_views()})     # (not at the next sync)
-        return {"ok": True, "settings": s.to_json()}
+        return {"ok": True, "settings": s.to_json(), **({"note": note} if note else {})}
+
+    def _model_note(self, model: str) -> str:
+        """A speech model chosen while a lecture is transcribed with another one: that lecture finishes with the one
+        it started with (its passages so far are that model's), the next ones use the new one. Said, not left for the
+        queue to show later. "" when no lecture is being transcribed with another model."""
+        from .engine.models import MODEL_PRESETS
+
+        name = lambda m: t(MODEL_PRESETS[m]["label"]) if m in MODEL_PRESETS else m      # noqa: E731
+        try:
+            running = [j for j in self._s.jobs.snapshot() if j.get("stage") in ("transcribing", "writing")
+                       and j.get("model") and j.get("model") != model]
+        except Exception:  # noqa: BLE001 - only a note
+            return ""
+        if not running:
+            return ""
+        return t("The lecture being transcribed now finishes with {old}. The next ones use {new}.",
+                 old=name(running[0]["model"]), new=name(model))
 
     @safe
     def settings_defaults(self) -> dict[str, Any]:

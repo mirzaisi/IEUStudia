@@ -1,9 +1,9 @@
-"""The Exam room on the page (4.2.0, item 2; examroom.js with app.js, course.js and practice.js in node): a final
-known only from the syllabus has no sources and still gets its room, every way in that opened Get ready opens it
-("ready-open", St.openReady, a notification's "ready:"), the course page's top has a "Quiz 3 in 4 days" chip,
-readiness is three counts (never one percentage), Get everything, the weeks and the day can be changed, its buttons
-open the existing tools set to its weeks (the quiz dialog on this assessment, a cram session that leaves the schedule
-alone), the read ticks go to the library, and it prints."""
+"""An exam's page (the Exam room of 4.2.0, item 2, as 5.0 has it; examroom.js with app.js, course.js and practice.js
+in node): a final known only from the syllabus has no sources and still gets its page, every way in that opened Get
+ready opens it ("ready-open", St.openReady, a notification's "ready:"), the course page's next row opens it, no
+readiness tiles (5.0), Get ready fetches what is missing, the weeks and the day can be changed, its buttons open the
+existing tools set to its weeks (the quiz dialog on this assessment, a cram session that leaves the schedule alone),
+the read ticks go to the library, and it prints."""
 
 import json
 import re
@@ -42,7 +42,7 @@ let printed = 0; globalThis.print = () => { printed++; };
 const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0;
 for (const f of ["i18n.js", "match.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "studypack.js", "picks.js",
-  "calendar.js", "digest.js", "chatactions.js", "practice.js", "mistakes.js", "examroom.js"]) require(web + "/" + f);
+  "calendar.js", "digest.js", "chatactions.js", "practice.js", "mistakes.js", "examroom.js", "mystudy.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
 St.aiName = () => "Claude"; St.sq = { card: () => "", line: () => "" };
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
@@ -118,10 +118,12 @@ def test_a_final_known_only_from_the_syllabus_gets_its_room_without_sources(tmp_
 """)
     assert out["view"] == {"name": "exam", "courseId": "c", "key": "syllabus:Final Exam:16"}     # its key, once loaded
     t = out["text"]
-    assert "Exam room · MATH 240" in t and "Final Exam" in t and "40% of your grade" in t
+    assert t.startswith("MATH 240 Final Exam 40% of your grade") and "Exam room" not in t       # (5.0: titled with its name)
     assert "Covers weeks 1–16 · a guess: every week up to it" in t
-    assert "its week starts then: the exam schedule on IEULearn has the day" in t and "in 31 days" in t
-    assert 'data-act="plan-ann"' not in out["html"].split('class="card er-head"')[1].split("</div>")[0]   # no announcement
+    # (preview d: the days left in their own box on the cover, in place of "in 31 days" after the day)
+    assert "its week starts then: the exam schedule on IEULearn has the day" in t and "31 days left" in t and "in 31 days" not in t
+    head = out["html"].split('class="card er-head xm-head"')[1].split('class="xm-kinds')[0]
+    assert 'data-act="plan-ann"' not in head                                                    # no announcement
 
 
 @node
@@ -136,51 +138,69 @@ def test_every_way_in_that_opened_get_ready_opens_the_room(tmp_path):
   out.asked = called("exam_room").map((c) => c[1]);
   St.openReady("c", "Quiz 9"); await tick();
   out.gone = text(view());
-  // the course page: the pills of its plan, the syllabus's exam week, and the chip at its top
+  // the course page: the pills of its plan, the syllabus's exam week, and its next row (5.0, in place of the chip)
   S.cd = { c: { id: "c", code: "MATH 240", general: [], outcomes_en: [], outcomes_tr: [], grading: [], syllabus: {}, materials: { total: 0, downloaded: 0, new: 0 },
     announcements: [], counts: {}, weeks: [{ no: 12, start: inDays(-2), end: inDays(4), current: true, past: false, exam: false, topic_en: "Bayes", topic_tr: "", units: [], days: [], classes: [] },
       { no: 16, start: inDays(30), end: inDays(36), current: false, past: false, exam: true, exam_label: "Final Exam", topic_en: "Final Exam", topic_tr: "", units: [], days: [], classes: [] }],
     alerts: { items: [], counts: {}, plan: [{ kind: "quiz", no: 3, name: "Quiz 3", week: 12, los: [], sources: [{ id: "a2", title: "About Quiz 3" }] }] },
-    assessments: [{ ...QUIZ3, on: { date: inDays(4), time: "", from: "class", others: [] } }, { ...FINAL, on: { date: inDays(30), time: "", from: "week", others: [] } }] } };
+    assessments: [{ ...FINAL, on: { date: inDays(30), time: "", from: "week", others: [] } }, { ...QUIZ3, on: { date: inDays(4), time: "", from: "class", others: [] } }] } };
   S.view = { name: "course", courseId: "c" };
   const page = St.views.course(S.view);
-  out.chip = (page.match(/<button class="stat er-chip[^>]*>.*?<\\/button>/s) || [""])[0];
+  out.next = (page.match(/<div class="card crs-next">.*?<\\/button>/s) || [""])[0];
+  out.later = (page.match(/<span class="crs-later">.*?<\\/span>/s) || [""])[0];
   out.pills = [...page.matchAll(/data-act="ready-open" data-cid="c" data-name="([^"]+)"/g)].map((m) => m[1]);
   out.examPill = page.includes('data-act="ready-open" data-cid="c" data-key="syllabus:Final Exam:16" data-name="Final Exam"');
-  out.near = St.examroom.chip(S.courses[0], { assessments: [{ ...QUIZ3, on: { date: inDays(1), from: "class" } }] });
-  out.far = St.examroom.chip(S.courses[0], { assessments: [{ ...QUIZ3, on: { date: inDays(40), from: "class" } }] });
-  out.none = St.examroom.chip(S.courses[0], { assessments: [{ ...QUIZ3, on: { date: inDays(-1), from: "class" } }] });
+  const ahead = (on) => St.aheadOf({ assessments: [{ ...QUIZ3, on }] }).map((e) => e.name);
+  out.near = ahead({ date: inDays(1), from: "class" }); out.far = ahead({ date: inDays(40), from: "class" }); out.none = ahead({ date: inDays(-1), from: "class" });
 """)
     assert out["alias"] == ["exam", "quiz:3"] and out["target"] == ["exam", "quiz:3"] and out["back"] == "home"
     assert out["asked"] == ["Quiz 3", "Quiz 3"]
     assert "This assessment is no longer in the course's plan." in out["gone"]
-    assert 'data-key="quiz:3"' in out["chip"] and 'data-act="ready-open"' in out["chip"] and "Quiz 3 in 4 days" in out["chip"]
+    # the nearest first, whatever the order they come in: "Quiz 3 · <its day> · in 4 days · weeks 9–10", the final a link after it
+    assert 'data-act="ready-open" data-cid="c" data-key="quiz:3" data-name="Quiz 3"' in out["next"]
+    # (5.0 look: the next row is a card with its day on a tile, its weeks, how soon, and Get ready)
+    assert re.search(r'<b>Quiz 3</b><small>weeks 9–10</small><small class="hot">In 4 days</small>', out["next"])
+    assert 'data-key="syllabus:Final Exam:16" data-name="Final Exam">Final Exam</button>' in out["later"]
     assert "Quiz 3" in out["pills"] and out["examPill"]
-    assert "Quiz 3 tomorrow" in out["near"] and "soon" in out["near"] and out["far"] == "" and out["none"] == ""
+    assert out["near"] == ["Quiz 3"] and out["far"] == ["Quiz 3"] and out["none"] == []
 
 
 @node
-def test_readiness_is_three_counts_and_get_everything_fetches_what_is_missing(tmp_path):
+def test_no_readiness_tiles_and_get_ready_fetches_what_is_missing(tmp_path):
+    """5.0: the three count tiles went; one line says what is missing, with Get ready (the one black button then);
+    once nothing is missing, the first thing to make is that button."""
     out = run(tmp_path, """
   A["ready-open"]({ dataset: { cid: "c", key: "quiz:3" } }); await tick();
   out.html = view(); out.text = text(view());
-  await A["er-get"]({ disabled: false }); await tick();
-  out.got = called("exam_get_everything"); out.toast = toasts.slice(-1)[0] || ""; out.mat = Object.keys(S.mat).sort();
-  out.after = text(view());
+  // (queued: the room no longer has it to do; the transcription queue has it waiting)
+  St.mocks.exam_room = () => ({ ok: true, room: room(QUIZ3, { material: { ...room(QUIZ3).material, todo: [], busy: 1 } }) });
+  S.queue = [{ id: "r2a", day: DAY2, stage: "queued" }, { id: "r2b", day: DAY2, stage: "queued" }];
+  const before = toasts.length;
+  await A["er-get"]({ disabled: false }); await tick(); await tick();
+  out.got = called("exam_get_everything"); out.toasts = toasts.slice(before); out.mat = Object.keys(S.mat).sort();
+  out.after = text(view()); out.afterHtml = view();
+  S.queue = [{ id: "r2a", day: DAY2, stage: "transcribing" }, { id: "r2b", day: DAY2, stage: "queued" }]; St.onEvents.queue({});
+  out.running = text(view());
+  spy("exam_cancel", { ok: true, cancelled: 1 });
+  await A["er-cancel"]({ disabled: false }); out.cancelled = called("exam_cancel");
   St.mocks.exam_room = () => ({ ok: true, room: room(QUIZ3, { material: { ...room(QUIZ3).material, todo: [], missing: [] } }) });
+  S.queue = [];
   await St.examroom.load("c", "quiz:3", true); out.ready = view();
 """)
     t, h = out["text"], out["html"]
-    assert "Material 2 of 5 lectures transcribed and files on this PC" in t
-    assert "Practised 10 questions answered in 1 quiz · 4 flashcard answers" in t
-    assert "Condensed 1 sheet ready" in t and "%" not in t.split("Material")[1].split("Still missing")[0]   # no percentage
-    assert "Still missing: 1 lecture to transcribe · 2 files to download" in t
-    assert re.search(r'class="btn primary noprint" data-act="er-get"', h)
-    assert 'class="btn " data-act="er-quiz"' in h                        # the quiz isn't the first step yet
+    assert "Material" not in t and "Practised" not in t and "Condensed" not in t and "er-counts" not in h
+    assert "%" not in t.replace("5% of your grade", "")                  # no percentage anywhere
+    assert "Still missing: 1 lecture · 2 files" in t
+    assert re.search(r'class="btn primary noprint" data-act="er-get">.*Transcribe missing lectures', h) and h.count("btn primary") == 1
     assert out["got"] == [["c", "quiz:3"]] and out["mat"] == ["ann1", "w10"]
-    assert "1 lecture queued (2 parts), before anything from a full sync · 2 files downloading" in out["toast"]
-    assert "Downloading 2 files…" in out["after"]
-    assert "Everything of these weeks is on this PC." in out["ready"] and 'class="btn primary" data-act="er-quiz"' in out["ready"]
+    # pressed: the line says what is queued (no toast to read), with Cancel; not the same button again
+    assert out["toasts"] == []
+    assert "1 lecture queued · Downloading 2 files… Cancel" in out["after"] and 'data-act="er-get"' not in out["afterHtml"]
+    assert "1 lecture being transcribed · Downloading 2 files…" in out["running"]
+    assert out["cancelled"] == [["c", "quiz:3"]]
+    ready = out["ready"]
+    assert "er-missing" not in ready and ready.count("btn primary") == 1
+    assert re.search(r'class="btn primary sm noprint" data-act="pg-make" data-kind="videos" data-cid="c" data-key="quiz:3" data-name="Quiz 3"', ready)
 
 
 @node
@@ -193,14 +213,17 @@ def test_what_was_said_stressed_practised_and_condensed_and_its_weeks(tmp_path):
   out.read = called("reads_set");
 """)
     t, h = out["text"], out["html"]
-    assert "What the lecturer said about it About Quiz 3 : Quiz 3 will cover weeks 9 and 10." in t
+    assert "Your lecturer said About Quiz 3 : Quiz 3 will cover weeks 9 and 10." in t
     assert 'data-act="alert-open" data-day="c|2026-11-16|lecture" data-part="1" data-t="610"' in h
     assert "About the exam" in t and "said 2 times" in t and "Week 10" in t
-    assert "LO2 use Bayes 1 of 4 right · from 1 quiz Losing points" in t
+    # folded (drawn, shut): how well it is known, its weeks, its outcomes
+    assert re.search(r'data-act="xm-fold" data-k="know" data-dflt="" aria-expanded="false">\s*<b>How well you know it</b>', h)
+    assert "use Bayes 1 of 4 right · from 1 quiz Losing points" in t     # (5.0: its LO code is the row's tooltip)
+    assert 'title="LO2"' in h
     assert "1 question you missed is still open." in t and 'data-act="qz-play" data-id="q3"' in h
     assert "12 flashcards from these weeks · 3 due today" in t
-    assert "Made for it Cheatsheet · Weeks 9–10" in t
-    assert "Lectures read: 1 of 1" in t and "Course-wide and announcement files" in t and "Quiz3 - Solutions.pdf" in t
+    assert "What you already made" in t and "Weeks 9–10 Cheatsheet · weeks 9–10" in t and "Bayes Quiz · weeks 9–10 · Best: 6 of 10" in t
+    assert "Lectures read: 1 of 1" in t and "Other and announcement files" in t and "Quiz3 - Solutions.pdf" in t
     assert "· tied to it" in t and "not on this PC" in t
     assert "Bayes?" in out["open"]                                       # its missed question, opened
     assert out["read"] == [[["c|2026-11-16|lecture"], False]]
@@ -211,13 +234,9 @@ def test_its_buttons_open_the_tools_set_to_its_weeks(tmp_path):
     out = run(tmp_path, """
   A["ready-open"]({ dataset: { cid: "c", key: "quiz:3" } }); await tick();
   out.html = view();
-  // the quiz dialog on this assessment, even when another one comes first
-  const Q2 = { ...QUIZ3, key: "quiz:2", no: 2, name: "Quiz 2", weeks: [6, 7], files: [] };
-  spy("quiz_options", { ok: true, model: "sonnet", ai: { available: true }, quant: false, language: "English", general: [], assessments: [Q2, QUIZ3],
-    weeks: [6, 7, 9, 10].map((no) => ({ no, topic: "T" + no, files: [], days: [], missing: [], todo_days: [] })) });
-  spy("quiz_estimate", { ok: true, estimate: null });
+  // the Make window's quiz (create.js) on this assessment, by its key, even when another one comes first
+  St.practice.quizDialog = (cid, preset) => { out.quizAsked = [cid, preset]; };
   A["er-quiz"](); await tick();
-  out.dialog = text(overlay());
   // a cram session: every card of its weeks, the schedule left alone (no "in 3 days" on its buttons)
   spy("cards_session", { ok: true, total: 2, cards: [{ id: "k1", q: "Front", a: "Back", origin: "files", source: {}, week: 9, stressed: false, state: null, next: {}, cram: true },
     { id: "k2", q: "Front 2", a: "Back 2", origin: "files", source: {}, week: 10, stressed: false, state: null, next: {}, cram: true }] });
@@ -232,17 +251,17 @@ def test_its_buttons_open_the_tools_set_to_its_weeks(tmp_path):
   let packed = null, planned = null, exported = null;
   A["pack-new"] = (el) => { packed = { ...el.dataset }; }; A["plan-new"] = (el) => { planned = { ...el.dataset }; }; A["cx-open"] = (el) => { exported = { ...el.dataset }; };
   A["er-sheet"](); A["er-prep"](); A["er-export"]();
-  out.packed = packed; out.planned = planned; out.exported = exported;
+  out.packed = packed; out.planned = planned; out.exported = exported; out.day = inDays(3);
   let chat = null; St.chatPicker = (cid, o) => { chat = [cid, o.days]; }; A["er-ask"](); out.chat = chat;
   A["er-print"](); out.printed = printed;
 """)
-    assert "For Quiz 3" in out["dialog"] and "The weeks it covers: weeks 9–10" in out["dialog"]
+    assert out["quizAsked"] == ["c", {"mode": "next", "key": "quiz:3"}]
     assert out["sessions"] == [["c", [9, 10], [], True]]
     assert "MATH 240 · cram</b>" in out["cramCard"]
     assert 'data-g="good" autofocus><b>Good</b><span></span>' in out["cramCard"]                  # no interval: it stays
     assert out["grades"] == [["c", "k1", "again", True]] and out["queue"].count("k1") == 2     # again in this sitting
     assert out["packed"] == {"id": "c", "kind": "sheet", "weeks": "9,10"}
-    assert out["planned"] == {"id": "c", "kind": "prep", "focus": "Quiz 3", "key": "quiz:3"}     # (its own of one name)
+    assert out["planned"] == {"id": "c", "kind": "prep", "focus": "Quiz 3", "key": "quiz:3", "day": out["day"]}     # (its own of one name)
     assert out["exported"] == {"id": "c", "key": "quiz:3", "weeks": "9,10"}
     assert out["chat"] == ["c", ["c|2026-11-16|lecture"]] and out["printed"] == 1
 
@@ -254,29 +273,14 @@ def test_a_quiz_known_only_by_its_day_opens_the_tools_on_its_own_weeks(tmp_path)
   const Q4 = { ...QUIZ3, key: "quiz:4", no: 4, name: "Quiz 4", week: null, weeks: [9, 10], weeks_from: "yours", covers: [], files: [], listed: false };
   spy("exam_room", () => ({ ok: true, room: room(Q4) }));
   A["ready-open"]({ dataset: { cid: "c", key: "quiz:4" } }); await tick();
-  const MID = { ...QUIZ3, key: "midterm:0", kind: "midterm", no: 0, name: "Midterm", week: 8, weeks: [1, 2, 3, 4, 5, 6, 7, 8], files: [] };
-  spy("quiz_options", { ok: true, model: "sonnet", ai: { available: true }, quant: false, language: "English", general: [], assessments: [MID],
-    weeks: [6, 7, 9, 10].map((no) => ({ no, topic: "T" + no, files: [], days: [], missing: [], todo_days: [] })) });
-  spy("quiz_estimate", { ok: true, estimate: null });
+  // its weeks, not the next one's (the Make window, create.js, opens on them: test_create_page.py)
+  St.practice.quizDialog = (cid, preset) => { out.quizAsked = [cid, preset]; };
   A["er-quiz"](); await tick();
-  out.dialog = overlay(); out.dialogText = text(overlay());
-  const realPlan = A["plan-new"];
   let planned = null; A["plan-new"] = (el) => { planned = { ...el.dataset }; };
-  A["er-prep"](); out.planned = planned;
-  // the review sheet's dialog itself: not the Midterm (the next one), its weeks
-  spy("plan_options", { ok: true, model: "sonnet", ai: { available: true }, assessments: [MID], general: [],
-    weeks: [6, 7, 9, 10].map((no) => ({ no, topic: "T" + no, current: no === 10, past: no < 10, missing: [], files: [], days: [] })) });
-  spy("plan_estimate", { ok: true, estimate: null });
-  await realPlan({ dataset: planned }); await tick();
-  out.plan = overlay();
+  A["er-prep"](); out.planned = planned; out.day = inDays(3);
 """)
-    plan = out["plan"]
-    assert 'class="pd-pick on" data-act="pd-assess" data-i="-1"' in plan                  # not "Midterm"
-    assert 'data-no="9" checked' in plan and 'data-no="10" checked' in plan and 'data-no="6" checked' not in plan
-    assert re.findall(r'class="cp-mode on" data-act="qz-mode" data-val="(\w+)"', out["dialog"]) == ["weeks"]
-    shown = out["dialogText"]
-    assert "Weeks 2 picked" in shown and "Week 9 T9" in shown and "Week 10 T10" in shown and "Week 6 T6" not in shown
-    assert out["planned"] == {"id": "c", "kind": "prep", "focus": "Quiz 4", "key": "quiz:4", "weeks": "9,10"}
+    assert out["quizAsked"] == ["c", {"mode": "weeks", "weeks": [9, 10]}]
+    assert out["planned"] == {"id": "c", "kind": "prep", "focus": "Quiz 4", "key": "quiz:4", "weeks": "9,10", "day": out["day"]}
 
 
 @node
@@ -293,7 +297,7 @@ def test_the_weeks_and_the_day_can_be_changed(tmp_path):
   await A["er-day-save"](); await tick();
   out.days = called("exam_set_day"); out.afterDay = text(view());
 """)
-    assert "Which weeks does Quiz 3 cover?" in out["dialog"] and "W16" in out["dialog"]
+    assert "Which weeks does Quiz 3 cover?" in out["dialog"] and "Week 16" in out["dialog"]
     assert out["weeks"] == [["c", "quiz:3", [10, 11]]]
     assert "Covers weeks 10–11 · the weeks you set" in out["after"]
     assert "Back to the announced weeks (weeks 9–10)" in out["reset"]
@@ -318,17 +322,18 @@ def test_the_evening_before_with_background_checks_off_it_offers_them_once(tmp_p
 
 @node
 def test_an_exam_known_by_its_week_is_this_week_not_done_in_that_week(tmp_path):
-    """An exam known only by its week read "done" from the second day of that week, and its chip went."""
+    """An exam known only by its week read "done" from the second day of that week, and it left the course page's top."""
     out = run(tmp_path, """
   const inWeek = { date: inDays(-2), time: "", from: "week", others: [], end: inDays(4), days: -2 };
   St.mocks.exam_room = () => ({ ok: true, room: room(FINAL, { when: inWeek }) });
   A["ready-open"]({ dataset: { cid: "c", key: FINAL.key } }); await tick();
   out.head = text(view());
-  out.chip = St.examroom.chip(S.courses[0], { assessments: [{ ...FINAL, on: inWeek }] });
-  out.over = St.examroom.chip(S.courses[0], { assessments: [{ ...FINAL, on: { ...inWeek, date: inDays(-9), end: inDays(-3) } }] });
+  out.ahead = St.aheadOf({ assessments: [{ ...FINAL, on: inWeek }] }).map((e) => e.name);
+  out.over = St.aheadOf({ assessments: [{ ...FINAL, on: { ...inWeek, date: inDays(-9), end: inDays(-3) } }] }).map((e) => e.name);
+  out.when = St.examroom.when(inWeek);
 """)
     assert "this week · its week starts then" in out["head"] and "done" not in out["head"].split("Covers")[0]
-    assert "Final Exam this week" in out["chip"] and out["over"] == ""
+    assert out["ahead"] == ["Final Exam"] and out["over"] == [] and out["when"]["rel"] == "this week"
 
 
 @node

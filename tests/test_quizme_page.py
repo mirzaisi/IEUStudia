@@ -1,5 +1,5 @@
 """Quiz me from where you are, on the page (app.js, course.js, chatactions.js and practice.js run in node with the
-browser preview's stand-ins): a lecture's "Quiz me" opens the quiz dialog set to that lecture and its "Practise N
+browser preview's stand-ins): a lecture's "Quiz me" opens the Make window's quiz set to that lecture and its "Practise N
 cards" studies them in the deck's own schedule, a week card's menu, ticking stressed moments for a quiz, studying
 one week's cards, and "/quiz" in a chat (its card only once the answer is done, "Quiz me on this" under the last
 answer)."""
@@ -84,34 +84,38 @@ LECTURE = """
 @node
 def test_a_lecture_quizzes_and_studies_its_own_cards(tmp_path):
     out = _page(tmp_path, LECTURE + """
+  const quizzed = []; St.practice.quizDialog = (cid, p) => { quizzed.push([cid, p]); };      // (the Make window's: create.js)
   St.renderView(); await tick();
   const html = els["#view"].innerHTML;
-  out.quizFirst = html.indexOf('data-act="day-quiz"') >= 0 && html.indexOf('data-act="day-quiz"') < html.indexOf('data-act="menu-copy"');
-  out.quizPrimary = /class="btn primary sm" data-act="day-quiz"/.test(html) && /class="btn ghost sm" data-act="menu-copy"/.test(html);
+  // (5.0: one black button, Ask; Copy for AI by its name; the rest in the ⋯: Play, Quiz me, Study notes, Export, files)
+  const row = html.split('id="day-actions"')[1].split("</div>")[0];
+  out.row = [...row.matchAll(/data-act="([\\w-]+)"/g)].map((m) => m[1]);
+  out.quizPrimary = /class="btn primary sm" data-act="ask-day"/.test(row) && /class="btn sm" data-act="menu-copy"[^>]*>[^]*Copy for AI/.test(row);
+  let items = null; St.menu = (el, list) => { items = list; };
+  A["menu-day"]({ dataset: { place: "day", id: DAY } });
+  out.menu = items.map((x) => (x === "-" ? "-" : x.id));
+  out.quizFirst = out.menu.includes("quiz");
   out.practise = /data-act="cards-practise"[^>]*>[^<]*<[^>]*>[^<]*Practise 3 cards/.test(html) || html.includes("Practise 3 cards");
-  // Quiz me: the dialog, set to this lecture (not your section's, still offered), then one click writes it
+  // Quiz me: the Make window's quiz, set to this lecture (not your section's, still offered)
   A["day-quiz"](); await tick();
-  out.dialog = overlay();
-  await A["qz-go"]({ disabled: false, innerHTML: "" }); await tick();
-  out.created = called("quiz_create");
+  out.quizzed = quizzed;
   // Practise 3 cards: the deck's own session for this lecture (none in the deck: said so)
   spy("cards_session", { ok: true, cards: [], total: 0, aside: 0 });
   S.view = { name: "day", dayKey: DAY, from: { name: "home" } }; S.day = day;
   A["cards-practise"](); await tick();
   out.session = called("cards_session");
   out.toast = toasts.slice(-1)[0] || "";
-  // no AI in the app: Copy for AI stays the first button
+  // no AI in the app: Copy for AI is the black one, no Quiz me
   S.system.ai = { available: false, provider: "" };
   St.renderView(); await tick();
   const plain = els["#view"].innerHTML;
-  out.noAI = { quiz: plain.includes('data-act="day-quiz"'), copyPrimary: /class="btn primary sm" data-act="menu-copy"/.test(plain) };
+  A["menu-day"]({ dataset: { place: "day", id: DAY } });
+  out.noAI = { quiz: items.some((x) => x.id === "quiz"), copyPrimary: /class="btn primary sm" data-act="menu-copy"/.test(plain) };
 """)
+    assert out["row"] == ["ask-day", "menu-copy", "menu-day"]
+    assert out["menu"] == ["quiz", "notes", "-", "folder"]       # (no player, export or files in this harness)
     assert out["quizFirst"] and out["quizPrimary"] and out["practise"]
-    assert 'cp-mode on" data-act="qz-mode" data-val="lecture"' in out["dialog"]
-    assert f'<option value="c1|2026-10-13|lecture" selected>' in out["dialog"] and "Write the quiz" in out["dialog"]
-    sc = out["created"][0][1]
-    assert out["created"][0][0] == "c1" and sc["days"] == ["c1|2026-10-13|lecture"] and sc["files"] == [] and sc["weeks"] == [5]
-    assert sc["questions"] == 10 and sc["kind"] == "quiz"
+    assert out["quizzed"] == [["c1", {"mode": "lecture", "day": "c1|2026-10-13|lecture"}]]     # (its scope: test_create_page.py)
     assert out["session"] == [["c1", [], ["c1|2026-10-13|lecture"]]]
     assert "This lecture&#39;s cards aren&#39;t in your deck yet." in out["toast"] or "aren't in your deck yet" in out["toast"]
     assert out["noAI"] == {"quiz": False, "copyPrimary": True}
@@ -145,13 +149,14 @@ def test_a_week_card_has_a_menu_and_its_quiz_pill_opens_get_ready(tmp_path):
   St.practice.quizDialog = (cid, p) => { seen.quiz = [cid, p]; };
   St.practice.study = (cid, o) => { seen.study = [cid, o]; };
   St.chatPicker = (cid, p) => { seen.ask = [cid, p.days]; };
-  St.runAction = (a, cid) => { seen.tx = [a, cid]; };
   spy("materials_download", { ok: true });
+  spy("transcribe_days", { ok: true, lectures: 1, queued: 1, unknown: 0, needs_section: false });   // (r4: as Transcribe week)
   A["menu-week"]({ dataset: { cid: "c1", no: "5" } });
   out.labels = items.map((it) => (it === "-" ? "-" : it.label));
   items.filter((it) => it !== "-").forEach((it) => it.run());
   out.seen = seen;
   out.download = called("materials_download");
+  out.tx = called("transcribe_days");
   // a week with nothing to read yet: nothing to quiz on, its file to download
   A["menu-week"]({ dataset: { cid: "c1", no: "7" } });
   out.unread = items.map((it) => (it === "-" ? "-" : it.label));
@@ -167,7 +172,7 @@ def test_a_week_card_has_a_menu_and_its_quiz_pill_opens_get_ready(tmp_path):
     assert out["seen"]["quiz"] == ["c1", {"mode": "weeks", "weeks": [5]}]
     assert out["seen"]["study"] == ["c1", {"weeks": [5]}]
     assert out["seen"]["ask"] == ["c1", ["c1|2026-10-13|lecture"]]
-    assert out["seen"]["tx"] == [{"action": "transcribe", "weeks": [5]}, "c1"]
+    assert out["tx"] == [[["c1|2026-10-15|lecture"]]]             # its lecture not transcribed, at once (no question)
     assert out["download"] == [[["m2"]]]
     assert out["plain"] == ["Study this week's cards", "-", "Transcribe 1 lecture"]          # (m2 is being downloaded)
 
@@ -195,18 +200,18 @@ def test_ticked_moments_become_a_quiz_and_one_week_s_cards_are_studied(tmp_path)
   let tab = St.practice.tab(S.courses[0]);
   out.boxes = (tab.match(/data-act="st-pick"/g) || []).length;          // s3 and s1 stand out; s2 said in passing, s9 not needed
   out.button = tab.includes("Quiz me on these") && tab.includes("From a chat");
-  out.weekBtn = tab.includes('data-act="menu-fc-week"');
-  // nothing ticked: the moments that stand out, the most important first
+  out.weekBtn = tab.includes('data-act="menu-fc"');            // (5.0: Study one week is in the cards' ⋯)
+  // nothing ticked: the moments that stand out, the most important first (to the Make window's quiz: create.js)
+  const asked = []; St.practice.quizDialog = (cid, p) => { asked.push(p); };
   A["st-quiz"]({ dataset: { cid: "c1" } }); await tick();
-  out.all = overlay();
+  out.all = asked[0];
   // one ticked: only it
   A["st-pick"]({ checked: true, dataset: { cid: "c1", id: "s1" } });
   tab = St.practice.tab(S.courses[0]);
   out.ticked = tab.includes("Quiz me on 1 moment") && tab.includes('st-row on');
   A["st-quiz"]({ dataset: { cid: "c1" } }); await tick();
-  out.one = overlay();
-  await A["qz-go"]({ disabled: false, innerHTML: "" }); await tick();
-  out.created = called("quiz_create").map((c) => c[1]);
+  out.one = asked[1];
+  St.practice.quizStarted("c1", { id: "q9", status: "queued", scope: {} }, true, false);
   out.cleared = St.practice.tab(S.courses[0]).includes("Quiz me on these");
   // Study one week: each week with what it has today, then that week's session
   let items = null;
@@ -221,12 +226,10 @@ def test_ticked_moments_become_a_quiz_and_one_week_s_cards_are_studied(tmp_path)
   out.cram = called("cards_session").slice(-1)[0];
 """)
     assert out["boxes"] == 2 and out["button"] and out["weekBtn"]
-    assert 'cp-mode on" data-act="qz-mode" data-val="stressed"' in out["all"] and "2 moments the lecturer stressed" in out["all"]
-    assert out["all"].index("Moment s1") < out["all"].index("Moment s3")              # the most important first
-    assert out["ticked"] and "1 moment the lecturer stressed" in out["one"] and "Moment s3" not in out["one"]
-    sc = out["created"][0]
-    assert sc["stressed_ids"] == ["s1"] and sc["days"] == ["c1|2026-10-13|lecture"] and sc["weeks"] == [5] and sc["files"] == []
-    assert out["cleared"]
+    a, one = out["all"], out["one"]
+    assert a["mode"] == "stressed" and a["ids"] == ["s1", "s3"] and a["picked"] is False      # the most important first
+    assert out["ticked"] and (one["ids"], one["days"], one["picked"]) == (["s1"], ["c1|2026-10-13|lecture"], True)
+    assert out["cleared"]                                   # (started: the ticks are done with)
     assert out["weeks"] == [["Week 5", "3 to study today"], ["Week 6", "4 cards, done for today"]]
     assert out["session"] == [["c1", [6], []]] and "Nothing from week 6 to study today." in out["toast"]
     assert 'data-act="fc-cram" data-cid="c1" data-weeks="6"' in out["toast"] and "Go through them all" in out["toast"]
@@ -246,7 +249,7 @@ def test_a_quiz_in_a_chat_shows_as_a_card_only_when_it_is_done(tmp_path):
   out.writing = [writing.text, writing.html.includes("Writing your quiz"), writing.html.includes("P(A|B)")];
   msgs[3] = { ...msgs[3], text: block + "]}\\n```", status: "done", usage: { quiz: { id: "pq", title: "Bayes", questions: 5 } } };
   const done = St.actionCards(msgs[3].text, 4, false, msgs[3]);
-  out.done = [done.text, /data-act="qz-play" data-id="pq"/.test(done.html), done.html.includes("5 questions · saved to Practice")];
+  out.done = [done.text, /data-act="qz-play" data-id="pq"/.test(done.html), done.html.includes("5 questions · saved to My study")];
   const bad = { ...msgs[3], text: block, usage: { quiz_error: "x" } };
   const failed = St.actionCards(bad.text, 4, false, bad);
   out.failed = [failed.text === block, failed.html.includes("could not be read")];
@@ -272,22 +275,13 @@ def test_a_quiz_in_a_chat_shows_as_a_card_only_when_it_is_done(tmp_path):
 
 
 @node
-def test_a_new_chat_s_practice_questions_are_a_quiz_and_a_failed_one_is_tried_again(tmp_path):
-    """A new chat's suggestion 'Give me 5 practice questions with answers' wrote a wall of text next to the playable
-    quiz: it is now a /quiz (not with the offline model). A quiz stopped or unread has Try again (the same /quiz) under
-    the last answer, and a saved quiz's answer has no Copy (its text is the quiz's JSON)."""
+def test_a_failed_quiz_is_tried_again_and_a_saved_one_has_no_copy(tmp_path):
+    """A quiz stopped or unread has Try again (the same /quiz) under the last answer, and a saved quiz's answer has no
+    Copy (its text is the quiz's JSON). (The old empty chat's practice-question suggestions went with it in 5.0.)"""
     out = _page(tmp_path, """
   els["#chat-head"] = {}; els["#chat-msgs-inner"] = {};
-  S.chat.draft = { course_id: "c1", days: [DAY], labels: [{ key: DAY, n: 1, label: "13 Oct", kind: "Lecture" }], model: "sonnet", tokens: 0, slidesTotal: 0 };
   S.chat.id = null; S.chat.data = null; S.view = { name: "chat" };
   const view = () => { St.renderView(); return els["#view"].innerHTML; };
-  const sugg = (html) => [...html.matchAll(/data-act="chat-suggest" data-text="([^"]*)">([^<]*)</g)].map((m) => [m[1], m[2]]);
-  out.one = sugg(view());
-  S.chat.draft.labels.push({ key: DAY2, n: 2, label: "20 Oct", kind: "Lecture" });
-  out.many = sugg(view());
-  S.system.ai = { available: true, provider: "local", can_plans: false };
-  out.offline = sugg(view());
-  S.system.ai = { available: true, provider: "claude", can_plans: true };
   // a stopped quiz and an unread one under the last answer: Try again sends the same /quiz
   const msgs = [{ seq: 1, role: "user", text: "/quiz 3 capacitor energy", status: "done", usage: {} },
     { seq: 2, role: "assistant", text: "Here is your quiz.", status: "stopped", usage: {} }];
@@ -309,9 +303,6 @@ def test_a_new_chat_s_practice_questions_are_a_quiz_and_a_failed_one_is_tried_ag
   out.stoppedCopy = two({ status: "stopped", text: "Here.\\n```ieustudia-quiz\\n{\\"questions\\": [", usage: {} }).includes("chat-copy");
   out.unreadCopy = two({ status: "done", text: "Here is a quiz in Markdown.", usage: { quiz_error: "x" } }).includes("chat-copy");
 """)
-    assert out["one"][-1] == ["/quiz 5", "Quiz me on this lecture: 5 scored questions."] and len(out["one"]) == 6
-    assert out["many"][-1] == ["/quiz 8", "Quiz me on these lectures: 8 scored questions."]
-    assert out["offline"][-1][0].startswith("Give me 8 practice questions") and out["offline"][-1][0] == out["offline"][-1][1]
     for html, said in ((out["stopped"], "Stopped before the quiz was finished."),
                        (out["unread"], "The quiz in this answer could not be read, so it wasn&#39;t saved.")):
         assert said in html.replace("'", "&#39;") and 'data-act="chat-suggest" data-text="/quiz 3 capacitor energy"' in html

@@ -5,11 +5,13 @@ transcribed on this PC with the app's own speech model, kept like captions (vide
 plan then checks it like a video with captions.
 
 Lectures come first: nothing is listened to while one is transcribing or waiting to, and one queued meanwhile stops
-the listening (the lecture doesn't wait behind it). The speech model is the one already downloaded for the lectures,
-on the graphics card when it is free; else the small model on the processor; without either, nothing is listened to.
+the listening (the lecture doesn't wait behind it), and the chat's mic is waited for between passages, as a lecture
+does. The speech model (speech_choice): on a PC that can use its NVIDIA card, the one the student picked, on the card
+(the lectures' own engine, never a second copy of it); else the small model on the processor, also when the card can't
+load the picked one (the engine would go on with it on the processor); without either, nothing is listened to.
 A plan listens to at most MAX_VIDEOS videos, to the first LISTEN_S of each (LISTEN_CPU_S on the processor; none
 longer than MAX_MINUTES: too much to download), for at most MAX_SOUND_S of sound in all (MAX_SOUND_CPU_S on the
-processor) and MAX_WALL_S of its time; each video it leaves out says why (REASONS). A video whose language YouTube
+processor) and MAX_WALL_S of its time; each video it leaves out says why ("skipped"). A video whose language YouTube
 doesn't say is told apart by the model (Turkish or English): forced into the plan's language, a Turkish lecture came
 back as an English translation and was taken for an English video.
 """
@@ -23,7 +25,6 @@ import time
 from typing import Any, Callable, Optional
 
 from .cancel import Cancelled
-from .i18n import N_, t
 from .paths import app_dir
 
 log = logging.getLogger("studia")
@@ -37,52 +38,33 @@ MAX_SOUND_CPU_S = 40 * 60   # on the processor (the small model there: ~10-15 s 
 MAX_WALL_S = 12 * 60        # of the plan's time
 FAST_CPU_MODEL = "small"    # the model for the processor (engine.models.MODEL_PRESETS)
 
-# why a video wasn't listened to (English: t() to show them, with the counts as placeholders)
-REASONS = {
-    "too_long": N_("it is longer than {minutes} minutes"),
-    "limit": N_("the plan listens to at most {videos} videos"),
-    "time": N_("the plan's time for listening ran out"),
-    "lectures": N_("your lectures were being transcribed, and they go first"),
-    "no_model": N_("no speech model for it is on this PC"),
-    "setup": N_("the setup was still downloading"),
-    "refused": N_("YouTube didn't let IEUStudia download its sound"),
-    "no_speech": N_("no speech was heard in it"),
-    "failed": N_("listening to it failed"),
-}
-
-
-def reason_text(code: str, english: bool = False) -> str:
-    """A skipped video's reason in words (``english``: for the AI and the exported plan)."""
-    say = REASONS.get(code, REASONS["failed"])
-    args = {"minutes": MAX_MINUTES, "videos": MAX_VIDEOS}
-    return say.format(**args) if english else t(say, **args)
+# why a video wasn't listened to ("skipped"): too_long, limit (MAX_VIDEOS a plan), time (MAX_WALL_S), lectures (they go
+# first), no_model (no speech model on this PC), setup (still downloading), refused (YouTube), no_speech, failed
 
 
 def speech_choice(settings: Any) -> tuple[str, str, str, str]:
-    """The speech model to listen with: (model, device preference, where it runs - "cuda" or "cpu", "") - the
-    lectures' own model when it is on this PC and the graphics card is free for it, else the small model on the
-    processor - or ("", "", "", "no_model")."""
+    """The speech model to listen with: (model, device preference, where it runs - "cuda" or "cpu", "") - or
+    ("", "", "", "no_model"). Owner's rule (15 Dec 2026): when this PC can use its NVIDIA card - the lectures' own
+    check (engine.models.resolve_device with Settings' device; "Processor only" means no) - the model the student
+    picked, on the card: the lectures' own engine, loaded once and shared with them (JobManager.lend_engine). Else the
+    small model on the processor (the picked one when it is Small). A picked model not on this PC yet: Small, and the
+    log says so. Each plan's log says which one it listened with (listen)."""
     from .engine.models import model_is_downloaded, resolve_device
 
     model, device = str(getattr(settings, "model", "") or ""), str(getattr(settings, "device", "auto") or "auto")
+    where, _ = resolve_device(device)
     if model and model_is_downloaded(model):
-        where, _ = resolve_device(device)
-        if where == "cuda" and not _ai_on_card():
+        if where == "cuda":
             return model, device, "cuda", ""
-        if model == FAST_CPU_MODEL and where == "cpu":
+        if model == FAST_CPU_MODEL:
             return model, device, "cpu", ""                   # the lectures' own engine
-    if model_is_downloaded(FAST_CPU_MODEL):
+    small = model_is_downloaded(FAST_CPU_MODEL)
+    if model and not model_is_downloaded(model):
+        log.info("Listening: the picked speech model %s isn't on this PC (yet)%s", model,
+                 f": {FAST_CPU_MODEL} on the processor instead" if small else "")
+    if small:
         return FAST_CPU_MODEL, "cpu", "cpu", ""
     return "", "", "", "no_model"
-
-
-def _ai_on_card() -> bool:
-    try:
-        from .engine.transcriber import _ai_on_gpu
-
-        return _ai_on_gpu()
-    except Exception:  # noqa: BLE001 - never stops a plan
-        return False
 
 
 def languages_for(info: Any, wanted: tuple[str, ...]) -> tuple[str, ...]:
@@ -116,9 +98,10 @@ Progress = Callable[[int, int, str, float], None]      # (which, of how many, st
 
 
 def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dict[str, Any], wanted: tuple[str, ...],
-           cancel: threading.Event, progress: Optional[Progress] = None) -> dict[str, dict[str, Any]]:
+           cancel: threading.Event, progress: Optional[Progress] = None, who: str = "") -> dict[str, dict[str, Any]]:
     """Listens to the videos of ``todo`` - (video id, its VideoInfo, its captions' problem), most important first - as
-    far as the plan's limits allow. ``used``: what the plan listened to before (videos, sound_s, wall_s; updated).
+    far as the plan's limits allow. ``used``: what the plan listened to before (videos, sound_s, wall_s; updated, with
+    the "model" and "device" it last listened with). ``who``: the plan, for the log.
     Returns {video id: {"heard": True, "model", "device", "seconds"} or {"skipped": reason code}}; a video heard
     before (videos.heard) costs nothing. Raises Cancelled when the plan is stopped."""
     from . import videos
@@ -132,7 +115,10 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
         used.setdefault(k, 0)
     lectures = (lambda: bool(jobs.busy())) if jobs is not None else (lambda: False)
     either = _Either(cancel, lectures)
+    mic_wait = getattr(jobs, "mic_wait", None) if jobs is not None else None
     model, device, on, why = speech_choice(settings) if jobs is not None else ("", "", "", "no_model")
+    if why:
+        log.info("Plan %s can't listen to its videos: %s", who or "?", why)
     sound_cap = MAX_SOUND_CPU_S if on == "cpu" else MAX_SOUND_S
     upto = min(LISTEN_S, LISTEN_CPU_S) if on == "cpu" else LISTEN_S     # of each video, at most its first this
     stack: Optional[Any] = None                  # the borrowed engine, once a video needs it
@@ -191,24 +177,53 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
                 _unlink(path)
             if engine is None:
                 step("model", 0.0)
+                loading = lambda st, frac, d: step("model", frac)       # noqa: E731
                 try:
-                    stack = jobs.lend_engine(model, device)
-                    engine = stack.__enter__()
-                    engine.ensure_model(lambda st, frac, d: step("model", frac), either)
+                    stack, engine = _borrow(jobs, model, device, loading, either)
+                    if on == "cuda" and not _on_card(engine):
+                        # the card couldn't load the picked model (too little memory beside the offline AI, a driver):
+                        # the engine went on with it on the processor, much too slow for the card's limits. It is given
+                        # back (lend_engine lets the lectures' fallback go, so their next one tries the card again),
+                        # and Small on the processor listens, within the processor's limits.
+                        log.info("Plan %s: the graphics card couldn't load %s (%s): %s on the processor instead",
+                                 who or "?", model, getattr(engine, "gpu_error", "") or "?", FAST_CPU_MODEL)
+                        stack.__exit__(None, None, None)
+                        stack = engine = None
+                        model, device, on = FAST_CPU_MODEL, "cpu", "cpu"
+                        sound_cap, upto = MAX_SOUND_CPU_S, min(LISTEN_S, LISTEN_CPU_S)
+                        if not _downloaded(FAST_CPU_MODEL):
+                            why = "no_model"
+                            log.info("Plan %s can't listen to its videos: %s isn't on this PC", who or "?", model)
+                            out[vid] = {"skipped": why}
+                            continue
+                        if used["sound_s"] + (min(dur, upto) if dur else upto) > sound_cap:
+                            out[vid] = {"skipped": "time"}             # (the rest too: the processor's limits)
+                            continue
+                        samples = samples[:int(upto * _SAMPLE_RATE)]   # this video within them too
+                        stack, engine = _borrow(jobs, model, device, loading, either)
+                    used["model"] = model
+                    used["device"] = "cuda" if _on_card(engine) else "cpu"
+                    log.info("Plan %s listens to its videos with %s on the %s", who or "?", model,
+                             "graphics card" if used["device"] == "cuda" else "processor")
                 except Exception as exc:  # noqa: BLE001 - lectures came first, or the model doesn't load
-                    if stack is not None and engine is not None:
+                    if stack is not None:
                         stack.__exit__(None, None, None)
                     stack = engine = None
                     if cancel.is_set():
                         raise Cancelled() from exc
                     why = "lectures" if lectures() else str(getattr(exc, "why", "") or "no_model")
-                    log.info("No speech model to listen with: %s", exc)
+                    log.info("Plan %s: no speech model to listen with (%s on %s): %s", who or "?", model, on, exc)
                     out[vid] = {"skipped": why}
                     continue
             step("transcribe", 0.0)
+
+            def heard_step(st: str, frac: float, d: str, step: Callable = step) -> None:
+                if mic_wait is not None and st == "transcribe":
+                    mic_wait(either)                     # the chat's mic first, between passages (as a lecture)
+                step("transcribe", frac)
+
             try:
-                tr = _transcribe(engine, samples, either, languages_for(info, wanted),
-                                 lambda st, frac, d: step("transcribe", frac))
+                tr = _transcribe(engine, samples, either, languages_for(info, wanted), heard_step)
             except Cancelled:
                 if cancel.is_set():
                     raise
@@ -236,13 +251,40 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
             used["videos"] += 1
             used["sound_s"] += round(min(dur, upto) if dur else tr.duration_s, 1)
             out[vid] = {"heard": True, "model": tr.model or model, "device": where, "seconds": round(took, 1)}
-            log.info("Listened to %s (%.0f s of sound) in %.1f s with %s on %s", vid, dur, took, model, where)
+            log.info("Plan %s listened to %s (%.0f s of sound) in %.1f s with %s on %s", who or "?", vid, dur, took,
+                     model, where)
     finally:
         used["wall_s"] = round(used.get("wall_s", 0) + time.monotonic() - started, 1)
         if stack is not None:
             stack.__exit__(None, None, None)
         shutil.rmtree(folder, ignore_errors=True)
     return out
+
+
+_SAMPLE_RATE = 16000        # (audio.SAMPLE_RATE: what _decode gives)
+
+
+def _borrow(jobs: Any, model: str, device: str, progress: Callable, cancel: Any) -> tuple[Any, Any]:
+    """The lectures' queue lends the speech model (JobManager.lend_engine), loaded: (its context, the engine). One
+    that doesn't load is given back at once."""
+    stack = jobs.lend_engine(model, device)
+    engine = stack.__enter__()
+    try:
+        engine.ensure_model(progress, cancel)
+    except BaseException:
+        stack.__exit__(None, None, None)
+        raise
+    return stack, engine
+
+
+def _on_card(engine: Any) -> bool:
+    return str(getattr(engine, "device", "") or "").startswith("cuda")
+
+
+def _downloaded(model: str) -> bool:
+    from .engine.models import model_is_downloaded
+
+    return model_is_downloaded(model)
 
 
 def _decode(path: Any, cancel: Any, upto: float = LISTEN_S) -> Any:

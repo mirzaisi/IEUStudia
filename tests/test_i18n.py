@@ -71,7 +71,7 @@ def js_keys() -> dict[str, str]:
     """Keys of t("…"), t.html("…"), t.n(n, "…", "…") and t.c("ctx", "…") in the page."""
     keys: dict[str, str] = {}
     pats = [(re.compile(r"\bt(?:\.html)?\(\s*" + STR), lambda m: _js_unescape(m.group(1))),
-            (re.compile(r"\bt\.n\([^,()]+(?:\([^()]*\)[^,()]*)*,\s*" + STR), lambda m: _js_unescape(m.group(1))),
+            (re.compile(r"\bt\.n\([^,()]*(?:\([^()]*\)[^,()]*)*,\s*" + STR), lambda m: _js_unescape(m.group(1))),
             (re.compile(r"\bt\.c\(\s*" + STR + r"\s*,\s*" + STR), lambda m: f"{_js_unescape(m.group(1))}|{_js_unescape(m.group(2))}")]
     for p in sorted(WEB.glob("*.js")):
         src = re.sub(r"/\*.*?\*/", lambda m: chr(10) * m.group().count(chr(10)), p.read_text(encoding="utf-8"), flags=re.S)

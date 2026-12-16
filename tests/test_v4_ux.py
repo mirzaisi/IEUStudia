@@ -11,6 +11,7 @@ each group, which puts back only that group (never the speech model, the folder 
 
 import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import threading
@@ -53,7 +54,7 @@ globalThis.requestAnimationFrame = (f) => f();
 const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0;      // no boot, no polling
 for (const f of ["i18n.js", "match.js", "icons.js", "app.js", "solvequill.js", "effort.js", "course.js", "plans.js", "studypack.js", "cheatsheet.js",
-  "digest.js", "failsafe.js", "practice.js", "settings.js"]) require(web + "/" + f);
+  "digest.js", "failsafe.js", "practice.js", "settings.js", "home.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
 St.aiName = () => "Claude";
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
@@ -99,12 +100,16 @@ COURSE = """
   S.cd.m = { weeks: [week(6, add(monday, -14)), week(7, monday), week(8, add(monday, 7)), week(9, add(monday, 14))], general: [],
     materials: { total: 0, downloaded: 0 }, syllabus: {}, announcements: [], outcomes_en: [], outcomes_tr: [], grading: [],
     alerts: { items: [], counts: {}, plan } };
+  // (quizzes.assessments, as views.course_detail gives them: the course page's next row reads these)
+  S.cd.m.assessments = [{ key: "quiz:2", kind: "quiz", no: 2, name: "Quiz 2", week: 8, weeks: [8], weeks_from: "announced", ahead: true, on: { date: add(monday, 11), time: "10:30", from: "announced", others: [] } },
+    { key: "quiz:3", kind: "quiz", no: 3, name: "Quiz 3", week: 9, weeks: [9], weeks_from: "guessed", ahead: true, on: { date: add(monday, 14), time: "", from: "week", others: [], end: add(monday, 20) } },
+    { key: "quiz:1", kind: "quiz", no: 1, name: "Quiz 1", week: 6, weeks: [6], weeks_from: "guessed", ahead: false, on: { date: add(monday, -3), time: "", from: "announced", others: [] } }];
   const d = S.cd.m;
   out.rel = plan.map((e) => { const r = St.planRel(d, e); return [e.name, r.code, r.date || "", r.time || "", !!r.past]; });
   out.day = t.date(add(monday, 11), "dmw");
   S.view = { name: "course", courseId: "m" };
   out.page = plain(St.views.course(S.view));
-  S.view = { name: "course", courseId: "m", tab: "alerts" };
+  S.view = { name: "course", courseId: "m", tab: "overview" };          // (5.0: the assessment plan is under About)
   out.alerts = plain(St.views.course(S.view));
   S.view = { name: "home" }; S.profile = { name: "Deniz" }; S.lastSync = "2026-11-09T10:00:00";
   out.home = plain(St.views.home(S.view));
@@ -119,11 +124,12 @@ def test_an_assessment_announced_for_a_day_shows_that_day_on_the_course_page_and
     assert rel["Quiz 3"][:3] == ("later", "", "")                       # no day given: its week, as before
     assert rel["Quiz 1"][0] == "done" and rel["Quiz 1"][3]              # its day is over (its week 6 too)
     when = f"{out['day']}, 10:30"
-    assert f"Quiz 2 {when} · next week" in out["page"]                   # Coming up on the course page
-    assert "Quiz 3 week 9 · in 2 weeks" in out["page"]
+    # the course page's next row (5.0 look: a card, its day on a tile, then the name, the time and the weeks)
+    assert re.search(rf"{re.escape(out['day'])} Quiz 2 10:30 · week 8 (In \d+ days )?Quiz 3 Open Quiz 2", out["page"])
     assert f"Week 8 · {when} next week" in out["alerts"]                 # the assessment plan
-    assert f"Quiz 2 next week · {when}" in out["home"]                   # Home's Coming up
-    assert f"Quiz 2 · {out['day']}" in out["home"]                       # the course card
+    # (preview d: Home's next exam sits on its cover with its days left in their own box; the card's dots are CSS)
+    assert re.search(rf"MATH 250 Quiz 2 {re.escape(when)} Week 8 \d+ days left", out["home"])   # Home's next exam
+    assert f"Linear Algebra Week 7 Topic 7 Quiz 2 {out['day']}" in out["home"]            # the course card
 
 
 # ------------------------------------------------------------------ the quiz dialog's reasoning note
@@ -145,9 +151,6 @@ def test_the_quiz_dialog_says_nothing_about_several_requests(tmp_path):
     assert out["cost"] == "At Extra high reasoning it also thinks longer, so it uses more than this estimate."
     assert "every one of its requests" in out["packCost"]                # a study pack: many requests
     assert "several long requests" in out["planNote"]                    # a plan's dialog keeps its words
-    practice = (WEB / "practice.js").read_text(encoding="utf-8")
-    assert 'St.effortField("qz", "plan", Q.effort, { attrs: \'data-qz="effort"\', why: "" })' in practice
-    assert 'St.effortCostNote(e, { kind: "quiz"' in practice
 
 
 # ------------------------------------------------------------------ a PDF being made says so
@@ -174,9 +177,10 @@ PDF = """
 @node
 def test_an_old_pack_s_pdf_says_it_is_being_made(tmp_path):
     out = run(tmp_path, PDF)
-    assert out["before"] == "Save PDF… Open PDF Show in folder"
+    # (5.0 round 4: the page has Update and Open PDF; Save PDF… and Show in folder are in its ⋯, as a study guide's are)
+    assert out["before"] == "Update Open PDF"
     assert out["during"]["btns"] == [["Save PDF…", True], ["Making the PDF…", True], ["Show in folder", True]]
-    assert out["during"]["html"] == "Save PDF… Making the PDF… Show in folder"       # drawn again: still busy
+    assert out["during"]["html"] == "Update Making the PDF…"                       # drawn again: still busy
     assert out["after"]["btns"] == [["Save PDF…", False], ["Open PDF", False], ["Show in folder", False]]
     assert out["prep"] == "Open PDF"
 
@@ -216,9 +220,9 @@ DIGEST = """
 @node
 def test_the_digest_page_tells_announcements_from_what_was_said_in_class(tmp_path):
     out = run(tmp_path, DIGEST)
-    assert "The lecturer said" not in out["page"] and "Heads-up from the lecturer" in out["page"]
+    assert "The lecturer said" not in out["page"] and "From your lecturer" in out["page"]     # (5.0's name)
     assert "Quiz 2 : Quiz 2 is on Friday." in out["page"] and "“Next week we have a quiz.”" in out["page"]
-    assert "No speech found" in out["page"] and out["transcribe"] == 1      # the silent lecture has no Transcribe
+    assert "No speech" in out["page"] and out["transcribe"] == 1      # the silent lecture has no Transcribe (5.0: the quiet "No speech" state)
 
 
 # ------------------------------------------------------------------ the chat list's filter, plural counts
@@ -240,9 +244,9 @@ def test_the_chat_list_gets_each_chat_s_first_question():
 def test_counts_in_the_plans_progress_take_their_plural():
     i18n.set_language("en")
     src = (Path(i18n.__file__).parent / "plans.py").read_text(encoding="utf-8")
-    for one in ("Searching YouTube for {n} concept…", "Reading the captions of {n} video…", "{n} video · {minutes} min"):
+    for one in ("Searching YouTube for {n} concept…", "Looking into {n} video…", "{n} video · {minutes} min"):
         assert f'"{one}"' in src
-    assert i18n.tn(1, "Reading the captions of {n} video…", "Reading the captions of {n} videos…") == "Reading the captions of 1 video…"
+    assert i18n.tn(1, "Looking into {n} video…", "Looking into {n} videos…") == "Looking into 1 video…"
 
 
 # ------------------------------------------------------------------ closing while the AI writes
@@ -282,9 +286,9 @@ CLOSE = """
 @node
 def test_the_page_asks_before_closing_while_the_ai_writes(tmp_path):
     out = run(tmp_path, CLOSE)
-    assert "Claude is still writing a study pack. If you close IEUStudia now, it stops. What's finished is kept" in out["pack"]
+    assert "Claude is still writing a study guide. Closing stops it. What's finished is kept" in out["pack"]
     assert "Lectures are still being transcribed" not in out["pack"]
-    assert "Claude is still writing an answer in a chat. If you close IEUStudia now, it stops. You can ask again next time." in out["chat"]
+    assert "Claude is still writing an answer in a chat. Closing stops it. You can ask again next time." in out["chat"]
     assert "Lectures are still being transcribed" in out["both"] and "Claude is still working on 2 things you asked for." in out["both"]
     assert "Lectures are still being transcribed" in out["old"] and "Claude" not in out["old"]   # (an older event)
 
@@ -316,7 +320,7 @@ def test_each_group_puts_back_only_its_own_settings():
     for kept in ("model", "output_dir", "language", "ai_provider", "tray", "start_with_windows", "course_prefs"):
         assert kept not in every                                              # chosen on purpose: never put back
     ai = defaults("ai")["settings"]["ai_effort"]
-    assert ai["claude.chat"] == "low" and ai["chatgpt.chat"] == "medium" and ai["local.chat"] == "off"
+    assert ai["claude.chat"] == "medium" and ai["chatgpt.chat"] == "medium" and ai["local.chat"] == "off"
     assert set(all_defaults()) == set(GROUPS)
 
 
@@ -341,11 +345,16 @@ def test_back_to_the_defaults_puts_back_one_group(isolated_home):
     assert s["quiz_questions"] == 20 and s["theme"] == "dark"                   # other groups too
     assert api.settings_reset("practice")["settings"]["quiz_questions"] == 10
     assert api.settings_reset("appearance")["settings"]["theme"] == "system"
-    assert api.settings_reset("ai")["settings"]["ai_effort"]["claude.chat"] == "low"
+    assert api.settings_reset("ai")["settings"]["ai_effort"]["claude.chat"] == "medium"
 
     r = api.settings_reset("notifications")
-    assert r["app"]["notify_materials"] is False and r["app"]["sync_minutes"] == 30
-    assert r["app"]["tray"] is True                                              # running in the background stays
+    assert r["app"]["notify_materials"] is False and r["app"]["tray"] is True   # running in the background stays
+    assert r["app"]["sync_minutes"] == 120                                       # (General shows it, General puts it back)
+    api.update_settings({"ask_before_closing": False})
+    g = api.settings_reset("general")
+    assert g["app"]["sync_minutes"] == 30 and g["settings"]["ask_before_closing"] is True and g["app"]["tray"] is True
+    api.update_settings({"ask_before_closing": False})
+    assert api.settings_reset("transcription")["settings"]["ask_before_closing"] is False     # Lectures: only its own rows
     assert r["reminders"] == {"exams": 2, "due_days": 1, "due_hours": 3}
     assert api.calendar_reminders()["reminders"] == r["reminders"]               # the Calendar's Reminders agree
     assert api.settings_reset("nope")["ok"] is False
@@ -380,7 +389,7 @@ SETTINGS = r"""
     write_srt: true, keep_audio: false, quiz_questions: 15, cards_per_day: 20, ai_model: "sonnet", plan_model: "", verify_model: "haiku",
     ai_model_light: "haiku", ai_effort: {}, output_dir: "C:/x" };
   S.boot = { app: { tray: false, sync_minutes: 30, notify_recordings: true, notify_announcements: true, notify_materials: false, notify_reminders: true } };
-  S.profiles = []; S.view = { name: "settings" };
+  S.profiles = []; S.view = { name: "settings" }; S.set5.sec = "sec-study";      // (Settings: one section at a time)
   St.renderView(); await tick(); St.renderView();
   out.page = plain(els["#view"].innerHTML);
   out.changed = ["transcription", "files", "ai", "practice", "notifications", "appearance"].filter((g) => St.setChanged(g));
@@ -389,13 +398,6 @@ SETTINGS = r"""
   await A["set-reset"]({ dataset: { group: "practice" } });
   out.asked = asked;
   out.after = [S.settings.quiz_questions, St.setChanged("practice")];
-  S.settings.quiz_questions = 15;
-  St.mocks.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: false, language: "English", exams: [],
-    weeks: [{ no: 7, current: true, topic: "Bayes", files: [{ id: "f", name: "Week07.pdf", pages: 12, ready: true, downloaded: true }], days: [] }] });
-  St.mocks.quiz_estimate = () => ({ ok: true, estimate: null });
-  S.courses = [{ id: "m", code: "MATH 240", display_name: "Probability", days: [], counts: {} }];
-  await A["qz-new"]({ dataset: { cid: "m" } }); await tick();
-  out.quiz = (els["#overlay"].innerHTML.match(/<button type="button" class="on" data-act="qz-count" data-n="(\d+)"/) || [])[1];
 """
 
 
@@ -411,7 +413,8 @@ def test_the_settings_page_has_practice_and_puts_a_changed_group_back(tmp_path):
                             "Missed questions join your flashcards.", "reset practice"]
     assert "Add missed questions to my cards" in out["page"]
     assert out["after"] == [10, False]
-    assert out["quiz"] == "15"                                                 # a new quiz starts from the setting
+    # (a new quiz starts from the setting: the Make window's count, create.js)
+    assert "(S.settings || {}).quiz_questions" in (WEB / "create.js").read_text(encoding="utf-8")
 
 
 # ------------------------------------------------------------------ an AI button without its AI says why; old chats stay readable
@@ -445,7 +448,7 @@ def test_an_ai_button_without_its_ai_says_why_and_old_chats_stay_readable(tmp_pa
     assert out["off"][0].startswith('aria-disabled="true" data-ai-off="any"') and 'data-ai-off="plans"' in out["off"][1]
     assert out["off"][2] == ""
     assert 'data-ai-off="plans"' in out["local"][0] and out["local"][1] == "disabled"
-    assert out["asked"] == ["AI isn't set up yet | ChatGPT isn't connected yet. Connect it in Settings → AI to use this."]
+    assert out["asked"] == ["AI isn't set up yet | ChatGPT isn't connected yet."]
     assert out["view"] == "settings"                                           # Set up AI: Settings → AI
     assert "It turns P(B|A) into P(A|B)." in out["chat"] and "You can read this chat; asking more needs the AI." in out["chat"]
     assert not out["composer"]

@@ -44,6 +44,7 @@ from .panopto import NeedPanoptoAuth, NotReady, Panopto
 from .paths import audio_cache_dir
 from .quality import SILENT_DBFS, NoSpeech, is_silent
 from .osutil import KeepAwake, set_low_priority
+from .callpool import spawn
 
 if TYPE_CHECKING:
     import numpy as np
@@ -58,6 +59,10 @@ def decode_audio(path: Path, cancel: Optional[threading.Event] = None) -> np.nda
     return _decode(path, cancel)
 Emit = Callable[[dict[str, Any]], None]
 IDLE_UNLOAD_S = 600   # free the GPU memory 10 minutes after the last job
+MIC_HOLD_S = 135      # the chat's mic pressed: lectures wait at most this long for its clip (the page stops at 120 s)
+MIC_HOLD_MAX_S = 300  # a lecture waits for the mic at most this long at a time (with the clip turned into text)
+MIC_UNUSED_S = 60     # a speech model loaded for a mic that was then cancelled is freed after this
+LENT_WAIT_MAX_S = 60  # a lecture waits at most this for a study plan to give the card back (_wait_for_lent)
 DECODED_MAX = 2       # decoded lectures in memory at once (~345 MB each for 90 minutes): one transcribing, one next
 LOW_MEMORY_GB = 6.0   # below this (e.g. 4 GB laptops) only one
 MORE_MEMORY_GB = 12.0  # from this (16 GB PCs) one more: a second lecture on the graphics card, or one more ready
@@ -176,11 +181,24 @@ def model_failure(phase: str, exc: BaseException) -> str:
     text = str(exc).lower()
     if isinstance(exc, MemoryError) or "bad_alloc" in text or "out of memory" in text:
         return t("There wasn't enough free memory to load the speech model. Close other programs (a browser with many "
-                 "tabs uses a lot) or choose a smaller model in Settings → Transcription, then transcribe the lecture "
+                 "tabs uses a lot) or choose a smaller model in Settings → Lectures, then transcribe the lecture "
                  "again.")
     return t("The speech model couldn't be loaded: {error} Close IEUStudia, open it again and transcribe the lecture "
              "again. If it keeps happening, send the log (Settings → About → Logs) to the person who helps you with "
              "IEUStudia.", error=why)
+
+
+def _dbfs(audio: np.ndarray) -> float:
+    """The loudest sample's level in dBFS (the log's "which streams were tried")."""
+    from .quality import _db, peak
+
+    return _db(peak(audio))
+
+
+def _average_dbfs(audio: np.ndarray) -> float:
+    from .quality import average_dbfs
+
+    return average_dbfs(audio)
 
 
 def _to_int16(audio: np.ndarray) -> np.ndarray:
@@ -338,6 +356,10 @@ class JobManager:
         self._place_wait: dict[int, Job] = {}
         self._run = threading.Event()                    # cleared while the queue is paused
         self._run.set()
+        self._mic_users = 0                              # clips from the chat's mic being turned into text (lectures_wait)
+        self._mic_until = 0.0                            # the mic pressed: lectures wait until then (mic_start)
+        self._mic_open = False
+        self._mic_loads = False                          # the speech model wasn't loaded when the mic was pressed
         self._paused_at = 0.0
         self._closing = False                            # the app closes: what is still waiting is kept
         self._waiting = ""                               # downloads wait: "offline" or "signin" (see _wait_for_net)
@@ -347,6 +369,7 @@ class JobManager:
         self._engine = None
         self._engine_key: Optional[tuple] = None
         self._engine_users = 0                           # lectures transcribing with it now (see _use_engine)
+        self._lent = 0                                   # of them, study plans listening with it (lend_engine)
         self._engine_free = threading.Condition(self._lock)
         self._driving: set[int] = set()                  # transcribe threads raised to drive the card (drive_card)
         self._finishing: "queue.Queue[tuple[Job, list]]" = queue.Queue()   # transcribed: slides, files (_finish_loop)
@@ -371,12 +394,11 @@ class JobManager:
         self._lanes = max(self.settings().parallel_downloads,
                           min(4, self._places - 1, max(1, (os.cpu_count() or 4) // 4)))
         for i in range(self._lanes):
-            threading.Thread(target=self._dl_loop, name=f"download-{i + 1}", daemon=True).start()
-        threading.Thread(target=self._dl_loop, args=(True,), name="download-next", daemon=True).start()
+            spawn(self._dl_loop, f"download-{i + 1}")
+        spawn(self._dl_loop, "download-next", args=(True,))
         for i in range(max(1, GPU_WORKERS)):
-            threading.Thread(target=self._gpu_loop, args=(i,), name="transcribe" + (f"-{i + 1}" if i else ""),
-                             daemon=True).start()
-        threading.Thread(target=self._finish_loop, name="finish", daemon=True).start()
+            spawn(self._gpu_loop, "transcribe" + (f"-{i + 1}" if i else ""), args=(i,))
+        spawn(self._finish_loop, "finish")
 
     def enqueue(self, ids: list[str], batch: bool = False) -> int:
         """Queue lectures. ``batch``: a full or course sync's; lectures asked for one by one go before those (one
@@ -652,16 +674,76 @@ class JobManager:
             self._run.set()              # a pause ends with the queue
         set_low_priority(on)
 
-    def _hold(self, job: Job, count: bool = False) -> None:
-        """Wait while the queue is paused (Cancel still works). ``count``: paused in the middle of transcribing."""
-        if self._run.is_set():
+    def _mic_on(self) -> bool:
+        """The chat's mic is on: pressed and its clip not in yet (mic_start, at most MIC_HOLD_S), or its clip being
+        turned into text (lectures_wait)."""
+        return self._mic_users > 0 or time.monotonic() < self._mic_until
+
+    def _hold(self, job: Job, count: bool = False, mic: bool = False) -> None:
+        """Wait while the queue is paused (Cancel still works). ``mic`` (between a lecture's passages): also while the
+        chat's mic is on (_mic_on), at most MIC_HOLD_MAX_S at a time; never before a download or a lecture's start.
+        ``count``: paused in the middle of transcribing."""
+        if self._run.is_set() and not (mic and self._mic_on()):
             return
         t0 = time.monotonic()
-        while not self._run.wait(0.25):
+        while not self._run.is_set() or (mic and self._mic_on() and time.monotonic() - t0 < MIC_HOLD_MAX_S):
             if job.cancel.is_set():
                 raise Cancelled()
+            if self._run.is_set():
+                time.sleep(0.1)
+            else:
+                self._run.wait(0.25)
         if count:
             job.paused_s += time.monotonic() - t0
+
+    def mic_start(self) -> None:
+        """The chat's mic was pressed: a lecture being transcribed (on the processor or the graphics card) finishes the
+        batch it has in hand while the student talks, then waits between its passages until the clip is in
+        (mic_end; MIC_HOLD_S at most), so the clip never waits behind the lecture's batches (one batch alone: ~2
+        minutes with Fast & accurate on a processor, 10-20 s on the card). A speech model it loads only for the mic is
+        freed soon if the mic is then cancelled (mic_end)."""
+        with self._lock:
+            self._mic_until = time.monotonic() + MIC_HOLD_S
+            self._mic_open = True
+            self._mic_loads = not self.engine_loaded()
+            engine = self._engine is not None
+        if engine:              # (an unload timed from before isn't due while the student talks)
+            self._schedule_idle_unload()
+
+    def mic_end(self, used: bool) -> None:
+        """The mic's clip is in (``used``), or the mic was cancelled (Esc, the chat left, a microphone refused): the
+        lectures go on. A model loaded only for a cancelled mic is freed after MIC_UNUSED_S, not IDLE_UNLOAD_S."""
+        with self._lock:
+            self._mic_until = 0.0
+            self._mic_open = False
+            soon = not used and self._mic_loads and not self._jobs and self._engine is not None
+            if used:
+                self._mic_loads = False
+        if soon:
+            self._schedule_idle_unload(MIC_UNUSED_S)
+
+    @contextlib.contextmanager
+    def lectures_wait(self) -> Iterator[None]:
+        """A clip from the chat's mic is turned into text: a lecture being transcribed waits between its passages
+        meanwhile (see mic_start), so a few seconds of talk don't wait for the lecture's batches one after another (34 s
+        for a 6 s clip, measured on a laptop processor)."""
+        with self._lock:
+            self._mic_users += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._mic_users -= 1
+
+    def mic_wait(self, cancel: Any = None) -> None:
+        """Something else transcribing with a speech model - a study plan listening to a video (listen.py) - waits
+        between its passages while the chat's mic is on, as a lecture does (_hold): at most MIC_HOLD_MAX_S at a time,
+        and not once ``cancel`` is set (the plan stopped, or a lecture queued)."""
+        t0 = time.monotonic()
+        while self._mic_on() and time.monotonic() - t0 < MIC_HOLD_MAX_S:
+            if cancel is not None and cancel.is_set():
+                return
+            time.sleep(0.1)
 
     def active_ids(self) -> set[str]:
         with self._lock:
@@ -691,6 +773,11 @@ class JobManager:
 
     def engine_loaded(self) -> bool:
         return self._engine is not None and getattr(self._engine, "loaded", False)
+
+    def engine_device(self) -> str:
+        """Where the loaded speech model runs ("cuda" or "cpu"); "" when none is loaded (the chat's mic: dictate.py)."""
+        engine = self._engine
+        return str(getattr(engine, "device", "") or "") if engine is not None and getattr(engine, "loaded", False) else ""
 
     def unload_engine(self) -> bool:
         """Free the speech model unless a lecture is transcribing or waiting, or a study plan has it (lend_engine).
@@ -726,16 +813,71 @@ class JobManager:
                 engine.unload()
             return
         engine = self._use_engine(settings)
+        with self._lock:
+            self._lent += 1
+        try:
+            yield engine
+        finally:
+            with self._lock:
+                self._lent -= 1
+            self._done_with_engine()
+            # the card couldn't load the model and the processor took over: as after a lecture, that engine goes, so
+            # the next lecture tries the card again (listen.py listens with Small on the processor instead)
+            self._let_fallback_go(engine)
+            with self._lock:
+                idle = not self._jobs and self._engine is not None
+            if idle:
+                self._schedule_idle_unload()
+
+    def _wait_for_lent(self, job: Job) -> None:
+        """A lecture about to start waits for a study plan to give the lectures' speech model back (lend_engine) while
+        the offline AI is on the graphics card too: two batches beside it can run out of the card's memory (what
+        _may_share refuses for two lectures), and one that did stays smaller until the model unloads. The plan stops
+        within a batch once a lecture is queued (listen._Either); the lecture waits at most LENT_WAIT_MAX_S."""
+        with self._lock:
+            if not self._lent:
+                return
+        from .engine.transcriber import _ai_on_gpu
+
+        if not _ai_on_gpu():
+            return
+        until = time.monotonic() + LENT_WAIT_MAX_S
+        with self._lock:
+            while self._lent and time.monotonic() < until and not job.cancel.is_set():
+                self._engine_free.wait(0.25)
+        if job.cancel.is_set():
+            raise Cancelled()
+
+    @contextlib.contextmanager
+    def dictation_engine(self, preparing: bool = False) -> Iterator[Any]:
+        """The lectures' own engine for the chat's mic (dictate.py): the speech model chosen in Settings, never another
+        one. It is the one already loaded, also while a lecture is transcribed with it (a clip's few passages go between
+        the lecture's batches; the clip never waits in the queue, and no second copy of the model fills the graphics
+        card), else made now; counted as in use meanwhile, so it is neither swapped nor freed under the clip. Raises
+        EngineBusy while the setup still downloads it ("setup"), or while a lecture still runs with the model chosen
+        before ("other": the card holds one model). ``preparing``: only loaded ahead (the mic pressed): freed soon
+        when the mic was cancelled meanwhile (mic_end)."""
+        settings = self.settings()
+        if self.setup_busy():
+            raise EngineBusy(t("The speech model is still downloading."), "setup")
+        with self._lock:
+            if self._engine is not None and self._engine_key != self._key(settings) and self._engine_users:
+                raise EngineBusy(t("A lecture is still being transcribed with the speech model chosen before. Try "
+                                   "again once it's done."), "other")
+        engine = self._use_engine(settings)
         try:
             yield engine
         finally:
             self._done_with_engine()
             with self._lock:
                 idle = not self._jobs and self._engine is not None
+                soon = preparing and self._mic_loads and not self._mic_open
             if idle:
-                self._schedule_idle_unload()
+                self._schedule_idle_unload(MIC_UNUSED_S if soon else None)
 
-    def _schedule_idle_unload(self) -> None:
+    def _schedule_idle_unload(self, after: Optional[float] = None) -> None:
+        """Free the speech model ``after`` seconds from now (IDLE_UNLOAD_S by default) unless it is used again (a
+        later call replaces this one)."""
         with self._lock:
             self._idle_gen += 1
             gen = self._idle_gen
@@ -744,7 +886,7 @@ class JobManager:
             if gen == self._idle_gen:
                 self.unload_engine()
 
-        timer = threading.Timer(IDLE_UNLOAD_S, run)
+        timer = threading.Timer(IDLE_UNLOAD_S if after is None else after, run)
         timer.daemon = True
         timer.start()
 
@@ -1066,25 +1208,33 @@ class JobManager:
         last_exc: Optional[BaseException] = None
         silent: Optional[np.ndarray] = None
         silent_path: Optional[Path] = None
+        tried: list[str] = []          # each stream and what was found in it (logged when the first was silent)
+        used_silent = False            # the stream used is silent too (the only one, or the last)
         for i, src in enumerate(sources):
             if src.url in job.no_audio:
+                tried.append(f"{src.kind}: no sound track (seen before)")
                 continue
             if silent is not None:
                 # the first audio was silent: only fetch a camera (HLS) stream that demonstrably has sound
                 if src.kind != "hls":
+                    tried.append(f"{src.kind}: not checked (only a camera stream is)")
                     continue
                 self._update(job, "downloading", 0.0, t("The audio is silent: checking Panopto's other streams"))
                 try:
                     peak = hls.audio_peak_dbfs(s, src.url)
                 except Exception as exc:  # noqa: BLE001
                     self.log.info("Probe of %s failed: %s", src.kind, exc)
+                    tried.append(f"{src.kind}: its check failed")
                     continue
                 if peak is None or peak < SILENT_DBFS:
+                    tried.append(f"{src.kind}: " + ("no sound track" if peak is None else f"silent too, peak {peak:.0f} dBFS"))
                     continue
+                tried.append(f"{src.kind}: peak {peak:.0f} dBFS, downloaded")
             elif src.kind != "audio_podcast" and p.has_sound(src) is False:
                 # its header says it has no sound track (a video-only podcast or camera stream): not downloaded (some
                 # hundred MB) only to find that out. If the header can't be read, it is downloaded as before.
                 self.log.info("%s: %s has no audio track; trying another stream", job.id, src.kind)
+                tried.append(f"{src.kind}: no sound track")
                 job.no_audio.add(src.url)
                 if last_exc is None or _no_sound(last_exc):     # a failed download says more
                     last_exc = _no_sound_error()
@@ -1143,22 +1293,35 @@ class JobManager:
                     last_exc = DamagedAudio(t("The lecture's audio couldn't be read: the downloaded file was damaged, "
                                               "so it was deleted. Transcribe the lecture again to download it afresh."))
             if audio is None:
+                tried.append(f"{src.kind}: " + ("no sound track" if src.url in job.no_audio else
+                                                "couldn't be downloaded or read"))
                 continue
-            if is_silent(audio) and i + 1 < len(sources):
-                self.log.info("%s: %s audio is silent; looking for another stream", job.id, src.kind)
+            level = f"peak {_dbfs(audio):.0f} dBFS, average {_average_dbfs(audio):.0f} dBFS"
+            quiet = is_silent(audio)
+            if quiet and i + 1 < len(sources):
+                self.log.info("%s: %s audio is silent (%s); looking for another stream", job.id, src.kind, level)
+                tried.append(f"{src.kind}: silent, {level}")
                 if silent_path is not None and silent_path != dest:
                     self._unlink(silent_path)
                 silent, silent_path = audio, dest
                 continue
-            job.audio = audio
+            tried.append(f"{src.kind}: {'silent, ' if quiet else ''}{level}, used")
+            job.audio, used_silent = audio, quiet
             break
         if job.audio is None:
             if silent is not None:
                 job.audio, job.audio_path = silent, silent_path    # the engine reports "no sound" with a clear message
             else:
+                if tried:
+                    self.log.info("%s: no stream with sound; tried %s", job.id, "; ".join(tried))
                 raise last_exc or RuntimeError(t("No downloadable audio for this recording."))
         elif silent_path is not None and silent_path != job.audio_path:
             self._unlink(silent_path)          # the silent stream's file: another stream had the sound
+        if silent is not None or len(tried) > 1 or used_silent:
+            # which of Panopto's streams were tried and how loud each was (the 20 Oct lecture's log said only that the
+            # first was silent, not whether another was tried); also a silent only (or last) stream's level
+            self.log.info("%s: %d of %d streams tried: %s%s", job.id, len(tried), len(sources), "; ".join(tried),
+                          "; the first stream's silent audio is used" if job.audio is silent else "")
         job.audio_s = len(job.audio) / 16000                # (the decoder's 16 kHz)
         self.sync.absorb(s)
 
@@ -1279,7 +1442,7 @@ class JobManager:
         if self._preloading or self.engine_loaded() or self.setup_busy():
             return
         self._preloading = True
-        threading.Thread(target=self._load_ahead, name="model-preload", daemon=True).start()
+        spawn(self._load_ahead, "model-preload")
 
     def _load_ahead(self) -> None:
         """Only a model on disk (the first lecture downloads one, and Cancel stops that). A load that fails here is
@@ -1374,7 +1537,8 @@ class JobManager:
             self._update(job, "transcribing", 0.0, detail, step="model")
             return
         paused = job.paused_s             # this message's estimate was made before any pause that starts now
-        self._hold(job, count=stage == "transcribe")      # paused: stop between passages (a download never waits)
+        # paused, or the chat's mic on: stop between passages (a download never waits)
+        self._hold(job, count=stage == "transcribe", mic=stage == "transcribe")
         m = _ETA.search(detail)
         done = (frac - 0.05) / 0.88                       # the share of passages done (see Engine._decode_units)
         if m and paused and stage == "transcribe" and done > 0:
@@ -1426,7 +1590,7 @@ class JobManager:
                 # Settings after a restart
                 if getattr(engine, "device_pref", "auto") == "auto" and hardware.card_failed():
                     return t("The processor transcribed this lecture: your graphics card couldn't run the speech model "
-                             "before. To try the card again, choose Graphics card in Settings → Transcription.")
+                             "before. To try the card again, choose Graphics card in Settings → Lectures.")
                 return ""
             if hardware.card_error_kind(err) == "passing":   # only full, or a one-off fault: the next lecture tries it
                 return ""
@@ -1442,13 +1606,13 @@ class JobManager:
             self.log.warning("Remembering the graphics card's failure failed", exc_info=True)
             first = False
         note = (t("Your graphics card couldn't run the speech model, so the processor transcribed this lecture. "
-                  "Graphics card is chosen in Settings → Transcription, so each lecture tries it first; choose "
+                  "Graphics card is chosen in Settings → Lectures, so each lecture tries it first; choose "
                   "Automatic there to go to the processor at once.") if chosen else
                 t("Your graphics card couldn't run the speech model, so the processor transcribed this lecture. "
                   "IEUStudia uses the processor from now on.") if model == "small" else
                 t("Your graphics card couldn't run the speech model, so the processor transcribed this lecture, which "
                   "is much slower with this model. IEUStudia uses the processor from now on: choose the Small model "
-                  "in Settings → Transcription for faster transcripts."))
+                  "in Settings → Lectures for faster transcripts."))
         if first:
             self.emit({"type": "toast", "level": "warning", "message": note})
         return note
@@ -1478,6 +1642,7 @@ class JobManager:
     def _run_engine(self, engine: Any, job: Job, settings: Settings) -> Any:
         """The lecture's transcript, with this engine (its model loaded first if need be)."""
         units = getattr(job.speech, "units", None)
+        job.model = getattr(engine, "model_name", "") or settings.model     # (said from the start: the pane, Settings)
         if getattr(engine, "loaded", False) and units is not None:
             # the model is there: its first batch is transcribing, not "Loading the speech model" (that step took
             # the first batch's time, ~9 s, as if the model loaded again for every lecture)
@@ -1526,6 +1691,7 @@ class JobManager:
                 if job.cancel.is_set():
                     raise Cancelled()
                 time.sleep(0.5)
+        self._wait_for_lent(job)                  # a study plan listening with the model gives it back first
         settings = self.settings()
         for again in (False, True):
             engine = self._use_engine(settings)
@@ -1553,6 +1719,12 @@ class JobManager:
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
         self._drop_audio(job)
         transcript.delivery_id = job.id
+        info = getattr(engine, "device_info", None)
+        info = info if isinstance(info, dict) else {}
+        # one line a lecture, as the YouTube path's "Listened to …": which model, where and in what precision
+        self.log.info("Transcribed %s (%.0f s of sound) in %.1f s with %s on %s/%s", job.id, transcript.duration_s,
+                      max(0.0, job.spent("transcribe") - job.paused_s), job.model or transcript.model,
+                      info.get("device") or job.device or "?", info.get("compute_type") or "?")
         path = store.save_transcript(transcript)
         quality = (transcript.meta or {}).get("quality") or {}
         warnings = quality.get("warnings") or []
@@ -1622,7 +1794,7 @@ class JobManager:
                     "code": "not_written", "level": "warning",
                     "message": t("Transcribed, but its files in your IEUStudia folder could not be written. {error} "
                                  "IEUStudia tries again the next time it starts; you can also choose another folder in "
-                                 "Settings → Files.", error=plain_error(exc))}])
+                                 "Settings → Files and storage.", error=plain_error(exc))}])
         if job.audio_path and not settings.keep_audio:
             for p in (job.audio_path,):
                 try:
@@ -1630,3 +1802,6 @@ class JobManager:
                 except OSError:
                     pass
         self._finish(job, "done")
+        from . import usage
+
+        usage.used("transcribe")

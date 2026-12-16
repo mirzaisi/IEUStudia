@@ -69,9 +69,11 @@ def for_courses(languages: Iterable[str], settings: Any = None) -> dict[str, str
 # English in the code; Turkish here (the app's own Turkish where it has the word: "Konu anlatımı", "Formül kâğıdı")
 WORDS_TR = {
     # a study pack's cover and contents (studypack.py), a practice quiz's (quizzes.py)
-    "Study pack": "Konu anlatımı",
-    "Practice quiz": "Deneme sınavı",
+    # (5.0 names, as the app's pages say them: a study pack is the full study guide, told apart on paper too)
+    "Study guide, full": "Çalışma notu, tam",
+    "Practice quiz": "Quiz",
     "Cheatsheet": "Formül kâğıdı",
+    "Study guide": "Çalışma notu",
     "made with IEUStudia on {date}": "IEUStudia ile {date} tarihinde hazırlandı",
     "Files: {list}": "Dosyalar: {list}",
     "Lectures: {list}": "Dersler: {list}",

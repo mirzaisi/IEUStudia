@@ -79,13 +79,14 @@ def block_bytes(block: dict[str, Any]) -> int:
     return text_bytes(str(block.get("text") or "")) + 40
 
 
-def _openai_window(provider: str) -> int:
-    """The chosen ChatGPT model's window, from the account's model list (Codex's, or "Continue with ChatGPT"'s);
-    272k when it isn't known."""
+def _openai_window(provider: str, model: str = "") -> int:
+    """The ChatGPT model's window (``model``: a chat's own, else the one chosen in Settings), from the account's
+    model list (Codex's, or "Continue with ChatGPT"'s); 272k when it isn't known."""
     from . import ai, appconfig
 
     # Codex: the model it really runs (one it turned down runs as its default: ai._codex_model)
-    chosen = ai._codex_model() if provider == "codex" else appconfig.load().codex_model
+    own = ai.own_model(provider, model)
+    chosen = ai._codex_for(own) if provider == "codex" else own or appconfig.load().codex_model
     rows: list[dict[str, Any]] = []
     try:
         if provider == "codex":
@@ -116,8 +117,9 @@ def _effective(model: dict[str, Any]) -> int:
 
 
 def of(provider: str = "", model: str = "") -> Limits:
-    """The limits of the AI ``provider`` (default: the chosen one) with Claude's model ``model`` ("haiku", "sonnet",
-    "opus"; the others have one model per account, chosen in Settings)."""
+    """The limits of the AI ``provider`` (default: the chosen one) with its model ``model``: Claude's "haiku",
+    "sonnet" or "opus", a ChatGPT model's slug or an offline model's key (a chat's own: ai.own_model); a name that
+    isn't one of that AI's is the one chosen in Settings."""
     from . import ai
 
     p = provider or ai.provider()
@@ -128,14 +130,14 @@ def of(provider: str = "", model: str = "") -> Limits:
         return Limits(p, m, window, int(window * SHARE) if window > 200_000 else 160_000, pics, True, CLAUDE_BYTES,
                       batch_tokens=120_000, batch_pictures=min(60, pics))
     if p in ("chatgpt", "codex"):
-        window = _openai_window(p)
+        window = _openai_window(p, model)
         return Limits(p, "", window, int(window * 0.8), CODEX_PICTURES if p == "codex" else CHATGPT_PICTURES, False,
                       OPENAI_BYTES,
                       batch_tokens=min(120_000, window // 2), batch_pictures=60)
     if p == "local":
         from . import appconfig, local_llm
 
-        key = appconfig.load().local_model
+        key = ai.own_model(p, model) or appconfig.load().local_model
         try:
             room = local_llm.budget(key)
         except Exception:  # noqa: BLE001 - not downloaded or no card: the smallest

@@ -1,0 +1,7 @@
+{
+  "_unit": "5.0: a chat answer's lecture chips say their lecture's date, with what they open in their tooltip (app.js citeBtn)",
+  "Lecture {n}": "{n}. ders",
+  "Lecture of {date}": "{date} dersi",
+  "{lecture}, recording part {p}, at {at}. Opens the transcript there.": "{lecture}, kaydın {p}. bölümü, {at}. Ders metnini orada açar.",
+  "Recording part {p}, at {at}. Opens the transcript there.": "Kaydın {p}. bölümü, {at}. Ders metnini orada açar."
+}

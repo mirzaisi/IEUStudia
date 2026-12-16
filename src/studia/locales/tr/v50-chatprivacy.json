@@ -1,0 +1,8 @@
+{
+  "_unit": "5.0: files named as grades or a class list kept away from the AI (materials.private_name), the missing files named",
+  "grades or a class list: sent only if you include it": "not çizelgesi ya da sınıf listesi: yalnızca sen eklersen gider",
+  "{list} and {n} more": "{list} ve {n} tane daha",
+  "{name} isn't sent: its name says grades or a class list.": "{name} gönderilmiyor: adına göre not çizelgesi ya da sınıf listesi.",
+  "Left out: grades or a class list": "Eklenmiyor: not çizelgesi ya da sınıf listesi",
+  "By its name, {name} holds grades or a list of students. Your classmates' details shouldn't go to the AI. Include it only if it's yours to share.": "Adına bakılırsa {name} puanları ya da öğrenci listesini içeriyor. Sınıf arkadaşlarının bilgileri yapay zekaya gitmemeli. Yalnızca paylaşabileceğin bir dosyaysa ekle."
+}

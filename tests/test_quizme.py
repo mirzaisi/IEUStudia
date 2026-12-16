@@ -242,7 +242,7 @@ def test_an_exported_chat_names_its_quiz_instead_of_its_json(env):
     answer = "Here is your quiz.\n\nGood luck!\n```ieustudia-quiz\n" + json.dumps(QUIZ) + "\n```"
     ask(env, chat["id"], "/quiz 3", answer)
     ask(env, chat["id"], "/quiz 2", 'Sure!\n```ieustudia-quiz\n{"questions": [{"type": "mc"')      # unread: as written
-    line = 'Here is your quiz.\n\n*Practice quiz "Conditional probability" (3 questions), saved to Practice in IEUStudia.*'
+    line = 'Here is your quiz.\n\n*Practice quiz "Conditional probability" (3 questions), saved to My study in IEUStudia.*'
     md = env.svc.export(chat["id"]).read_text(encoding="utf-8")
     assert line in md and '"questions": [{"type": "mc", "question": "What does' not in md and "Good luck" not in md
     assert '{"questions": [{"type": "mc"' in md                                    # the quiz that wasn't saved
@@ -250,7 +250,7 @@ def test_an_exported_chat_names_its_quiz_instead_of_its_json(env):
     blocks = [b.md for b in exports.chat_doc(s, chat["id"]).blocks if isinstance(b, D.Markdown)]
     assert line in blocks and not any("What does conditioning" in b for b in blocks)
     one = chatquiz.readable("```ieustudia-quiz\n{}\n```", {"quiz": {"title": "Ohm", "questions": 1}})
-    assert one == '*Practice quiz "Ohm" (1 question), saved to Practice in IEUStudia.*'
+    assert one == '*Practice quiz "Ohm" (1 question), saved to My study in IEUStudia.*'
     assert chatquiz.readable("Plain answer.", {}) == "Plain answer."
 
 

@@ -80,6 +80,45 @@ def _cover_uri(url: str) -> str:
     return path.as_uri() if path.is_file() else ""
 
 
+def silent_day(day: dict[str, Any]) -> bool:
+    """A class day with no speech on Panopto: nothing of it transcribed, and its parts were found without speech (the
+    microphone off, only noise). Its own state, "No speech": not a lecture to transcribe, nor one "missing"."""
+    return bool(day.get("no_sound")) and not day.get("transcribed")
+
+
+def lecture_counts(days: Iterable[dict[str, Any]], others: bool = False) -> dict[str, int]:
+    """The one count of lectures every page says (course header, From your lecturer, Make, the guide's banner, the
+    exam page, Transcribe week). The unit is the class day: a 3-hour class recorded in 3 parts is one lecture. ``days``:
+    the class days to count (course_view's "days", or a week's in course_detail), another section's left out (its
+    "mine" False; ``others``: already chosen by the caller, as course_view's) and a day without recordings.
+    "lectures": those to transcribe or read (a day with no speech left out), "done": transcribed, "readable":
+    something of it transcribed, "silent": no speech, "todo": not transcribed yet and transcribable now (not silent,
+    not being recorded), always of your section only (todo_days: what Make, Transcribe and the exam page queue, also
+    when the page shows every section); "live": still being recorded with nothing finished."""
+    own = [d for d in days if (others or d.get("mine") is not False) and d.get("parts", 1)]
+    silent = [d for d in own if silent_day(d)]
+    rest = [d for d in own if not silent_day(d)]
+    done = sum(1 for d in rest if d.get("transcribed"))
+    return {"lectures": len(rest), "done": done, "readable": sum(1 for d in rest if d.get("any_done")),
+            "silent": len(silent), "todo": len(todo_days(rest)),
+            "live": sum(1 for d in rest if not d.get("transcribed") and d.get("live") and not d.get("ready"))}
+
+
+def to_transcribe(day: dict[str, Any]) -> bool:
+    """A class day "not transcribed yet" as every page says it (lecture_counts' "todo"): it has recordings, it isn't
+    transcribed in full (a day partly done counts: the header's "2 / 52 transcribed" counts whole days), it has
+    speech, and it isn't still being recorded. The guide's and the cheatsheet's "not transcribed" banner, Make's
+    count and Transcribe week all use it."""
+    return (bool(day.get("parts", 1)) and not silent_day(day) and not day.get("transcribed")
+            and not (day.get("live") and not day.get("ready")))
+
+
+def todo_days(days: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Your section's class days lecture_counts counts as "todo", in their order: what Transcribe week and the like
+    queue."""
+    return [d for d in days if d.get("mine") is not False and to_transcribe(d)]
+
+
 def course_view(course: Course, recs: list[Recording], settings: Settings, jobs: dict[str, dict[str, Any]],
                 warnings: dict[str, list[dict[str, Any]]], slides_ids: Collection[str],
                 replaced: Collection[str] = ()) -> dict[str, Any]:
@@ -141,6 +180,7 @@ def course_view(course: Course, recs: list[Recording], settings: Settings, jobs:
     # what Home and the course page call lectures: your section's class days, as the Lectures and Weeks tabs show
     # them (a 3-hour class is recorded in 3 parts: "26 lectures" was 7); one with no speech on Panopto is said apart
     own_days = [d for d in day_views if d["parts"] and not (follow and d["mine"] is False)]
+    lc = lecture_counts(own_days, others=True)
     return {
         "id": course.id, "code": course.code, "name": course.name,
         "display_name": prefs.alias or course.name or course.code, "instructor": course.instructor,
@@ -153,8 +193,9 @@ def course_view(course: Course, recs: list[Recording], settings: Settings, jobs:
                    "processing": sum(1 for r in own if r.status == "processing"),
                    "done_any": sum(1 for r in active if r.status == "done"),    # any section: enough for Claude
                    "other_sections": len(active) - len(own),
-                   "days": len(own_days), "days_done": sum(1 for d in own_days if d["transcribed"]),
-                   "days_no_sound": sum(1 for d in own_days if d["no_sound"] and not d["transcribed"])},
+                   "days": len(own_days), "days_done": lc["done"], "days_no_sound": lc["silent"],
+                   # (lecture_counts: what every page says of them, a day with no speech apart)
+                   "lectures": lc["lectures"], "lectures_todo": lc["todo"], "lectures_readable": lc["readable"]},
         "days": day_views,
     }
 
@@ -375,6 +416,13 @@ def course_detail(lib: Any, settings: Settings, course_id: str, jobs: Iterable[d
         w["classes"] = week_classes(w["start"], w["end"], times)
     anns = [{"id": a["id"], "title": a["title"], "author": a["author"], "posted_at": a["posted_at"], "body": a["body"],
              "is_new": bool(a["is_new"])} for a in lib.announcements(course_id)]
+    if mats.get(ANN_UNIT):        # an attached file's announcement title: it can say grades (materials.private_file)
+        from .materials import announcement_files
+
+        of = announcement_files(course_id, anns)
+        for m in mats[ANN_UNIT]:
+            if m["id"] in of:     # (one of an older announcement than these: looked up when asked)
+                m["ann_title"] = of[m["id"]].get("title") or ""
     all_mats = [m for ms in mats.values() for m in ms]
     from .materials import week_of
 

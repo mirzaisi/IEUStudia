@@ -14,8 +14,7 @@
 .ck-unknown > .i, .ck-key > .i { flex: none; margin-top: 2px; }
 .ck-key { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 12.5px; color: var(--text-2); }
 .ck-key.ok > .i { color: var(--green); }
-.ck-key.warn { color: var(--text); padding: 7px 10px; border-radius: 8px; background: var(--amber-soft);
-  box-shadow: inset 3px 0 0 var(--amber); }
+.ck-key.warn { color: var(--text); padding: 7px 10px; border-radius: 8px; background: var(--amber-soft); }
 .ck-key.warn > .i { color: var(--amber); }
 .qz-fb + .ck-key { margin-top: 10px; }
 
@@ -33,4 +32,4 @@
 .ck-who b { font-weight: 600; }
 .ck-why { color: var(--text-2); }
 .ck-change { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.ck-change .btn.on { background: var(--accent-soft); color: var(--accent-text); }
+.ck-change .btn.on { background: var(--strong); color: var(--on-strong); }

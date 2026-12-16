@@ -24,7 +24,7 @@
     line: () => `<div class="su-contact"><span>${t("Questions, or something not working? Message me.")}</span>${LINKS().map((l) => mark(l)).join("")}</div>`,
     // Settings → About: the note, and both links with their names
     card: () => `<div class="contact-card"><div class="grow"><b>${t("Contact")}</b>
-        <div class="dim">${t("Questions, ideas, or something not working? Message me, I'd like to hear about it.")}</div></div>
+        <div class="dim">${t("Questions, ideas or a problem? Message me.")}</div></div>
       <div class="ct-links">${LINKS().map((l) => `<button class="btn sm ct-btn ct-${l.id}" data-act="url" data-url="${esc(l.url)}"
         title="${esc(t("Opens {site} in your browser", { site: l.site }))}">${I(l.id === "ig" ? "instagram" : "linkedin", "sm")} ${l.name}</button>`).join("")}</div></div>`,
   };

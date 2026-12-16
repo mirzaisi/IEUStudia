@@ -35,7 +35,7 @@ globalThis.addEventListener = () => {}; globalThis.matchMedia = () => ({ matches
 globalThis.requestAnimationFrame = (f) => f();
 const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0;      // no boot, no polling
-for (const f of ["i18n.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "digest.js", "chatactions.js"]) require(web + "/" + f);
+for (const f of ["i18n.js", "icons.js", "app.js", "effort.js", "course.js", "plans.js", "digest.js", "chatactions.js", "home.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
 St.aiName = () => "Claude";
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
@@ -44,7 +44,8 @@ const plain = (h) => String(h).replace(/&#39;/g, "'").replace(/&quot;/g, '"').re
 const told = () => toasts.splice(0).map((b) => b.className.replace("toast ", "") + ": " + plain(b.innerHTML.replace(/<[^>]*>/g, "").trim()));
 const view = () => plain(St.views[S.view.name](S.view));
 const top = () => els["#top"].innerHTML.replace(/\\s+/g, " ");
-const syncBtn = () => (top().match(/<button class="btn ghost sm ?(warn)?" data-act="sync"[^>]*>(.*?)<\\/button>/) || []).slice(1);
+// the top bar's one status (5.0): its class and its text
+const syncBtn = () => (top().match(/<span class="top-status ?(warn|busy)?" id="top-status"[^>]*>(.*?)<\\/span>/) || []).slice(1);
 const out = {};
 (async () => {
   S.mode = "app"; S.view = { name: "home" }; S.boot = {}; S.courses = [];
@@ -78,7 +79,7 @@ def test_the_quiet_sync_that_couldnt_check_panopto_says_so_without_popups(tmp_pa
     assert out["btn"][0] == "warn" and "Synced with problems" in out["btn"][1]
     assert out["toasts"] == []                                            # nothing pops up
     assert "Not everything could be checked." in out["home"] and "Panopto isn't answering right now." in out["home"]
-    assert out["ok"][0] is None and "Synced" in out["ok"][1] and "problems" not in out["ok"][1]
+    assert out["ok"][0] is None and "Up to date" in out["ok"][1]
 
 
 @node
@@ -200,9 +201,9 @@ def test_files_attached_to_announcements_have_a_group_of_their_own(tmp_path):
   await tick();
   out.asked = asked.length; out.opened = opened;
 """)
-    assert out["groups"] == [["Course-wide", ["g1"]], ["Week 6 · Hafta 6", ["r1"]],
+    assert out["groups"] == [["Other files", ["g1"]], ["Week 6 · Hafta 6", ["r1"]],
                              ["From announcements", ["ann-e-5961-0"]]]
-    assert out["cards"] == ["Course-wide", "From announcements"] and out["courseWide"] is False
+    assert out["cards"] == ["Other files", "From announcements"] and out["courseWide"] is False
     assert out["link"] == 'data-act="ann-file" data-id="ann-e-5961-0"'
     assert out["asked"] == 1                                    # the known one: downloaded and opened as a course file
     assert out["opened"] == ["https://learn.ieu.edu.tr/student/announcements/9/file/0"]     # not known yet: as before
@@ -261,7 +262,7 @@ def test_a_lecture_with_no_speech_says_it_once(tmp_path):
     warn_level: "", anomalies: [] })]), { show_mode: "all", available_sections: [] }));
 """)
     head, row = out["silent"].split('data-rid="a"')
-    assert "No speech found" in head and "warn-icon" not in head          # no transcript page to see notes on
+    assert "No speech" in head and "warn-icon" not in head          # no transcript page to see notes on (5.0: the quiet "No speech" state)
     assert "microphone was off" in row and "warn-icon" not in row and "No speech was found in it" not in row
     assert "Recorded on a Sunday" in row                                  # (what else looks off stays)
     assert "See the notes on the transcript page" in out["part"].split('data-rid="a"')[0]
@@ -308,8 +309,8 @@ def test_a_failed_review_sheet_study_pack_or_cheatsheet_is_named_as_itself(tmp_p
   for (const kind of ["prep", "pack", "sheet", "videos"]) St.onEvents.plan({ id: "p-" + kind, kind, status: "error", error: "Usage limit reached." });
   out.toasts = told();
 """)
-    assert out["toasts"] == ["error: Review sheet: Usage limit reached.", "error: Study pack: Usage limit reached.",
-                             "error: Cheatsheet: Usage limit reached.", "error: Study plan: Usage limit reached."]
+    assert out["toasts"] == ["error: Study guide: Usage limit reached.", "error: Study guide: Usage limit reached.",
+                             "error: Cheatsheet: Usage limit reached.", "error: Videos: Usage limit reached."]
 
 
 @node
@@ -325,37 +326,3 @@ def test_links_in_answers_and_notes_are_reached_and_opened_with_the_keyboard(tmp
 """)
     assert 'role="link" tabindex="0" data-act="url" data-url="https://www.khanacademy.org/x"' in out["html"]
     assert out["enter"] == [1, 1] and out["space"] == [0, 0]
-
-
-@node
-def test_a_file_of_a_unit_for_two_weeks_is_counted_and_downloaded_once_by_the_plan_and_pack_dialogs(tmp_path):
-    """"Hafta 6 ve 7": its files are listed in week 6 and week 7. Picking both weeks offers each once, and unticking
-    week 7 keeps the files week 6 still picks."""
-    out = run(tmp_path, """
-  require(web + "/studypack.js");
-  els["#overlay"] = el();
-  const asked = [];
-  St.mocks.materials_download = (ids) => { asked.push(ids); return { ok: true, queued: ids.length }; };
-  const shared = [{ id: "r1", name: "Slides1.pdf", pages: 0, ext: "pdf", ready: false, downloaded: false },
-    { id: "r2", name: "Slides2.pdf", pages: 9, ext: "pdf", ready: true, downloaded: true }];
-  St.mocks.plan_options = (cid) => ({ ok: true, course: { id: cid }, model: "sonnet", ai: { available: true }, assessments: [],
-    weeks: [6, 7].map((no) => ({ no, start: "2026-11-0" + (no - 4), end: "", current: no === 7, past: no < 7, topic: "Circuits", exam: false,
-      files: 2, files_ready: 1, missing: ["r1"], lectures: 0, lectures_done: 0 })) });
-  St.mocks.pack_options = (cid) => ({ ok: true, course: { id: cid, code: "EEE 215" }, model: "sonnet", ai: { available: true },
-    weeks: [6, 7].map((no) => ({ no, start: "2026-11-0" + (no - 4), current: no === 7, past: no < 7, topic: "Circuits", files: shared, days: [] })) });
-  S.courses = [{ id: "e", code: "EEE 215" }];
-  const overlay = () => plain(els["#overlay"].innerHTML);
-  await A["plan-new"]({ dataset: { id: "e", kind: "prep" } }); await tick();
-  A["pd-week"]({ dataset: { no: "6" }, checked: true }); await tick();
-  out.plan = (overlay().match(/Download \\d+/) || [""])[0];
-  await A["pd-download"](); await tick();
-  await A["pack-new"]({ dataset: { id: "e" } }); await tick();          // week 7 (the current one) is picked
-  A["pk-week"]({ dataset: { no: "6" } }); await tick();
-  out.pack = (overlay().match(/Download \\d+/) || [""])[0];
-  await A["pk-download"](); await tick();
-  A["pk-week"]({ dataset: { no: "7" } }); await tick();                 // week 7 off: week 6 still picks Slides2
-  out.picked = (overlay().match(/\\d+ files?(?= · )/) || [""])[0];
-  out.asked = asked; out.toasts = told();
-""")
-    assert out["plan"] == "Download 1" and out["pack"] == "Download 1" and out["asked"] == [["r1"], ["r1"]]
-    assert out["picked"] == "1 file"

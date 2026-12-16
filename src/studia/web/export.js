@@ -87,12 +87,13 @@
     const e = forOf(), weeks = e ? weeksText(e.weeks || []) : "";
     const why = !e ? "" : e.weeks_from === "announced" ? t("It covers {weeks}, as announced.", { weeks })
       : e.weeks_from === "yours" ? t("It covers {weeks}, as you set it.", { weeks })
+      : e.weeks_from === "chat" ? t("It covers {weeks}, from your chat.", { weeks })
         : e.kind === "final" ? t("It covers {weeks}: the whole term.", { weeks })
-          : t("It covers {weeks}: IEUStudia's guess, so change the weeks below if it's wrong.", { weeks });
+          : t("It covers {weeks}: our guess. Change the weeks below if wrong.", { weeks });
     return `<div class="field"><label>${t("For")}</label><select class="input" data-act="cx-for">
         <option value="" ${e ? "" : "selected"}>${t("No quiz or exam in particular")}</option>
         ${list.map((x) => `<option value="${esc(x.key)}" ${e && x.key === e.key ? "selected" : ""}>${esc(forLabel(x))}</option>`).join("")}</select>
-      ${e ? `<div class="dim sm cx-for">${esc(why)} ${esc(t("The zip gets 00 Start here.md: what it covers, what the lecturer said and stressed, and what isn't needed."))}</div>` : ""}</div>`;
+      ${e ? `<div class="dim sm cx-for">${esc(why)}</div>` : ""}</div>`;
   }
 
   // ------------------------------------------------------------------ the dialog: pick
@@ -102,24 +103,32 @@
     const what = [w.lectures ? t.n(w.lectures, "{n} lecture", "{n} lectures") : "", nf ? t.n(nf, "{n} file", "{n} files") : ""].filter(Boolean).join(" · ");
     const name = w.topic || (all ? (w.courses || []).join(", ") : "") || "—";
     return `<label class="pd-wk cx-wk ${on ? "on" : ""} ${w.current ? "now" : ""}" title="${esc(name)}">
-      <input type="checkbox" class="check" data-act="cx-week" data-no="${w.no}" ${on ? "checked" : ""}><span class="no">${t("W{n}", { n: w.no })}</span>
+      <input type="checkbox" class="check" data-act="cx-week" data-no="${w.no}" ${on ? "checked" : ""}><span class="no">${t("Week {n}", { n: w.no })}</span>
       <span class="t"><span class="cx-wt">${esc(name)}</span>${w.current ? ` <span class="pill now">${t("this week")}</span>` : ""}<span class="cx-dates">${esc(range(w.start, w.end))}</span></span>
       <span class="st">${esc(what || t("nothing yet"))}</span></label>`;
   }
+  const INC = () => [["transcripts", t("Transcripts")], ["screens", t("Screens")], ["files", t("Course files")], ["notices", t("Announcements")]];
   function incRow(k, icon, label, sub) {
     return `<label class="cx-inc ${X.inc[k] ? "on" : ""}"><input type="checkbox" class="check" data-act="cx-inc" data-k="${k}" ${X.inc[k] ? "checked" : ""}>
       ${I(icon, "sm")}<span class="cx-inc-t"><b>${label}</b><span>${sub}</span></span></label>`;
+  }
+  // what the zip is for, in one line (5.0): the course, the quiz or exam, the weeks; Change opens the choices
+  function scopeText() {
+    const e = forOf(), c = X.courseId && St.findCourse ? St.findCourse(X.courseId) : null, n = X.picked.size;
+    const guess = e && e.kind !== "final" && !["announced", "yours", "chat"].includes(e.weeks_from);
+    return [X.courseId ? (c && c.code) || "" : t("All courses"), e ? e.name : "",
+      isNow() ? t("Everything up to now") : n ? weeksText([...X.picked]) : t("No weeks picked"), guess ? t("our guess") : ""].filter(Boolean).join(" · ");
   }
   function pickHTML() {
     const o = X.opts, e = est(), all = !X.courseId;
     const courses = (S.courses || []).filter((c) => c.code && !c.inactive);
     const over = e.bytes > (o.chatgpt_max || 512 * MB);
     const tight = o.free > 0 && e.bytes * 1.1 + 20 * MB > o.free;
-    const n = X.picked.size;
+    const n = X.picked.size;          // (none picked: the choices open, the list itself says what to do)
     return `<div class="cp-scroll">
       <h2>${I("archive")} ${t("Export for AI chat")}</h2>
-      <p class="cx-lead">${all ? t("One zip with a folder for each of your courses and, in each, a folder for each week: what the lecturers said (with times), the screens shown in class with what was said while each was on screen, the course files, the announcements and the quizzes, exams and deadlines. Upload it to ChatGPT and ask about anything in it.")
-        : t("One zip with a folder for each week: what the lecturer said (with times), the screens shown in class with what was said while each was on screen, the course files, the announcements and the quizzes, exams and deadlines. Upload it to ChatGPT and ask about anything in it.")}</p>
+      <p class="cx-lead">${t("One zip of your lectures and files, to upload to an AI chat.")}</p>
+      <details class="rd-pick cx-pick" ${n ? "" : "open"}><summary><span class="grow">${esc(scopeText())}</span><span class="link">${t("Change")}</span></summary>
       <div class="field"><label>${t("Course")}</label><select class="input" data-act="cx-course">
         <option value="" ${all ? "selected" : ""}>${t("All courses")}</option>
         ${courses.map((c) => `<option value="${esc(c.id)}" ${c.id === X.courseId ? "selected" : ""}>${esc(c.code)} · ${esc(c.display_name || c.name || "")}</option>`).join("")}</select></div>
@@ -127,19 +136,22 @@
       <div class="field"><label class="cp-label">${t("Weeks")} <span class="dim sm">${isNow() ? t("everything up to now") : t.n(n, "{n} week picked", "{n} weeks picked")}</span>
         <span class="cp-tools"><button type="button" class="btn ghost sm ${isNow() ? "on" : ""}" data-act="cx-now">${t("Everything up to now")}</button><button type="button" class="btn ghost sm" data-act="cx-all">${t("Select all")}</button><button type="button" class="btn ghost sm" data-act="cx-none">${t("Clear")}</button></span></label>
         <div class="pd-weeks2 cx-weeks">${o.weeks.length ? o.weeks.map(weekRow).join("") : `<div class="dim sm cx-none">${t("No weekly plan yet: sync first.")}</div>`}</div></div>
+      </details>
+      ${e.untranscribed && n ? `<div class="note-sm">${I("info", "sm")}<span>${t.n(e.untranscribed, "{n} lecture isn't transcribed yet. The zip only lists it.", "{n} lectures aren't transcribed yet. The zip only lists them.")}</span></div>` : ""}
+      <details class="rd-more"><summary>${t("Options")}</summary>
       <div class="field"><label class="cp-label">${t("What goes in")}</label><div class="cx-incs">
         ${incRow("transcripts", "file-text", t("Lecture transcripts"), t("Everything the lecturer said, with times"))}
-        ${incRow("screens", "presentation", t("Screens with what was said"), n && e.shots ? esc(t("The slides and board shown in class, as pictures in the zip, each with what was said while it was on screen. They add about {size}.", { size: size(e.shots).replace(" ", "\u00a0") }))
-          : t("The slides and board shown in class, as pictures in the zip, each with what was said while it was on screen. Makes the zip larger."))}
+        ${incRow("screens", "presentation", t("Screens with what was said"), n && e.shots ? esc(t("Slides and board from class, with what was said. They add about {size}.", { size: size(e.shots).replace(" ", "\u00a0") }))
+          : t("Slides and board from class, with what was said. Makes the zip larger."))}
         ${incRow("files", "layers", t("Course files"), t("The slides, PDFs and documents from IEULearn"))}
-        ${incRow("notices", "megaphone", t("Announcements and deadlines"), t("The announcements and the quizzes, exams and homework IEUStudia knows about"))}</div></div>
+        ${incRow("notices", "megaphone", t("Announcements and deadlines"), t("Announcements, quizzes, exams and homework"))}</div></div>
       ${X.inc.files && e.missing ? `<div class="pd-gap cx-dl">${I("download")}<div class="grow"><div>${t.n(e.missing, "{n} course file of these weeks is not on this PC.", "{n} course files of these weeks are not on this PC.")}</div>
         <label class="cx-radio"><input type="radio" name="cx-dl" data-act="cx-dl" value="yes" ${X.download ? "checked" : ""}> ${t("Download first (recommended)")}</label>
         <label class="cx-radio"><input type="radio" name="cx-dl" data-act="cx-dl" value="no" ${X.download ? "" : "checked"}> ${t("Leave out (README.md lists them)")}</label></div></div>` : ""}
-      ${e.untranscribed && n ? `<div class="note-sm">${I("info", "sm")}<span>${t.n(e.untranscribed, "{n} lecture of these weeks isn't transcribed yet: the zip lists it in its week.", "{n} lectures of these weeks aren't transcribed yet: the zip lists them in their week.")}</span></div>` : ""}
+      </details>
       </div>
       <div class="cp-foot"><div class="cp-cost" id="cx-est">${n ? `<span>${t("About {size}", { size: size(e.bytes) })} · ${timeText(e.secs)}${e.dl ? ` · ${t.n(e.dl, "{n} file to download first", "{n} files to download first")}` : ""}</span>
-          ${over ? `<span class="err-txt">${I("alert-circle", "sm")} ${t("ChatGPT takes files up to 512 MB: leave out the screens or pick fewer weeks.")}</span>` : ""}
+          ${over ? `<span class="err-txt">${I("alert-circle", "sm")} ${t("Too big for ChatGPT (512 MB). Leave out screens or weeks.")}</span>` : ""}
           ${tight ? `<span class="err-txt">${I("alert-circle", "sm")} ${t("Not enough free space on the disk for it ({free} free).", { free: size(o.free) })}</span>` : ""}` : `<span class="dim">${t("Pick at least one week.")}</span>`}</div>
         <div class="cp-btns"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
           <button class="btn primary" data-act="cx-go" ${n && !X.starting ? "" : "disabled"}>${X.starting ? `${SPIN()} ${t("Starting…")}` : `${I("archive", "sm")} ${t("Export")}`}</button></div></div>`;
@@ -175,25 +187,25 @@
     const e = S.cexp || {};
     return `<div class="cp-scroll"><h2>${I("archive")} ${e.title ? t.html("Exporting {name}…", { name: e.title }) : t("Exporting…")}</h2>
       <div class="cx-run" id="cx-run">${runBody()}</div>
-      <div class="note-sm">${I("info", "sm")}<span>${t("You can close this window: the export goes on, and IEUStudia tells you when the zip is ready.")}</span></div></div>
+      <div class="note-sm">${I("info", "sm")}<span>${t("You can close this. A note says when the zip is ready.")}</span></div></div>
       <div class="cp-foot"><div class="cp-cost"></div><div class="cp-btns">
         <button class="btn" data-act="cx-cancel" ${X.cancelling ? "disabled" : ""}>${X.cancelling ? `${SPIN()} ${t("Cancelling…")}` : `${I("stop", "sm")} ${t("Cancel")}`}</button></div></div>`;
   }
   function doneHTML() {
     const e = S.cexp || {};
     const notes = [];
-    if (e.renamed) notes.push(t("A zip of this name is open in another program, so this one got a new name."));
+    if (e.renamed) notes.push(t("That name was in use, so the zip got a new one."));
     if (e.untranscribed) notes.push(t.n(e.untranscribed, "{n} lecture isn't transcribed yet: README.md in the zip lists it.", "{n} lectures aren't transcribed yet: README.md in the zip lists them."));
     if (e.missing) notes.push(t.n(e.missing, "{n} course file isn't in the zip (not on this PC): README.md lists it.", "{n} course files aren't in the zip (not on this PC): README.md lists them."));
     if (e.students) notes.push(t.n(e.students, "{n} course file was left out: it lists students' numbers (grades or groups), so your classmates' details stay private. README.md names it.", "{n} course files were left out: they list students' numbers (grades or groups), so your classmates' details stay private. README.md names them."));
     return `<div class="cp-scroll"><div class="cx-done">${I("check-circle")}<div class="grow"><h2>${t("The zip is ready")}</h2>
-        <div class="cx-file"><b>${esc(e.name || "")}</b> · ${size(e.bytes || 0)}</div><div class="cx-path" title="${esc(e.path || "")}">${esc(e.path || "")}</div></div></div>
-      ${e.too_big ? `<div class="callout warning">${I("alert")}<div>${t("ChatGPT takes files up to 512 MB, and this zip is bigger. Export again without the screens, or with fewer weeks.")}</div></div>` : ""}
-      <div class="cx-how"><div class="cx-how-h">${I("chat", "sm")} ${t("Upload it to ChatGPT")}</div><ol>
-        <li>${t("Open ChatGPT and start a new chat.")}</li>
-        <li>${t("Drag the zip into the chat (or click + and pick it). There is no need to unzip it.")}</li>
-        <li>${t("Send the first message from README.md in the zip, with your question at the end.")} <button class="btn ghost sm" data-act="cx-copy-msg">${I("copy", "sm")} ${t("Copy the first message")}</button>
-          ${e.first_message ? `<div class="cx-first">${esc(e.first_message)}</div>` : ""}</li></ol></div>
+        <div class="cx-file" title="${esc(e.path || "")}"><b>${esc(e.name || "")}</b> · ${size(e.bytes || 0)}</div></div></div>
+      ${e.too_big ? `<div class="callout warning">${I("alert")}<div>${t("Too big for ChatGPT (512 MB). Leave out screens or weeks.")}</div></div>` : ""}
+      <div class="cx-how"><div class="cx-how-h">${I("chat", "sm")} ${t("Upload it to an AI chat")}</div><ol>
+        <li>${t("Open ChatGPT or Claude and start a new chat.")}</li>
+        <li>${t("Drag the zip into the chat. No need to unzip it.")}</li>
+        <li>${t("Send the first message, then your question.")} <button class="btn ghost sm" data-act="cx-copy-msg">${I("copy", "sm")} ${t("Copy the first message")}</button>
+          ${e.first_message ? `<details class="rd-more"><summary>${t("Show it")}</summary><div class="cx-first">${esc(e.first_message)}</div></details>` : ""}</li></ol></div>
       ${kitHTML(e.kit)}
       ${notes.map((x) => `<div class="note-sm">${I("info", "sm")}<span>${esc(x)}</span></div>`).join("")}</div>
       <div class="cp-foot"><div class="cp-cost"></div><div class="cp-btns">
@@ -203,16 +215,17 @@
   }
   // the exam kit's prompts (kit.py: also in the zip's Prompts folder), each to copy into the same chat; what comes back
   // is pasted on the course's Practice tab (kit.js)
-  const PROMPTS = () => ({ quiz: [t("Practice quiz"), t("10 exam-style questions. Paste the answer back to play it here with scores.")],
-    cards: [t("Flashcards"), t("About 30 cards. Paste the answer back and they join your deck.")],
+  const PROMPTS = () => ({ quiz: [t("Quiz"), t("10 exam-style questions, played here with scores.")],
+    cards: [t("Cards"), t("About 30 cards. Paste the answer back and they join your deck.")],
     sheet: [t("Cheatsheet"), t("A compact page to revise from, to read in the chat.")] });
   function kitHTML(k) {
     if (!k || !(k.prompts || []).length) return "";
-    return `<div class="cx-how cx-kit"><div class="cx-how-h">${I("list-checks", "sm")} ${t("Then practise with it")}</div>
-      <p class="cx-kit-lead">${esc(t("Send one of these with the zip, or later in the same chat. Then copy the whole answer and press Ctrl+V on this course's Practice tab: a quiz plays there with scores and opens where each question comes from, and cards join your deck."))}</p>
+    return `<details class="cx-how cx-kit"><summary class="cx-how-h">${t("Then practise with it")}
+        <span class="dim sm">${esc(k.prompts.map((p) => (PROMPTS()[p.key] || [p.key])[0]).join(", "))}</span></summary>
+      <p class="cx-kit-lead">${esc(t("Send one with the zip. Paste its answer on this course's Study tab."))}</p>
       ${k.prompts.map((p) => { const [title, about] = PROMPTS()[p.key] || [p.key, ""]; return `<div class="cx-pr"><div class="grow"><b>${esc(title)}</b><div class="dim sm">${esc(about)}</div></div>
         <button class="btn sm" data-act="cx-copy-prompt" data-k="${esc(p.key)}">${I("copy", "sm")} ${t("Copy")}</button></div>`; }).join("")}
-      ${k.focus && k.start ? `<div class="dim sm cx-kit-note">${esc(t("00 Start here.md in the zip tells the AI what {name} covers.", { name: k.focus }))}</div>` : ""}</div>`;
+      ${k.focus && k.start ? `<div class="dim sm cx-kit-note">${esc(t("00 Start here.md in the zip tells the AI what {name} covers.", { name: k.focus }))}</div>` : ""}</details>`;
   }
   function errorHTML() {
     const e = S.cexp || {};
@@ -237,7 +250,7 @@
     if (nl) nl.scrollTop = keep[1];
     const first = X.toPicked && nl && nl.querySelector ? nl.querySelector(".cx-wk.on") : null;
     if (first && first.getBoundingClientRect) nl.scrollTop += first.getBoundingClientRect().top - nl.getBoundingClientRect().top - 4;
-    if (X.view === "pick" && X.opts) X.toPicked = false;
+    if (X.view === "pick" && X.opts && !(nl && nl.closest && nl.closest("[hidden]"))) X.toPicked = false;   // (folded: when it opens)
   }
 
   // preset: {key, weeks} (an assessment's, as the Exam room and a "cx-open" button with data-key give it): "For" that
@@ -284,7 +297,7 @@
     if (mine) X.cancelling = false;
     if (e.phase === "done") {
       if (mine && shown()) { X.view = "done"; draw(); }
-      else toast(t("The zip for ChatGPT is ready: {name} ({size})", { name: e.name || "", size: size(e.bytes || 0) }), "success", { label: t("Show in folder"), act: "cx-show", data: { path: e.path || "" } });
+      else toast(t("The zip is ready: {name} ({size})", { name: e.name || "", size: size(e.bytes || 0) }), "success", { label: t("Show in folder"), act: "cx-show", data: { path: e.path || "" } });
     } else if (e.phase === "cancelled") {
       if (mine && shown()) { X.view = "pick"; if (X.opts) draw(); else openDialog(X.courseId); }
       toast(t("Export cancelled: nothing was saved."), "info");
@@ -336,7 +349,7 @@
     "cx-again": () => { if (!X) return; X.view = "pick"; if (X.opts) draw(); else openDialog(X.courseId); },
     "cx-show": (el) => said(call("course_export_show", (el && el.dataset && el.dataset.path) || (S.cexp || {}).path || "")),
     "cx-copy-path": () => copied((S.cexp || {}).path || "", t("Copied")),
-    "cx-copy-msg": () => copied((S.cexp || {}).first_message || "", t("Copied: paste it into ChatGPT with the zip.")),
+    "cx-copy-msg": () => copied((S.cexp || {}).first_message || "", t("Copied: paste it into the chat with the zip.")),
     "cx-copy-prompt": (el) => {
       const p = (((S.cexp || {}).kit || {}).prompts || []).find((x) => x.key === el.dataset.k);
       if (p) copied(p.text, t("Copied: paste it into the chat with the zip."));

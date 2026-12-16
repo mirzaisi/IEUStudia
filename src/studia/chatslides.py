@@ -38,11 +38,18 @@ _WEEKS = re.compile(r"(?:week|hafta|konu|topic|unit|ünite|bölüm|chapter)[\s_.
 
 
 def normalize(send: Any) -> dict[str, Any]:
-    """A chat's slide choice as saved: {"mode", "files" (picked ids, kept for "pick"), "images"}."""
+    """A chat's slide choice as saved: {"mode", "files" (picked ids, kept for "pick"), "images"}; a chat picked on its
+    own (chatauto.py) also says what goes first: "first_files" (their pages before the others') and "first_days" (the
+    lectures that go whole before the latest ones)."""
     send = send if isinstance(send, dict) else {}
     mode = send.get("mode") if send.get("mode") in MODES else "none"
     files = [str(x) for x in send.get("files") or [] if str(x)][:200]
-    return {"mode": mode, "files": files if mode == "pick" else [], "images": send.get("images") is not False}
+    out = {"mode": mode, "files": files if mode == "pick" else [], "images": send.get("images") is not False}
+    for k in ("first_files", "first_days"):
+        first = [str(x) for x in send.get(k) or [] if str(x)][:200]
+        if first:
+            out[k] = first
+    return out
 
 
 def title_weeks(text: str) -> list[int]:
@@ -117,24 +124,34 @@ def course_files(lib: Any, course_id: str, day_keys: Iterable[str], said: str = 
     """The course's slide files with their weeks, the weeks of the chat's lecture dates, and the files each choice
     ("lecture", "upto", "all") takes. ``said``: the lectures' transcripts, to check the week's files against what
     was taught (lecturers often run a week or two behind the plan)."""
-    from .materials import week_of
+    from .materials import announcement_files, private_file, week_of
 
     units = lib.units(course_id)
     by_id = {u["unit_id"]: u for u in units}
     first = first_week_day(lib, course_id, units)
     files = []
-    for m in lib.materials(course_id):
+    mats = lib.materials(course_id)
+    anns = announcement_files(course_id, lib.announcements(course_id, 1000)) \
+        if any(str(m["resource_id"]).startswith("ann-") for m in mats) else {}
+    for m in mats:
         ext = (m.get("ext") or Path(m.get("file_name") or "").suffix.lstrip(".")).lower()
         if ext not in SLIDE_KINDS:
             continue
         unit = by_id.get(m.get("unit_id") or "")
         weeks = file_weeks(m, unit, first)
         local = m.get("local_path") or ""
+        if str(m["resource_id"]).startswith("ann-"):      # (its announcement's title: once for the course)
+            m = {**m, "ann_title": (anns.get(m["resource_id"]) or {}).get("title") or ""}
+        # "private": its name or its announcement's title says grades or a class list (materials.private_file):
+        # never one of a choice's files (also once included: that was for the chats it was picked in by hand), only
+        # picked by hand, and then sent only once the student says Include anyway (collect)
         files.append({"id": m["resource_id"], "title": m.get("title") or label_of(m), "label": label_of(m), "ext": ext,
                       "weeks": weeks, "unit": unit["title"] if unit else "", "position": unit["position"] if unit else 999,
                       "pages": int(m.get("pages") or 0), "downloaded": bool(local and os.path.isfile(local)),
-                      "path": local, "size": int(m.get("size") or 0)})
+                      "path": local, "size": int(m.get("size") or 0), "private": private_file(lib, m)})
     files.sort(key=lambda f: (min(f["weeks"]) if f["weeks"] else 99, f["position"], f["title"].lower()))
+    every = files
+    files = [f for f in every if not f.get("private")]            # (what the choices below are made of)
     dates = sorted({d for d in (_day_date(k) for k in day_keys) if d})
     lecture_weeks = sorted({w for w in (week_of(d, first) for d in dates) if w})
     with_weeks = sorted({w for f in files for w in f["weeks"]})
@@ -161,7 +178,7 @@ def course_files(lib: Any, course_id: str, day_keys: Iterable[str], said: str = 
             lecture = [f["id"] for f in files if f["id"] in lecture]          # in week order
     upto_week = max(lecture_weeks + picked_weeks) if (lecture_weeks or picked_weeks) else None
     upto = [f["id"] for f in files if f["weeks"] and upto_week is not None and min(f["weeks"]) <= upto_week]
-    return {"files": files, "lecture_weeks": lecture_weeks, "file_weeks": picked_weeks, "note": note,
+    return {"files": every, "lecture_weeks": lecture_weeks, "file_weeks": picked_weeks, "note": note,
             "matched": matched, "modes": {"lecture": lecture, "upto": upto, "all": [f["id"] for f in files]}}
 
 
@@ -293,20 +310,27 @@ def collect(lib: Any, course_id: str, day_keys: Iterable[str], send: Any, can_im
     pictures are wanted; a PowerPoint slide that is mostly a figure: that figure), before any budget."""
     from . import chatfiles
     from .chatread import Page
-    from .materials import left_out
+    from .materials import left_out, names_allowed
 
     send = normalize(send)
     can_images = ai.provider() in ("claude", "chatgpt", "codex") if can_images is None else can_images
     catalog = course_files(lib, course_id, day_keys, said if send["mode"] == "lecture" else "")
     ids = chosen_ids(catalog, send) if send["mode"] != "none" else []
     picked = [f for f in catalog["files"] if f["id"] in set(ids)]
-    files, pages, missing, students = [], [], 0, []
+    lead = set(send.get("first_files") or [])
+    picked.sort(key=lambda f: f["id"] not in lead)       # the weeks asked about first (a stable sort: week order kept)
+    files, pages, missing, students, missing_names, missing_ids = [], [], 0, [], [], []
     for f in picked:
+        # grades or a class list by its name (only ever here picked by hand: no choice takes it): never sent, nor
+        # downloaded for the AI, unless included after its warning; else, once here, one that lists students
+        named = bool(f.get("private")) and not names_allowed(lib, f["id"])
+        if named or (f["downloaded"] and left_out(lib, f["id"], f["path"])):
+            students.append({"id": f["id"], "title": f["title"], "label": f["label"], **({"named": True} if named else {})})
+            continue
         if not f["downloaded"]:
             missing += 1
-            continue
-        if left_out(lib, f["id"], f["path"]):    # a class list: classmates' numbers never go to the AI
-            students.append({"id": f["id"], "title": f["title"], "label": f["label"]})
+            missing_names.append(f["label"])
+            missing_ids.append(f["id"])
             continue
         texts = _pages(lib, f)
         cost = picture_cost(page_ratio(f["path"])) if f["ext"] == "pdf" else 0
@@ -328,7 +352,7 @@ def collect(lib: Any, course_id: str, day_keys: Iterable[str], send: Any, can_im
         pages += own
         files.append({"file": f, "pages": own})
     return {"send": send, "catalog": catalog, "files": files, "pages": pages, "missing": missing,
-            "students": students, "can_images": bool(can_images)}
+            "missing_names": missing_names, "missing_ids": missing_ids, "students": students, "can_images": bool(can_images)}
 
 
 def allocate(candidates: list[Any], count: int, tokens: Optional[int] = None, size: Optional[int] = None,
@@ -434,6 +458,8 @@ def assemble(col: dict[str, Any], captured: int = 0, chosen: Optional[list[Any]]
     summary = {
         "mode": send["mode"], "images_on": send["images"], "can_images": col["can_images"],
         "files": files_out, "missing": col["missing"] if not local else 0, "pages": n_pages, "page_images": page_images,
+        "missing_names": list(col.get("missing_names") or []) if not local else [],     # (named in the notice)
+        "missing_ids": list(col.get("missing_ids") or []) if not local else [],         # (its Download gets them)
         "students": col.get("students") or [],          # left out: they list students (materials.left_out)
         "text_only_pages": n_pages - page_images, "video_images": video, "video_total": captured,
         "text_tokens": text_tokens, "image_tokens": image_tokens + video * ai.IMAGE_TOKENS,
@@ -468,8 +494,8 @@ def options(lib: Any, course_id: str, day_keys: Iterable[str], send: Any, captur
     keys = list(day_keys)
     b = build(lib, course_id, keys, send, captured, said=said)
     cat = b["catalog"] if normalize(send)["mode"] == "lecture" else course_files(lib, course_id, keys, said)
-    files = [{k: f[k] for k in ("id", "title", "label", "ext", "weeks", "unit", "pages", "downloaded", "size")}
-             for f in cat["files"]]
+    files = [{**{k: f[k] for k in ("id", "title", "label", "ext", "weeks", "unit", "pages", "downloaded", "size")},
+              "private": bool(f.get("private"))} for f in cat["files"]]
     return {"files": files, "modes": cat["modes"], "lecture_weeks": cat["lecture_weeks"],
             "file_weeks": cat["file_weeks"], "closest": cat["note"] == "closest", "matched": cat["matched"], "send": normalize(send),
             "summary": b["summary"], "provider": ai.provider()}

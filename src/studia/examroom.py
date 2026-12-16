@@ -1,8 +1,8 @@
 """The Exam room (4.2): one page for each coming quiz or exam, the syllabus's own exam weeks too (a final known only
 from the syllabus has no announcement). Built from what IEUStudia already knows, without AI:
 
-  the assessment  - the weeks it covers and where they come from (quizzes.assessments: announced, guessed, or the
-                    student's own), its learning outcomes, the day (announced, the student's own, its week's
+  the assessment  - the weeks it covers and where they come from (quizzes.assessments: announced, guessed, from a
+                    chat, or the student's own), its learning outcomes, the day (announced, the student's own, its week's
                     classes, else its week) and its share of the grade (the syllabus's grading);
   material        - the lectures (your section's) and files of those weeks, with the files tied to it (its posted
                     solutions): how many are transcribed, on this PC and read, and what "Get everything" fetches;
@@ -141,6 +141,7 @@ def grade_share(grading: Iterable[dict[str, Any]], e: dict[str, Any]) -> Optiona
 
 # ------------------------------------------------------------------ which one
 _SYLLABUS_KEY = re.compile(r"syllabus:(.*):(\d{1,2})")
+_KEY = re.compile(r"(?:quiz|midterm|final):\d{1,2}")
 
 
 def find(d: dict[str, Any], key: str, lib: Any = None) -> Optional[dict[str, Any]]:
@@ -149,12 +150,14 @@ def find(d: dict[str, Any], key: str, lib: Any = None) -> Optional[dict[str, Any
     ("syllabus:<its label>:<its week>", as the week cards and the Calendar give it) is the assessment it is part of:
     a two-week exam period, or the announced exam of its kind a week away it was folded into. A quiz announced only
     by its day (week 1's date unknown: no week, so not among quizzes.assessments) gets a room with the weeks it was
-    announced to cover, or the student set (with ``lib``), else none."""
+    announced to cover, or the student set or saved from a chat (with ``lib``), else none. A name is matched loosely
+    when none is written like it ("Midterm", "3. quiz": exams.match)."""
     from . import quizzes
 
     every = quizzes.of(d)
     key = str(key or "").strip()
-    hit = next((e for e in every if e.get("key") == key), None)
+    hit = next((e for e in every if e.get("key") == key), None) or \
+        next((e for e in every if key in (e.get("also") or [])), None)       # (announced without its week: quizzes._told)
     if hit is not None:
         return hit
     m = _SYLLABUS_KEY.fullmatch(key)
@@ -169,15 +172,19 @@ def find(d: dict[str, Any], key: str, lib: Any = None) -> Optional[dict[str, Any
     named = [e for e in every if e["name"].casefold() == key.casefold()]
     if named:
         return next((e for e in named if e.get("ahead")), named[0])
+    told = {k for e in every for k in e.get("also") or []}
     for e in (d.get("alerts") or {}).get("plan") or []:
-        if not e.get("week") and key.casefold() in (e["name"].casefold(), quizzes.assessment_key(e)):
+        if not e.get("week") and quizzes.assessment_key(e) not in told and key.casefold() in (e["name"].casefold(), quizzes.assessment_key(e)):
             covers = sorted({int(n) for n in e.get("covers") or [] if 1 <= int(n) <= 30})
-            mine = quizzes.own_weeks(lib, d.get("id") or "", quizzes.assessment_key(e))
-            weeks, origin = (mine, "yours") if mine else (covers, "announced" if covers else "guessed")
+            weeks, origin = quizzes.covered_weeks(lib, d.get("id") or "", [quizzes.assessment_key(e)], e, [])
             return {**e, "key": quizzes.assessment_key(e), "weeks": weeks, "weeks_from": origin, "guessed": [],
                     "covers": covers, "covers_from": e.get("covers_from") or "", "files": [],
                     "ahead": (e.get("date") or "9999") >= dt.date.today().isoformat()}
-    return None
+    if _KEY.fullmatch(key):                             # (a key that is gone is no name)
+        return None
+    from .exams import match
+
+    return match(d, key, lib)
 
 
 def event_key(event: dict[str, Any]) -> str:
@@ -205,24 +212,29 @@ def material(d: dict[str, Any], e: dict[str, Any], busy: Iterable[str] = (), rea
     Panopto is said apart, not one to transcribe or read); ``busy``: the class days being transcribed now. Files:
     those of the weeks (each once) and the course-wide or announcement files tied to it. "todo": the class days to
     transcribe, "missing": the files to download (what Get everything fetches)."""
+    from .views import silent_day, todo_days
+
     weeks = _covered(d, e)
     busy, reads = set(busy), set(reads)
     every = sorted((dict(x, week=w["no"]) for w in weeks for x in w.get("days") or []
                     if x.get("mine") is not False and x.get("parts")), key=lambda x: x["date"])
-    silent = [x for x in every if x.get("no_sound") and not x.get("transcribed")]
-    days = [x for x in every if x not in silent]
+    silent = [x for x in every if silent_day(x)]          # (views.lecture_counts: the one count of lectures)
+    days = [x for x in every if not silent_day(x)]
+    from .materials import private_file
+
     files: dict[str, dict[str, Any]] = {}
+    # (a file whose name, or its announcement's title, says grades or a class list is no study material: not counted, never fetched for it)
     for w in weeks:
         for u in w.get("units") or []:
             for m in u.get("materials") or []:
-                if not m.get("gone"):
+                if not m.get("gone") and not private_file(None, m):
                     files.setdefault(m["id"], {**m, "week": w["no"], "tied": False})
     tied = set(e.get("files") or [])
     for u in d.get("general") or []:
         for m in u.get("materials") or []:
-            if m["id"] in tied and not m.get("gone"):
+            if m["id"] in tied and not m.get("gone") and not private_file(None, m):
                 files.setdefault(m["id"], {**m, "week": None, "tied": True})
-    todo = [x["day_key"] for x in days if not x.get("transcribed") and not x.get("live") and x["day_key"] not in busy]
+    todo = [x["day_key"] for x in todo_days(days) if x["day_key"] not in busy]
     out_days = [{"day_key": x["day_key"], "date": x["date"], "label": x.get("label") or "",
                  "kind_label": x.get("kind_label") or "", "week": x["week"], "transcribed": bool(x.get("transcribed")),
                  "any_done": bool(x.get("any_done")), "live": bool(x.get("live")), "busy": x["day_key"] in busy,
@@ -432,8 +444,10 @@ def condensed(lib: Any, course_id: str, e: dict[str, Any],
 # ------------------------------------------------------------------ the room
 def _origin(every: list[dict[str, Any]], e: dict[str, Any]) -> dict[str, Any]:
     """Where its weeks come from, for the page to say: {"from", "since" (a guess: the assessment before it),
-    "announcement" (the one that named them: {"id", "title"})}."""
-    out: dict[str, Any] = {"from": e.get("weeks_from") or "guessed", "since": "", "announcement": None}
+    "los" (a guess that its announced outcomes moved: those outcomes), "announcement" (the one that named them:
+    {"id", "title"})}."""
+    out: dict[str, Any] = {"from": e.get("weeks_from") or "guessed", "since": "", "announcement": None,
+                           "los": list(e.get("los") or []) if e.get("guess_los") else []}
     if out["from"] == "announced" and e.get("covers_from"):
         src = next((s for s in e.get("sources") or [] if s.get("id") == e["covers_from"]), None)
         out["announcement"] = {"id": e["covers_from"], "title": (src or {}).get("title") or ""}
@@ -480,7 +494,8 @@ def room(svc: Any, course_id: str, key: str, jobs: Iterable[dict[str, Any]] = ()
     return {
         "course": {"id": d["id"], "code": d.get("code") or "", "name": d.get("display_name") or d.get("name") or ""},
         "assessment": {k: e.get(k) for k in ("key", "kind", "no", "name", "week", "weeks", "weeks_from", "guessed",
-                                             "covers", "covers_from", "ahead", "files", "sources", "syllabus")}
+                                             "guess_los", "covers", "covers_from", "ahead", "files", "sources",
+                                             "syllabus")}
         | {"los": [{"no": n, "en": outcomes_en[n - 1] if 0 < n <= len(outcomes_en) else "",
                     "tr": outcomes_tr[n - 1] if 0 < n <= len(outcomes_tr) else ""} for n in e.get("los") or []],
            "origin": _origin(every, e),
@@ -577,6 +592,69 @@ class ExamRoomApi:
         return self._room_of(course_id, key)
 
     @_safe
+    def exam_match(self, course_id: str, name: str) -> dict[str, Any]:
+        """The quiz or exam a name means ("3. quiz", "Midterm": exams.match), {"exam": None} for one the course's
+        plan doesn't have. Nothing is saved."""
+        from . import exams
+        from .views import course_detail
+
+        d = course_detail(self._s.lib, self._s.settings, str(course_id or ""))
+        if d is None:
+            return {"ok": False, "error": t("This course is no longer in your list.")}
+        return {"ok": True, "exam": exams.brief(d, exams.match(d, name, self._s.lib))}
+
+    @_safe
+    def exam_match_many(self, course_id: str, texts: Any) -> dict[str, Any]:
+        """The quiz or exam each of a chat's questions is about, as exam_match reads a name in it ("What will be on
+        the midterm?", "Vizede ne var?", "3. quiz"): {"exams": [brief or None, ...]} in their order (r4-chat: Make
+        opened from a chat starts from it). Nothing is saved."""
+        from . import exams
+        from .views import course_detail
+
+        d = course_detail(self._s.lib, self._s.settings, str(course_id or ""))
+        if d is None:
+            return {"ok": False, "error": t("This course is no longer in your list.")}
+        texts = [str(x or "")[:600] for x in (texts if isinstance(texts, list) else [])][:20]
+        return {"ok": True, "exams": [exams.brief(d, exams.match(d, x, self._s.lib)) if x.strip() else None
+                                      for x in texts]}
+
+    @_safe
+    def exam_chat_weeks(self, course_id: str, name: str, weeks: Optional[list[int]] = None,
+                        replace: bool = False) -> dict[str, Any]:
+        """A chat's suggestion the student pressed says which weeks a quiz or exam covers: kept for it (origin "chat")
+        when the app has others. {"exam": as it is now, or None when the plan doesn't have it, "saved", "undo": what
+        exam_undo_weeks takes back to}. Weeks the student set themself stay until they say so ("ask": true; then
+        ``replace``)."""
+        from . import exams, quizzes
+        from .views import course_detail
+
+        cid, lib = str(course_id or ""), self._s.lib
+        d = course_detail(lib, self._s.settings, cid)
+        if d is None:
+            return {"ok": False, "error": t("This course is no longer in your list.")}
+        e = exams.match(d, name, lib)
+        have = {w["no"] for w in d.get("weeks") or []}
+        nos = sorted({int(n) for n in weeks or [] if str(n).isdigit() and int(n) in have})
+        if e is None or not nos or nos == sorted(e.get("weeks") or []):
+            return {"ok": True, "exam": exams.brief(d, e), "saved": False}
+        if e.get("weeks_from") == "yours" and not replace:
+            return {"ok": True, "exam": exams.brief(d, e), "saved": False, "ask": True, "weeks": nos}
+        before = quizzes.kept_weeks(lib, cid, e["key"])
+        quizzes.set_weeks(lib, cid, e["key"], nos, "chat", e)
+        return {"ok": True, "exam": {**(exams.brief(d, e) or {}), "weeks": nos, "weeks_from": "chat"}, "saved": True,
+                "undo": before}
+
+    @_safe
+    def exam_undo_weeks(self, course_id: str, key: str, before: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """Undo of exam_chat_weeks: the weeks kept before it. Not when they were changed again since."""
+        from . import quizzes
+
+        cid, key, before = str(course_id or ""), str(key or ""), before if isinstance(before, dict) else {}
+        if quizzes.kept_weeks(self._s.lib, cid, key)["from"] == "chat":
+            quizzes.set_weeks(self._s.lib, cid, key, before.get("weeks") or [], str(before.get("from") or "yours"), before)
+        return self.exam_match(cid, key)
+
+    @_safe
     def exam_set_day(self, course_id: str, key: str, day: str = "") -> dict[str, Any]:
         """The exact day the student says it is on ("": not known); the room again."""
         try:
@@ -586,6 +664,18 @@ class ExamRoomApi:
         for k in self._former(str(course_id), str(key)):
             set_day(self._s.lib, str(course_id), k, "")
         return self._room_of(course_id, key)
+
+    @_safe
+    def exam_cancel(self, course_id: str, key: str) -> dict[str, Any]:
+        """Transcribe missing lectures undone: its weeks' lectures still waiting in the queue leave it. One being
+        downloaded or transcribed goes on, as does a waiting one with work kept from before (a cancelled job's
+        transcribed part is thrown away: jobs.py _finish), and with it the rest of its class day; the queue's own Stop
+        is for those. {"cancelled": class days}."""
+        r = self._room_of(course_id, key)
+        if not r["ok"]:
+            return r
+        keys = {x["day_key"] for x in r["room"]["material"]["days"]}
+        return {"ok": True, "cancelled": self._cancel_waiting(keys)}  # type: ignore[attr-defined]
 
     @_safe
     def exam_get_everything(self, course_id: str, key: str) -> dict[str, Any]:

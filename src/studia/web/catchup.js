@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const St = window.Studia;
-  const { S, call, esc, I, SPIN, toast, modal, closeModal, renderTop, fmtDur, A } = St;
+  const { S, call, esc, I, SPIN, toast, modal, modalOpen, closeModal, renderTop, fmtDur, A } = St;
 
   // unknown: the courses whose lectures that match no section you include this time (not remembered)
   S.catchup = { running: null, est: null, picked: null, scope: null, mats: true, unknown: new Set() };
@@ -31,17 +31,16 @@
 
   // several sections publish here and yours isn't known: ask right here, with the sections found
   function askHTML(c) {
-    const list = (c.sections || []).join(", ");
-    return `<div class="sync-note">${I("users")}<div>${t.html("<b>{course}</b> publishes the lectures of sections {list} and yours isn’t set yet, so its {lectures} are held back. Which section are you in? IEUStudia remembers it for this course.",
-      { course: c.code, list, lectures: lectures(waitingDays(c)) })}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${(c.sections || []).map((x) => `<button class="btn sm" data-act="cu-section" data-id="${esc(c.course_id)}" data-sec="${esc(x)}">${t.html("Section {tag}", { tag: x })}</button>`).join("")}</div></div></div>`;
+    return `<div class="sync-note">${I("users")}<div>${t.html("<b>{course}</b>: which section are you in? {lectures} wait for it.",
+      { course: c.code, lectures: lectures(waitingDays(c)) })}
+      <div class="rd-secs">${(c.sections || []).map((x) => `<button class="btn sm" data-act="cu-section" data-id="${esc(c.course_id)}" data-sec="${esc(x)}">${t.html("Section {tag}", { tag: x })}</button>`).join("")}</div></div></div>`;
   }
 
   // your section is known, but some lectures match no section (no tag, no weekday to go by): left out unless you say
   function unknownHTML(c) {
     const p = { course: esc(c.code), tag: esc(c.my_section || "") };
-    return `<div class="sync-note">${I("alert")}<div>${t.n(unknownDays(c), "<b>{course}</b>: {n} lecture couldn’t be matched to your section (Section {tag}), so it’s left out.",
-      "<b>{course}</b>: {n} lectures couldn’t be matched to your section (Section {tag}), so they’re left out.", p)}
+    return `<div class="sync-note">${I("alert")}<div>${t.n(unknownDays(c), "<b>{course}</b>: {n} lecture may not be Section {tag}’s, so it’s left out.",
+      "<b>{course}</b>: {n} lectures may not be Section {tag}’s, so they’re left out.", p)}
       <label class="mini-toggle" style="display:flex;margin:6px 0 0"><input type="checkbox" class="switch sm" data-act="cu-unknown" data-id="${esc(c.course_id)}" ${S.catchup.unknown.has(c.course_id) ? "checked" : ""}>${t.n(unknownDays(c), "Transcribe it too ({audio})", "Transcribe them too ({audio})", { audio: fmtDur(c.unknown_audio_s) })}</label></div></div>`;
   }
 
@@ -62,38 +61,50 @@
     const big = tot.work > 3600 || tot.lectures > 8;
     const sizes = { lectures: lectures(tot.days), audio: fmtDur(tot.audio), work: fmtDur(tot.work), size: mb(tot.audioMb) };
     const none = !one && !est.courses.length;    // no course yet (the first sync still runs, or it failed): sync first
-    const summary = none ? t("No courses yet. Sync first to bring them in; then this shows what there is to transcribe.")
+    // what it assumed, in one line: which courses (Change opens the list), then what that means
+    const known = c0 && St.findCourse && St.courseSub ? St.findCourse(c0.course_id) : null;
+    const scopeLine = one ? `<span class="code">${esc(c0 ? c0.code : "")}</span> ${esc(known ? St.courseSub(known) : (c0 || {}).name || "")}`
+      : none ? "" : `${tot.rows.length === est.courses.length ? (est.courses.length === 1 ? t("Your course") : t("All {n} courses", { n: est.courses.length })) : t("{n} of {all} courses", { n: tot.rows.length, all: est.courses.length })}
+        <button class="link" data-act="cu-list" aria-expanded="${S.catchup.list ? "true" : "false"}">${t("Change")}</button>`;
+    const summary = none ? t("No courses yet. Check for new first.")
       : !tot.lectures ? t("Every lecture of your sections is transcribed already.")
-      : est.gpu ? t("<b>{lectures}</b> to transcribe (≈ {audio} of audio): roughly <b>{work}</b> with your graphics card. About {size} of audio is downloaded and deleted afterwards.", sizes)
-        : t("<b>{lectures}</b> to transcribe (≈ {audio} of audio): roughly <b>{work}</b> on the processor, which is slow. About {size} of audio is downloaded and deleted afterwards.", sizes);
+      : est.gpu ? t("<b>{lectures}</b> to transcribe: about <b>{work}</b> with your graphics card.", sizes)
+        : t("<b>{lectures}</b> to transcribe: about <b>{work}</b> on the processor (slow).", sizes);
     const section = (one ? [c0] : est.courses).filter((c) => c && c.needs_section && c.waiting).map(askHTML).join("")
       + (one ? [c0] : tot.rows).filter((c) => c && c.unknown).map(unknownHTML).join("");
     const others = (one ? [c0] : tot.rows).reduce((a, c) => a + (c ? c.other_sections : 0), 0);
-    const course = c0 ? c0.code : t("this course");
-    const lead = one ? (mats ? t.html("Checks IEULearn and Panopto, then transcribes {course}’s lectures that aren’t transcribed yet (your section, newest first) and downloads the materials. Anything new the sync finds is included.", { course })
-      : t.html("Checks IEULearn and Panopto, then transcribes {course}’s lectures that aren’t transcribed yet (your section, newest first). Anything new the sync finds is included.", { course }))
-      : mats ? t("Checks IEULearn and Panopto, then transcribes every lecture of your sections that isn’t transcribed yet (newest first, across all courses) and downloads the materials. Anything new the sync finds is included.")
-        : t("Checks IEULearn and Panopto, then transcribes every lecture of your sections that isn’t transcribed yet (newest first, across all courses). Anything new the sync finds is included.");
-    return `<p class="lead">${lead}</p>
-      ${one || none ? "" : `<div class="sync-pick">${est.courses.map(rowHTML).join("")}</div>`}
+    const quiet = tot.lectures ? (big ? t("Your PC may get loud for a while.") : t("No AI is used.")) : "";
+    return `${scopeLine ? `<div class="rd-scope">${scopeLine}</div>` : ""}
+      ${one || none || !S.catchup.list ? "" : `<div class="sync-pick">${est.courses.map(rowHTML).join("")}</div>`}
+      <div class="rd-sum">${summary}</div>
+      ${quiet ? `<p class="rd-quiet">${quiet}</p>` : ""}
       ${section}
-      <div class="sync-note${big ? "" : " calm"}">${I(big ? "alert" : "info")}<div>${summary}${tot.lectures ? ` ${big ? t("Your PC works hard while this runs, and its fans may get loud.") + " " : ""}${t("You can keep using IEUStudia and cancel any time from the bar at the bottom of the window.")}` : ""}</div></div>
-      <div class="sync-note calm">${I("megaphone")}<div>${t("Heads-ups (quizzes, exams and homework the lecturer mentions) appear as each lecture is transcribed. No AI is used here: notes, study plans and chats run only when you ask for them.")}${others ? ` ${t("Lectures of other sections are skipped ({n}).", { n: others })}` : ""}</div></div>
-      ${none ? "" : `<label class="mini-toggle" style="margin:10px 0 0"><input type="checkbox" class="switch sm" data-act="cu-mats" ${mats ? "checked" : ""}>${tot.materials ? t("Also download materials ({files})", { files: files(tot.materials) }) : t("Also download materials (none missing)")}</label>`}
+      ${none ? "" : `<details class="rd-more"><summary>${t("Options")}</summary>
+        <label class="mini-toggle"><input type="checkbox" class="switch sm" data-act="cu-mats" ${mats ? "checked" : ""}>${tot.materials ? t("Also download materials ({files})", { files: files(tot.materials) }) : t("Also download materials (none missing)")}</label>
+        ${tot.lectures ? `<p>${t("About {size} of audio is downloaded, then deleted.", sizes)}</p>` : ""}
+        ${others ? `<p>${t("Lectures of other sections are skipped ({n}).", { n: others })}</p>` : ""}</details>`}
       <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
-        <button class="btn primary" data-act="cu-go" ${!one && !tot.rows.length && !none ? "disabled" : ""}>${I("zap", "sm")} ${tot.lectures || (mats && tot.materials) ? (one ? t("Sync course") : t("Start full sync")) : t("Sync now")}</button></div>`;
+        <button class="btn primary" data-act="cu-go" ${!one && !tot.rows.length && !none ? "disabled" : ""}>${I("zap", "sm")} ${none ? t("Check for new") : tot.lectures || (mats && tot.materials) ? t("Start") : t("Sync now")}</button></div>`;
   }
   function draw() {
     const box = document.querySelector("#cu-body");
-    if (box) box.innerHTML = bodyHTML();
+    if (!box) return;
+    const open = !!box.querySelector(".rd-more[open]");          // Options stays open when a switch in it changes
+    box.innerHTML = bodyHTML();
+    const more = open && box.querySelector(".rd-more");
+    if (more) more.open = true;
   }
 
   async function dialog(courseId) {
-    if (S.catchup.running) { toast(t("A full sync is already starting. Once it has checked IEULearn, its lectures appear in the bar at the bottom of the window."), "info"); return; }
+    if (S.catchup.running) { toast(t("Already getting lectures ready."), "info"); return; }
     const one = !!courseId;
-    modal(`<h2>${I("zap")} ${one ? t("Sync this course") : t("Full sync of every course")}</h2><div id="cu-body">${St.skeleton ? St.skeleton() : SPIN()}</div>`);
+    S.catchup.list = false;
+    modal(`<h2>${t("Get lectures ready")}</h2><div id="cu-body">${St.skeleton ? St.skeleton() : SPIN()}</div>`);
+    const m0 = document.querySelector("#overlay .modal");
+    if (m0) m0.classList.add("rd-ready");
+    const still = modalOpen();
     const r = await call("catch_up_estimate", courseId || null);
-    if (!document.querySelector("#cu-body")) return;           // closed meanwhile
+    if (!still()) return;                                      // closed meanwhile
     if (!r.ok) { closeModal(); toast(r.error, "error"); return; }
     S.catchup.est = r;
     S.catchup.scope = courseId || "all";
@@ -127,14 +138,14 @@
     renderTop();
     const r = await call("catch_up", ids, S.catchup.mats, include);
     if (!r.ok) { S.catchup.running = null; toast(r.error, "error"); renderTop(); return; }
-    toast(scope === "all" ? t("Full sync started: syncing first, then the lectures are queued.") : t("Course sync started: syncing first."), "info");
+    toast(t("Started: checking for new, then transcribing."), "info");
   }
 
   St.onEvents.catchup = (e) => {
     if (e.phase === "sync") return;
     S.catchup.running = null;
     renderTop();
-    if (e.phase === "error") { toast(e.message || t("Full sync failed"), "error"); return; }
+    if (e.phase === "error") { toast(e.message || t("Couldn't get the lectures ready"), "error"); return; }
     const parts = [];
     const queued = e.days != null ? e.days : e.lectures;              // class days (their parts are what is queued)
     if (e.lectures) parts.push(t.n(queued, "{n} lecture queued (≈ {audio} of audio)", "{n} lectures queued (≈ {audio} of audio)", { audio: fmtDur(e.audio_s) }));
@@ -147,8 +158,8 @@
   // a chat's or study plan's weeks (transcribe_day with batch): what was left out for your section's sake
   St.sectionLeftOut = (code, left) => {
     if (left.needs_section) toast(t("{course}: choose your section to transcribe its lectures.", { course: code }), "warning");
-    else if (left.unknown) toast(t.n(left.unknown, "{course}: {n} lecture couldn’t be matched to your section, so it was left out. If it’s yours, transcribe it from the course page.",
-      "{course}: {n} lectures couldn’t be matched to your section, so they were left out. If they’re yours, transcribe them from the course page.", { course: code }), "info");
+    else if (left.unknown) toast(t.n(left.unknown, "{course}: {n} lecture of another section was left out.",
+      "{course}: {n} lectures of other sections were left out.", { course: code }), "info");
   };
 
   Object.assign(A, {
@@ -157,6 +168,7 @@
     "cu-go": () => start(),
     "cu-pick": (el) => { const p = S.catchup.picked; if (el.checked) p.add(el.dataset.id); else p.delete(el.dataset.id); draw(); },
     "cu-mats": (el) => { S.catchup.mats = el.checked; draw(); },
+    "cu-list": () => { S.catchup.list = !S.catchup.list; draw(); },
     "cu-section": (el) => chooseSection(el.dataset.id, el.dataset.sec),
     "cu-unknown": (el) => { const u = S.catchup.unknown; if (el.checked) u.add(el.dataset.id); else u.delete(el.dataset.id); draw(); },
   });

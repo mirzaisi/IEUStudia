@@ -1,6 +1,5 @@
 """A chat on the page (app.js + chatfiles.js run in node against the browser preview's stand-ins): the files the
-student adds to a new chat stay with it when its lectures are changed, and its first question waits until they are
-added."""
+student adds to a new chat stay with it, and its first question waits until they are added."""
 
 import json
 import shutil
@@ -53,20 +52,6 @@ def run(tmp_path, body):
     r = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-def test_changing_a_new_chat_s_lectures_keeps_its_files(tmp_path):
-    out = run(tmp_path, """
-  draft(); await tick();
-  drop("notes.txt"); await tick(100);
-  out.token = S.chat.draft.uploads; out.before = names();
-  A["draft-change"](); await tick();
-  window.__cp.go(); await tick();
-  out.after = S.chat.draft.uploads; out.files = names();
-""")
-    assert out["token"] and out["after"] == out["token"]
-    assert out["before"] == out["files"] == ["notes.txt"]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
@@ -151,19 +136,18 @@ def test_a_teach_chat_has_no_paperclip_or_slide_choice_and_its_panel_says_what_i
     of "No transcript", "Send slides" and "Matching passages". Another chat is as before."""
     out = run(tmp_path, """
   globalThis.setTimeout = later;
-  require(web + "/slidepick.js");
   els["#cf-side"] = { querySelector: () => null };
   let checks = 0; const check = St.mocks.chat_upload_check; St.mocks.chat_upload_check = (...a) => { checks++; return check(...a); };
   const r = await St.call("chat_create", "17933", [DAY], "teach", false, "sonnet", "", null, "");
   St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
   out.panel = els["#cf-side"].innerHTML;
-  out.clip = St.chatAttachBtn(); out.slides = St.slidePickHTML();
+  out.clip = St.chatAttachBtn();
   drop("notes.txt"); await tick(100);
   out.checks = checks; out.files = names();
   const o = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
   St.go({ name: "chat", chatId: o.chat.id }); await tick(300);
   out.panel2 = els["#cf-side"].innerHTML;
-  out.clip2 = St.chatAttachBtn(); out.slides2 = St.slidePickHTML();
+  out.clip2 = St.chatAttachBtn();
 """)
     p = out["panel"]
     assert "What it reads" in p and "Week04_Student.pdf, pages 11–13" in p and "with its picture" in p
@@ -172,27 +156,10 @@ def test_a_teach_chat_has_no_paperclip_or_slide_choice_and_its_panel_says_what_i
                  "Read everything", "Transcript of"):
         assert gone not in p, gone
     assert "Instructions for Claude" in p and "cf-total" in p
-    assert out["clip"] == "" and out["slides"] == ""
+    assert out["clip"] == ""
     assert out["checks"] == 0 and out["files"] == []                    # refused before anything is sent
     assert "Matching passages" in out["panel2"] and "What it reads" not in out["panel2"]
-    assert "cf-attach" in out["clip2"] and "sp-chip" in out["slides2"]
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-def test_a_new_chat_s_head_counts_everything_and_the_video_slides_that_fit(tmp_path):
-    out = run(tmp_path, """
-  globalThis.setTimeout = later;
-  els["#chat-head"] = {};
-  const read = St.mocks.chat_inputs;                     // 40 pictures of the chosen slide files: 20 of the video's go
-  St.mocks.chat_inputs = (sp) => ({ ...read(sp), video: sp.slides ? { count: 20, tokens: 16000 } : { count: 0, tokens: 0 } });
-  draft(); await tick(300);
-  out.off = els["#chat-head"].innerHTML;
-  S.chat.draft.slides = true; St.renderChatHead(); await tick(300);
-  out.on = els["#chat-head"].innerHTML;
-""")
-    assert "Slides (3)" in out["off"]                    # off: the slides captured (the preview has 3)
-    assert "Slides (20)" in out["on"] and "tokens of lectures" not in out["on"]
-    assert "~" in out["on"] and " tokens</span>" in out["on"]
+    assert "cf-attach" in out["clip2"] and "Course slides from IEULearn" in out["panel2"]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
@@ -206,8 +173,8 @@ def test_the_a_lot_to_read_warning_is_for_the_first_question_only(tmp_path):
   A["chat-suggest"]({ dataset: { text: "What is on the quiz?" } }); await tick(300);
   out.after = els["#cf-side"].innerHTML;
 """)
-    assert "That is a lot to read" in out["before"]                 # about 64k tokens with the first question
-    assert "That is a lot to read" not in out["after"] and "cf-total" in out["after"]
+    assert "A lot to read: about" in out["before"]                 # about 64k tokens with the first question
+    assert "A lot to read: about" not in out["after"] and "cf-total" in out["after"]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
@@ -288,14 +255,15 @@ def test_read_everything_has_its_switch_its_cost_and_its_progress(tmp_path):
     assert out["again"] == {"body": "", "foot": ""}                   # a follow-up that reused the notes: nothing to say
     assert "Stopped while reading the slides." in out["stopped"]
     assert "12 of 30 pages were read and kept: asking again reads only the 18 still missing." in out["stopped"]
-    assert "about 90.0k tokens in 3 requests" in out["big"] and out["small"] == ""
+    assert "about 138 pages before the answer" in out["big"] and out["small"] == ""
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-def test_a_large_read_that_is_on_by_itself_shows_its_cost_and_asks_once_before_the_first_question(tmp_path):
-    """"Read everything" on by itself (the whole course, 4 files and more): the new-chat dialog says what it reads and
-    costs, and the first question asks once (as turning it on does): Send without reading turns it off for that chat,
-    closing the question sends nothing, and once said yes it isn't asked again."""
+def test_read_everything_on_by_itself_asks_before_a_question_only_when_it_is_huge(tmp_path):
+    """Walkthrough 7: "Read everything?" stopped the first question with words a student doesn't know. On by itself,
+    a usual reading goes without a question (the line above the box says it, Change turns it off); a huge one asks
+    once, in plain words: Answer without them turns it off for that chat, closing sends nothing, and once said yes it
+    isn't asked again."""
     out = run(tmp_path, """
   globalThis.setTimeout = later;
   const kept = {};
@@ -303,37 +271,39 @@ def test_a_large_read_that_is_on_by_itself_shows_its_cost_and_asks_once_before_t
   const asked = [];
   St.modal = (html) => { asked.push(html); };
   St.closeModal = () => { const h = St.onModalClose; St.onModalClose = null; if (h) h(); };
-  const course = () => St.startDraft({ course_id: "17933", course_code: "MATH 240", days: [DAY], focus: "course", slides: false,
-    model: "sonnet", labels: [{ key: DAY, n: 1, label: "Wed 14 Oct", kind: "Lecture" }] });
-  // the new-chat dialog: the switch with what it reads and costs
-  els["#cp-read-cost"] = { innerHTML: "" };
-  course(); await tick(100);
-  A["draft-change"](); await tick(100);
-  window.__cp.focus("course"); await tick(400);
-  out.dialog = els["#cp-read-cost"].innerHTML;
-  St.closeModal();
-  // the first question: asked; closing the question sends nothing
+  let big = false;                                       // a huge reading: as the app counts it (estimate and panel)
+  const bigger = (r) => (big && r && r.read ? { ...r, read: { ...r.read, pages: 300, batches: 6, tokens: 200000 } } : r);
+  const est = St.Mock.chat_estimate, inputs = St.mocks.chat_inputs;
+  St.Mock.chat_estimate = (...a) => bigger(est(...a)); St.mocks.chat_inputs = (...a) => bigger(inputs(...a));
+  const course = async (huge) => { big = huge; St.startDraft({ course_id: "17933", course_code: "MATH 240", days: [DAY], focus: "course", slides: false,
+    model: "sonnet", labels: [{ key: DAY, n: 1, label: "Wed 14 Oct", kind: "Lecture" }] }); await tick(300); };
+  // a usual reading (15 pages, about 61k): sent at once, read on
+  await course(false);
+  A["chat-suggest"]({ dataset: { text: "What is on the quiz?" } }); await tick(200);
+  out.usual = { sent: !S.chat.draft, asked: asked.length, on: S.chat.data && S.chat.data.read.on };
+  // a huge one: asked; closing the question sends nothing
+  await course(true);
   A["chat-suggest"]({ dataset: { text: "What is on the quiz?" } }); await tick(100);
   out.first = asked.length; out.ask = asked[0] || "";
   St.closeModal(); await tick(100);
   out.closed = { draft: !!S.chat.draft, id: S.chat.id };
-  // Send without reading: sent, with Read everything off for that chat
+  // Answer without them: sent, with Read everything off for that chat
   A["chat-suggest"]({ dataset: { text: "What is on the quiz?" } }); await tick(100);
   window.__eff.no(); await tick(200);
   out.without = { draft: !!S.chat.draft, read_all: S.chat.data && S.chat.data.read_all, asked: asked.length };
-  // Read everything and send: sent with it on, and not asked again
-  course(); await tick(100);
+  // Read them first: sent with it on, and not asked again
+  await course(true);
   A["chat-suggest"]({ dataset: { text: "Explain Bayes" } }); await tick(100);
   window.__eff.yes(); await tick(200);
   out.yes = { read_all: S.chat.data && S.chat.data.read_all, on: S.chat.data && S.chat.data.read.on, asked: asked.length };
-  course(); await tick(100);
+  await course(true);
   A["chat-suggest"]({ dataset: { text: "And the posterior?" } }); await tick(200);
   out.again = { sent: !S.chat.draft, asked: asked.length };
 """)
-    assert "15 pages read first, about 61.5k tokens in 2 requests" in out["dialog"]
-    assert "Reading everything is a lot" in out["dialog"]                     # the effort group's warning
-    assert out["first"] == 1 and "Read everything is on by itself" in out["ask"]
-    assert "about 61.5k tokens in 2 requests" in out["ask"] and "Send without reading" in out["ask"]
+    assert out["usual"] == {"sent": True, "asked": 0, "on": True}             # not stopped: decided quietly
+    assert out["first"] == 1 and "Read 300 pages first?" in out["ask"] and "Read everything" not in out["ask"]
+    assert "It uses a lot of your plan once." in out["ask"] and "Answer without them" in out["ask"]
+    assert "Read them first" in out["ask"] and "tokens" not in out["ask"]
     assert out["closed"] == {"draft": True, "id": None}                        # closed: nothing sent
     assert out["without"] == {"draft": False, "read_all": False, "asked": 2}
     assert out["yes"] == {"read_all": None, "on": True, "asked": 3}
@@ -408,7 +378,7 @@ def test_what_went_with_a_question_reaches_it_even_before_the_page_has_it(tmp_pa
 """)
     assert "Sent with it: 12 slides from Wed 14 Oct · 2 slide files from IEULearn" in out["foot"]
     assert "12 slides from the video of Wed 14 Oct" in out["foot"]
-    assert "Read the matching passages of: 1 slide file from IEULearn" in out["local"]
+    assert "Read the matching passages of: Week04_Student.pdf" in out["local"]          # (one file: by its name, r4-chat)
     assert "12 slides from Wed 14 Oct · 3 pages in full" in out["pages"]
     assert "3 pages in full, as they mattered for this question" in out["pages"]
 
@@ -476,7 +446,7 @@ def test_try_again_keeps_what_went_with_the_question_asked_again(tmp_path):
   out.foot = St.chatSentHTML(q).foot;
 """)
     assert out["sent"] and out["sent"]["slides"] == [{"id": "w4", "name": "Week04_Student.pdf"}]
-    assert "Sent with it: 1 slide file from IEULearn" in out["foot"]
+    assert "Sent with it: Week04_Student.pdf" in out["foot"]          # (one file: by its name, r4-chat)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
@@ -669,8 +639,29 @@ def test_a_command_is_sent_without_the_quote_which_waits(tmp_path):
   out.sent = sent; out.kept = [S.chat.quotes[r.chat.id] || null, !!els["#chat-quote"].innerHTML];
 """)
     assert out["sent"][-1] == "/quiz 5"
-    assert out["kept"] == ["**Bayes' theorem**", True]
+    assert out["kept"] == [["**Bayes' theorem**"], True]
 
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_up_to_five_quotes_wait_together_and_a_sixth_is_refused(tmp_path):
+    """The owner (16 Dec): picking a second "Ask about this" dropped the first. Up to 5 wait together, each with its own
+    ×, the same words once; a sixth says so and is not added. They go as one Markdown quote each, in the order picked."""
+    out = run(tmp_path, SCROLLER + """
+  enter("What is on the quiz?"); await tick();
+  words(2, "Bayes' theorem.", "done");
+  out.adds = ["one", "two", "two", "three", "four", "five", "six"].map((w) => St.chatQuote(w));
+  out.list = S.chat.quotes[r.chat.id].slice(); out.cards = (els["#chat-quote"].innerHTML.match(/class="chat-quote"/g) || []).length;
+  A["chat-quote-x"]({ dataset: { i: "1" } });
+  out.afterX = S.chat.quotes[r.chat.id].slice();
+  enter("Explain these"); await tick();
+  out.sent = sent[sent.length - 1]; out.left = S.chat.quotes[r.chat.id] || null;
+""")
+    assert out["adds"] == [True, True, True, True, True, True, False]
+    assert out["list"] == ["one", "two", "three", "four", "five"] and out["cards"] == 5
+    assert 'toast(t("Up to {n} quotes go with one question. Remove one to add another.", { n: QUOTES_MAX }), "warning")' in (WEB / "app.js").read_text(encoding="utf-8")
+    assert out["afterX"] == ["one", "three", "four", "five"]
+    assert out["sent"] == "> one\n\n> three\n\n> four\n\n> five\n\nExplain these"
+    assert out["left"] is None
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_the_size_watch_follows_the_page_drawn_again_and_ctrl_wheel_is_no_scroll(tmp_path):

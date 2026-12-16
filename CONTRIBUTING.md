@@ -11,7 +11,7 @@ Thanks for wanting to help. A few things keep the project healthy.
 
 ## Setting up
 
-You need Windows and [uv](https://docs.astral.sh/uv/).
+You need [uv](https://docs.astral.sh/uv/). Windows is the main platform; macOS and Linux run from source too.
 
 ```powershell
 uv sync --group dev        # Python 3.12 environment in .venv
@@ -19,19 +19,27 @@ uv run studia --debug      # the app, with developer tools
 uv run pytest -q           # all tests must pass
 ```
 
-- The tests point `STUDIA_HOME` at a temporary folder (see `tests/conftest.py`), so they never touch your real data,
-  IEULearn or the internet.
+- Put tests in `tests/`. Its `conftest.py` points `STUDIA_HOME` at a temporary folder, so tests never touch your real
+  data, IEULearn or the internet. A test file outside `tests/` would use your real data.
 - The interface is plain HTML, CSS and JavaScript in `src/studia/web`. Open `index.html` in a browser to work on it
   with made-up data (`#dark`, `#signin`, `#setup`).
+- Each screen has a word target (`scripts/wordcount.py`, checked by the tests). A change that adds words to a screen
+  takes as many away somewhere on it.
+- If your change alters a screen shown in the README, run `scripts/readme_shots.py` (see its first lines) and look at
+  the new pictures.
 - Files use LF line endings (`.gitattributes` takes care of it). Match the style around your change: type hints in
   Python, small functions, comments only where they help.
 - AI features must stay optional, run only when the user asks, and show what they will cost before they run.
+- `.github/workflows/usage.yml` runs every day and writes only the `counts` release and the `usage` branch (the
+  public usage page; never give the two the same name). It reads which files to count from `src/studia/usage.py`, so a new counted part needs no change
+  there.
 
 ## Pull requests
 
 - One topic per pull request, with a short description of what changes for the user.
 - Add or update tests for behaviour you change.
-- Make sure `uv run pytest -q` passes.
+- Make sure `uv run pytest -q` passes. CI runs the tests on Windows, macOS and Linux; only a failure on
+  Windows fails the run.
 
 ## Security
 

@@ -130,12 +130,12 @@ def test_the_export_dialog_aims_at_a_coming_quiz_and_ends_with_the_prompts(tmp_p
     assert "00 Start here.md" not in pick and 'data-no="1" checked' in pick         # (everything up to now, as before)
     q = out["forQuiz"]
     assert '<option value="quiz:2" selected>' in q and "It covers weeks 2–3, as announced." in q
-    assert "The zip gets 00 Start here.md" in q and 'data-no="2" checked' in q and 'data-no="1" checked' not in q
+    assert "00 Start here.md" not in q and 'data-no="2" checked' in q and 'data-no="1" checked' not in q
     assert out["start"][2]["weeks"] == [2, 3] and out["start"][2]["focus"] == "quiz:2"
     final = out["forFinal"]                                                          # (only the weeks with something)
     assert "It covers weeks 1–15: the whole term." in final
     assert all(f'data-no="{n}" checked' in final for n in (1, 2, 3)) and 'data-no="15" checked' not in final
-    assert "IEUStudia's guess, so change the weeks below if it's wrong." in out["forGuess"]
+    assert "our guess. Change the weeks below if wrong." in out["forGuess"]       # (5.0: shorter)
     assert 'data-no="1" checked' in out["forGuess"]               # (no week of it has anything yet: up to now again)
     assert "00 Start here.md" not in out["forNone"] and 'data-no="3" checked' in out["forNone"]
     assert '<option value="quiz:2" selected>' in out["preset"] and '<option value="quiz:2" selected>' in out["presetApi"]
@@ -145,8 +145,8 @@ def test_the_export_dialog_aims_at_a_coming_quiz_and_ends_with_the_prompts(tmp_p
     assert "I'm preparing for Quiz 2: read 00 Start here.md first." in done and "Then practise with it" in done
     for k in ("quiz", "cards", "sheet"):
         assert f'data-act="cx-copy-prompt" data-k="{k}"' in done
-    assert "Practice quiz" in done and "Flashcards" in done and "Cheatsheet" in done
-    assert "press Ctrl+V on this course's Practice tab" in done and "tells the AI what Quiz 2 covers" in done
+    assert ">Quiz<" in done and ">Cards<" in done and "Cheatsheet" in done
+    assert "Paste its answer on this course's Study tab" in done and "tells the AI what Quiz 2 covers" in done
     assert out["copies"] == ["CARDS PROMPT", "QUIZ PROMPT"]
     assert "Sonra onunla çalış" in out["doneTr"] and "Kopyala" in out["doneTr"]
     assert 'data-act="cx-for"' not in out["allCourses"]                           # (all courses: no For)
@@ -158,6 +158,7 @@ require(%(kit)s);
 (async () => {
   St.practice.tab({ id: "c", code: "MATH 240" }); await tick();
   out.tab = St.practice.tab({ id: "c", code: "MATH 240" });
+  { const was = St.menu; let more = []; St.menu = (a, l) => { more = l; }; A["menu-qz-more"]({ dataset: { cid: "c" } }); St.menu = was; out.more = more.map((x) => x.label); }
   A["kit-paste"]({ dataset: { cid: "c" } });
   out.dialog = shown.html;
   await A["kit-add"](); out.empty = shown.html;
@@ -221,8 +222,9 @@ KIT_ANSWERS = {
 def test_a_quiz_or_cards_pasted_on_the_practice_tab(tmp_path):
     out = _run(tmp_path, KIT, KIT_ANSWERS, practice="practice.js", kit="kit.js")
     tab = out["tab"]
-    assert 'data-act="kit-paste" data-cid="c"' in tab and "Paste from ChatGPT or Claude" in tab
-    assert tab.index('data-act="kit-paste"') < tab.index('data-act="qz-new"')       # beside New quiz, on the quizzes card
+    # (5.0: in the ⋯ beside New quiz, on the quizzes card)
+    assert 'data-act="menu-qz-more" data-cid="c"' in tab and tab.index('data-act="qz-new"') < tab.index('data-act="menu-qz-more"')
+    assert out["more"] == ["Paste from ChatGPT or Claude"]
     assert "From ChatGPT or Claude" in tab                                           # an imported quiz says so
     d = out["dialog"]
     assert 'id="kit-text"' in d and 'data-act="kit-add"' in d and "A code block, JSON or plain text all work." in d
@@ -232,7 +234,7 @@ def test_a_quiz_or_cards_pasted_on_the_practice_tab(tmp_path):
     assert not out["ignoredField"] and not out["ignoredFocus"] and not out["ignoredTab"] and not out["ignoredModal"]
     assert out["taken"] and out["importCall"] == ["quiz_import", "c", '{"questions": []}', ""]
     done = out["quizDone"]
-    assert "Added to Practice" in done and "<b>Bayes</b>" in done and "9 questions are ready to play." in done
+    assert "Added to My study" in done and "<b>Bayes</b>" in done and "9 questions are ready to play." in done
     assert "7 open the page or lecture moment they came from." in done
     assert "1 was found in your material by its words." in done          # (it may have named no source at all)
     assert "1 has no source the app could find." in done and "1 more couldn't be used (no clear right answer, or asked twice)." in done
@@ -246,8 +248,8 @@ def test_a_quiz_or_cards_pasted_on_the_practice_tab(tmp_path):
     assert out["study"] == ["cards_session", "c", [], [], False, "p2"]
     assert out["studyToast"][0] == "The pasted cards aren't in your deck any more."
     assert "IEUStudia found no quiz and no flashcards" in out["failed"] and "hello there" in out["failed"]
-    assert "ChatGPT ya da Claude'dan yapıştır" in out["turkish"] and "Alıştırma'ya ekle" in out["turkish"]
-    assert "ChatGPT ya da Claude'dan yapıştır" in out["tabTr"]
+    assert "ChatGPT ya da Claude'dan yapıştır" in out["turkish"] and "Çalışmalarım'a ekle" in out["turkish"]
+    assert 'data-act="menu-qz-more"' in out["tabTr"] and "Quizler" in out["tabTr"]      # (the paste: in the ⋯, 5.0)
 
 
 def test_the_page_loads_the_kit_after_the_practice_tab():

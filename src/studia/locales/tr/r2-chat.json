@@ -1,0 +1,19 @@
+{
+  "_unit": "r2-chat: the first question is not stopped by Read everything, a chat asked from a lecture is about it, the old chat set-up removed",
+  "Read {n} page first?": "Önce {n} sayfa okunsun mu?",
+  "It uses a lot of your plan once. Later questions cost little.": "Bir kereliğine planından epey kullanır. Sonraki sorular az harcar.",
+  "Answer without them": "Onlarsız yanıtla",
+  "Read them first": "Önce onları oku",
+  "{n} page read first": "{n} sayfa önce okunuyor",
+  "Reading the lecture of {date}": "{date} dersi okunuyor",
+  "Reading for {exam}: {date} first": "{exam} için okunuyor: önce {date}",
+  "{n} slide from the video": "videodan {n} slayt",
+  "A lot to read: about {k}. Pick fewer lectures in Change.": "Okunacak çok şey var: yaklaşık {k}. Değiştir'den daha az ders seç.",
+  "That is too much for one chat (~{k}k tokens, the limit is {max}k). Pick fewer lectures in Change.": "Bu, tek bir sohbet için fazla (~{k} bin token, sınır {max} bin). Değiştir'den daha az ders seç.",
+  "This lecture's topic": "Bu dersin konusu",
+  "Sum up the lecture of {date}": "{date} dersini özetle",
+  "What did my lecturer stress on {date}?": "Hocam {date} dersinde neyi vurguladı?",
+  "What from {date} matters for {exam}?": "{date} dersinden {exam} için ne önemli?",
+  "Give me 3 practice questions on {date}": "{date} dersinden 3 alıştırma sorusu ver",
+  "Ask anything about this lecture…": "Bu ders hakkında aklına geleni sor…"
+}

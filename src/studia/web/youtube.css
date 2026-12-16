@@ -4,7 +4,7 @@
 .yt-av { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-3);
   display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 .yt-av.lg { width: 40px; height: 40px; }
-.yt-av-none { font: 600 11px/1 var(--sans, inherit); color: var(--text-2); }
+.yt-av-none { font: 600 12px/1 var(--sans, inherit); color: var(--text-2); }
 .yt-av-none.lg { font-size: 16px; }
 
 /* Settings → YouTube videos */
@@ -35,9 +35,6 @@
 .yt-by { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); font-weight: 500; vertical-align: middle; }
 .yt-pref { color: var(--amber); display: inline-flex; }
 .yt-stats { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.yt-covers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--text-2); }
-.yt-covers .i { align-self: center; flex: none; color: var(--text-3); }
-.yt-covers b { color: var(--text); font-weight: 600; }
 
 /* the ⋯ menu of a video: prefer / never show its channel */
 .pl-it-title .yt-menu { margin-left: auto; flex: none; position: relative; align-self: flex-start; }

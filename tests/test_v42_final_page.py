@@ -1,9 +1,7 @@
 """4.2.0's last fixes on the page, in node with the stand-ins the other page tests use: a flashcard sitting counts
 cards, not answers (a card answered Again and seen twice is one card); the Practice page's empty deck says missed quiz
-questions become cards too; Home's course card shows a syllabus exam on the day set in its Exam room; Export for AI
-chat leaves the screens out of a zip made for a quiz or exam (unless ticked) and says what they would add; and the
-chat's header shows the model's name on a button whose menu says what each model is for, so the chat's name gets the
-room."""
+questions become cards too; Home's course card shows a syllabus exam on the day set in its Exam room; and Export for AI
+chat leaves the screens out of a zip made for a quiz or exam (unless ticked) and says what they would add."""
 
 import json
 import shutil
@@ -11,7 +9,6 @@ import shutil
 import pytest
 
 import test_kit_page as kitpage
-from test_chat_page import run as chat_run
 from test_page_home import _page as home_page
 from test_v42_qpractice_page import _page as practice_page
 
@@ -49,23 +46,12 @@ def test_a_sitting_counts_the_cards_gone_through_not_the_answers(tmp_path):
   while (P().study && P().study.queue[P().study.pos]) { A["fc-flip"](); await A["fc-grade"]({ dataset: { g: "good" } }); await tick(); }
   out.normal = shown.html;
 """)
-    assert "3 left" in out["afterAgain"] and " done" not in out["afterAgain"]    # k1 is still to come again
-    assert "2 left" in out["afterOne"] and "1 done" in out["afterOne"]
+    # (r4-study: the counter reads "done/total", its bar the cards finished, not the place in the queue)
+    assert "0/3 done" in out["afterAgain"] and 'aria-valuenow="0"' in out["afterAgain"]   # k1 is still to come again
+    assert "1/3 done" in out["afterOne"] and 'aria-valuenow="1"' in out["afterOne"]
     assert out["seen"] == ["k3", "k1"]
     assert "Done with these weeks' cards" in out["end"] and "You went through 3 cards." in out["end"]
     assert "Done for today" in out["normal"] and "You went through 2 cards." in out["normal"]
-
-
-@node
-def test_the_practice_page_says_missed_questions_become_cards_too(tmp_path):
-    out = practice_page(tmp_path, """
-  ANSWERS.practice_summary = () => ({ ok: true, due: 0, courses: [{ id: "c1", code: "MATH 240", deck: { total: 0, today: 0 },
-    quizzes: 0, material: 3, last_try: null, stressed: 0 }] });
-  S.view = { name: "practice" };
-  await St.onGo.practice(); await tick();
-  out.page = St.views.practice();
-""")
-    assert "They come from a lecture's flashcards, from files and from the questions you miss in quizzes" in out["page"]
 
 
 # ------------------------------------------------------------------ Home's course card
@@ -145,7 +131,7 @@ def test_a_topic_s_name_keeps_its_room_beside_its_counts_and_the_model_button_st
     assert "flex-wrap: wrap" in _rule(mistakes, ".mq-skill-h")
     narrow = mistakes.split("@container (max-width: 560px)", 1)[1].split("\n}", 1)[0]
     assert ".mq-skill-h .mq-count" in narrow and "order: 9" in narrow and "flex-basis: 100%" in narrow
-    assert "flex: none" in _rule(styles, ".model-btn") and ".model-sel" not in styles
+    assert ".model-sel" not in styles
 
 
 def _rule(css, selector):
@@ -153,38 +139,3 @@ def _rule(css, selector):
 
     m = re.search(re.escape(selector) + r"[^{]*\{([^}]*)\}", css)
     return m.group(1) if m else ""
-
-
-# ------------------------------------------------------------------ the chat's header
-@node
-def test_the_chat_header_shows_the_model_s_name_and_its_menu_says_what_each_is_for(tmp_path):
-    out = chat_run(tmp_path, """
-  globalThis.setTimeout = later;
-  els["#chat-head"] = {};
-  const made = [], doc = globalThis.document;
-  globalThis.document = new Proxy({}, { get: (t, k) => k === "createElement" ? () => {
-      const m = { style: {}, setAttribute() {}, focus() {}, querySelector: () => null, offsetWidth: 220, offsetHeight: 120 };
-      made.push(m); return m; }
-    : k === "body" ? { appendChild() {} } : doc[k] });
-  const btn = { getBoundingClientRect: () => ({ left: 600, top: 10, bottom: 40 }), dataset: { act: "chat-model" }, isConnected: true };
-  const pick = (id) => made[made.length - 1].onclick({ target: { closest: () => ({ dataset: { menu: id } }) } });
-  draft(); await tick(300);
-  out.head = els["#chat-head"].innerHTML;
-  A["chat-model"](btn);
-  out.menu = made[made.length - 1].innerHTML;
-  pick("opus"); await tick(300);
-  out.draftModel = S.chat.draft.model; out.headOpus = els["#chat-head"].innerHTML;
-  const r = await St.call("chat_create", "17933", [DAY], "full", false, "sonnet", "", null, "");
-  St.go({ name: "chat", chatId: r.chat.id }); await tick(300);
-  A["chat-model"](btn); pick("haiku"); await tick(300);
-  out.chatModel = S.chat.data.model;
-  out.headHaiku = els["#chat-head"].innerHTML;
-""")
-    button = out["head"].split('data-act="chat-model"', 1)[1].split("</button>", 1)[0]
-    assert "<select" not in out["head"] and 'aria-haspopup="menu"' in out["head"]
-    assert button.split(">", 1)[1].startswith("Sonnet") and "recommended" not in button.split(">", 1)[1]
-    assert 'title="Model: Sonnet · recommended"' in out["head"]               # (what it is for: on hover)
-    for name, what in (("Haiku", "lightest"), ("Sonnet", "recommended"), ("Opus", "best, uses the most")):
-        assert f"<span>{name}<span class=\"d\">{what}</span></span>" in out["menu"]
-    assert out["draftModel"] == "opus" and 'title="Model: Opus · best, uses the most">Opus' in out["headOpus"]
-    assert out["chatModel"] == "haiku" and ">Haiku" in out["headHaiku"]

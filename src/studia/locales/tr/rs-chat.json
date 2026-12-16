@@ -1,0 +1,17 @@
+{
+  "_unit": "rs-chat: the chat makes what it is clearly asked for at once, suggests next steps, and shows examples in an empty chat",
+  "{what} for {focus}": "{focus} için {what}",
+  "up to {time}": "en fazla {time}",
+  "This needs ChatGPT or Claude, not the offline model.": "Bunun için ChatGPT ya da Claude gerekli, çevrimdışı model yetmez.",
+  "Set up ChatGPT or Claude to make this.": "Bunu hazırlamak için ChatGPT ya da Claude'u kur.",
+  "It didn't start.": "Başlamadı.",
+  "Being made…": "Hazırlanıyor…",
+  "It was deleted.": "Silinmiş.",
+  "It didn't finish.": "Bitmedi.",
+  "Nothing to make it from in these weeks yet.": "Bu haftalarda hazırlanacak bir şey henüz yok.",
+  "What's in {exam}?": "{exam} konuları neler?",
+  "Starts right away": "Hemen başlar",
+  "This answer no longer exists.": "Bu cevap artık yok.",
+  "Not started": "Başlatılmadı",
+  "Make it": "Hazırla"
+}

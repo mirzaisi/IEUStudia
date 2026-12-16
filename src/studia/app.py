@@ -121,14 +121,11 @@ class _BlankWindowGuard(logging.Handler):
             where = str(logs_dir())
         except Exception:  # noqa: BLE001
             where = "%LOCALAPPDATA%\\IEUStudia\\logs"
-        head = (t("IEUStudia's window stays empty: Microsoft Edge WebView2, which shows its pages, didn't start on "
-                  "this PC.") if failed else
-                t("IEUStudia's window is still empty after a minute: Microsoft Edge WebView2, which shows its pages, "
-                  "isn't answering."))
-        fix = t("To fix it: restart the PC and open IEUStudia again. If the window stays empty, repair WebView2 in "
-                "Windows Settings → Apps → Installed apps → Microsoft Edge WebView2 Runtime → Modify, or install it "
-                "again from Microsoft's page. A security program or a PC cleaner can also block it: allow "
-                "msedgewebview2.exe there.")
+        head = (t("IEUStudia's window stays empty: Microsoft Edge WebView2 didn't start.") if failed else
+                t("IEUStudia's window is still empty after a minute: WebView2 isn't answering."))
+        fix = t("Restart the PC and open IEUStudia again. Still empty? Repair WebView2 in Windows Settings → Apps → "
+                "Installed apps → Microsoft Edge WebView2 Runtime → Modify. A security program may block "
+                "msedgewebview2.exe: allow it there.")
         more = t("Details are in the log folder ({where}).", where=where) + (f"\n{detail[:600]}" if detail else "")
         ask = (t("Open Microsoft's WebView2 page now? IEUStudia closes either way.") if failed else
                t("Close IEUStudia now? (No: keep waiting.)"))
@@ -259,12 +256,9 @@ def main(argv: Optional[list[str]] = None) -> None:
         _early_language()
         head, tail = t("IEUStudia could not start:"), t("Details are in the log folder ({where}).", where=where)
         if WINDOWS and getattr(sys, "frozen", False) and _blocked_start(exc, left):    # a portable zip, still marked
-            message_box(t("IEUStudia could not start: Windows blocked some of its files because the zip it came in "
-                          "was downloaded from the internet.") + "\n\n"
-                        + t("To fix it: delete this IEUStudia folder, right-click the downloaded zip file, choose "
-                            "Properties, tick Unblock at the bottom and click OK, then extract it again. Or use the "
-                            "installer (IEUStudia-Setup.exe) from the same release page instead: it needs none of "
-                            "this.") + f"\n\n{tail}", APP_NAME, 0x10)
+            message_box(t("IEUStudia could not start: Windows blocked files from the downloaded zip.") + "\n\n"
+                        + t("Delete this folder, right-click the zip, choose Properties, tick Unblock, click OK and "
+                            "extract it again. Or use IEUStudia-Setup.exe instead.") + f"\n\n{tail}", APP_NAME, 0x10)
             return
         message_box(f"{head}\n\n{exc}\n\n{traceback.format_exc(limit=3)}\n{tail}", APP_NAME, 0x10)
 
@@ -376,9 +370,8 @@ def _webview2_missing() -> bool:
     from .osutil import message_box
 
     _early_language()
-    if message_box(t("IEUStudia needs the Microsoft Edge WebView2 Runtime, which is not installed on this PC.")
-                   + "\n\n" + t("It is free and comes with Windows 11 and current Windows 10. Open the download page "
-                                "now?"), APP_NAME, 0x4 | 0x30) == 6:
+    if message_box(t("IEUStudia needs Microsoft Edge WebView2 Runtime, which this PC doesn't have.")
+                   + "\n\n" + t("It's free. Open the download page now?"), APP_NAME, 0x4 | 0x30) == 6:
         import webbrowser
 
         webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/#download")
@@ -417,12 +410,27 @@ def _note_window_creation(webview: Any, instance: str) -> None:
 # read the clipboard and play sound; everything else it doesn't use is turned down, and so is anything a page that
 # isn't IEUStudia's asks for (the window shows no other: links open in the browser).
 PAGE_ALLOWS = frozenset({"ClipboardRead", "Autoplay"})
+# the microphone: the chat's mic (web/mic.js), only while the window shows the app's own page (web/index.html); what it
+# hears is turned into text on this PC (dictate.py). WebView2 names only the asking origin ("file:///", checked in a
+# real window: never the page's path), so the page shown is checked as well (_on_permission: the window's Source). A
+# drawing's frame has an opaque origin (sandboxed, chatdraw.js), never a file: one, and asks for nothing.
+OWN_PAGE_ALLOWS = frozenset({"Microphone"})
+OWN_PAGE = (WEB / "index.html").as_uri()
 
 
-def permission_answer(uri: str, kind: str) -> bool:
-    """Whether IEUStudia's window allows a permission it was asked for: ``uri``, the page asking (IEUStudia's own is a
-    file: page, see _main); ``kind``, the name of WebView2's CoreWebView2PermissionKind."""
-    return (uri or "").lower().startswith("file:") and kind in PAGE_ALLOWS
+def _plain_uri(uri: str) -> str:
+    from urllib.parse import unquote
+
+    return unquote((uri or "").split("#", 1)[0].split("?", 1)[0]).replace("\\", "/").lower()
+
+
+def permission_answer(uri: str, kind: str, page: str = "") -> bool:
+    """Whether IEUStudia's window allows a permission it was asked for: ``uri``, the origin asking (IEUStudia's own is
+    a file: page, see _main: WebView2 says "file:///"); ``kind``, the name of WebView2's CoreWebView2PermissionKind;
+    ``page``, the page the window shows (the microphone: only for the app's own, OWN_PAGE)."""
+    if not (uri or "").lower().startswith("file:"):
+        return False
+    return kind in PAGE_ALLOWS or (kind in OWN_PAGE_ALLOWS and _plain_uri(page) == _plain_uri(OWN_PAGE))
 
 
 def _on_permission(sender: Any, args: Any) -> None:
@@ -433,7 +441,11 @@ def _on_permission(sender: Any, args: Any) -> None:
         kind = args.PermissionKind
         kind = str(kind.ToString() if hasattr(kind, "ToString") else kind)
         uri = str(args.Uri or "")
-        allow = permission_answer(uri, kind)
+        try:
+            page = str(sender.Source or "")      # (the window's page: sender is its CoreWebView2)
+        except Exception:  # noqa: BLE001 - not known: no microphone
+            page = ""
+        allow = permission_answer(uri, kind, page)
         args.State = CoreWebView2PermissionState.Allow if allow else CoreWebView2PermissionState.Deny
         try:
             args.SavesInProfile = False          # asked again next time: this answer stays the app's, never stored
@@ -567,6 +579,44 @@ def _guard_window(core: Any) -> bool:
     return True
 
 
+# Every call from the page into Python (call() in app.js) arrives on the window's own thread (WebView2's
+# WebMessageReceived), and pywebview started a thread for it right there, waiting until it ran. A new thread can't run
+# while another thread holds Windows' loader lock, which a big library holds as it loads: the graphics card's cuDNN and
+# cuBLAS when the speech model first runs on the card (the model load took 9.6-12.8 s in the owner's 5.0 run), the
+# speech search's onnxruntime. So a click during that waited for the library, and the whole window with it: the app
+# "froze for a moment" while transcribing (measured: a thread start waited the 2 s a held loader lock lasted; putting the
+# call in a queue took no time). The window's thread now only queues the call; one thread of the app's own starts them
+# (as pywebview did, each on its own thread, in the order they came). That thread still waited for the loader whenever a
+# call needed a new thread (2.7 s, the owner's 15 Dec run), so the calls now run on threads started at launch
+# (callpool.pool_page_threads).
+def queue_page_calls(platform: Any) -> bool:
+    """pywebview's ``js_bridge_call`` in this platform module (edgechromium) made to queue the call and return at once.
+    True if it was put in now."""
+    import queue
+
+    original = getattr(platform, "js_bridge_call", None)
+    if original is None or getattr(original, "_studia_queued", False):
+        return False
+    calls: "queue.Queue[tuple[Any, ...]]" = queue.Queue()
+
+    def run() -> None:
+        while True:
+            args = calls.get()
+            try:
+                original(*args)
+            except Exception:  # noqa: BLE001 - one call's failure never stops the others
+                log.exception("A call from the page could not be started")
+
+    threading.Thread(target=run, name="page-calls", daemon=True).start()
+
+    def js_bridge_call(window: Any, func_name: str, param: Any, value_id: str) -> None:
+        calls.put((window, func_name, param, value_id))
+
+    js_bridge_call._studia_queued = True           # type: ignore[attr-defined]
+    platform.js_bridge_call = js_bridge_call
+    return True
+
+
 def _answer_permissions(webview: Any) -> None:
     """Once WebView2 has started in the window, its permission questions go to _on_permission and the guards for
     drawings are in (_guard_window); WebView2 starts with NO_NETWORK. Hooked in where pywebview gets WebView2 ready (its
@@ -580,6 +630,16 @@ def _answer_permissions(webview: Any) -> None:
         before = os.environ.get(WEBVIEW2_ARGS)
         os.environ[WEBVIEW2_ARGS] = f"{before} {NO_NETWORK}" if before else NO_NETWORK
         lib = init(*args, **kwargs)
+        try:                                     # (the page's calls: never a thread started on the window's thread)
+            queue_page_calls(sys.modules.get("webview.platforms.edgechromium"))
+        except Exception:  # noqa: BLE001 - pywebview's own way then
+            log.warning("The page's calls could not be queued", exc_info=True)
+        try:                                     # (and they run on threads started now: callpool)
+            from .callpool import pool_page_threads
+
+            pool_page_threads(sys.modules.get("webview.util"))
+        except Exception:  # noqa: BLE001 - a new thread for each call then, as pywebview does
+            log.warning("The page's calls could not get threads started ahead", exc_info=True)
         chrome = getattr(sys.modules.get("webview.platforms.edgechromium"), "EdgeChrome", None)
         ready = getattr(chrome, "on_webview_ready", None)
         if ready is not None and not getattr(ready, "_studia_permissions", False):
@@ -628,8 +688,8 @@ def _other_instance(name: str) -> bool:
     if time.time() - float(info.get("started") or 0) < 60:
         return False                          # still starting; its own start-up window handles a hang
     _early_language()
-    if message_box(t("IEUStudia is already running, but its window is not showing and it does not respond.") + "\n\n"
-                   + t("Close that copy and start IEUStudia again?"), APP_NAME, 0x4 | 0x30) != 6:   # MB_YESNO, IDYES
+    if message_box(t("IEUStudia is already running but doesn't respond.") + "\n\n"
+                   + t("Close it and start again?"), APP_NAME, 0x4 | 0x30) != 6:   # MB_YESNO, IDYES
         return False
     if info.get("pid"):
         kill_tree(int(info["pid"]))
@@ -687,6 +747,13 @@ def _end_now() -> None:
         os._exit(0)
 
 
+def say_legacy_move(moved: str) -> None:
+    """The move of the earlier name's data folder, in the log when something happened (with STUDIA_HOME it is
+    "skipped" on every start: not worth a line)."""
+    if moved not in ("none", "skipped"):
+        log.info("Data folder of the app's earlier name: %s", moved)
+
+
 def _main(argv: Optional[list[str]] = None) -> Optional[str]:
     """The app's window, until it closes. "restart": a profile switch started the next copy; "closed": the window was
     closed (main() ends this copy at once after either, see _end_now); None: it didn't open, or an update runs."""
@@ -734,8 +801,7 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         log.info("Removed Windows' internet mark from %s (a portable copy from Extract All)", ", ".join(_unblocked))
     if "--recovered" in argv:
         log.warning("Restarted by the start-up window after a stuck start (details: startup-stall.txt here)")
-    if moved != "none":
-        log.info("Data folder of the app's earlier name: %s", moved)
+    say_legacy_move(moved)
 
     def thread_error(args: threading.ExceptHookArgs) -> None:   # pythonw has no console: keep a trace
         log.error("Unhandled error in thread %s", getattr(args.thread, "name", "?"),
@@ -753,7 +819,7 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
     # file:// (not pywebview's http server) so the page may show slide images stored on disk
     window = webview.create_window(APP_NAME, url=(WEB / "index.html").as_uri(), js_api=api, width=width, height=height,
                                    x=x, y=y, min_size=(min(900, width), min(560, height)), maximized=maximized,
-                                   background_color="#0e1016" if dark else "#f5f6fa", text_select=True)
+                                   background_color="#050505" if dark else "#efefef", text_select=True)
     api._attach(window)
     started: dict[str, Any] = {}
 
@@ -793,11 +859,15 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
 
     blank = _BlankWindowGuard(window, showing).install() if WINDOWS else None   # WebView2 that doesn't start
 
+    loads = [0]
+
     def on_loaded() -> None:
         if blank is not None:
             blank.page_loaded()
         _stop_watchdog(watchdog)
-        log.info("UI loaded %.1f s after launch", process_age())
+        loads[0] += 1
+        # only the start's load: a language switch loads the page again ("UI loaded 1602.5 s after launch")
+        (log.info if loads[0] == 1 else log.debug)("UI loaded %.1f s after launch", process_age())
 
     def on_closing() -> bool:     # runs on the UI thread
         ok = _on_closing()
@@ -814,8 +884,7 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         # every question first: whoever keeps the window open at the second one has nothing cancelled
         setup = api._setup_running
         if setup and not api._close_ok and not window.create_confirmation_dialog(     # (asked before the page did)
-                t("Download in progress"), t("IEUStudia is still downloading what it needs. Quit anyway? Next time "
-                                             "the download continues where it stopped.")):
+                t("Download in progress"), t("Downloading what IEUStudia needs. Closing pauses it.") + " " + t("Quit anyway?")):
             return False
         busy = services is not None and services.jobs.busy()
         from .aiwait import running as ai_running   # an AI answer, notes, a plan or a pack being written: it stops too
@@ -824,10 +893,12 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         if (busy or ai) and not api._close_ok and services.settings.ask_before_closing:
             if api._ask_close(busy, ai):          # the page asks, with "Don't ask again" (web/failsafe.js)
                 return False
-            asked = (t("Transcription in progress"), t("IEUStudia is still transcribing. Quit anyway? Next time, press "
-                                                       "Continue on the home page: the lectures go on where they "
-                                                       "stopped.")) if busy else \
-                (t("AI at work"), t("The AI is still writing something you asked for. Quit anyway? It stops here."))
+            # (the page's own words, failsafe.js; this is Windows' question when the page can't ask)
+            asked = (t("Transcription in progress"), " ".join((t("Lectures are still being transcribed; closing pauses them."),
+                                                               t("Nothing done is lost. Next time, press Continue on Home."),
+                                                               t("Quit anyway?")))) if busy else \
+                (t("AI at work"), " ".join((t("The AI is still writing something you asked for."), t("Closing stops it."),
+                                            t("Quit anyway?"))))
             if not window.create_confirmation_dialog(*asked):
                 return False
         if setup and api._setup_cancel is not None:
@@ -868,10 +939,8 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
             return "restart"                     # main() ends this copy at once (see _end_now)
         from .osutil import message_box
 
-        message_box(t("IEUStudia couldn't open again by itself after switching profiles. Open it from the Start menu: "
-                      "it opens the profile you chose.") if WINDOWS else
-                    t("IEUStudia couldn't open again by itself after switching profiles. Start it again: it opens the "
-                      "profile you chose."), APP_NAME, 0x30)
+        message_box(t("IEUStudia couldn't reopen after switching profiles. Open it from the Start menu.") if WINDOWS
+                    else t("IEUStudia couldn't reopen after switching profiles. Start it again."), APP_NAME, 0x30)
     elif api._update_installer:                  # its installer replaces this copy, then opens the new one
         from . import updates
         from .osutil import release_single_instance
@@ -880,8 +949,8 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         if not updates.run_installer(api._update_installer):       # blocked by an antivirus, say
             from .osutil import message_box
 
-            message_box(t("IEUStudia couldn't start the update: Windows or your antivirus didn't let the installer "
-                          "run. IEUStudia opens again. You can also download the new version from its release page."),
+            message_box(t("IEUStudia couldn't start the update: Windows or your antivirus blocked the installer. "
+                          "The release page has the new version."),
                         APP_NAME, 0x30)
             _relaunch(argv)
         return None

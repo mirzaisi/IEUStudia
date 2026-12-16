@@ -1,9 +1,9 @@
-"""The Practice page (practice.js, run in node with a stand-in for app.js): a quiz practised one question at a time
+"""Practice (practice.js, run in node with a stand-in for app.js): a quiz practised one question at a time
 (the intro says what it covers and left out, a wrong choice says why, a short answer is graded by the student, a
-skip counts as missed, the score is saved and "Try 2 missed questions" runs only those), the flashcards session
+skip counts as wrong, the score is saved and "Try the 2 wrong ones again" runs only those), the flashcards session
 (the answer, the four answers with when each brings the card back, a forgotten card again in the same sitting), the
-course tab (quizzes, cards due, the stressed moments by week with the AI's ranked list), the sidebar's badge, the
-Home note, and quiz and card events kept out of the study plans' handler."""
+course tab (quizzes, cards due, the stressed moments by week with the AI's ranked list), and quiz and card events
+kept out of the study plans' handler."""
 
 import json
 import shutil
@@ -110,10 +110,6 @@ const out = {};
   S.view = { name: "course", courseId: "c1", tab: "practice" };
   St.onGo.course(S.view); await tick();
   out.tab = St.practice.tab(S.courses[0]);
-  await St.onGo.practice(); await tick();
-  out.nav = St.navExtra({ name: "practice" });
-  out.page = St.views.practice({ name: "practice" });
-  out.home = St.practice.homeNote();
   out.tabCount = St.practice.tabCount("c1");
   // ---- events
   St.onEvents.plan({ id: "p1", kind: "pack", status: "done" });
@@ -136,7 +132,7 @@ def test_the_practice_page(tmp_path):
     # the intro: what it covers and what it left out, worked out by the app
     assert "What it covers" in out["intro"] and "What it left out" in out["intro"]
     assert "Tests 3 of the 4 moments the lecturer stressed in these weeks" in out["intro"]
-    assert "For Quiz 2: LO3 (2 questions), LO4 (0 questions)" in out["intro"] and "No question tests LO4" in out["intro"]
+    assert "For Quiz 2: Bayes (2 questions); outcome 4 (0 questions)" in out["intro"] and "No question tests outcome 4" in out["intro"]
     assert "Files not on this PC: Week05_Teacher" in out["intro"] and "No question on: independence" in out["intro"]
     # a wrong choice: the right answer, why it is right and why the chosen one is wrong; then where it comes from
     assert "Question 1 of 3" in out["q1"] and 'data-act="qz-check" disabled' in out["q1"]
@@ -149,7 +145,9 @@ def test_the_practice_page(tmp_path):
     assert "From the lecture of " in out["q2checked"] and 'data-t="845"' in out["q2checked"]
     assert "Worked problem" in out["q3"] and "Show the solution" in out["q3"]
     # the score, saved; the missed ones again, without the intro
-    assert "You got 1 of 3" in out["end"] and "Try 2 missed questions" in out["end"]
+    # (right, partly and wrong said apart, so the numbers add up; the retry says exactly which it asks)
+    assert "Score: 1 of 3" in out["end"] and "1 right" in out["end"] and "2 wrong" in out["end"] and "partly" not in out["end"]
+    assert "Try the 2 wrong ones again" in out["end"]
     # (each answer with what was typed and who marked it: the app checks a choice, "I got it" is the student's)
     assert out["saved"] == [{"answers": [{"n": 1, "got": 0, "chose": 1, "skipped": False, "text": "", "mark": "app"},
                                          {"n": 2, "got": 1, "chose": None, "skipped": False, "text": "", "mark": "self"},
@@ -166,7 +164,7 @@ def test_the_practice_page(tmp_path):
     assert out["grades"] == ["again", "good", "good"] and "Done for today" in out["studyEnd"]
     # the course tab
     tab = out["tab"]
-    assert "Practice quizzes" in tab and "Bayes&#39;" not in tab and "Bayes' theorem" in tab and "Best: 8 of 10" in tab
+    assert "<b>Quizzes</b>" in tab and "Practice quizzes" not in tab and "Bayes&#39;" not in tab and "Bayes' theorem" in tab and "Best: 8 of 10" in tab
     assert "Writing 10 questions" in tab and 'data-act="plan-stop"' in tab
     assert "Study 3 cards" in tab and "From the flashcards of 3 lectures and from files (2 cards)." in tab
     assert tab.index("Week 6") < tab.index("Week 5") and "said 2 times" in tab and 'data-act="pr-moment"' in tab
@@ -174,10 +172,8 @@ def test_the_practice_page(tmp_path):
     assert "The lecturer said these are not needed" in tab and "<mark>You</mark> are not responsible for the proof" in tab
     assert "1 new moment since: sum it up again to add it." in tab and "1 lecture of yours isn't transcribed yet" in tab
     assert "Sum it up again" in tab
-    # the sidebar, the Practice page, Home
-    assert "Practice" in out["nav"] and '<span class="count new"' in out["nav"] and ">5</span>" in out["nav"]
-    assert "MATH 240" in out["page"] and "EEE 242" in out["page"] and "5 flashcards to study today" in out["page"]
-    assert "5 flashcards due today" in out["home"] and "MATH 240: 3 · EEE 242: 2" in out["home"]
+    # (the Practice page and Home's old cards note went in 5.0: My study and Home's Next say the cards due,
+    # test_v5_home_page.py)
     assert out["tabCount"] == 3
     # a study pack's event goes on to the plans; a quiz's stays here
     assert out["planEvents"] == ["p1"]

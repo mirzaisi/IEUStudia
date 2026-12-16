@@ -1,0 +1,14 @@
+{
+  "_unit": "5.0 round 4, study: an exam's parts counted for the weeks each made thing covers (home.js, examroom.js), a guess from the announced outcomes, a study guide's references as chips and its solutions folded (plans.js), card sets named by their weeks (cards.py) and their toast, a flashcard sitting's progress (practice.js), Make cards on an empty Flashcards card",
+  "{weeks} of {all}": "{weeks} ({all} içinden)",
+  "a guess from its outcomes ({los})": "tahmin: öğrenme çıktılarına göre ({los})",
+  "Show solution": "Çözümü göster",
+  "Open the lecture of {day}": "{day} dersini aç",
+  "Open {name} at page {page}": "{name} dosyasını {page}. sayfada aç",
+  "Cards ready: {title}": "Kartların hazır: {title}",
+  "{n}/{total} done": "{n}/{total} bitti",
+  "Cards from the files of the weeks you pick, written by {ai}": "Seçtiğin haftaların dosyalarından kartlar, {ai} yazar",
+  "{weeks} cards": "{weeks} için kartlar",
+  "{focus} cards": "{focus} için kartlar",
+  "meter|weeks": "hafta"
+}

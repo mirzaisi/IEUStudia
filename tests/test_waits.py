@@ -442,8 +442,8 @@ def test_a_chat_answer_says_each_step_in_its_events(env):
     assert any(w.get("lines") == ["Reading the lecture"] for w in waits)
     # the next question: its own kind (Claude has the lectures already), its speeds kept apart
     ask(env, chat["id"], "And the homework?")
-    assert aiwait.SPEEDS.row("claude", "sonnet", "low", "chat").get("n", 0) >= 1
-    assert aiwait.SPEEDS.row("claude", "sonnet", "low", "chat.first").get("n", 0) >= 1
+    assert aiwait.SPEEDS.row("claude", "sonnet", "medium", "chat").get("n", 0) >= 1
+    assert aiwait.SPEEDS.row("claude", "sonnet", "medium", "chat.first").get("n", 0) >= 1
 
 
 def test_a_retry_claude_code_makes_while_reading_is_said_on_its_part(tmp_path):

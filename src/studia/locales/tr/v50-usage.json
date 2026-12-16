@@ -1,0 +1,9 @@
+{
+  "_unit": "5.0: the anonymous usage counts (usage.py): the setup's notice, Settings → About's switch, the one note after the update (setup.js, app.js)",
+  "<b>New versions and anonymous counts.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and downloads tiny files there so GitHub can count copies in use and parts used. No ID, nothing about you. Turn both off in Settings → About.": "<b>Yeni sürümler ve anonim sayım.</b> IEUStudia aşağı yukarı günde bir kez, yayımlandığı GitHub'a yeni bir sürüm olup olmadığını sorar. Oradan küçük dosyalar da indirir; böylece GitHub kullanılan kopyaları ve kullanılan bölümleri sayabilir. Kimlik yok, senin hakkında hiçbir şey yok. İkisini de Ayarlar → Hakkında bölümünden kapatabilirsin.",
+  "About once a day IEUStudia asks GitHub, where it's published, whether there's a new version. You decide when to update.": "IEUStudia aşağı yukarı günde bir kez, yayımlandığı GitHub'a yeni bir sürüm olup olmadığını sorar. Ne zaman güncelleyeceğine sen karar verirsin.",
+  "Count me in, anonymously": "Anonim sayıma katıl",
+  "Tiny downloads from GitHub show how many copies are in use and which parts get used. No ID, nothing about you.": "GitHub'dan yapılan küçük indirmeler, kaç kopyanın kullanıldığını ve hangi bölümlerin kullanıldığını gösterir. Kimlik yok, senin hakkında hiçbir şey yok.",
+  "What is counted": "Neler sayılıyor",
+  "IEUStudia now also counts which parts are used, without any ID. Settings → About to turn it off.": "IEUStudia artık hangi bölümlerin kullanıldığını da sayıyor, hiçbir kimlik olmadan. Kapatmak için Ayarlar → Hakkında."
+}

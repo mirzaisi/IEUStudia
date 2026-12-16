@@ -235,7 +235,7 @@ def test_the_transcript_page_captions_the_screens_and_filters_them(tmp_path):
     assert out["played"] == ["c1|2026-10-13|lecture", 1, 90]
     assert out["filtered"] == {"paras": 0, "said": 2, "text": True} and out["back"] == 4
     assert out["again_button"]
-    assert "25 to 95 MB a lecture" in out["dialog"] and "All 2 lectures of EEE 215" in out["dialog"]
+    assert "(25 to 95 MB)" in out["dialog"] and "All 2 lectures of EEE 215" in out["dialog"]
     assert "This lecture" in out["dialog"]
 
 

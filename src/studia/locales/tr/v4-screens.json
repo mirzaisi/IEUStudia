@@ -5,8 +5,6 @@
   "Capture this lecture's slides and board again from Panopto": "Bu dersin slaytlarını ve tahtasını Panopto'dan yeniden al",
   "Capture the screens again": "Ekranları yeniden al",
   "Capture the screens again?": "Ekranlar yeniden alınsın mı?",
-  "IEUStudia downloads the lecture's screen recording from Panopto again, only the frames it needs (about a third of it, usually 25 to 95 MB a lecture), and finds its slides and board afresh. This newer capture misses fewer slides, mostly where a slide filled only part of the screen.": "IEUStudia dersin ekran kaydından yalnızca gereken kareleri Panopto'dan yeniden indirir (kaydın yaklaşık üçte biri, genelde ders başına 25-95 MB) ve slaytları ve tahtayı baştan çıkarır. Bu yeni yöntem daha az slayt kaçırır, özellikle slaytın ekranın yalnızca bir kısmını kapladığı derslerde.",
-  "It runs in the background, a minute or two a lecture, and the transcript shows the new pictures when it's done. Your transcript, notes and marks stay as they are.": "Arka planda çalışır, ders başına bir iki dakika sürer. Bitince ders metninde yeni resimler görünür. Ders metnin, notların ve işaretlerin olduğu gibi kalır.",
   "All {n} lecture of {course}": "{course}: {n} dersin hepsi",
   "This lecture": "Bu ders",
   "Capturing the screens of {n} lecture again in the background.": "{n} dersin ekranları arka planda yeniden alınıyor.",

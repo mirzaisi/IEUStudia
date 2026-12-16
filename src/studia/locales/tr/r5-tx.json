@@ -1,0 +1,12 @@
+{
+  "{sent} of {n} slide file": "{n} slayt dosyasından {sent} tanesi",
+  "no speech": "konuşma yok",
+  "No speech": "Konuşma yok",
+  "≈{r} read, ≈{w} written": "≈{r} okunur, ≈{w} yazılır",
+  "A study guide reads a shortened copy of the lectures and files, once.": "Çalışma notu, derslerin ve dosyaların kısaltılmış bir kopyasını bir kez okur.",
+  "It reads a shortened copy of the lectures and files, then the captions of the videos it checks.": "Derslerin ve dosyaların kısaltılmış bir kopyasını, sonra baktığı videoların altyazılarını okur.",
+  "A quiz reads the whole material once.": "Quiz tüm içeriği bir kez okur.",
+  "A full guide reads the whole material for its outline, then each chapter's parts again.": "Tam çalışma notu, taslak için tüm içeriği okur, sonra her bölümün kısımlarını yeniden okur.",
+  "A cheatsheet reads the whole material for its topics, then most of it again, part by part.": "Formül kâğıdı, konular için tüm içeriği okur, sonra çoğunu parça parça yeniden okur.",
+  "Cards read only the files, not the lectures.": "Kartlar yalnızca dosyaları okur, dersleri okumaz."
+}

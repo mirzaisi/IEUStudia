@@ -1,0 +1,193 @@
+/* IEUStudia 5.0: the course page (crs-), an exam's page (xm-) and My study (my-). Tokens and components as the 5.0
+   preview lists them (--card, --soft, --strong, --on-strong, --text-2, --r-card, .btn.primary, .tag …); until the
+   shared look is in, each falls back to today's name. Black, white and greys; colour only for a course's dot. */
+
+/* ---------- the course page ---------- */
+.crs-page, .xm-page, .my-page { display: flex; flex-direction: column; gap: 14px; }
+.crs-page > .card, .xm-page > .card { margin: 0; }
+.crs-head { display: flex; align-items: flex-start; gap: 18px; padding: 20px 22px; }
+.crs-head .grow { flex: 1; min-width: 0; }
+.crs-head h1 { margin: 2px 0 6px; font: 600 26px/1.2 var(--font-display); letter-spacing: -.015em; overflow-wrap: anywhere; }
+.crs-code { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.crs-dot { width: 9px; height: 9px; border-radius: 50%; background: hsl(var(--h, 220) 65% 50%); flex: none; }
+.crs-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 13.5px; color: var(--text-2); }
+.crs-facts > * + *::before { content: "·"; margin: 0 8px; color: var(--text-3, var(--text-2)); }
+.crs-facts .chip-btn, .crs-facts .link { font-size: 13.5px; }
+.crs-facts .i { display: none; }
+/* each fact sits in its own .crs-fact, so the "·" stays outside the section button; the button keeps its chevron */
+.crs-fact { display: inline-flex; align-items: center; }
+.crs-facts .chip-btn .i:last-child { display: inline-block; margin-left: 4px; }
+.crs-acts { display: flex; gap: 8px; align-items: center; flex: none; }
+/* on the course's cover (styles.css .cover): white words, the buttons as the look's hero has them */
+.crs-head.course-hero { display: block; padding: 0; }
+.crs-head .cover h1 { margin: 10px 0 6px; font: 700 30px/38px var(--font-display); color: #fff; }
+.cover .crs-facts { color: #fff; font-weight: 500; }
+.cover .crs-facts > * + *::before { color: rgba(255, 255, 255, .7); }
+.cover .crs-facts .link { color: #fff; text-decoration: underline; }
+.cover .crs-acts { flex-wrap: wrap; }
+
+/* the next quiz or exam: one row that opens its page */
+.crs-next { display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; flex-wrap: wrap; }
+.crs-next.quiet { padding: 8px 12px; }
+.crs-next-main { display: flex; align-items: center; gap: 0; flex: 1; min-width: 0; padding: 8px 10px; border: 0; background: none; border-radius: var(--r-control, var(--radius));
+  color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; flex-wrap: wrap; }
+.crs-next-main:hover { background: var(--soft, var(--surface-2)); }
+.crs-next-main > span::before { content: "·"; margin: 0 8px; color: var(--text-2); }
+.crs-next-main > b { font-weight: 600; }
+.crs-next-main > .i { margin-left: auto; color: var(--text-2); }
+.crs-later { display: flex; gap: 10px; font-size: 13px; }
+.crs-asg { display: flex; gap: 6px; flex-wrap: wrap; }
+/* as a card (5.0 preview d): the day on a tile in the course's colour, how soon in orange, Get ready */
+.crs-next:has(.crs-next-text) { padding: 10px 14px 10px 10px; gap: 16px; }
+.crs-next:has(.crs-next-text) .crs-next-main { gap: 14px; padding: 0; flex-wrap: nowrap; }
+.crs-next:has(.crs-next-text) .crs-next-main:hover { background: none; }
+.crs-next:has(.crs-next-text) .crs-next-main > span::before { content: none; }
+.crs-next .h5-date { width: 54px; height: 62px; }
+.crs-next-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.crs-next-text b { font: 600 17px/22px var(--font-display); }
+.crs-next-text small { font-size: 13px; line-height: 18px; color: var(--text-2); }
+.crs-next-text small.hot { color: var(--orange-text); font-weight: 600; }
+.crs-next-main:hover .crs-next-text b { text-decoration: underline; text-underline-offset: 3px; }
+.crs-ready { flex: none; gap: 8px; }
+/* the course's counts, in a row under its cover */
+.crs-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 30px; padding: 12px 26px 14px; font-size: 14px; color: var(--text-2); }
+.crs-stats > span { display: inline-flex; align-items: center; gap: 8px; }
+.crs-stats b { font: 600 15.5px var(--font-display); color: var(--text); }
+.crs-stats .i { color: var(--text-2); }
+
+/* four tabs, text only; the Weeks tab's switch */
+.crs-tabs .tab .i { display: none; }
+.crs-switch { margin: 0 0 12px; }
+
+/* From your lecturer: one list by date (lt-). A row is one line (where it comes from on a tile, its subject, the line,
+   its day) that opens in place; week chips, Sum up and ⋯ above it; the ranked list of what was stressed one card on top */
+.lt-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; min-height: 34px; }
+.lt-bar .fchips { margin: 0; }
+.lt-bar .fchip { height: 32px; }
+.lt-subject { height: 32px; padding: 0 8px 0 12px; border-radius: 16px; cursor: pointer; }
+.lt-subject .i { margin-left: 2px; opacity: .75; }
+.lt-list { padding: 6px; display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.lt-wk { display: flex; align-items: baseline; gap: 5px; padding: 12px 12px 4px; font: 600 13px/1.3 var(--font-display); color: var(--text); }
+.lt-wk:first-child { padding-top: 6px; }
+.lt-wk span { font-weight: 500; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-row { border-radius: 12px; transition: background .12s; }
+.lt-row.open { background: var(--soft); }
+.lt-row.flash { animation: flash 1.6s ease; }
+.lt-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 8px 12px 8px 8px; border: 0; background: none;
+  border-radius: 12px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.lt-line:hover { background: var(--soft); }
+.lt-row.open .lt-line:hover { background: var(--soft-2); }
+.lt-line:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.lt-ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--soft); color: var(--text-2); }
+.lt-ico.k-ann { background: var(--tone-soft); color: var(--tone-text); }
+.lt-ico.k-moment { background: var(--orange-soft); color: var(--orange-text); }
+.lt-ico.k-moment.quiet { background: var(--soft); color: var(--text-2); }
+.lt-row.open .lt-ico.k-said { background: var(--card); }
+.lt-line > .cat-chip { flex: none; width: 118px; overflow: hidden; text-overflow: ellipsis; }
+.lt-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.45; }
+.lt-text b { font-weight: 600; }
+.lt-snip { color: var(--text-2); }
+.lt-text .pill { vertical-align: 1px; margin-left: 4px; }
+.lt-row.open .lt-text { white-space: normal; overflow-wrap: anywhere; }
+.lt-picked { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 6px; border-radius: 50%; vertical-align: -3px;
+  background: var(--strong); color: var(--on-strong); }
+.lt-date { flex: none; min-width: 54px; text-align: right; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lt-line > .i:last-child { flex: none; color: var(--text-3); transition: transform .15s; }
+.lt-row.open .lt-line > .i:last-child { transform: rotate(180deg); }
+.lt-body { padding: 0 16px 14px 184px; }
+.lt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); margin: 0 0 10px; }
+.lt-meta .i { vertical-align: -2px; }
+.lt-meta .pill { height: 20px; font-size: 12px; }
+.lt-full { font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; max-width: 78ch; user-select: text; }
+.lt-full a.ext { color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+/* (what a row's tile and tick say, read out by a screen reader) */
+.lt-line .vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.lt-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.lt-acts .btn.on { background: var(--strong); color: var(--on-strong); }
+.lt-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 4px 0; }
+.lt-note { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); }
+.lt-empty { display: flex; align-items: center; gap: 12px; padding: 18px 20px; margin: 0; font-size: 14.5px; color: var(--text-2); }
+.lt-empty .i { color: var(--text-3); }
+/* the ranked list of what was stressed: one card, folded to its title */
+.lt-sum { margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; }
+.lt-sum.busy, .lt-sum.err { flex-direction: row; align-items: center; gap: 10px; padding: 12px 16px; font-size: 14px; color: var(--text-2); }
+.lt-sum.err { color: var(--red); }
+.lt-sum.err .grow { flex: 1; min-width: 0; }
+.lt-sum-h { display: flex; align-items: center; gap: 10px; width: 100%; padding: 13px 16px; border: 0; background: none; border-radius: var(--r-card, var(--radius));
+  color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+.lt-sum-h:hover { background: var(--soft); }
+.lt-sum-h b { font-weight: 600; }
+.lt-sum-h .dim { flex: 1; font-size: 13px; }
+.lt-sum-h > .i:first-child { color: var(--orange-text); }
+.lt-sum-h > .i:last-child { color: var(--text-3); transition: transform .15s; }
+.lt-sum.open .lt-sum-h > .i:last-child { transform: rotate(180deg); }
+.lt-sum-b { padding: 0 18px 14px 42px; font-size: 14px; }
+.lt-sum-b ol { margin: 0 0 8px; padding-left: 18px; }
+.lt-sum-b li { margin: 6px 0; }
+.lt-sum-b li .md p { margin: 0; }
+
+/* ---------- an exam's page ---------- */
+.xm-head { padding: 16px 20px 14px; }
+.xm-head::before { display: none; }
+.xm-top { display: flex; align-items: center; gap: 4px; }
+.xm-top .crs-code { margin-right: auto; }
+.xm-kinds h2 { margin: 2px 0 10px; font: 600 18px/1.3 var(--font-display); }
+.xm-kind-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.xm-kind { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-width: 0; }
+.xm-kind.videos { grid-column: 1 / -1; padding: 16px 18px; }
+.xm-kind-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: var(--soft, var(--surface-2)); color: var(--text-2); }
+.xm-kind-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.xm-kind-text b { font-weight: 600; font-size: 15px; }
+.xm-kind.videos .xm-kind-text b { font-size: 17px; }
+.xm-kind-text small { color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }     /* (wraps: "12 kart · 3 tanesinin zamanı bugün" whole) */
+.xm-kind-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.xm-ask { margin-top: 10px; }
+.xm-said .er-item { margin: 0; }
+.xm-fold { padding: 0; }
+.xm-fold-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; border: 0; background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-card, var(--radius)); }
+.xm-fold-h:hover { background: var(--soft, var(--surface-2)); }
+.xm-fold-b { padding: 0 16px 14px; }
+.xm-fold-b > .card { box-shadow: none; border: 0; padding: 0; background: none; }
+.xm-fold-b > .card > .er-h:first-child { display: none; }        /* (the fold's title says it) */
+.xm-fold-b > .er-line, .xm-fold-b > .er-said-scope { padding-left: 2px; }
+
+/* ---------- My study, and the rows it shares with a course's Study tab and an exam's page ---------- */
+.my-head { display: flex; align-items: center; gap: 10px; }
+.my-head h1 { margin: 0; font: 600 26px/1.2 var(--font-display); letter-spacing: -.015em; }
+.my-today { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; }
+.my-today-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.my-today-row .grow { flex: 1; min-width: 0; }
+.my-today-row > .i { color: var(--text-2); }
+.my-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.my-filter { margin-left: auto; }
+.my-group h2 { margin: 6px 0 6px; font: 600 15px/1.3 var(--font-display); }
+.my-group h2 .dim { font-weight: 500; margin-left: 4px; }
+.my-rows { display: flex; flex-direction: column; gap: 2px; }
+.my-group .my-rows { background: var(--card, var(--surface)); border-radius: var(--r-card, var(--radius)); box-shadow: var(--shadow-2, var(--shadow)); padding: 6px; }
+.my-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 10px;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.my-row:hover { background: var(--soft, var(--surface-2)); }
+.my-ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--soft, var(--surface-2)); color: var(--text-2); }
+.my-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.my-text b { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-text small { font-size: 12.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-row.error .my-text small { color: var(--red); }
+.my-date { font-size: 12.5px; color: var(--text-2); flex: none; }
+.my-none { margin: 8px 2px; }
+.my-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 0; color: var(--text-2); }
+.my-course { padding: 12px 14px; margin-bottom: 12px; }
+.my-course-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+
+@media (max-width: 760px) {
+  .crs-head { flex-direction: column; }
+  .xm-kind-grid { grid-template-columns: minmax(0, 1fr); }
+  .lt-line > .cat-chip { display: none; }
+  .lt-body { padding-left: 54px; }
+}
+@media (prefers-reduced-motion: reduce) { .my-row, .crs-next-main, .xm-fold-h, .lt-row, .lt-line > .i, .lt-sum-h > .i { transition: none; } }
+@media print {
+  .xm-fold-b[hidden] { display: block !important; }      /* a printed page has every part */
+  .xm-fold-h .i, .xm-kinds { display: none !important; }
+}

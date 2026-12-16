@@ -271,60 +271,20 @@ def test_study_notes_start_once_and_a_file_that_cant_be_written_is_said_plainly(
     assert len(err) == 1 and "n.md" in err[0]["message"] and "Access is denied" not in err[0]["message"]
 
 
-GO_TWICE = """
-  require(web + "/studypack.js");
-  let calls = 0, answer = null;
-  const slow = () => { calls++; return new Promise((r) => { answer = r; }); };
-  St.mocks.plan_create = slow; St.mocks.plan_update = slow;
-  S.courses = [{ id: "c1", code: "MATH 240", display_name: "Probability" }];
-  const btn = (label) => ({ dataset: {}, innerHTML: label, disabled: false });
-  for (const [open, go, label] of [["pack-new", "pk-go", "Write study pack"], ["plan-new", "pd-go", "Build plan"]]) {
-    calls = 0;
-    await A[open]({ dataset: { id: "c1" } }); await tick();
-    const b = btn(label);
-    els[go === "pk-go" ? ".modal [data-act='pk-go']" : ".modal [data-act='pd-go']"] = b;
-    const first = A[go](b), second = A[go](b);           // a double click (or a click on a dialog drawn again)
-    await tick();
-    const busy = { calls, disabled: b.disabled, label: plain(b.innerHTML.replace(/<[^>]*>/g, "").trim()) };
-    answer({ ok: false, error: "ChatGPT is not connected." }); await first; await second; await tick();
-    out[go] = { busy, after: { disabled: b.disabled, label: b.innerHTML }, toasts: told() };
-  }
-"""
-
-
-@node
-def test_the_dialogs_go_buttons_start_one_run_and_come_back_after_a_failure(tmp_path):
-    out = run(tmp_path, GO_TWICE)
-    for go, label in (("pk-go", "Write study pack"), ("pd-go", "Build plan")):
-        assert out[go]["busy"] == {"calls": 1, "disabled": True, "label": "Starting…"}, out[go]
-        assert out[go]["after"] == {"disabled": False, "label": label}
-        assert "error: ChatGPT is not connected." in out[go]["toasts"]
-
-
 SILENT = """
-  const call = St.call;                                // (the preview's own transcribe_day can't fail: this one does)
-  St.call = (name, ...a) => (name === "transcribe_day" ? Promise.resolve({ ok: false, error: "IEULearn needs you to sign in again." }) : call(name, ...a));
   require(web + "/studypack.js");
-  St.mocks.materials_download = () => ({ ok: false, error: "IEUStudia is still starting. Try again in a moment." });
-  St.mocks.plan_delete = () => ({ ok: false, error: "This plan no longer exists." });
+  St.mocks.plan_delete = () => ({ ok: false, error: "This no longer exists." });
   St.ask = () => Promise.resolve(true);                // Delete, in IEUStudia's own dialog
-  S.courses = [{ id: "c1", code: "MATH 240", display_name: "Probability" }];
-  await A["pack-new"]({ dataset: { id: "c1" } }); await tick();
-  await A["pk-transcribe"](); out.pk_tr = told();
-  await A["pk-download"](); out.pk_dl = told();
-  await A["plan-new"]({ dataset: { id: "c1" } }); await tick();
-  await A["pd-download"](); out.pd_dl = told();
   S.plans = [{ id: "p1" }]; S.planCache = { p1: {} };
   await A["plan-delete"]({ dataset: { id: "p1" } }); out.del = { toasts: told(), kept: S.plans.length };
 """
 
 
 @node
-def test_dialog_buttons_that_fail_say_so_instead_of_nothing_or_nothing_left(tmp_path):
+def test_a_delete_that_fails_says_so_and_keeps_the_plan(tmp_path):
+    # (the old creation dialogs' Download and Transcribe went with them in 5.0: the Make window has its own)
     out = run(tmp_path, SILENT)
-    assert out["pk_tr"] == ["error: IEULearn needs you to sign in again."]          # not "Nothing left to transcribe"
-    assert out["pk_dl"] == out["pd_dl"] == ["error: IEUStudia is still starting. Try again in a moment."]
-    assert out["del"] == {"toasts": ["error: This plan no longer exists."], "kept": 1}
+    assert out["del"] == {"toasts": ["error: This no longer exists."], "kept": 1}
 
 
 # ------------------------------------------------------------------ switching profiles always opens the next one
@@ -493,7 +453,7 @@ def test_a_next_copy_that_cant_be_started_is_said(isolated_home, monkeypatch):
     app, seen = _app_window(monkeypatch, start)
     monkeypatch.setattr(subprocess, "Popen", popen)
     assert app._main([]) == "closed"
-    assert seen["boxes"] and "it opens the profile you chose." in seen["boxes"][0]
+    assert seen["boxes"] and "couldn't reopen after switching profiles" in seen["boxes"][0]
 
 
 # ------------------------------------------------------------------ paths Windows takes
@@ -575,7 +535,7 @@ def test_an_output_folder_too_deep_for_any_name_says_to_choose_a_shorter_one(tmp
     lib, store_ = _materials(_root(240), tmp_path)
     with pytest.raises(PathTooLong) as e:
         store_.target_path(lib.get_material("r1"))
-    assert "Choose a shorter folder in Settings → Files" in str(e.value)
+    assert "Choose a shorter folder in Settings → Files and storage" in str(e.value)
 
 
 def test_a_course_file_that_cant_be_saved_says_why_in_plain_words(isolated_home):
@@ -589,7 +549,7 @@ def test_a_course_file_that_cant_be_saved_says_why_in_plain_words(isolated_home)
                                                                  "Week 01 - Counting/Slides.pdf.part"),
               "deep": PathTooLong("C:/x is too deep a folder for Windows: there is no room left in it for the name "
                                   "of Slides.pdf (a whole path can have at most 259 characters). Choose a shorter "
-                                  "folder in Settings → Files, for example one right in Documents.")}
+                                  "folder in Settings → Files and storage, for example one right in Documents.")}
 
     def download(rid, session, progress):
         raise errors[rid]
@@ -646,7 +606,7 @@ def test_a_path_too_long_for_windows_is_said_with_what_to_do():
         said = plain_error(exc)
         # (Linux: one name longer than 255 bytes; Windows' rule isn't named there)
         head = " is too long for Windows" if sys.platform == "win32" else " is too long a name for this computer"
-        assert said.startswith(long + head) and "Settings → Files" in said, said
+        assert said.startswith(long + head) and "Settings → Files and storage" in said, said
     if sys.platform == "win32":                       # a short path not found stays "can't be reached"
         assert "can't be reached" in plain_error(FileNotFoundError(None, "not found", "C:\\x\\y.pdf", 3))
 
@@ -759,7 +719,7 @@ def test_a_card_that_cant_run_the_model_is_said_once_and_remembered(env, monkeyp
     assert wait_for(lambda: finals(env["events"], "r2"))
     toasts = [e for e in env["events"] if e.get("type") == "toast"]
     assert len(toasts) == 1 and toasts[0]["level"] == "warning"
-    assert "choose the Small model in Settings → Transcription" in toasts[0]["message"]
+    assert "choose the Small model in Settings → Lectures" in toasts[0]["message"]
     for did in ("r1", "r2"):
         assert finals(env["events"], did)[0]["notes"] == [toasts[0]["message"]]
     assert hardware.card_failed()["model"] == "large-v3-turbo"
@@ -821,7 +781,7 @@ def test_a_lecture_that_skips_the_card_because_it_failed_before_says_so(env, mon
     assert wait_for(lambda: finals(env["events"], "r1"))
     assert finals(env["events"], "r1")[0]["notes"] == [
         "The processor transcribed this lecture: your graphics card couldn't run the speech model before. To try the "
-        "card again, choose Graphics card in Settings → Transcription."]
+        "card again, choose Graphics card in Settings → Lectures."]
     hardware.forget_card_failed()
 
 

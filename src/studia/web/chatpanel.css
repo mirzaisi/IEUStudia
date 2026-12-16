@@ -1,0 +1,77 @@
+/* Ask beside a page (chatpanel.js): a second sheet at the window's right, the page's sheet narrower beside it; under
+   about 1100 px wide, over the page instead. Its width: --cp-w (dragged), at most half the window */
+.chat-panel { display: none; }
+body.cp-on { --cp-shown: clamp(320px, var(--cp-w, 400px), max(320px, 50vw)); }
+body.cp-on .app { grid-template-columns: var(--sidebar) minmax(0, 1fr) var(--cp-shown); }
+body.cp-on .chat-panel:not([hidden]) { display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0;
+  background: var(--sheet); border-radius: var(--r-sheet); box-shadow: var(--shadow-2); overflow: hidden; }
+@media (max-width: 1099px) {
+  body.cp-on .app { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+  body.cp-on .chat-panel:not([hidden]) { position: fixed; z-index: 35; top: 8px; right: 8px; bottom: 8px;
+    width: min(var(--cp-shown), calc(100vw - 120px)); box-shadow: var(--shadow-3); }
+}
+/* (the toasts stay in sight: left of it) */
+body.cp-on .toasts { right: calc(var(--cp-shown) + 26px); }
+@media (max-width: 1099px) { body.cp-on .toasts { right: calc(min(var(--cp-shown), 100vw - 120px) + 26px); } }
+
+/* its left edge, to drag: a line shows on it when pointed at */
+.cp-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; z-index: 4; cursor: col-resize; touch-action: none; }
+.cp-grip::after { content: ""; position: absolute; left: 2px; top: 22px; bottom: 22px; width: 2px; border-radius: 1px; background: transparent; transition: background .12s; }
+.cp-grip:hover::after, .cp-grip:focus-visible::after, body.cp-drag .cp-grip::after { background: var(--line-2); }
+.cp-grip:focus-visible { outline: none; }
+body.cp-drag, body.cp-drag * { cursor: col-resize !important; user-select: none !important; }
+body.cp-drag iframe, body.cp-drag video { pointer-events: none; }     /* (a player under the pointer kept its moves) */
+
+/* the bar: the chat's name (its list), a new chat, the whole Ask page, close */
+.cp-bar { flex: none; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 8px 10px 6px 12px; }
+.cp-bar .spacer { flex: 1; }
+.cp-pick { min-width: 0; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 8px; border: 0; border-radius: var(--r-control);
+  background: none; color: var(--text); font: 600 15px/20px var(--font-display); }
+.cp-pick:hover { background: var(--soft); }
+.cp-pick b { min-width: 0; font-weight: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-pick .pill { flex: none; }
+.cp-pick > .i { flex: none; color: var(--text-2); }
+
+/* the chat in it: as on Ask, tighter (its head's row is the bar above) */
+.chat-panel .chat-main { flex: 1; }
+.chat-panel .chat-head { padding: 0 14px; border-bottom: 0; gap: 0; }
+.chat-panel .chat-head .ch-top { display: none; }
+.chat-panel .chat-head:has(.cm-strip) { padding: 0 14px 8px; }
+.chat-panel .chat-scroll { padding: 10px 14px 6px; border-top: 1px solid var(--line); }
+.chat-panel .chat-main:has(.ca-empty) .chat-scroll { border-top: 0; }
+.chat-panel #chat-msgs-inner { padding-right: 0; }
+.chat-panel .chat-jump { margin-right: -6px; }
+.chat-panel .msg { margin: 12px 0; }
+.chat-panel .msg.user .bubble { max-width: 88%; }
+.chat-panel .msg.ai { grid-template-columns: 24px minmax(0, 1fr); gap: 9px; }
+.chat-panel .ai-av { width: 24px; height: 24px; border-radius: 7px; }
+.chat-panel .ai-av .i { width: 14px; height: 14px; }
+.chat-panel .composer { padding: 6px 10px 10px; }
+/* the box on a line of its own, its buttons under it (beside it, 400 px left the words a narrow strip) */
+.chat-panel .composer-inner { flex-wrap: wrap; row-gap: 4px; padding: 8px 8px 7px 12px; }
+.chat-panel .composer-inner textarea { order: -1; flex: 1 0 100%; }
+.chat-panel .composer-inner #composer-btn { margin-left: auto; }
+.chat-panel .composer-note { display: none; }
+/* a new chat in it: a short banner, the starters one under the other with small pictures, smaller chips */
+.chat-panel .ca-empty { gap: 10px; }
+.chat-panel .ca-banner { min-height: 0; padding: 14px 16px; gap: 10px 12px; }
+.chat-panel .ca-banner h3 { flex-basis: 100%; font-size: 20px; line-height: 26px; }
+.chat-panel .ca-course { height: 40px; }
+.chat-panel .ca-course .course-pic { width: 32px; height: 32px; border-radius: 9px; }
+.chat-panel .ca-starters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.chat-panel .ca-starter { gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; }
+.chat-panel .ca-starter .lecture-pic, .chat-panel .ca-cover, .chat-panel .ca-icon, .chat-panel .ca-date { width: 56px; height: 44px; border-radius: 10px; }
+.chat-panel .ca-starter .ca-date b { margin: 0; font-size: 16px; line-height: 17px; }
+.chat-panel .ca-starter .ca-date small { font-size: 10px; line-height: 11px; }
+.chat-panel .ca-starter b { font-size: 13.5px; line-height: 18px; }
+.chat-panel .ca-starter small { font-size: 12px; line-height: 16px; }
+.chat-panel .ca-skel { height: 60px; }
+.chat-panel .ca-line { gap: 5px; margin-bottom: 7px; font-size: 12px; }
+.chat-panel .ca-bits { gap: 5px; }
+.chat-panel .ca-bits > span { height: 26px; padding: 0 9px 0 7px; }
+
+/* the top bar's Ask: pressed while the panel is open; a narrow top bar keeps the buttons' icons only */
+.topbar .cp-btn.on { background: var(--strong); color: var(--on-strong); }
+.topbar .cp-btn.on:hover:not(:disabled) { background: var(--strong); }
+.topbar { container: topbar / inline-size; }
+@container topbar (max-width: 900px) { body.cp-on .topbar .tb-lbl { display: none; } }

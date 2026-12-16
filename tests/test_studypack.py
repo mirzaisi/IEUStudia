@@ -214,7 +214,7 @@ def test_study_pack_pipeline_end_to_end(env):
     assert set(env.rendered) == {("Week01.pdf", 2)}          # the figure, and the page its chapter's writer sees
     html_file = env.tmp / "out" / "MATH 240" / "Study packs"
     page = next(html_file.glob("*.html")).read_text(encoding="utf-8")
-    assert "<h1>Conditional probability and Bayes</h1>" in page and 'id="c2"' in page and 'src="katex/katex.min.js"' in page and "file:" not in page
+    assert "<h1>Conditional probability and Bayes</h1>" in page and 'id="c2"' in page and "data:font/woff2" in page and 'src="katex/' not in page and "file:" not in page
     assert '<img src="' in page and "%20%28images%29/c1f2.jpg" in page and "Figure 1.2." in page
     assert "<script>alert" not in page and env.printed                      # printed (the fake makes no PDF)
     body = studypack.shown_body(env.svc, plan)
@@ -247,7 +247,7 @@ def test_image_links_of_a_title_with_a_hash_still_find_their_images(env):
     runner.start(pid)
     assert wait_done(env.lib, pid)["status"] == "done"
     html_path = Path(env.lib.plan(pid)["result"]["file"])
-    srcs = re.findall(r'<img src="([^"]+)"', html_path.read_text(encoding="utf-8"))
+    srcs = re.findall(r'<img src="([^"]+)"', html_path.read_text(encoding="utf-8").split("<!-- KaTeX")[0])     # (not KaTeX's own, inside it)
     assert srcs and all("#" not in s and (html_path.parent / unquote(s)).is_file() for s in srcs)
 
 
@@ -743,7 +743,7 @@ def test_a_printed_practice_quiz_embeds_its_fonts_and_keeps_turkish_letters(tmp_
                        "course": {"code": "CE 100"}, "coverage": {"weeks": [1, 2]}, "questions": questions}}
     page = studypack.document_html(quizzes.document_body(plan), plan["result"]["title"], None,
                                    "Turkish").replace("</style>", quizzes.QUIZ_CSS + "</style>", 1)
-    text = _check_turkish_on_paper(_printed(tmp_path, page), "DENEME SINAVI", "KENDİNİ SINA")
+    text = _check_turkish_on_paper(_printed(tmp_path, page), "QUİZ", "KENDİNİ SINA")
     assert "Hangisi bir işlemcinin saat hızını ölçer?" in text and "Cevap anahtarı" in text
 
 
@@ -771,4 +771,4 @@ def test_the_pages_keep_the_documents_casing_and_name_a_class_day_once():
     assert '<article class="cs-doc" id="cs-doc" lang="${St.pack.docLang(p.id)}">' in sheet
     assert 'const docLang = (id) => S.packLang[id] || "en";' in pack            # (English until it is known)
     assert 'S.packLang[id] = r.lang === "tr" ? "tr" : "en";' in pack
-    assert 't("lecture")' not in pack and 'd.ready ? t("transcribed")' in pack   # "Lecture · transcribed"
+    assert 't("lecture")' not in pack        # (its material dialog, with "Lecture · transcribed", went in 5.0: the Make window)

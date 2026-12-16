@@ -192,7 +192,7 @@ def test_the_calendars_exam_room_button_opens_the_room_by_its_key_and_says_whose
 """)
     assert 'data-act="ready-open" data-cid="c" data-key="quiz:3"' in out["html"]
     assert 'data-act="ready-open" data-cid="c" data-key="syllabus:Final Exam:16"' in out["html"]
-    assert "The day you set in its Exam room" in out["text"]
+    assert "The day you set on its page" in out["text"]
 
 
 @node
@@ -209,7 +209,7 @@ def test_the_course_page_says_the_day_set_in_the_room(tmp_path):
   out.page = text(St.views.course(S.view)); out.day = t.date(day, "dmw");
   out.rel = St.planRel(S.cd.c, S.cd.c.alerts.plan[0]);
 """)
-    assert f"Quiz 3 {out['day']}" in out["page"]                          # Coming up
+    assert f"{out['day']} Quiz 3" in out["page"]                          # the next row (its day on a tile first)
     assert out["page"].count(f"Quiz 3 · {out['day']}") == 1                # the week card's pill
     assert out["rel"]["date"] == out["rel"]["days"][0] and out["rel"]["time"] == ""
 

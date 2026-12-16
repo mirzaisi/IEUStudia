@@ -1,0 +1,149 @@
+/* IEUStudia 5.0 look, the study track: My study (mystudy.js) as the preview has it, a dark banner for today's cards and
+   what was made as picture cards (covers.js Covers.kind), and a course week's lectures as pictures (course.js). Tokens
+   and the shared parts (.card, .btn, .tabs, .bar, .kind-pic, .tone) are styles.css's; only these screens' own here. */
+:root { --my-night: #111111; --my-night-2: #262626; --my-night-3: #454545; }
+:root[data-theme="dark"] { --my-night: #161616; --my-night-2: #262626; --my-night-3: #454545; }
+
+/* ---------- My study ---------- */
+.my-page { gap: 18px; }
+.my-head h1 { font: 600 23px/1.25 var(--font-display); }
+
+/* today's cards: a black banner (in both themes), white words, one white Start */
+.my-banner { position: relative; overflow: hidden; isolation: isolate; display: flex; align-items: center; gap: 4px; min-height: 138px;
+  padding-right: 26px; border-radius: var(--r-card); background: var(--my-night); color: #fff; box-shadow: var(--shadow-2); }
+.my-banner > .art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.my-fan { position: relative; width: 104px; height: 84px; margin-left: 34px; flex: none; }
+.my-fan > * { position: absolute; inset: 0; border-radius: 15px; }
+.my-fan i { background: var(--my-night-3); transform: rotate(-10deg) translate(-7px, 3px); }
+.my-fan i + i { background: #f9a565; transform: rotate(7deg) translate(6px, 1px); }
+.my-fan b { background: #fff; color: #0a0a0a; display: grid; place-items: center; font: 600 32px/1 var(--font-display); }
+.my-banner-text { flex: 1; min-width: 0; padding: 22px 26px; }
+.my-banner h2 { margin: 0 0 6px; font: 700 30px/36px var(--font-display); color: #fff; text-wrap: balance; }
+.my-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.my-fact, .my-fact-text { display: inline-flex; align-items: center; gap: 7px; height: 32px; font-size: 13.5px; font-weight: 500; color: #fff; white-space: nowrap; }
+.my-fact { padding: 0 12px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .13); }
+.my-fact:hover { background: rgba(255, 255, 255, .24); }
+.my-fact-text { margin-right: 6px; }
+.my-banner :focus-visible { outline-color: #fff; }
+.btn.my-start { flex: none; height: 44px; padding: 0 20px; gap: 8px; border: 0; border-radius: var(--r-control); background: #fff; color: #0a0a0a;
+  font-size: 15px; font-weight: 600; box-shadow: none; }
+.btn.my-start:hover:not(:disabled) { background: #e6e6e6; color: #0a0a0a; }
+
+/* the kinds: the shared pill tabs, each with its count */
+.my-bar { gap: 12px; }
+.my-bar .tabs { margin: 0; flex: 0 1 auto; max-width: 100%; min-width: 0; }
+.my-bar .my-filter .input { width: 160px; }
+.my-kinds .tab .my-n { margin-left: 2px; font-weight: 500; color: var(--text-2); }
+.my-kinds .tab.on .my-n { color: inherit; }
+
+/* by when it was made, each group a grid of cards */
+.my-group + .my-group { content-visibility: auto; contain-intrinsic-size: auto 560px; }     /* (a long list: groups below drawn when reached) */
+.my-group h2 { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 12px; font: 600 18px/1.3 var(--font-display); }
+.my-group h2 .dim { margin: 0; font: 500 14.5px var(--font); color: var(--text-2); }
+.my-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+
+/* one card: picture, kind and day, name, a bar where there is something to measure, course */
+.my-card { position: relative; display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 8px; }
+.my-card-open { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-tile); }
+.my-card .kind-pic { height: 132px; }
+.my-card-open:hover .kind-pic .art { transform: translateY(-3px); }
+.my-card-text { display: grid; gap: 2px; padding: 12px 8px 7px; min-width: 0; flex: 1; grid-template-rows: auto auto auto 1fr; }
+/* (the course chip on the card's bottom edge, in line with its neighbours', also under a kind and weeks on two lines) */
+.my-card-text > .my-card-foot { align-self: end; }
+.my-card-kind { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.my-card-kind small { font-size: 13px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-card-kind small:first-child { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.my-card-kind small + small { flex: none; }
+.my-card-text > b { font: 600 16px/21px var(--font-display); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.my-card-text > .bar { height: 7px; border-radius: 4px; margin: 8px 0 7px; }
+.my-card-text > .bar > i { border-radius: 4px; }
+.my-card-text > .bar.my-nobar { visibility: hidden; }
+.my-card-text > .bar.my-job > i { background: var(--orange); }
+.my-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 28px; min-width: 0; }
+.my-card-foot small { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.my-card-foot small .spin { flex: none; }
+/* (a state such as "Writing the formulas…" takes two lines rather than being cut beside the course chip) */
+.my-card-foot .my-state { min-width: 0; overflow: hidden; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 17px; }
+.my-card-foot .my-state:empty { display: none; }
+.my-card.error .my-card-foot small { color: var(--red); }
+.my-code { flex: none; padding: 3px 10px; border-radius: var(--r-s); background: var(--tone-mid); color: var(--tone-text); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.my-card-more { position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0;
+  border-radius: 9px; background: var(--card); color: var(--text); box-shadow: var(--shadow-1); opacity: 0; transition: opacity .12s; }
+.my-card:hover .my-card-more, .my-card:focus-within .my-card-more, .my-card.error .my-card-more, .my-card.paused .my-card-more { opacity: 1; }
+.my-card-more:hover { background: var(--soft-2); }
+.my-make-tile { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 200px; padding: 16px; border: 0; border-radius: var(--r-card);
+  background: var(--soft-2); color: var(--text); font: inherit; cursor: pointer; }
+.my-make-tile > span { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--strong); color: var(--on-strong); }
+.my-make-tile:hover { background: var(--line-2); }
+
+/* a course's Study tab: its own cards, before its quizzes */
+.my-course { padding: 0; margin: 0 0 22px; background: none; box-shadow: none; }
+.my-course-h { margin-bottom: 12px; }
+.my-course-h h2 { margin: 0; font: 600 18px/1.3 var(--font-display); }
+
+/* the rows an exam's page lists: the kind's small picture */
+.my-row .kind-pic.mini { width: 60px; height: 44px; border-radius: 11px; padding: 5px 2px 0; }
+
+/* ---------- a course week: its lectures as pictures, its files beside them ---------- */
+.week-body.pv-week { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.05fr); gap: 18px; padding: 14px 16px 16px 74px; border-top: 0; }
+.week-body.pv-week.n0, .week-body.pv-week.n1 { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.week-body.pv-week.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.05fr); }
+.pv-week .pv-files { padding: 0; align-self: start; display: grid; gap: 6px; border: 0; }
+.pv-week .pv-files .mat { background: var(--soft); border-radius: var(--r-tile); padding: 8px 10px; }
+.pv-week .pv-files .mat:hover { background: var(--soft-2); }
+.pv-nolect { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 74px; border-radius: var(--r-tile); background: var(--soft); color: var(--text-2); }
+.lec.lec-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; min-height: 0; border-radius: 0; min-width: 0; }
+.lec.lec-tile:hover { background: none; }
+.lec-pic { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: var(--r-tile); margin-bottom: 6px; }
+button.lec-pic { cursor: pointer; }
+.lec-tile .thumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-tile); overflow: hidden; background: var(--pic-1); }
+.lec-tile .thumb > .art, .lec-tile .thumb > .lecture-pic, .lec-tile .lecture-pic > .art { display: block; width: 100%; height: 100%; }
+.lec-tile .play { position: absolute; left: 10px; bottom: 10px; width: 38px; height: 38px; border-radius: 50%; background: #fff; color: #0a0a0a;
+  display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); transition: transform .14s; }
+.lec-tile .play .i { width: 18px; height: 18px; }
+.lec-tile:not(.waiting):not(.silent) .play .i { fill: currentColor; }
+button.lec-pic:hover .play { transform: scale(1.12); }
+.lec-tile .length { position: absolute; right: 9px; bottom: 10px; padding: 1px 8px; border-radius: 7px; background: rgba(0, 0, 0, .82); color: #fff;
+  font-size: 12px; line-height: 20px; font-weight: 600; }
+.lec-tile.waiting .thumb > .art, .lec-tile.waiting .thumb > .lecture-pic { opacity: .42; filter: saturate(.4); }
+.lec-tile.waiting .thumb { background: var(--soft-2); }
+.lec-tile .lec-name { font-size: 14.5px; font-weight: 600; white-space: normal; color: var(--text); }
+.lec-tile .lec-state:empty { display: none; }
+.lec-tile .lec-acts { gap: 6px; flex-wrap: wrap; }
+.lec-tile .lec-acts:empty { display: none; }
+.lec-tile .lec-acts .btn { background: var(--soft); }
+.lec-tile .lec-acts .btn:hover { background: var(--soft-2); }
+/* a lecture with no speech on Panopto: said quietly, its Try again in the ⋯ beside it (r5) */
+.lec-quiet { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); font-size: 13px; }
+.lec-quiet .i { opacity: .7; }
+.lec-tile.silent .thumb > .art, .lec-tile.silent .thumb > .lecture-pic { opacity: .6; filter: saturate(.25); }
+.lec-tile.silent .play { color: #5c5c5c; box-shadow: none; }
+.lec-tile .lec-more { width: 26px; height: 26px; min-height: 0; padding: 0; color: var(--text-2); }
+
+/* a folded week: its lectures and files as chips beside the title */
+.week-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; min-width: 0; max-width: 52%; }
+.week-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; max-width: 220px; padding: 0 12px 0 9px; border: 0; border-radius: 10px;
+  background: var(--tone-soft); color: var(--text); font: 500 13px var(--font); white-space: nowrap; cursor: pointer; }
+.week-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.week-chip small { font-size: 12.5px; color: var(--text-2); }
+.week-chip .i { color: var(--tone-text); }
+.week-chip:hover { background: var(--tone-mid); }
+.week-chip.doc, .week-chip.waiting, .week-chip.silent, .week-chip.more { background: var(--soft); }
+.week-chip.doc .i { color: var(--text-2); }
+.week-chip.doc:hover { background: var(--soft-2); }
+.week-chip.waiting { cursor: inherit; }
+.week-chip.waiting .i { color: var(--orange-text); }
+.week-chip.silent { cursor: inherit; color: var(--text-2); }
+.week-chip.silent .i { color: var(--text-2); opacity: .7; }
+.week-chip.more { padding: 0 10px; color: var(--text-2); cursor: inherit; }
+/* its counts in words: where the chips are hidden (a narrow window), in their place */
+.week-sum.by-chips { display: none; }
+
+@media (max-width: 1100px) {
+  .week-body.pv-week, .week-body.pv-week.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 16px; }
+  .week-body.pv-week .pv-files { grid-column: 1 / -1; }
+  .week-chips { display: none; }
+  .week-sum.by-chips { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .my-card-more, .lec-tile .play, .my-card .kind-pic .art { transition: none; } }

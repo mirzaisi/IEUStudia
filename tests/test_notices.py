@@ -222,8 +222,8 @@ def test_the_page_draws_alerts_also_while_streaming_and_explains_errors(tmp_path
     material, server, signin, limit, offline, slow = out["chat"]
     assert "error" not in material and material["before"].count('class="ntc ') == 3        # an unknown code: left out
     b = material["before"]
-    assert "ntc-warning" in b and "ntc-info" in b and "2 recordings of these lectures" in b and 'data-act="ntc-act"' in b
-    assert "60 of the 70 slide pictures" in b and "Download 1 file" in b
+    assert "ntc-warning" in b and "ntc-info" in b and "2 recordings aren't transcribed yet" in b and 'data-act="ntc-act"' in b
+    assert "60 of the 70 video slides" in b and "Download 1 file" in b
     assert 'class="ntc ntc-error" role="alert"' in server["error"] and "ChatGPT's servers had a problem" in server["error"]
     assert 'data-act="chat-retry"' in server["error"] and "HTTP 500" in server["error"] and "Wait a minute" in server["error"]
     assert "sign in again" in signin["error"] and "chat-retry" not in signin["error"] and "Open Settings" in signin["error"]
@@ -241,10 +241,11 @@ def test_the_page_draws_alerts_also_while_streaming_and_explains_errors(tmp_path
     assert "servers had a problem" in service and "had a problem on its side and did not answer (error 500)" in service
     assert "ntc-detail" not in service and "Resume goes on from where it stopped" in service and "plan-resume" not in service
     full, nothing, several = out["warn"]
-    assert full.count('class="ntc ') == 4 and "Bayes&#39; rule (&lt;b&gt;)" in full and "(<b>)" not in full
-    assert "1 video was dropped" in full and "1 file of these weeks" in full and "1 lecture of these weeks" in full
-    assert "Download it and update" in full and "Transcribe it and update" in full
-    assert "Download them and update" in several and "Transcribe them and update" in several and " it and update" not in several
+    # one notice whatever is missing (5.0: there were four), and what to press
+    assert full.count('class="ntc ') == 1 and "Bayes&#39; rule (&lt;b&gt;)" in full and "(<b>)" not in full
+    assert "1 lecture is not transcribed. 1 file is not on this PC." in full and "Then press Update." in full
+    assert full.count('data-act="ntc-act"') == 2 and "Transcribe…" in full and "Download…" in full and "dropped" not in full
+    assert "2 lectures are not transcribed. 3 files are not on this PC." in several and several.count('class="ntc ') == 1
     assert nothing == ""
 
 
@@ -329,8 +330,8 @@ def test_old_notices_name_the_ai_that_answered_and_uploads_have_their_own(tmp_pa
     assert "ChatGPT can" in stored["before"] and "Claude" not in stored["before"] and "ChatGPT couldn" in stored["error"]
     assert "Claude can" in older["before"]                    # an older answer: the AI chosen now
     b = uploads["before"]
-    assert "2 pages or photos of your own files couldn't be sent as pictures, so Claude didn't see them." in b
-    assert "1 page of the slide files" in b
+    assert "Claude couldn't see 2 pages or photos of yours." in b
+    assert "1 slide page couldn't become a picture; Claude got its text." in b
     assert notices.markdown({"code": "uploads_unreadable", "kind": "warning", "n": 1}) == (
         "> [!WARNING]\n> 1 page or photo of your own files could not be sent as a picture, so the AI did not see it.")
 
@@ -402,12 +403,13 @@ for (const f of ["i18n.js", "icons.js", "app.js", "notices.js", "plans.js"]) req
 const St = globalThis.Studia;
 St.S.plans = plans;
 plans.forEach((p) => { St.S.planCache[p.id] = p; });
-console.log(JSON.stringify({ list: St.views.plans({ name: "plans" }), prep: St.views.plan({ name: "plan", planId: "p2" }) }));
+console.log(JSON.stringify({ failed: St.views.plan({ name: "plan", planId: "p1" }), prep: St.views.plan({ name: "plan", planId: "p2" }) }));
 """
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-def test_a_failed_plan_s_card_has_the_short_reason_and_a_review_sheet_one_missing_file_warning(tmp_path):
+def test_a_failed_plan_s_page_has_the_short_reason_and_a_review_sheet_one_missing_file_warning(tmp_path):
+    # (5.0: the Study plans list with its cards is gone, My study took its place; the plan's own page says it)
     plans_ = [{"id": "p1", "course_id": "c", "status": "error", "error": SERVICE_500, "scope": {"weeks": [5]},
                "created_at": "2026-11-01T10:00:00"},
               {"id": "p2", "course_id": "c", "status": "done", "title": "Quiz 2 review sheet", "created_at": "2026-11-01",
@@ -417,11 +419,9 @@ def test_a_failed_plan_s_card_has_the_short_reason_and_a_review_sheet_one_missin
     run = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    state = out["list"][out["list"].index('class="err-txt"'):]
-    state = state[:state.index("</span>", state.index("</svg>"))]
-    assert "ChatGPT&#39;s servers had a problem" in state or "ChatGPT's servers had a problem" in state
-    assert "error 500" in state and "error 500" not in state[state.index("</svg>"):]     # the whole text on hover only
-    assert out["prep"].count("1 file of these weeks") == 1 and "was not downloaded" not in out["prep"]
+    failed = out["failed"]
+    assert "ChatGPT&#39;s servers had a problem" in failed or "ChatGPT's servers had a problem" in failed, failed
+    assert out["prep"].count("1 file is not on this PC.") == 1 and "was not downloaded" not in out["prep"]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
@@ -440,5 +440,5 @@ def test_slides_trimmed_because_the_course_files_took_the_pictures_says_so(tmp_p
         [{"seq": 3, "status": "done", "text": "x", "usage": {"notices": [
             {"code": "slides_trimmed", "kind": "info", "sent": 60, "total": 70}]}}, True]]})
     shared, cap = out["chat"]
-    assert "20 of the 27 video slides: the chosen slide files used the other 40 of the 80 pictures" in shared["before"]
-    assert "the most one chat can take" not in shared["before"] and "the most one chat can take" in cap["before"]
+    assert "20 of the 27 video slides; your files used the rest." in shared["before"]
+    assert "one chat's limit" not in shared["before"] and "one chat's limit" in cap["before"]

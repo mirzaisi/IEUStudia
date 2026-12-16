@@ -628,7 +628,7 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
     from .doclang import document_language
     from .views import course_detail
 
-    scope.days, scope.picked = [], True
+    scope.days, scope.picked, scope.whole_weeks = [], True, False      # (no lectures: none "not transcribed")
     facts = studypack.gather(lib, settings, course_id, scope)
     d = course_detail(lib, settings, course_id) or {}
     nos = {w["no"] for w in facts["weeks"]}
@@ -740,6 +740,22 @@ def clean_cards(rows: list[dict[str, Any]], facts: dict[str, Any], plan_id: str,
     return out
 
 
+def set_title(weeks: Any, files: list[str] = (), focus: str = "") -> str:
+    """A card set's name, short, in the language shown: by the exam it was made for ("Quiz 2 cards"), else by its
+    weeks ("Weeks 5–6 cards"), else by its file ("Cards from Week01.pdf"; course-wide files picked alone). (The
+    course's code goes beside it where courses mix: the toast, My study's row.)"""
+    from .plans import _capital, _week_span
+
+    if (focus or "").strip():
+        return t("{focus} cards", focus=focus.strip())
+    nos = sorted({int(n) for n in weeks or [] if str(n).isdigit()})
+    if nos:
+        return _capital(t("{weeks} cards", weeks=_week_span(nos, shown=True)))
+    files = list(files or [])
+    return t("Cards from {files}", files=files[0] + (f" +{len(files) - 1}" if len(files) > 1 else "")) if files \
+        else t("Cards")
+
+
 def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usage: dict[str, Any], model: str,
         cancel: threading.Event) -> None:
     """Make (or resume) the cards of the ``plan``: one request per batch of pages, each saved when it is done."""
@@ -803,7 +819,7 @@ def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usa
     if not cards:
         raise Failed(N_("The AI made no cards these files don't already have. Pick other files."))
     names = [f["name"] for f in facts["files"]]
-    title = t("Cards from {files}", files=", ".join(names[:3]) + ("…" if len(names) > 3 else ""))
+    title = set_title(scope.weeks, names, getattr(scope, "focus", "") or "")
     result = {"kind": "cards", "title": title, "made": dt.date.today().isoformat(), "cards": cards,
               "files": names, "language": facts["language"], "materials_missing": facts["materials_missing"],
               "files_cut": [f["name"] for f in facts.get("files_cut") or []]}

@@ -15,19 +15,19 @@
   let K = null;            // the dialog: {cid, text, busy, error, done (what quiz_import answered)}
 
   function button(c) {
-    return `<button class="btn sm" data-act="kit-paste" data-cid="${esc(c.id)}" title="${esc(t("A quiz or flashcards ChatGPT or Claude wrote for you: IEUStudia plays them here with scores. Ctrl+V on this tab works too."))}">${I("inbox", "sm")} ${t("Paste from ChatGPT or Claude")}</button>`;
+    return `<button class="btn sm" data-act="kit-paste" data-cid="${esc(c.id)}" title="${esc(t("Play a quiz or cards that ChatGPT or Claude wrote."))}">${I("inbox", "sm")} ${t("Paste from ChatGPT or Claude")}</button>`;
   }
 
   // ------------------------------------------------------------------ the dialog
   function pasteHTML() {
     return `<div class="cp-scroll"><h2>${I("inbox")} ${t("Paste from ChatGPT or Claude")}</h2>
-      <p class="cx-lead">${t("Paste a practice quiz or flashcards that ChatGPT or Claude wrote for you. IEUStudia plays them here with scores, opens where each question comes from, and brings back what you miss.")}</p>
+      <p class="cx-lead">${t("Paste a quiz or flashcards that ChatGPT or Claude wrote.")}</p>
       <textarea class="input kit-text" id="kit-text" rows="10" spellcheck="false" placeholder="${esc(t("Paste the whole answer here (Ctrl+V). A code block, JSON or plain text all work."))}" ${K.busy ? "disabled" : "autofocus"}>${esc(K.text)}</textarea>
       ${K.error ? `<div class="callout error kit-err">${I("alert-circle")}<div>${esc(K.error)}</div></div>` : ""}
-      <div class="note-sm">${I("info", "sm")}<span>${t("No quiz to paste yet? Export for AI chat makes a zip with ready prompts for ChatGPT and Claude.")} <button class="link" data-act="cx-open" data-id="${esc(K.cid)}">${t("Export for AI chat")}</button></span></div></div>
-      <div class="cp-foot"><div class="cp-cost">${K.busy ? `<span class="dim">${SPIN()} ${t("Reading it and finding where each question comes from (a few seconds)…")}</span>` : ""}</div>
+      <div class="note-sm">${I("info", "sm")}<span>${t("No quiz yet? The export has ready prompts.")} <button class="link" data-act="cx-open" data-id="${esc(K.cid)}">${t("Export for AI chat")}</button></span></div></div>
+      <div class="cp-foot"><div class="cp-cost">${K.busy ? `<span class="dim">${SPIN()} ${t("Reading it (a few seconds)…")}</span>` : ""}</div>
         <div class="cp-btns"><button class="btn" data-act="modal-close">${t("Cancel")}</button>
-          <button class="btn primary" data-act="kit-add" ${K.busy ? "disabled" : ""}>${K.busy ? `${SPIN()} ${t("Reading…")}` : `${I("check", "sm")} ${t("Add to Practice")}`}</button></div></div>`;
+          <button class="btn primary" data-act="kit-add" ${K.busy ? "disabled" : ""}>${K.busy ? `${SPIN()} ${t("Reading…")}` : `${I("check", "sm")} ${t("Add to My study")}`}</button></div></div>`;
   }
   function doneHTML() {
     const r = K.done, quiz = r.kind !== "cards";
@@ -39,12 +39,12 @@
       quiz && r.unused ? t.n(r.unused, "{n} more couldn't be used (no clear right answer, or asked twice).", "{n} more couldn't be used (no clear right answer, or asked twice).") : "",
       !quiz && r.dupes ? t.n(r.dupes, "{n} was in your deck already, or pasted twice.", "{n} were in your deck already, or pasted twice.") : "",
       // the chat stopped in the middle (its answer was too long): only what was whole before that came in
-      r.cut ? (quiz ? t("The answer stops part way, so the rest of the quiz is missing. If the chat shows Continue, press it there, then press Undo here and paste the whole answer again.")
-        : t("The answer stops part way, so the rest of the cards are missing. If the chat shows Continue, press it there, then paste the whole answer again: the cards you have already are skipped.")) : "",
+      r.cut ? (quiz ? t("The answer was cut off. Press Continue in the chat, then Undo here and paste it again.")
+        : t("The answer was cut off. Press Continue in the chat, then paste it all again; cards you have are skipped.")) : "",
     ].filter(Boolean);
     const head = quiz ? t.n(r.questions, "{n} question is ready to play.", "{n} questions are ready to play.")
       : t.n(r.cards, "{n} flashcard joined your deck.", "{n} flashcards joined your deck.");
-    return `<div class="cp-scroll"><div class="cx-done">${I("check-circle")}<div class="grow"><h2>${quiz ? t("Added to Practice") : t("Added to your flashcards")}</h2>
+    return `<div class="cp-scroll"><div class="cx-done">${I("check-circle")}<div class="grow"><h2>${quiz ? t("Added to My study") : t("Added to your flashcards")}</h2>
         ${quiz && r.title ? `<div class="cx-file"><b>${esc(r.title)}</b></div>` : ""}<div class="kit-head">${esc(head)}</div></div></div>
       ${lines.length ? `<ul class="kit-lines">${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>
       <div class="cp-foot"><div class="cp-cost"><button class="btn ghost sm" data-act="kit-undo">${I("x", "sm")} ${t("Undo")}</button></div>

@@ -196,7 +196,7 @@ def test_the_same_quiz_pasted_twice_is_added_once(env):
     first = kit.pasted(env.api, "c", CHATGPT % {"kit": k["id"]})
     again = kit.pasted(env.api, "c", "Here it is again:\n" + CHATGPT % {"kit": k["id"]})
     assert first["ok"] and not again["ok"]
-    assert again["error"] == "You added this quiz already: it's on this course's Practice tab, called Conditional " \
+    assert again["error"] == "You added this quiz already: it's on this course's Study tab, called Conditional " \
                              "probability and Bayes."
     env.lib.delete_plan(first["id"])                                    # (Undo, or deleted: then it can come in)
     assert kit.pasted(env.api, "c", CHATGPT % {"kit": k["id"]})["ok"]
@@ -214,7 +214,7 @@ def test_a_quiz_from_another_courses_zip_says_where_it_goes(env):
     kit.save(env.lib, {"id": "e1e2e3e4", "course_id": "e", "made": "2026-10-08", "weeks": [2], "key": "", "focus": "",
                        "refs": {}, "stressed": {}})
     r = kit.pasted(env.api, "c", CHATGPT % {"kit": "e1e2e3e4"})
-    assert not r["ok"] and r["error"] == "This was made from your EEE 215 zip. Open EEE 215's Practice tab and paste " \
+    assert not r["ok"] and r["error"] == "This was made from your EEE 215 zip. Open EEE 215's Study tab and paste " \
                                          "it there."
     assert not [p for p in env.lib.plans("c") if (p.get("scope") or {}).get("source") == "import"]
     k = export(env, weeks=[2, 3], focus="quiz:2")["kit"]                      # its own course's: as before
@@ -286,9 +286,9 @@ def test_the_export_dialog_counts_a_shared_file_once_and_shows_the_picked_weeks(
     out = _run(tmp_path, EXPORT_PAGE, answers, page="export.js")
     assert out["before"] == 0 and out["scrolled"] == 316 and out["kept"] == 316
     assert out["est"] == "4.0 MB"                                                 # (3 + 1, not 3 + 1 + 3)
-    assert "Send one of these with the zip, or later in the same chat." in out["done"]
+    assert "Send one with the zip. Paste its answer on this course's Study tab." in out["done"]   # (5.0: shorter)
     assert ["Copied: paste it into the chat with the zip.", "success", ""] in out["toasts"]
-    assert "Bunlardan birini zip'le birlikte ya da sonra aynı sohbette gönder." in out["doneTr"]
+    assert "Birini zip'le gönder. Cevabını bu dersin Çalışma sekmesine yapıştır." in out["doneTr"]
 
 
 KIT_PAGE = STAND_IN + r"""
@@ -316,17 +316,17 @@ require(%(kit)s);
 @node
 def test_a_paste_that_stops_part_way_says_what_to_do(tmp_path):
     out = _run(tmp_path, KIT_PAGE, {"practice_course": {"ok": False}}, practice="practice.js", kit="kit.js")
-    assert "The answer stops part way, so the rest of the quiz is missing." in out["quiz"]
-    assert "then press Undo here and paste the whole answer again." in out["quiz"]
-    assert "the rest of the cards are missing" in out["cards"] and "the cards you have already are skipped" in out["cards"]
-    assert "stops part way" not in out["whole"]
-    assert "Cevap yarıda kesilmiş, sınavın geri kalanı eksik." in out["tr"]
+    assert "The answer was cut off." in out["quiz"]
+    assert "then Undo here and paste it again." in out["quiz"]
+    assert "The answer was cut off." in out["cards"] and "cards you have are skipped" in out["cards"]
+    assert "cut off" not in out["whole"]
+    assert "Cevap yarıda kesildi." in out["tr"]
 
 
 @node
 def test_the_lectures_buttons_stay_on_one_line(tmp_path):
     """In Turkish at 1024 px the lecture's buttons took two lines ("Metin dosyası" and "Klasör" alone on the second):
-    when the row would wrap, the file buttons show their icons only, each with its name as a tooltip."""
+    when the row would wrap, it is drawn tighter (since 5.0 the files are in its ⋯)."""
     out = _page(tmp_path, LECTURE + """
   const added = [], removed = [];
   const row = (wrapped) => ({ innerHTML: "", firstElementChild: { offsetTop: 0 }, lastElementChild: { offsetTop: wrapped ? 36 : 0 },
@@ -339,25 +339,21 @@ def test_the_lectures_buttons_stay_on_one_line(tmp_path):
   St.renderView(); await tick();
   out.oneLine = { added: added.slice(), removed: removed.length };
 """)
+    # (5.0: Ask, Copy for AI and a ⋯ that holds the lecture's files, so the row is short: test_quizme_page.py)
     html = out["html"]
-    assert 'aria-label="Text file"' in html and '<span class="tb-lbl"> Text file</span>' in html
-    assert 'title="Folder" aria-label="Folder"' in html and '<span class="tb-lbl"> Folder</span>' in html
+    assert 'data-act="menu-day"' in html and 'data-what="folder"' not in html and "tb-lbl" not in html
     assert out["wrapped"] == ["tight"] and out["oneLine"]["added"] == [] and out["oneLine"]["removed"] >= 1
-    css = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert ".toolbar.tight .tb-lbl { display: none; }" in css
 
 
 @node
 def test_quiz_me_on_stressed_moments_says_who_picked_them(tmp_path):
     """With nothing ticked, "Quiz me on these" opened the dialog on "The moments you picked": the app had picked the
-    ones that stand out."""
+    ones that stand out. (5.0: the Make window's quiz says which from this, test_create_page.py)"""
     out = _page(tmp_path, PRACTICE + """
+  const asked = []; St.practice.quizDialog = (cid, p) => { asked.push(p); };
   A["st-quiz"]({ dataset: { cid: "c1" } }); await tick();
-  out.none = overlay();
-  St.closeModal && St.closeModal();
   A["st-pick"]({ checked: true, dataset: { cid: "c1", id: "s1" } });
   A["st-quiz"]({ dataset: { cid: "c1" } }); await tick();
-  out.ticked = overlay();
+  out.asked = asked.map((p) => [p.mode, p.picked, p.ids.length]);
 """)
-    assert "What the lecturer stressed" in out["none"] and "The moments you picked" not in out["none"]
-    assert "The moments you picked" in out["ticked"] and "1 moment the lecturer stressed" in out["ticked"]
+    assert out["asked"][0][:2] == ["stressed", False] and out["asked"][1] == ["stressed", True, 1]

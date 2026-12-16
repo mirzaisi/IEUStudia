@@ -33,7 +33,8 @@ def test_settings_from_before_keep_what_every_use_got(tmp_path):
     # ChatGPT: Thorough chat, "Same as chat" for plans, Quick checking, Standard digest
     for p in ("chatgpt", "codex"):
         assert [s.ai_effort[f"{p}.{u}"] for u in effort.USES] == ["high", "high", "low", "medium"]
-    assert all(s.ai_effort[f"claude.{u}"] == "low" for u in effort.USES)          # Claude Code always ran at low
+    # Claude Code always ran at low; since 5.0 it thinks at medium in chats and for plans
+    assert [s.ai_effort[f"claude.{u}"] for u in effort.USES] == ["medium", "medium", "low", "low"]
     assert all(s.ai_effort[f"local.{u}"] == "off" for u in effort.USES)
     assert s.ai_model == "opus" and s.verify_model == "haiku"                    # Claude's model choice stays
 
@@ -41,13 +42,13 @@ def test_settings_from_before_keep_what_every_use_got(tmp_path):
 def test_a_new_student_gets_the_old_defaults_and_choices_are_kept():
     s = load_settings()
     assert s.ai_effort["chatgpt.chat"] == "medium" and s.ai_effort["chatgpt.verify"] == "low"
-    assert s.ai_effort["claude.chat"] == "low" and s.ai_effort["local.chat"] == "off"
+    assert s.ai_effort["claude.chat"] == "medium" and s.ai_effort["local.chat"] == "off"       # (medium since 5.0)
     s = apply_patch(s, {"ai_effort": {**s.ai_effort, "claude.chat": "max", "claude.plan": "ultra", "local.chat": "high",
                                       "nobody.chat": "low", "claude.nothing": "low"}})
     save_settings(s)
     s = load_settings()
     assert s.ai_effort["claude.chat"] == "max"
-    assert s.ai_effort["claude.plan"] == "low" and s.ai_effort["local.chat"] == "off"     # not theirs: the default
+    assert s.ai_effort["claude.plan"] == "medium" and s.ai_effort["local.chat"] == "off"     # not theirs: the default
     assert "nobody.chat" not in s.ai_effort and "claude.nothing" not in s.ai_effort
     s = apply_patch(s, {"ai_model": "haiku"})                    # a later model change doesn't touch the levels
     assert s.ai_effort["chatgpt.chat"] == "medium"

@@ -38,7 +38,7 @@ from . import store, views
 from .cancel import Cancelled, check
 from .domain import Course, Recording
 from .i18n import date_long, date_short, day_month, join, num, t, tn
-from .materials import STUDENTS_MIN, left_out, text_lists_students  # noqa: F401 - (STUDENTS_MIN: as before)
+from .materials import STUDENTS_MIN, left_out, private_file, text_lists_students  # noqa: F401 - (STUDENTS_MIN: as before)
 from .outputs.ai_copy import _noise, compact_day
 from .outputs.common import MONTHS, WEEKDAYS_SHORT, format_duration, format_ts, kind_label, lang_tag, long_date
 from .outputs.markdown import part_views
@@ -118,6 +118,7 @@ class Material:
     pages: int = 0
     reason: str = ""                 # why it couldn't be downloaded
     students: bool = False           # it lists students by number (a class's grades or groups): not put in the zip
+    named: bool = False              # its name or its announcement's title says grades or a class list (not fetched)
 
     @property
     def shown(self) -> str:
@@ -308,7 +309,8 @@ def _material(view: dict[str, Any], row: Optional[dict[str, Any]]) -> Material:
     kind = (view.get("kind") or row.get("kind") or "").lower()
     link = not have and (kind in LINK_KINDS or not (view.get("file_name") or view.get("ext")))
     return Material(str(view["id"]), view.get("title") or "", view.get("file_name") or "", view.get("ext") or "",
-                    row.get("url") or "", local if have else "", size, link, int(view.get("pages") or 0))
+                    row.get("url") or "", local if have else "", size, link, int(view.get("pages") or 0),
+                    named=private_file(None, view))
 
 
 def _day(view: dict[str, Any], recs: list[Recording], done: set[str],
@@ -448,7 +450,9 @@ def _week_numbers(plan: Plan) -> dict[int, dict[str, Any]]:
         out[w.no] = {
             "no": w.no, "start": w.start, "end": w.end, "topic": w.topic, "current": w.current, "now": w.now,
             "lectures": sum(1 for d in w.days if d.done), "untranscribed": sum(1 for d in w.days if d.todo),
-            "days": len(w.days), "files": sum(1 for m in files if m.path), "missing": [m.id for m in files if not m.path],
+            "days": len(w.days), "files": sum(1 for m in files if m.path),
+            # (grades or a class list by its name: not downloaded for the zip, which leaves it out)
+            "missing": [m.id for m in files if not m.path and not m.named],
             "links": sum(1 for m in w.files if m.link), "screens": shots,
             "bytes": {"text": int(text * 1.12 / ZIP_TEXT) + (600 if w.days else 0),
                       "screen_text": int(text * 1.2 / ZIP_TEXT) if shots else 0,
@@ -500,7 +504,8 @@ def options(lib: Any, settings: Any, output_root: Path, course_id: str = "",
     return {"assessments": choices(plans[0].detail) if course_id and plans else [],
             "courses": [{"id": c.id, "code": c.code, "name": c.name} for c in courses], "all": not course_id,
             "today": today.isoformat(), "weeks": [weeks[n] for n in sorted(weeks)],
-            "general": {"files": sum(1 for m in gen if m.path), "missing": [m.id for m in gen if not m.path],
+            "general": {"files": sum(1 for m in gen if m.path),
+                        "missing": [m.id for m in gen if not m.path and not m.named],
                         "bytes": sum(m.size for m in gen if m.path)},
             "loose": sum(len(p.loose) for p in plans),
             "base": sum(2000 + len(p.detail.get("description") or "") // 2 for p in plans),
@@ -1146,7 +1151,7 @@ def _practise() -> list[str]:
     return ["## " + t("Then practise with it"), "",
             "1. " + t("Open a file in Prompts, copy all of it and send it with the zip, or later in the same chat."),
             "2. " + t("When the answer is done, copy all of it (the copy button under it works)."),
-            "3. " + t("In IEUStudia, open the course's Practice tab and press Ctrl+V. The quiz plays there with scores "
+            "3. " + t("In IEUStudia, open the course's Study tab and press Ctrl+V. The quiz plays there with scores "
                       "and opens where each question comes from; the cards join your deck."), ""]
 
 

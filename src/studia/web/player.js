@@ -323,8 +323,9 @@
     const bits = [t("Playing here doesn't count in Panopto's viewing statistics.")];
     if (r.local) bits.push(t("It plays from the copy on this PC: no internet data used."));
     else if (r.bytes && r.duration) bits.push(t("It uses about {mb} MB of internet data an hour (mind it on a phone hotspot).", { mb: t.num ? t.num(Math.max(10, Math.round(r.bytes / r.duration * 3600 / 1e6 / 10) * 10)) : Math.round(r.bytes / r.duration * 3.6e-3) }));
-    bits.push(t("Keys: Space plays or pauses, ← and → go 5 s, J and L go 10 s."));
-    return `${I("info", "xs")}<span>${bits.map(esc).join(" ")}</span>`;
+    // (5.0: the keys are the line's tooltip, not more words under the player)
+    const keys = t("Keys: Space plays or pauses, ← and → go 5 s, J and L go 10 s.");
+    return `${I("info", "xs")}<span title="${esc(keys)}">${bits.map(esc).join(" ")}</span>`;
   }
   function txHTML(p) {                 // the part's transcript, with where each screen starts
     if (!p.paras.length) return `<div class="lp-none dim">${esc(t("This part has no transcript yet."))}</div>`;
@@ -369,7 +370,7 @@
         <span class="lp-speed-l">${esc(t("Speed"))}</span><span class="seg sm" id="lp-speeds" role="group" aria-label="${esc(t("Speed"))}">${speedButtons(rate)}</span>
         ${partsHTML(p)}<span class="lp-right">
         ${p.info && p.info.local ? "" : `<button class="btn ghost sm lp-sound ${soundOnly() ? "on" : ""}" data-act="lp-sound" aria-pressed="${soundOnly()}" title="${esc(t("Only the sound, with the slides as the picture: it uses much less internet data (good on a phone hotspot)"))}">${I("wave", "sm")} ${esc(t("Sound only"))}</button>`}
-        ${viewerUrl(p) && !p.error ? `<button class="btn sm" data-act="lp-panopto" ${ready ? "" : "disabled"} title="${esc(t("Opens Panopto's own player in your browser, at this moment of the lecture"))}">${I("external", "sm")} ${esc(t("Open in Panopto at this moment"))}</button>` : ""}</span>
+        ${viewerUrl(p) && !p.error ? `<button class="btn sm" data-act="lp-panopto" ${ready ? "" : "disabled"} title="${esc(t("Open in Panopto at this moment"))}">${I("external", "sm")} ${esc(t("Open in Panopto"))}</button>` : ""}</span>
       </div>
       <div class="lp-help">${helpHTML(p)}</div>
       <div class="lp-tx" id="lp-tx">${txHTML(p)}</div>
@@ -403,10 +404,12 @@
   function typing(el) {
     return !!(el && el.closest && el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
   }
+  // (the Ask panel beside the player keeps its own keys: its buttons, its edge moved with the arrows, chatpanel.js)
+  const inPanel = (el) => !!(el && el.closest && el.closest("#chat-panel"));
   if (D && D.addEventListener) {
     window.addEventListener("keydown", (e) => {
       const p = P;
-      if (!p || S.view.name !== "player" || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || typing(e.target)) return;
+      if (!p || S.view.name !== "player" || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || typing(e.target) || inPanel(e.target)) return;
       const overlay = $("#overlay");
       if ((overlay && overlay.innerHTML) || $("#menu") || !p.video || !p.info) return;   // a dialog or a menu is open
       const v = p.video, key = e.key;

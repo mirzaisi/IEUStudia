@@ -42,6 +42,19 @@ def test_course_brief(tmp_path):
     assert "About Quiz 1: Quiz 1 is in week 3 and covers LO1–LO2. Good luck" in brief and "-----" not in brief
 
 
+def test_a_long_brief_keeps_the_assessments(tmp_path, monkeypatch):
+    """The cut at 7,000 characters dropped the assessments after a long plan, which the chat then counts as given."""
+    from studia import knowledge
+    lib, _ = _lib(tmp_path)
+    lib.set_course_info("c", syllabus={"outcomes": [f"outcome {i} " + "x" * 120 for i in range(40)],
+                                       "weeks": [{"no": n, "subject": "topic " + "y" * 200, "preparation": ""}
+                                                 for n in range(1, 16)]})
+    monkeypatch.setattr(knowledge, "_changing", lambda lib, d: "Assessments (quizzes and exams):\n  Quiz 3: weeks 3, 9, 10")
+    brief = course_brief(lib, Settings(), "c")
+    assert len(brief) <= knowledge.BRIEF_CHARS
+    assert "Quiz 3: weeks 3, 9, 10" in brief and brief.index("Assessments") < brief.index("outcome 0")
+
+
 def test_retrieve_finds_files_and_other_lectures(tmp_path):
     lib, recs = _lib(tmp_path)
     text, sources = retrieve(lib, "c", "How does Bayes theorem work?")

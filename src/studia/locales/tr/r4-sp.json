@@ -1,0 +1,20 @@
+{
+  "_unit": "5.0 round 4, transcription and voice: Transcribe week and Transcribe missing lectures on the course page, the speech model the student picked, the chat's mic",
+  "Transcribe week": "Haftayı yazıya dök",
+  "Transcribing…": "Yazıya dökülüyor…",
+  "Couldn't save your choice. Try again.": "Seçimin kaydedilemedi. Tekrar dene.",
+  "The lecture being transcribed now finishes with {old}. The next ones use {new}.": "Şu an yazıya dökülen ders {old} ile biter. Sonrakiler {new} kullanır.",
+  "The speech model is still downloading.": "Konuşma modeli hâlâ iniyor.",
+  "A lecture is still being transcribed with the speech model chosen before. Try again once it's done.": "Bir ders hâlâ önceki konuşma modeliyle yazıya dökülüyor. O bitince tekrar dene.",
+  "The speech model is still downloading. Try the mic once it's done.": "Konuşma modeli hâlâ iniyor. Bitince mikrofonu dene.",
+  "Your speech model isn't on this PC yet. Transcribe a lecture and it downloads.": "Konuşma modelin henüz bu bilgisayarda değil. Bir dersi yazıya dökünce iner.",
+  "Takes this course's waiting lectures off the queue": "Bu dersin bekleyen kayıtlarını sıradan çıkarır",
+  "The speech model in your settings isn't one IEUStudia knows, so it uses {model}. You can pick another in Settings → Lectures.": "Ayarlarındaki konuşma modelini IEUStudia tanımıyor, bu yüzden {model} kullanılıyor. Ayarlar → Dersler'den başka birini seçebilirsin.",
+  "I didn't hear anything. Try again a little closer to the mic.": "Hiçbir şey duymadım. Mikrofona biraz daha yakın konuşup tekrar dene.",
+  "The speech model couldn't be used for the mic.": "Konuşma modeli mikrofon için kullanılamadı.",
+  "Listening…": "Dinliyorum…",
+  "Talk instead of typing": "Yazmak yerine konuş",
+  "The mic can't be used in this window.": "Bu pencerede mikrofon kullanılamıyor.",
+  "No microphone was found.": "Mikrofon bulunamadı.",
+  "IEUStudia can't use the microphone. Check Windows Settings → Privacy & security → Microphone.": "IEUStudia mikrofonu kullanamıyor. Windows Ayarlar → Gizlilik ve güvenlik → Mikrofon'a bak."
+}

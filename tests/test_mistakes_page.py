@@ -78,6 +78,9 @@ window.Studia = { S, views: {}, onEvents: {}, onGo: {}, crumbs: {}, after: {}, m
   call: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(ANSWERS[name] ? ANSWERS[name](...args) : { ok: true }); },
   esc: (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
   I: (n) => `[${n}]`, SPIN: () => "~", toast: (m, level, act) => toasts.push([m, level, act && act.label, act && act.act]), modal: (h) => { shown.html = h; },
+  modalOpen: () => () => !!shown.html,          // (app.js's helpers for a dialog, in short)
+  costLine: (st, { id, html, ask, done }) => { const paint = () => { const el = document.querySelector("#" + id); if (el) el.innerHTML = html(); }; paint();
+    if (ask) Promise.resolve(ask()).then((r) => { st.est = (r && r.ok && r.estimate) || null; st.estFailed = !st.est; paint(); if (done) done(st.est); }); },
   closeModal: () => { shown.html = ""; }, go: (v) => went.push(v), renderView: () => {}, renderSidebar: () => {}, skeleton: () => "<skel>",
   mdToHtml: (s) => String(s), renderMath: () => {}, findCourse: (id) => S.courses.find((c) => c.id === id), hue: () => 200,
   aiName: () => "Claude", aiHint: () => "Set up AI", aiBtn: (ok) => (ok ? "" : "disabled"), isChatGPT: () => false, emptyHTML: (i, a) => a, fmtK: (n) => `${Math.round(n / 1000)}k`,
@@ -132,22 +135,11 @@ const out = {};
   A["mq-all"]({ dataset: { cid: "c1" } });
   A["mq-row"]({ dataset: { key: "c1|lo:3" } });
   out.tabAll = St.practice.tab(S.courses[0]);
-  // "Quiz this LO", "Quiz my weak spots": the dialog
-  shown.html = "";
-  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables" } }); await tick();
-  out.loDialog = shown.html;
-  await A["mq-weak"]({ dataset: { cid: "c1" } }); await tick(); await new Promise((r) => setTimeout(r, 350));
-  out.weakDialog = shown.html;
-  out.weakEstimate = calls.filter((c) => c[0] === "quiz_estimate").pop();
-  await A["qz-go"]({ dataset: {}, innerHTML: "" }); await tick();
-  out.created = calls.filter((c) => c[0] === "quiz_create").pop();
-  // after one try only: "My weak spots" is there, not the default
-  OPTIONS = { ...OPTIONS, weak: { ...OPTIONS.weak, attempts: 1 } };
-  await A["qz-new"]({ dataset: { cid: "c1" } }); await tick();
-  out.oneTry = shown.html;
-  OPTIONS = { ...OPTIONS, weak: { missed: 0, attempts: 0, quizzes: 0, los: [], topics: [] } };
-  await A["qz-new"]({ dataset: { cid: "c1" } }); await tick();
-  out.noMisses = shown.html;
+  // "Quiz this LO", "Quiz my weak spots": the Make window's quiz with them (create.js)
+  const asked = []; St.practice.quizDialog = (cid, preset) => { asked.push([cid, preset]); };
+  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables" } });
+  await A["mq-weak"]({ dataset: { cid: "c1" } });
+  out.quizAsked = asked;
   // ---- the flashcards: a missed multiple-choice question, marked by the app
   shown.html = "";
   A["fc-study"]({ dataset: { cid: "c1" } }); await tick();
@@ -215,7 +207,7 @@ def test_the_mistake_loop_on_the_page(tmp_path):
     assert "Back to your results" in m and "Not the right place" in m
     assert out["momentCall"] == ["practice_moment", "c1", "c1|2026-10-21|lecture", 1, 845]
     assert out["played"] == [["c1|2026-10-21|lecture", 1, 800, 950, "Back to your results"]] and out["closed"] == ""
-    assert "qz-end" in out["back"] and "You got 0 of 3" in out["back"]           # the results again, after the clip
+    assert "qz-end" in out["back"] and "Score: 0 of 3" in out["back"]           # the results again, after the clip
     assert out["notHere"] == ["quiz_question", "q1", 2, "not_here"] and "qz-end" in out["afterNotHere"]
     assert "You said its source was the wrong place" in out["afterNotHere"]
     assert "Removed from this quiz." in out["removed"] and 'data-only="1,2"' in out["removed"]
@@ -228,18 +220,10 @@ def test_the_mistake_loop_on_the_page(tmp_path):
     assert "Where you lose points" in tab and "1.5 of 3 right · from 1 quiz" in tab and "Losing points" in tab and "Getting there" in tab
     assert "By topic" in tab and "Not tested yet" in tab and "Quiz this LO" in tab and "LO5" in tab
     assert "2 cards are set aside." in tab and "Bring them back" in tab
-    assert tab.index("Practice quizzes") < tab.index("Mistakes to go over") < tab.index("Flashcards")
+    assert tab.index("<b>Quizzes</b>") < tab.index("Mistakes to go over") < tab.index("Flashcards")
     assert out["tabAll"].count('class="mq ') == 6 + 1 and "Show fewer" in out["tabAll"]       # + LO3's missed one, opened
-    # the quiz dialog: an outcome to quiz; "My weak spots", the default after two tries
-    assert "LO5: use random variables" in out["loDialog"] and 'data-val="weak"' in out["loDialog"]
-    assert 'class="cp-mode on" data-act="qz-mode" data-val="weeks"' in out["loDialog"]
-    w = out["weakDialog"]
-    assert 'class="cp-mode on" data-act="qz-mode" data-val="weak"' in w and "Written around what you missed" in w
-    assert "3 questions you missed · learning outcomes where you lose points: LO3 · topics: Bayes" in w
-    assert 'cp-modes four' in w and "Pick at least one file or lecture." not in w
-    assert out["weakEstimate"][2]["weak"] is True and out["created"][2]["weak"] is True and out["created"][2]["files"] == []
-    assert 'data-val="weak"' in out["oneTry"] and 'class="cp-mode on" data-act="qz-mode" data-val="weak"' not in out["oneTry"]
-    assert 'data-val="weak"' not in out["noMisses"] and "cp-modes four" not in out["noMisses"]
+    # the Make window's quiz: an outcome to quiz, or the weak spots (its scope: test_create_page.py)
+    assert out["quizAsked"] == [["c1", {"los": [5], "topics": "LO5: use random variables"}], ["c1", {"mode": "weak"}]]
     # a missed multiple-choice question in the flashcards: its options, the app marks it
     mc = out["mcCard"]
     assert "A question you missed · Bayes" in mc and 'data-act="fc-pick" data-i="1"' in mc and "Show the answer" not in mc
@@ -264,16 +248,12 @@ LO_PAGE = PAGE.split("(async () => {")[0] + r"""
   OPTIONS = { ...OPTIONS, weak: { missed: 0, attempts: 0, quizzes: 0, los: [], topics: [] },
     assessments: [{ key: "quiz:4", kind: "quiz", no: 4, name: "Quiz 4", week: 6, weeks: [5], los: [3], ahead: true, files: [] },
                   { key: "final:0", kind: "final", no: 0, name: "Final", week: 14, weeks: [5], los: [3, 4], ahead: true, files: [] }] };
-  // on the Practice tab: the weeks (not "For Quiz 4", the next one), the outcome sent
-  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables" } }); await tick();
-  out.tab = shown.html;
-  await A["qz-go"]({ dataset: {}, innerHTML: "" }); await tick();
-  out.tabCreated = calls.filter((c) => c[0] === "quiz_create").pop();
-  // in the Final's Exam room: for the Final, the outcome sent
-  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables", key: "final:0" } }); await tick();
-  out.room = shown.html;
-  await A["qz-go"]({ dataset: {}, innerHTML: "" }); await tick();
-  out.roomCreated = calls.filter((c) => c[0] === "quiz_create").pop();
+  const asked = []; St.practice.quizDialog = (cid, preset) => { asked.push(preset); };
+  // on the Study tab: the outcome, no assessment (not "For Quiz 4", the next one)
+  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables" } });
+  // on the Final's exam page: for the Final, the outcome
+  await A["mq-quiz-lo"]({ dataset: { cid: "c1", no: "5", text: "use random variables", key: "final:0" } });
+  out.asked = asked;
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })();
 """
@@ -283,12 +263,9 @@ LO_PAGE = PAGE.split("(async () => {")[0] + r"""
 def test_quiz_this_lo_quizzes_that_outcome_not_the_next_assessments(tmp_path):
     """"Quiz this LO" opened the dialog set to the next assessment with its outcomes: LO5 was left as free text."""
     out = run(tmp_path, LO_PAGE, practice="practice.js", mistakes="mistakes.js")
-    assert 'class="cp-mode on" data-act="qz-mode" data-val="weeks"' in out["tab"]
-    sc = out["tabCreated"][2]
-    assert (sc["focus"], sc["los"], sc["weeks"]) == ("", [5], [5]) and sc["topics"] == "LO5: use random variables"
-    assert 'class="cp-mode on" data-act="qz-mode" data-val="next"' in out["room"] and "For Final" in out["room"]
-    sc = out["roomCreated"][2]
-    assert (sc["focus"], sc["los"]) == ("Final", [5])
+    # (the Make window, create.js, opens on them; the old quiz dialog that chose the weeks here went in 5.0)
+    assert out["asked"] == [{"los": [5], "topics": "LO5: use random variables"},
+                            {"los": [5], "topics": "LO5: use random variables", "key": "final:0"}]
 
 
 FOUND_PAGE = PAGE.split("(async () => {")[0] + r"""

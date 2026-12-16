@@ -61,12 +61,13 @@ MAX_ITEMS = 120
 SAME_POINT_S = 120      # the same category again within two minutes of a lecture = the same point, keep the first
 # Each course's heads-up is kept in the library (meta "alerts:<course id>"), so a start doesn't read and scan every
 # transcript again. Bump this when the matching or the items change (a new release finds them again anyway).
-ALERTS_VERSION = 7          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
+ALERTS_VERSION = 9          # 2: the plan's assessments carry the day an announcement gave; 3: a bare
                             # "I will ask" / "soracağım" is an exam cue only with an exam named; 4: the weeks an
                             # announcement says an assessment covers ("covers"); 5: the scope said in class ("scopes");
                             # 6: no negated or past-progress scope, vize, "weeks 1 to 6" (a scope's "first");
                             # 7: a range or "the first N weeks" only with a scope word governing it, a negation in
-                            # the cue's clause only, "işlediğimiz yerler", "the final includes …"
+                            # the cue's clause only, "işlediğimiz yerler", "the final includes …"; 8: "covered",
+                            # "the final will cover …"; 9 (5.0): a table's coverage column with weeks ("Kapsam" beside "Hafta"; not a make-up's week)
 
 log = logging.getLogger("studia")
 _cache: dict[str, tuple[Any, dict[str, Any]]] = {}
@@ -510,7 +511,8 @@ def _find(recs: list[Any], done: set[str], anns: list[dict[str, Any]]) -> dict[s
     for it in items:
         counts[it["category"]] += 1
     scopes.sort(key=lambda x: x["date"], reverse=True)
-    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": assessment_plan(anns),
+    plan, covered = _announced(anns)
+    return {"items": items[:MAX_ITEMS], "counts": dict(counts), "total": len(items), "plan": plan, "covered": covered,
             "scopes": scopes[:40]}
 
 
@@ -635,6 +637,9 @@ _BEFORE = re.compile(r"\b(?:before|prior\s+to|up\s+to\s+(?:but\s+)?(?:not\s+incl
 _TR_TWO = re.compile(r"(\d{1,2})\s*\.\s*hafta(?:dan|lardan)\s+(?:itibaren\s+)?(\d{1,2})\s*\.\s*hafta")
 _TR_UP_TO = re.compile(r"(?<![\d.])(\d{1,2})(?=\s*\.\s*hafta(?:ya|nin sonuna)\s+kadar\b)")
 _TR_BEFORE = re.compile(r"(?<![\d.-])(\d{1,2})\s*\.\s*hafta(?:(?:dan|lardan)\s+[oö]nce\w*|\s+[oö]ncesi\w*)")
+# "The final will cover weeks 9 and 10", "Final 9. ve 10. haftaları kapsar": the exam without the word (_A_ANY asks for
+# it elsewhere: "the final step")
+_FINAL_COVERS = re.compile(r"\bfinal(?:de|in)?\s+(?:(?:will|shall|is\s+going\s+to|also|only|just|mainly)\s+)*$")
 # one end of a range only ("from week 3 onwards", "3. haftadan sonraki konular"): not a week it covers
 _FROM_ONLY = re.compile(r"\b(?:from|after|since|beyond|starting(?:\s+(?:with|from|at))?)\s+(?:the\s+)?weeks?\s*$")
 _ON_ONLY = re.compile(r"\s*(?:onwards?|and\s+(?:after|later|beyond|onwards?)|or\s+later)\b")
@@ -643,6 +648,53 @@ _EACH = re.compile(r"respectively|s[iı]ras[iı]yla|\beach\b")
 _TR_NTH = {"ilk": 1, "birinci": 1, "ikinci": 2, "üçüncü": 3, "ucuncu": 3, "dördüncü": 4, "dorduncu": 4}
 _TR_ORDINAL = re.compile(r"\b(\d{1,2})\s*\.\s*(quiz)\w*|\b(" + "|".join(_TR_NTH) + r")\s+(quiz|ara sinav|vize)\w*")
 _CLOCK_NEAR = re.compile(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?:\s*([ap])\.?m\b)?")
+# a table with a column for what each one covers ("Sınav | Hafta | Kapsam", "Exam | Week | Coverage"): a row's cell
+# after the one with the week it is held in is that column's ("Quiz 4 | 15. hafta | 13-14. haftalar"). The column is
+# known by its heading in the table's header, beside a week column: a word like "Konular" or "Topics" alone says
+# nothing (a list of topics, a schedule's notes)
+_COVER_WORD = re.compile(r"(?:kapsam|kapsad[iı][gğ][iı] (?:konular|haftalar)|kapsanan haftalar|coverage|covered weeks)")
+_HEAD_WEEK = re.compile(r"(?:hafta|haftas[iı]|week|weeks|tarih|date)")
+_HEAD_CELLS = re.compile(r"\s*(?:\||\t|\s{2,})\s*")
+_ROW_WEEKS = re.compile(r"(?<![\d.:/-])(\d{1,2})(?:\s*\.?\s*[-–]\s*(\d{1,2}))?\s*\.\s*hafta\w*"
+                        r"|\bweeks?\s*(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\b")
+# a make-up's or a resit's week is not what it covers ("8. hafta, telafisi 10. hafta", "Week 7 (make-up Week 9)")
+_MAKE_UP = re.compile(r"telafi|make[- ]?up|b[uü]t[uü]nleme|re-?sit|retake")
+
+
+def _coverage_column(lines: list[str]) -> bool:
+    """Whether a table's header has a coverage column beside a week column: "Sınav / Hafta / Kapsam" (each its own
+    line, as a table is read) or "Exam | Week | Coverage" on one line."""
+    def word(rx: re.Pattern, s: str) -> bool:
+        return bool(rx.fullmatch(s.strip(" :*")))
+
+    for i, ln in enumerate(lines):
+        cells = [c for c in _HEAD_CELLS.split(ln) if c]
+        if len(cells) > 1 and any(word(_COVER_WORD, c) for c in cells) and any(word(_HEAD_WEEK, c) for c in cells):
+            return True
+        if word(_COVER_WORD, ln) and any(word(_HEAD_WEEK, x) for x in lines[max(0, i - 3):i] + lines[i + 1:i + 3]):
+            return True
+    return False
+
+
+def _row_covers(cells: list[str], week: Optional[int]) -> list[int]:
+    """In a table row with a coverage column (its cells), the weeks of the cell after the one with the week it is
+    held in: ["", "15. hafta", "13-14. haftalar"] → [13, 14]; "15. hafta LO7–LO8" → [] (its outcomes, not weeks).
+    Never from the held week's own cell, nor from a make-up's ("telafisi 10. hafta"). One week or range only."""
+    def weeks_of(cell: str) -> list[list[int]]:
+        out = []
+        for m in _ROW_WEEKS.finditer(cell):
+            a = int(m.group(1) or m.group(3))
+            b = int(m.group(2) or m.group(4) or a)
+            out.append(list(range(a, b + 1)) if 0 <= b - a <= 15 else [a])
+        return out
+
+    if not week:
+        return []
+    held = next((i for i, c in enumerate(cells) if [week] in weeks_of(c)), None)
+    if held is None:
+        return []
+    found = [w for c in cells[held + 1:] if not _MAKE_UP.search(c) for w in weeks_of(c)]
+    return [n for n in found[0] if 1 <= n <= 20] if len(found) == 1 else []
 
 
 def _turkish_ordinals(text: str) -> str:
@@ -868,7 +920,9 @@ def _covers(body: str, named: list[re.Match]) -> list[tuple[tuple[str, int], lis
         said = list(dict.fromkeys(_quiz_numbers(clause)))      # (one quiz named twice is one quiz)
         names = list(_A_ANY.finditer(clause))
         aside = bool(_TAUGHT.search(clause) or _OTHER_TIME.search(clause if g == 1 else body[start:stop]))
-        if len(said) > 1:                              # "Quiz 1-4 sırasıyla 2., 4., 6. ve 8. haftaların…"
+        if _FINAL_COVERS.search(clause):
+            keep(("final", 0), weeks, (0, aside))
+        elif len(said) > 1:                            # "Quiz 1-4 sırasıyla 2., 4., 6. ve 8. haftaların…"
             items = [int(x) for x in re.findall(r"\d{1,2}", text)]
             if len(items) == len(said) and _EACH.search(body, m.start() - 200 if m.start() > 200 else 0, m.end() + 40):
                 for n, w in zip(said, items):
@@ -900,6 +954,12 @@ def assessment_plan(anns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     the week; "date" and "time": the day, and the time, an announcement gave for it, "" when none did or a newer one
     moved its week; "covers": the weeks an announcement said it covers ("Quiz 3 will cover weeks 8 and 9"), [] when
     none did, and "covers_from" that announcement's id)."""
+    return _announced(anns)[0]
+
+
+def _announced(anns: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The assessment plan, and the assessments an announcement only said the coverage of ("The final will cover weeks
+    9 and 10."): no assessments of the plan, but the syllabus's final covers those weeks (quizzes.assessments)."""
     plan: dict[tuple[str, int], dict[str, Any]] = {}
 
     def add(key: tuple[str, int], week: Optional[int], los: set[int], a: dict[str, Any], day: str = "",
@@ -921,6 +981,7 @@ def assessment_plan(anns: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for a in sorted(anns, key=lambda x: x["posted_at"] or x["first_seen"] or ""):
         body = _ordinals(_fold(_tidy(a["body"] or "")))
         lines = [ln.strip() for ln in body.split("\n") if ln.strip()]
+        coverage = _coverage_column(lines)             # (a column for what each one covers)
         for i, ln in enumerate(lines):                 # table rows and short list items
             pairs = _pairs(ln) if len(ln) <= 200 else []
             for m, rest in pairs:                      # "Quiz 1: Week 3, Quiz 2: Week 5"
@@ -935,7 +996,8 @@ def assessment_plan(anns: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 cells.append(nxt)
             text = " ".join(cells)
             day, time = ("", "") if _NOT_ON.search(text) else _held_on(text, (0, 0), a["posted_at"] or a["first_seen"])
-            add(_assessment(m), _week(text), _los(text), a, day, time)
+            week = _week(text)
+            add(_assessment(m), week, _los(text), a, day, time, covers=_row_covers(cells, week) if coverage else None)
         named = list(_A_ANY.finditer(_ordinals(_fold(a["title"]))))
         if len(named) == 1:                            # a note about one assessment
             add(_assessment(named[0]), None, _los(body), a)
@@ -983,17 +1045,17 @@ def assessment_plan(anns: list[dict[str, Any]]) -> list[dict[str, Any]]:
             one.update({k: other[k] for k in ("covers", "covers_at", "covers_src")})
         one["los"] |= other["los"]
         one["sources"].update(other["sources"])
-    out = []
+    out: list[dict[str, Any]] = []
+    covered: list[dict[str, Any]] = []
     for (kind, no), e in plan.items():
-        if not e["sources"]:
-            continue
+        to = out if e["sources"] else covered
         if e["covers_src"]:                            # the announcement that said what it covers is one of its sources
             e["sources"].setdefault(e["covers_src"]["id"], e["covers_src"])
         name = f"Quiz {no}" if kind == "quiz" else kind.title() + (f" {no}" if no else "")
         day = e["day"] if e["day"] and e["day_at"] >= e["week_at"] else ""       # a newer announcement moved its week
-        out.append({"kind": kind, "no": no, "name": name, "week": e["week"], "los": sorted(e["los"]),
-                    "sources": sorted(e["sources"].values(), key=lambda s: s["date"], reverse=True),
-                    "date": day, "time": e["time"] if day else "", "date_from": e["day_from"] if day else "",
-                    "covers": e["covers"], "covers_from": e["covers_src"]["id"] if e["covers_src"] else ""})
+        to.append({"kind": kind, "no": no, "name": name, "week": e["week"], "los": sorted(e["los"]),
+                   "sources": sorted(e["sources"].values(), key=lambda s: s["date"], reverse=True),
+                   "date": day, "time": e["time"] if day else "", "date_from": e["day_from"] if day else "",
+                   "covers": e["covers"], "covers_from": e["covers_src"]["id"] if e["covers_src"] else ""})
     out.sort(key=lambda e: (e["week"] or 99, e["kind"] != "quiz", e["no"]))
-    return out
+    return out, [e for e in covered if e["covers"]]

@@ -205,7 +205,15 @@ def test_the_apps_own_page_may_read_the_clipboard_and_nothing_else_asks_in_the_w
     page = (WEB / "index.html").as_uri()
     assert permission_answer(page, "ClipboardRead") and permission_answer("file:///", "ClipboardRead")
     assert permission_answer(page, "Autoplay")
-    for kind in ("Microphone", "Camera", "Geolocation", "Notifications", "OtherSensors", "FileReadWrite",
+    # the chat's mic (r4, owner): while the window shows the app's own page only. WebView2 names the origin alone
+    # ("file:///", seen in a real window), so the page shown (the window's Source) is what is checked
+    assert permission_answer("file:///", "Microphone", page) and permission_answer("file:///", "Microphone", page + "#chat")
+    assert permission_answer("file:///", "Microphone", page.replace("%20", " ").upper().replace("FILE:", "file:"))
+    assert not permission_answer("file:///", "Microphone") and not permission_answer("file:///", "Microphone", "file:///C:/x/web/index.html")
+    assert not permission_answer("file:///", "Microphone", "file:///C:/x/other.html")
+    assert not permission_answer("null", "Microphone", page) and not permission_answer("", "Microphone", page)
+    assert not permission_answer("https://example.com/", "Microphone", page)
+    for kind in ("Camera", "Geolocation", "Notifications", "OtherSensors", "FileReadWrite",
                  "MultipleAutomaticDownloads", "LocalFonts", "WindowManagement", "UnknownPermission", "6"):
         assert not permission_answer(page, kind), kind
     assert not permission_answer("https://chatgpt.com/", "ClipboardRead") and not permission_answer("", "ClipboardRead")

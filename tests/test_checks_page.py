@@ -187,7 +187,7 @@ def test_checked_answers_on_the_page(tmp_path):
     assert "[wait think]" in out["waiting"]
     marked = out["marked"]
     assert "Claude marked 4 written answers. Open one to see why, or change its mark." in marked
-    assert 'data-act="ck-mark"' not in marked and "You got 2.5 of 5" in marked
+    assert 'data-act="ck-mark"' not in marked and "Score: 2.5 of 5" in marked
     row3 = out["row3"]
     assert "Marked by Claude: <b>partly</b>" in row3 and "You left out the current." in row3
     assert row3.count('data-act="ck-set"') == 3 and 'data-got="0.5" aria-pressed="true"' in row3

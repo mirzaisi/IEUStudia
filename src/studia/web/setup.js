@@ -25,24 +25,27 @@
       <li>${window.LS_MAC ? t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this Mac it is stored encrypted with a key in your Keychain, so only your user account can read it. It never goes to any other server: there is no IEUStudia server.") : window.LS_LINUX ? t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this PC it is stored encrypted with a key in your desktop's keyring, so only your user account can read it. It never goes to any other server: there is no IEUStudia server.") : t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this PC it is stored encrypted with Windows' own protection, so only your Windows account can read it. It never goes to any other server: there is no IEUStudia server.")}</li>
       <li>${t("<b>Your lectures stay on this PC.</b> Audio is transcribed on your own computer. Recordings, slides and materials belong to your lecturers and the university: keep them for your own study and do not share them.")}</li>
       <li>${t("<b>AI is optional and can make mistakes.</b> Nothing is sent to an AI service until you use an AI feature. Then the lectures and course files you chose are sent to the service you picked (OpenAI or Anthropic, under your own account). Always check AI answers against your lectures and materials.")}</li>
-      <li>${t("<b>New versions.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and fetches a tiny file there so the number of people using each version can be counted. Nothing about you is sent. You can turn it off in Settings → About.")}</li></ul>`;
+      <li>${t("<b>New versions and anonymous counts.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and downloads tiny files there so GitHub can count copies in use and parts used. No ID, nothing about you. Turn both off in Settings → About.")}</li></ul>`;
   St.NOTICE = NOTICE;
 
   // ------------------------------------------------------------------ flow
+  // Start with Windows is the installed app's: from source or with STUDIA_HOME it is neither offered nor changed
+  const startupHere = () => !window.LS_MAC && !(U.st && U.st.startup_here === false) && !(S.boot && S.boot.startup_here === false);
   const llmHere = (st, id) => !!((st.catalog.llm || []).find((m) => m.id === id) || {}).ready;   // already downloaded
   St.startSetup = async () => {
-    S.mode = "setup"; U.step = 0; U.error = "";
+    S.mode = "setup"; U.step = 0; U.error = ""; U.tickFirst = false;
     St.render();
     const r = await call("setup_state");
     if (!r.ok) { U.error = r.error; St.render(); return; }
     U.st = r;
     const v = r.verdict, app = r.app;
     const ready = (id) => (r.catalog.speech.find((x) => x.id === id) || {}).ready;
+    const fits = (id) => ((v.models || {})[id] || {}).ok !== false;     // (a model on this PC that it can't run isn't picked)
     U.ch = {
-      speech: app.onboarded || ready(r.model) ? r.model : v.recommended_model,
+      speech: app.onboarded || (ready(r.model) && fits(r.model)) ? r.model : v.recommended_model,
       ai: app.ai_provider === "local" && !v.recommended_llm && !llmHere(r, app.local_model) ? "none" : (app.ai_provider || "chatgpt"),
       llm: app.local_model && app.local_model !== "qwen3-1.7b" ? app.local_model : (v.recommended_llm || "qwen3-1.7b"),
-      tray: app.onboarded ? app.tray : true, startup: app.onboarded ? r.startup : !window.LS_MAC,
+      tray: app.onboarded ? app.tray : true, startup: app.onboarded ? r.startup : startupHere(),
       notify_recordings: app.notify_recordings, notify_announcements: app.notify_announcements, notify_materials: app.notify_materials,
       notify_reminders: app.notify_reminders !== false,
     };
@@ -71,6 +74,7 @@
       if (a && (a.logged_in || a.signed_in)) delete U.busy["login:" + key];
     }
     autoTest();
+    notYetDone();
     if (aiShape(U.ai) !== before) rerenderAi();            // nothing new: leave the page alone
     else if (JSON.stringify(U.ai) !== full) Object.keys(VENDOR).forEach((key) => drawJobLine(key, (U.ai[key] || {}).job));
   }
@@ -142,18 +146,22 @@
     if (min < 60) return t("about {m} min per lecture hour", { m: min });
     return t("about {h} h per lecture hour", { h: tenths(Math.round(min / 6) / 10) });       // 2.5 h, 5 h
   };
+  // each step opens with its picture (entryart.js), its name and one line
+  const pic = (key) => (window.Covers && Covers.entry ? `<span class="su-pic">${Covers.entry(key)}</span>` : "");
+  const head = (key, title, lead) => `<header class="su-head">${pic(key)}<div class="grow"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}</div></header>`;
   function stepWelcome() {
     return `<div class="su-lang">${St.langSeg ? St.langSeg() : ""}</div>
-      <div class="su-hero"><img class="su-logo" src="../assets/logo.svg" alt=""><div><h1>${t("Welcome to IEUStudia")}</h1>
-        <p class="lead">${t("Your IEULearn courses, Panopto lectures, materials and announcements in one place. IEUStudia turns the lectures into text on this PC (English with Turkish passages) and picks out what the lecturer says about quizzes, exams and homework. AI help is optional and uses your own ChatGPT or Claude plan.")}</p></div></div>
+      <div class="su-hero">${pic("welcome")}<img class="su-logo" src="../assets/logo.svg" alt=""><div class="su-hello"><h1>${t("Welcome to IEUStudia")}</h1>
+        <p class="lead">${t("Your IEULearn courses, lectures, files and announcements in one place.")}</p></div></div>
       <div class="card su-notice"><h3>${I("shield", "sm")} ${t("Before you start")}</h3>${NOTICE()}
-        <label class="su-accept"><input type="checkbox" class="check" data-act="su-accept" ${U.accepted ? "checked" : ""}> ${t("I have read this and want to continue")}</label></div>`;
+        <label class="su-accept"><input type="checkbox" class="check" data-act="su-accept" ${U.accepted ? "checked" : ""}> ${t("I have read this and want to continue")}</label>
+        ${U.tickFirst && !U.accepted ? `<div class="su-accept-hint" role="alert">${I("info", "xs")} ${t("Tick “I have read this and want to continue” first.")}</div>` : ""}</div>`;
   }
   function stepPc() {
     if (!U.st) return U.error ? `<div class="callout error">${I("x-circle")}<div>${esc(U.error)}</div>
       <button class="btn sm" data-act="su-state-again">${I("refresh", "sm")} ${t("Try again")}</button></div>` : St.skeleton();
     const v = U.st.verdict;
-    return `<h2>${t("This PC")}</h2><p class="lead">${t("IEUStudia checked whether this computer can run it.")}</p>
+    return `${head("pc", t("This PC"), t("IEUStudia checked whether this computer can run it."))}
       <div class="card su-rows">${pcRows()}</div>
       ${v.blockers.length ? `<div class="callout error su-block">${I("x-circle")}<div><b>${t("IEUStudia cannot run on this PC.")}</b><ul>${v.blockers.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
         <div class="dim">${window.LS_LINUX ? t("Nothing was installed or changed. You can close IEUStudia.") : t("Nothing was installed or changed. You can close IEUStudia and uninstall it from Windows Settings → Apps.")}</div></div></div>` : ""}
@@ -168,7 +176,7 @@
         <div class="n">${esc(m.label)} ${m.id === v.recommended_model ? `<span class="pill now">${t("Recommended")}</span>` : ""}<span class="sz">${gb(m.size_mb)}${m.ready ? ` · ${t("on this PC")}` : ""}</span></div>
         <div class="d">${esc(m.description)}</div><div class="d su-speed">${ok ? `${I("clock", "xs")} ${speedHint(m.id, gpu)}` : esc(v.models[m.id].why)}</div></button>`;
     }).join("");
-    return `<h2>${t("Transcription")}</h2><p class="lead">${t("A speech recognition model turns your lectures into text, right here on this PC. The Recommended one suits this PC. It is downloaded once, and you can change it later in Settings.")}</p>
+    return `${head("speech", t("Transcription"), t("Lectures become text on this PC. Recommended suits it best."))}
       <div class="presets su-presets">${cards}</div>
       ${gpu && !U.st.catalog.cuda.ready ? `<div class="callout info">${I("cpu")}<div>${t("To use your NVIDIA graphics card, IEUStudia also downloads the support files it needs ({size}, from NVIDIA's official CUDA package).", { size: gb(U.st.catalog.cuda.size_mb) })}</div></div>` : ""}
       <div class="set-row"><div class="txt"><div class="t">${t("Save transcripts and notes in")}</div><div class="d"><span class="path">${esc(S.settings.output_dir || U.st.output_dir)}</span></div></div>
@@ -183,9 +191,9 @@
   // name sits inside it (Anthropic'in, OpenAI'ın) instead of being filled in
   const VENDOR = {
     chatgpt: { name: "ChatGPT",
-      get intro() { return t("You sign in on OpenAI's own page and allow IEUStudia to use your ChatGPT plan. Plus and Pro can be used; for Free and Go, OpenAI decides, and the test message shows it. There's nothing to install, and IEUStudia never sees your password. In ChatGPT's settings you can see what it uses, set a limit, or disconnect it."); } },
+      get intro() { return t("You sign in on OpenAI's own page; IEUStudia never sees your password.") + " " + t("In ChatGPT's settings you can see its use, set a limit or disconnect."); } },
     claude: { name: "Claude", tool: "Claude Code", upgrade: "https://claude.ai/upgrade",
-      get intro() { return t("IEUStudia connects to Claude through <b>Claude Code</b>, a free program from Anthropic that IEUStudia can install for you. It works with your Claude Pro or Max subscription. It isn't the Claude desktop app, and you never have to open it yourself."); },
+      get intro() { return t("Uses your Claude Pro or Max plan through <b>Claude Code</b>; IEUStudia installs it."); },
       get install() { return t("Install Claude Code"); },
       get source() { return t("Free, installed from Anthropic's official source."); },
       get signinText() { return t("Opens Anthropic's sign-in page in your browser. IEUStudia never sees your password."); },
@@ -194,7 +202,7 @@
         [t("Or in Command Prompt, when PowerShell is blocked"), "curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd"],
         [t("Sign in"), "claude auth login"]]; } },
     codex: { name: "ChatGPT", tool: "Codex CLI", upgrade: "https://chatgpt.com/pricing",
-      get intro() { return t("IEUStudia talks to ChatGPT through OpenAI's <b>Codex CLI</b>, signed in with your ChatGPT account. Pick this if you already use the Codex CLI; IEUStudia can also install it for you. Otherwise plain ChatGPT is simpler, with nothing to install."); },
+      get intro() { return t("Uses your ChatGPT account through OpenAI's <b>Codex CLI</b>; IEUStudia can install it."); },
       get install() { return t("Install Codex CLI"); },
       get source() { return t("Free, installed from OpenAI's official source."); },
       get signinText() { return t("Opens OpenAI's sign-in page in your browser. IEUStudia never sees your password."); },
@@ -435,6 +443,12 @@
   const aiReady = (key, a) => connectSteps(key, a).every((s) => s.ok);
   // installed and signed in: Ask, notes and plans work (the plan and the test message only confirm it)
   const aiSignedIn = (key, a) => connectSteps(key, a).filter((s) => s.id !== "test" && s.id !== "plan").every((s) => s.ok);
+  // "{name} isn't connected yet" asked on Continue, and the sign-in then finished in the browser behind it: the question
+  // goes, and the step shows it is ready
+  function notYetDone() {
+    const q = document.getElementById && document.getElementById("su-notyet"), key = q && q.dataset && q.dataset.id;
+    if (key && U.ai && U.ai[key] && aiSignedIn(key, U.ai[key])) St.closeModal();
+  }
   function connectHTML(key) {
     const a = U.ai && U.ai[key], v = VENDOR[key];
     if (!a) return `<div class="dim">${SPIN()} ${t("Checking this PC…")}</div>`;
@@ -478,16 +492,16 @@
     const rec = U.st.verdict.recommended_llm;
     const llmBody = rec ? `<div class="presets">${loc.map((m) => `<button class="preset ${U.ch.llm === m.id ? "on" : ""}" data-act="su-llm" data-id="${m.id}" ${m.id === "qwen3-4b" && rec !== "qwen3-4b" ? "disabled" : ""}>
         <div class="n">${esc(m.label)} ${m.id === rec ? `<span class="pill now">${t("Fits this PC")}</span>` : ""}<span class="sz">${gb(m.size_mb)}${m.ready ? ` · ${t("on this PC")}` : ""}</span></div><div class="d">${esc(m.description)}</div></button>`).join("")}</div>
-        <div class="dim su-note">${t("Runs entirely on this PC. Fine for short notes and simple questions; study plans, review sheets and study packs need ChatGPT or Claude.")}${U.st.verdict.gpu ? "" : " " + t("Without an NVIDIA graphics card it writes slowly (notes for a lecture take several minutes).")}</div>`
+        <div class="dim su-note">${t("Runs on this PC. Videos and study guides need ChatGPT or Claude.")}${U.st.verdict.gpu ? "" : " " + t("Without an NVIDIA graphics card it writes slowly (notes for a lecture take several minutes).")}</div>`
       : `<div class="callout warning">${I("alert")}<div>${t("This PC has too little memory for an offline model (8 GB needed).")}</div></div>`;
-    return `<h2>${t("AI help (optional)")}</h2><p class="lead">${t("Study notes, chat about your lectures, video study plans, exam review sheets and study packs. Pick what you have: everything else in IEUStudia works without AI.")}</p>
+    return `${head("ai", t("AI help (optional)"), t("Pick what you have. Everything else works without AI."))}
       ${aiCard("chatgpt", "ChatGPT", t("Uses your ChatGPT plan. Plus and Pro work; Free and Go may, with smaller limits."), connectHTML("chatgpt"))}
       ${aiCard("claude", "Claude", t("Needs a Claude Pro or Max subscription."), connectHTML("claude"))}
-      ${aiCard("codex", t("ChatGPT through the Codex CLI"), t("Pick this only if you already use OpenAI's Codex CLI (a tool for programmers) with your ChatGPT plan. Otherwise choose ChatGPT above."), connectHTML("codex"))}
+      ${aiCard("codex", t("ChatGPT through the Codex CLI"), t("Only if you already use OpenAI's Codex CLI. Else pick ChatGPT."), connectHTML("codex"))}
       ${aiCard("local", t("Offline model"), t("No subscription: a small model on this PC for basic notes and questions."), llmBody,
         rec || llmHere(U.st, U.ch.llm) ? "" : t("Not on this PC: it needs 8 GB of memory."))}
-      ${aiCard("none", t("No AI"), t("Transcripts, heads-ups, search, calendar and everything else still work."), "")}
-      <div class="callout info su-ai-note">${I("info")}<div>${t("<b>AI can make mistakes.</b> Answers are generated from your lectures, but check anything important against the lecture and your materials. Nothing is sent anywhere unless you use an AI feature.")}</div></div>`;
+      ${aiCard("none", t("No AI"), t("Transcripts, search, calendar and everything else still work."), "")}
+      <div class="dim su-note su-ai-note">${I("lock", "xs")} ${t("Nothing is sent to an AI unless you use an AI feature.")}</div>`;     // (that AI can be wrong: Before you start)
   }
   // what to do when Windows doesn't start IEUStudia at sign-in although it was asked to (a function: the language of
   // the moment)
@@ -495,15 +509,16 @@
   function stepBackground() {
     const sw = (key, label, d, dis) => `<div class="set-row"><div class="txt"><div class="t">${label}</div><div class="d">${d}</div></div>
       <input type="checkbox" class="switch" data-act="su-bool" data-key="${key}" ${U.ch[key] ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${esc(label)}"></div>`;
-    return `<h2>${t("In the background")}</h2><p class="lead">${window.LS_MAC ? t("IEUStudia can keep checking IEULearn after you close its window and tell you when something new appears. Its notifications then come from macOS (there is no icon in the menu bar yet).") : window.LS_LINUX ? t("IEUStudia can keep checking IEULearn after you close its window and tell you when something new appears. Its notifications then come from your desktop (there is no icon next to the clock on Linux).") : t("IEUStudia can keep checking IEULearn after you close its window and tell you when something new appears. Its icon then stays at the bottom right of the screen, next to the clock (or under the ^ arrow there).")}</p>
-      <div class="card set-card">${sw("tray", t("Keep checking after I close IEUStudia"), t("Uses about 50 MB of memory. Checks IEULearn every 30 minutes. It never transcribes or downloads anything on its own."))}
-        ${window.LS_MAC ? "" : sw("startup", window.LS_LINUX ? t("Start checking when I log in") : t("Start checking when I sign in to Windows"), t("So notifications arrive without opening IEUStudia first."), !U.ch.tray)}</div>
+    return `${head("background", t("In the background"), window.LS_MAC || window.LS_LINUX ? t("New things on IEULearn, told even with IEUStudia closed.")
+      : t("New things on IEULearn, told even with IEUStudia closed."))}
+      <div class="card set-card">${sw("tray", t("Keep checking after I close IEUStudia"), t("Checks IEULearn every 30 minutes. Never transcribes or downloads by itself."))}
+        ${!startupHere() ? "" : sw("startup", window.LS_LINUX ? t("Start checking when I log in") : t("Start checking when I sign in to Windows"), t("So notifications arrive without opening IEUStudia first."), !U.ch.tray)}</div>
       <div class="card set-card"><h3>${t("Notify me about")}</h3>
         ${sw("notify_recordings", t("New lecture recordings"), t("Of your own section."), !U.ch.tray)}
         ${sw("notify_announcements", t("New announcements"), t("Quiz, exam and homework news is marked as a heads-up."), !U.ch.tray)}
         ${sw("notify_materials", t("New files"), t("Slides and PDFs added to a course."), !U.ch.tray)}
-        ${sw("notify_reminders", t("Quizzes, exams and deadlines coming up"), t("Before quizzes, exams and assignment deadlines: you can choose when on the Calendar page. Also while IEUStudia is open."))}</div>
-      <div class="dim su-note">${I("info", "xs")} ${window.LS_LINUX ? t("You can change all of this later in Settings.") : t("You can change all of this later in Settings, or by right-clicking the IEUStudia icon next to the clock.")}</div>`;
+        ${sw("notify_reminders", t("Quizzes, exams and deadlines coming up"), t("Before quizzes, exams and deadlines. Choose when on the Calendar."))}</div>
+      <div class="dim su-note">${I("info", "xs")} ${window.LS_LINUX ? t("You can change all of this later in Settings.") : t("You can change all of this later in Settings.")}</div>`;
   }
   // ------------------------------------------------------------------ how a download goes: speed, time left, a stall
   // worked out from its progress events (about 4 a second, also while nothing arrives) and kept in the download's own
@@ -542,9 +557,9 @@
   }
   function stepDownload() {
     const p = U.plan;
-    if (!p) return `<h2>${t.c("noun", "Download")}</h2>${St.skeleton()}`;
+    if (!p) return `${head("download", t.c("noun", "Download"))}${St.skeleton()}`;
     const rows = dlRows(p.items);
-    const total = p.total_mb, waits = waitsFor();
+    const total = p.total_mb, waits = waitsFor(), other = otherSpeech();
     // skipping: what waits for the downloads, as it is (the offline AI's model too, not only transcription), and that
     // Downloads at the top tries again when clicked (nothing tries by itself)
     const skipText = { speech: t("You can skip this for now. Your courses, files, announcements and AI work without these downloads; only transcribing lectures waits for them. Click Downloads at the top of IEUStudia to try again later."),
@@ -553,11 +568,12 @@
     const blockedText = { speech: t("When that's fixed, click Check again. Or skip this for now: everything except transcribing lectures works without these downloads."),
       ai: t("When that's fixed, click Check again. Or skip this for now: everything except the offline AI works without its model."),
       both: t("When that's fixed, click Check again. Or skip this for now: everything except transcribing lectures and the offline AI works without these downloads.") }[waits];
-    return `<h2>${t.c("noun", "Download")}</h2><p class="lead">${p.failed ? t("IEUStudia couldn't work out what to download (the reason is below).")
+    return `${head("download", t.c("noun", "Download"), p.failed ? t("IEUStudia couldn't work out what to download (the reason is below).")
       : !p.items.length ? t("Everything IEUStudia needs is already on this PC.")
-      : U.running ? t("You can go on and sign in: the download continues in the background, and a transcription waits for it to finish.")
-      : t("These are downloaded once now, so IEUStudia works right away.")}</p>
+      : U.running ? t("Go on and sign in: it keeps downloading meanwhile.")
+      : t("These are downloaded once now, so IEUStudia works right away."))}
       ${p.items.length ? `<div class="card su-dls">${rows}</div>` : ""}
+      ${other && !U.running && !U.done && !Object.keys(U.dl).length ? `<div class="callout info su-other-here">${I("info")}<div>${t.html("{name} is already on this PC. To start without this download, go Back and choose it.", { name: other.label || other.id })}</div></div>` : ""}
       ${p.failed ? "" : `<div class="card su-space"><h3>${I("hard-drive", "sm")} ${t("Disk space")}</h3>
         <div class="su-row"><span class="grow">${t("Downloads now")}</span><b>${gb(total)}</b></div>
         <div class="su-row"><span class="grow">${t("Each transcribed lecture hour (text, slides from the screen recording)")}</span><b>≈ 5–30 MB</b></div>
@@ -572,12 +588,21 @@
     : `<button class="${cls}" data-act="su-cancel">${t("Cancel download")}</button>`);
   // tried, and it failed or was cancelled: a way past it (the setup must never end here)
   const dlStopped = () => STEPS[U.step] === "download" && !U.running && !U.done && !!U.plan && U.plan.items.length > 0 && Object.keys(U.dl).length > 0;
+  // the chosen speech model is on this PC already: what is left (the graphics card's files, the offline AI) can wait
+  const speechHere = () => !!U.plan && !U.plan.failed && !U.plan.items.some((it) => it.id === `speech:${U.ch.speech}`);
+  // the chosen one isn't here, but another model this PC can run is (only Small, and Fast & accurate was suggested):
+  // said on the Download step, and it can be skipped, not only after going back
+  const otherSpeech = () => {
+    if (!U.st || !U.plan || U.plan.failed || speechHere()) return null;
+    const v = U.st.verdict || {};
+    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && ((v.models || {})[m.id] || {}).ok !== false) || null;
+  };
   function stepSignin() {
     const ai = { chatgpt: "ChatGPT", claude: "Claude", codex: "ChatGPT (Codex CLI)", local: t("Offline model"), none: t("No AI"), "": t("No AI") }[U.ch.ai];
     const notYet = VENDOR[U.ch.ai] && !(U.ai && U.ai[U.ch.ai] && aiSignedIn(U.ch.ai, U.ai[U.ch.ai]));
     // skipped, or still going on: said here too, so nobody wonders later why a lecture waits
     const dlLeft = !!U.plan && !U.done && (U.plan.items.length > 0 || (U.plan.blockers || []).length > 0);
-    return `<h2>${t("Almost done")}</h2><p class="lead">${S.boot && S.boot.signed_in ? t.html("You are signed in as {name}. Finish to open IEUStudia.", { name: (S.profile || {}).name || "" }) : t("Last step: sign in with your IEULearn (EkoID) account.")}</p>
+    return `${head("done", t("Almost done"), S.boot && S.boot.signed_in ? t.html("You are signed in as {name}. Finish to open IEUStudia.", { name: (S.profile || {}).name || "" }) : t("Last step: sign in with your IEULearn (EkoID) account."))}
       <div class="card su-summary">${[[t("Transcription"), (U.st.catalog.speech.find((m) => m.id === U.ch.speech) || {}).label || U.ch.speech],
         [t("AI"), notYet ? t("{name}: not connected yet (Settings → AI)", { name: ai }) : ai],
         [t("Background checks"), !U.ch.tray ? t("Off") : U.ch.startup ? (window.LS_LINUX ? t("On, starts at login") : t("On, starts with Windows")) : t("On")],
@@ -603,7 +628,7 @@
     // a download that can't be done now (it failed, was cancelled, or the disk is too full) never ends the setup here:
     // it can be skipped, and Downloads at the top offers it again
     const blocked = k === "download" && !U.running && !!U.plan && (U.plan.blockers || []).length > 0;
-    const skip = blocked || dlStopped() ? `<button class="btn" data-act="su-skip-dl">${t("Skip for now")} ${I("arrow-right", "sm")}</button>` : "";
+    const skip = blocked || dlStopped() || (dl && !U.running && (speechHere() || otherSpeech())) ? `<button class="btn" data-act="su-skip-dl">${t("Skip for now")} ${I("arrow-right", "sm")}</button>` : "";
     const next = k === "signin" ? `<button class="btn primary" data-act="su-finish">${S.boot && S.boot.signed_in ? t("Open IEUStudia") : t("Continue to sign in")} ${I("arrow-right", "sm")}</button>`
       : dl && U.running ? `<button class="btn primary" data-act="su-next">${SPIN()} ${t("Continue while it downloads")} ${I("arrow-right", "sm")}</button>`
       : blocked ? `<button class="btn primary" data-act="su-plan-again">${I("refresh", "sm")} ${t("Check again")}</button>`
@@ -622,32 +647,38 @@
   // ------------------------------------------------------------------ actions
   Object.assign(A, {
     "su-accept": (el) => {     // kept at once: closing the window during the setup does not undo the tick
-      U.accepted = el.checked; St.render();
-      call("app_config", { terms_accepted: el.checked ? new Date().toISOString().slice(0, 10) : "" });
+      U.accepted = el.checked; if (el.checked) U.tickFirst = false; St.render();   // (unticked again: no hint until Continue)
+      const d = new Date();               // the day here, as finish_setup writes it (not UTC: 00:10 in Türkiye was yesterday)
+      call("app_config", { terms_accepted: el.checked ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "" });
     },
     "su-next": async (el) => {
       const k = STEPS[U.step];
-      if (k === "welcome" && !U.accepted) {
+      if (k === "welcome" && !U.accepted) {         // said under the tick, not in a toast (that one covered its row)
+        U.tickFirst = true; St.render();
         const box = $(".su-accept");
         if (box) { box.classList.remove("attention"); void box.offsetWidth; box.classList.add("attention"); box.scrollIntoView({ block: "center", behavior: "smooth" }); }
-        toast(t("Tick “I have read this and want to continue” first."), "info");
         return;
       }
       if (k === "ai" && VENDOR[U.ch.ai] && !(el && el.dataset.anyway) && !(U.ai && U.ai[U.ch.ai] && aiSignedIn(U.ch.ai, U.ai[U.ch.ai]))) {
         const v = VENDOR[U.ch.ai];
-        St.modal(`<h2>${t.html("{name} isn't connected yet", { name: v.name })}</h2>
-          <p class="lead">${t("Until it is, chatting about your lectures, study notes and study plans won't work. Everything else does. You can connect it later in Settings → AI.")}</p>
+        St.modal(`<h2 id="su-notyet" data-id="${esc(U.ch.ai)}">${t.html("{name} isn't connected yet", { name: v.name })}</h2>
+          <p class="lead">${t("Until it is, you can't ask about your lectures or make study guides, quizzes and videos. Everything else works. You can connect it later in Settings → AI.")}</p>
           <div class="actions"><button class="btn" data-act="su-connect-now" data-id="${U.ch.ai}">${t("Connect it now")}</button><button class="btn primary" data-act="su-next" data-anyway="1">${t("Continue without it")} ${I("arrow-right", "sm")}</button></div>`);
         return;
       }
       if (el && el.dataset.anyway) St.closeModal();
-      if (k === "speech") { await call("update_settings", { model: U.ch.speech }); S.settings.model = U.ch.speech; }
+      if (k === "speech") {          // the model picked is the one lectures use: a save that failed is said, not passed over
+        const r = await call("update_settings", { model: U.ch.speech });
+        if (!r.ok || !r.settings || r.settings.model !== U.ch.speech) { toast(r.error || t("Couldn't save your choice. Try again."), "error"); return; }
+        S.settings = r.settings;
+      }
       if (k === "ai") {
         const r = await call("app_config", { ai_provider: U.ch.ai || "none", local_model: U.ch.llm });
         if (!r.ok) { toast(r.error, "error"); return; }
       }
       if (k === "background") {
-        const r = await call("app_config", { tray: U.ch.tray, start_with_windows: U.ch.tray && U.ch.startup, notify_recordings: U.ch.notify_recordings,
+        // (from source or a test home start_with_windows stays as the installed app saved it)
+        const r = await call("app_config", { tray: U.ch.tray, ...(startupHere() ? { start_with_windows: U.ch.tray && U.ch.startup } : {}), notify_recordings: U.ch.notify_recordings,
           notify_announcements: U.ch.notify_announcements, notify_materials: U.ch.notify_materials, notify_reminders: U.ch.notify_reminders });
         if (!r.ok) { toast(r.error, "error"); return; }
         // Windows (an antivirus, or its own Startup apps list) didn't let it start by itself: said, and the setup goes on
@@ -794,9 +825,9 @@
     // as many lines as it takes (about 60 characters a line: a sign-in link is some 550), up to 7, then it scrolls
     const rows = Math.min(7, Math.max(2, text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 60)), 0)));
     // (on Linux it copies with wl-copy, xclip or xsel, on a Mac with pbcopy, or the page itself: not Windows' words there)
-    const why = window.LS_MAC ? t("IEUStudia couldn't use the clipboard just now. Click Try again, or copy it from the box yourself: click in the box, press Cmd+A, then Cmd+C.")
-      : window.LS_LINUX ? t("IEUStudia couldn't use the clipboard just now (it copies with wl-copy, xclip or xsel). Click Try again, or copy it from the box yourself: click in the box, press Ctrl+A, then Ctrl+C.")
-      : t("Windows didn't let IEUStudia use the clipboard just now (another program may be using it). Click Try again, or copy it from the box yourself: click in the box, press Ctrl+A, then Ctrl+C.");
+    const why = window.LS_MAC ? t("The clipboard didn't work. Try again, or click the box and press Cmd+A, Cmd+C.")
+      : window.LS_LINUX ? t("The clipboard didn't work (wl-copy, xclip or xsel). Try again, or click the box and press Ctrl+A, Ctrl+C.")
+      : t("The clipboard didn't work. Try again, or click the box and press Ctrl+A, Ctrl+C.");
     const over = !!$("#overlay .modal");          // (a dialog is open: this one goes over it, as a layer)
     const html = `<h2>${t("Copy failed")}</h2>
       <p class="lead">${why}</p>
@@ -912,10 +943,10 @@
       // (when IEUStudia can't listen on this PC, nothing waits for the browser: the address is the only way back)
       const listens = (((U.ai && U.ai.chatgpt) || {}).sign_in || {}).note !== "listen";
       St.modal(`<h2>${t("Paste the address from your browser")}</h2>
-        <p class="lead">${t("After you allow IEUStudia on OpenAI's page, your browser goes to an address that starts with http://127.0.0.1. If it shows an error page there (for example “This site can't be reached”), click its address bar, copy the whole address and paste it here.")}</p>
+        <p class="lead">${t("Browser showed an error after you allowed IEUStudia? Copy its whole address and paste it here.")}</p>
         <input class="input gpt-paste" id="gpt-paste" placeholder="http://127.0.0.1:…/auth/callback?code=…" autocomplete="off" spellcheck="false">
         <div class="err-txt" id="gpt-paste-err"></div>
-        ${listens ? `<p class="dim">${t("IEUStudia keeps waiting for your browser too: whichever comes back first finishes the sign-in.")}</p>` : ""}
+        ${listens ? `<p class="dim">${t("IEUStudia keeps waiting for your browser too.")}</p>` : ""}
         <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn primary" data-act="ai-login-paste-go">${t("Finish signing in")}</button></div>`);
       setTimeout(() => { const box = $("#gpt-paste"); if (box) box.focus(); }, 30);
     },
@@ -940,7 +971,7 @@
       copied(r, r.text || "", t("Details copied. Paste them into your message when you ask for help."));
     },
     "ai-switch": () => St.modal(`<h2>${t("Use another account or workspace")}</h2>
-      <p class="lead">${t("IEUStudia signs out of ChatGPT here and opens OpenAI's page again. There, pick the account and the workspace to use (one with Plus or Pro). If OpenAI signs you straight in to the wrong account, log out on its page first.")}</p>
+      <p class="lead">${t("Signs out here and opens OpenAI's page: pick an account with Plus or Pro. Wrong account? Log out there first.")}</p>
       <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn primary" data-act="ai-switch-go">${t("Sign out and continue")}</button></div>`),
     "ai-switch-go": () => { St.closeModal(); return A["ai-login"]({ dataset: { id: "chatgpt", fresh: "1" } }); },
     "open-default-apps": async () => { const r = await call("open_default_apps"); if (!r.ok) toast(r.error, "error"); },
@@ -1072,7 +1103,7 @@
       : p === "codex" ? (x.logged_in ? t("Codex CLI {version} · signed in with ChatGPT", { version: x.version }) : x.available ? t("The Codex CLI is installed but not signed in.")
         : x.too_old ? t("The Codex CLI on this PC is too old for IEUStudia: install IEUStudia's own copy below.")
         : x.problem ? t("The Codex CLI is on this PC but doesn't start: see below.") : t("The Codex CLI is not installed."))
-      : p === "local" ? ((x.models || []).find((m) => m.id === app.local_model) || {}).ready ? t("The offline model is on this PC.") : t("The offline model is not downloaded yet.") : t("AI is off, so the AI buttons are greyed out. To chat about your lectures or make study notes and plans, choose an AI service on the right.");
+      : p === "local" ? ((x.models || []).find((m) => m.id === app.local_model) || {}).ready ? t("The offline model is on this PC.") : t("The offline model is not downloaded yet.") : t("AI is off. Choose a service on the right to turn it on.");
     const needs = a && a.local && p === "local" && !(a.local.models.find((m) => m.id === app.local_model) || {}).ready;
     const steps = VENDOR[p] && a && a[p];
     if (steps && !U.timer) pollAi(true);
@@ -1083,62 +1114,82 @@
         : a && a.local && p === "local" ? `<div class="set-row"><div class="txt"><div class="t">${t("Another offline model")}</div><div class="d">${t("To switch to another offline model (Basic needs less memory), go through the setup's AI step.")}</div></div><button class="btn sm" data-act="setup-ai">${I("arrow-right", "sm")} ${t("Set up AI")}</button></div>` : ""}
       ${(p === "chatgpt" || p === "codex") && (x.models || []).length ? `<div class="set-row"><div class="txt"><div class="t">${t("ChatGPT model")}</div><div class="d">${t("The default is usually right; pick another only if your plan offers it.")}</div></div>
         <select class="input" style="width:200px" data-act="codex-model"><option value="">${t("Default")}</option>${x.models.map((m) => `<option ${app.codex_model === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></div>` : ""}
-      <div class="callout info">${I("info")}<div>${t("<b>AI can make mistakes.</b> Check important details against your lectures and materials. AI only runs when you ask.")}</div></div>`;
+      <div class="callout info">${I("info")}<div>${t("AI only runs when you ask.")}</div></div>`;
   };
-  St.settingsMore = () => {
-    const app = (S.boot || {}).app || {};
-    const row = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`;
-    // a switch and the row it is in: the row's title is the switch's name for screen readers
-    const swRow = (title, d, key, dis) => row(title, d, `<input type="checkbox" class="switch" data-act="app-bool" data-key="${key}" ${app[key] ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${esc(title)}">`);
+  // Settings' rows from here, each part placed in its section (app.js: settingsSections; settings.js: the frame).
+  // Every part keeps the id its card had (set-bg, set-storage, set-about) for links that open Settings there.
+  const setRow = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`;
+  // a switch and the row it is in: the row's title is the switch's name for screen readers
+  const swRow = (title, d, key, dis) => { const app = (S.boot || {}).app || {}; return setRow(title, d, `<input type="checkbox" class="switch" data-act="app-bool" data-key="${key}" ${app[key] ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${esc(title)}">`); };
+  function storageNow() {
     const st = U.storage;
     if (!st) loadOnce("storage", loadStorage);
-    if (!window.LS_LINUX && Date.now() - (U.startupAt || 0) > 30000) loadOnce("startup", loadStartup);
-    // asked to start with Windows, but Windows doesn't (its own Startup apps switch is off, or an antivirus said no)
-    const startupOff = !window.LS_LINUX && app.tray && app.start_with_windows && U.startupReal === false;
-    const use = st ? Object.entries({ speech_models: t("Speech models"), gpu_libraries: t("NVIDIA graphics card files"), offline_ai: t("Offline AI model"), ai_tools: t("Codex CLI (for ChatGPT)"), library: t("Library and transcripts"), cache: t("Temporary files"), your_files: t("Your files (IEUStudia folder)") })
-      .filter(([k]) => st.usage[k]).map(([k, l]) => `<div class="su-row"><span class="grow">${l}</span><b>${bytes(st.usage[k])}</b></div>`).join("") : St.skeleton();
-    // (plain text: the row shows it escaped, and the question before removing it names it)
-    // (a speech model only in the shared Hugging Face folder, another program's download: used from there, never removed)
-    const shared = st ? st.catalog.speech.filter((m) => m.ready && m.own === false) : [];
-    const removable = st ? [...st.catalog.speech.filter((m) => m.ready && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.size_mb]),
-      ...st.catalog.llm.filter((m) => m.ready && !(app.ai_provider === "local" && app.local_model === m.id)).map((m) => [`llm:${m.id}`, t("Offline model “{name}”", { name: m.label }), m.size_mb]),
-      // the Codex CLI IEUStudia installed, when the AI chosen isn't ChatGPT through it (api.py's storage: codex)
-      ...(st.codex && st.codex.bytes > 0 && !st.codex.in_use && app.ai_provider !== "codex" ? [["codex", t("Codex CLI (for ChatGPT)"), st.codex.bytes / 1048576,
-        t("IEUStudia installed it for ChatGPT through the Codex CLI, which you don't use now. If you choose that again, IEUStudia installs it again.")]] : [])] : [];
-    return `<div class="card set-card" id="set-bg"><h3>${t("Background and notifications")}${St.resetBtn ? St.resetBtn("notifications") : ""}</h3>
-        ${app.tray ? "" : `<div class="callout info bg-hint">${I("info")}<div>${t("Background checks are off, so you get no notifications about new lectures, announcements or coming quizzes.")}</div>
+    return st;
+  }
+  St.settingsParts = {
+    // running in the background and starting with Windows (General)
+    background() {
+      const app = (S.boot || {}).app || {};
+      if (!window.LS_LINUX && Date.now() - (U.startupAt || 0) > 30000) loadOnce("startup", loadStartup);
+      // asked to start with Windows, but Windows doesn't (its own Startup apps switch is off, or an antivirus said no)
+      const startupOff = !window.LS_LINUX && startupHere() && app.tray && app.start_with_windows && U.startupReal === false;
+      return `<div id="set-bg">${app.tray ? "" : `<div class="callout info bg-hint">${I("info")}<div>${t("Background checks are off, so you get no notifications about new lectures, announcements or coming quizzes.")}</div>
           <button class="btn sm" data-act="bg-on">${t("Turn them on")}</button></div>`}
-        ${swRow(t("Keep running in the background"), window.LS_LINUX ? t("After you close the window, IEUStudia keeps running in the background (about 50 MB of memory). It checks IEULearn now and then and shows notifications. It never transcribes or downloads anything on its own.") : t("After you close the window, IEUStudia stays as a small icon next to the clock (about 50 MB of memory). It checks IEULearn now and then and shows notifications. It never transcribes or downloads anything on its own."), "tray")}
-        ${St.checkEveryRow ? St.checkEveryRow() : ""}
-        ${window.LS_MAC ? "" : swRow(window.LS_LINUX ? t("Start at login") : t("Start with Windows"), window.LS_LINUX ? t("Start the background checks when you log in.") : t("Start the background checks when you sign in to Windows."), "start_with_windows", !app.tray)}
+        ${swRow(t("Keep running in the background"), window.LS_LINUX ? t("It checks IEULearn in the background. It never transcribes or downloads by itself.") : t("An icon by the clock checks IEULearn. It never transcribes or downloads by itself."), "tray")}
+        ${!startupHere() ? "" : swRow(window.LS_LINUX ? t("Start at login") : t("Start with Windows"), "", "start_with_windows", !app.tray)}
         ${startupOff ? `<div class="callout warning su-startup-off">${I("alert")}<div>${t("Windows doesn't start IEUStudia when you sign in, although this is on: Windows' own Startup apps list has it turned off, or your antivirus blocked it. Click Turn it on again; if that doesn't help, allow IEUStudia in Task Manager → Startup apps or in your antivirus.")}</div>
-          <button class="btn sm" data-act="startup-fix">${t("Turn it on again")}</button></div>` : ""}
-        ${swRow(t("New lecture recordings"), t("Of your own section."), "notify_recordings", !app.tray)}
-        ${swRow(t("New announcements"), t("Quiz, exam and homework news is marked as a heads-up."), "notify_announcements", !app.tray)}
-        ${swRow(t("New files"), t("Slides and PDFs added to a course."), "notify_materials", !app.tray)}
-        ${swRow(t("Quizzes, exams and deadlines coming up"), t("Reminders before quizzes, exams, assignment deadlines and your own calendar entries, from the background checks or from IEUStudia itself while it's open."), "notify_reminders")}
-        ${St.reminderRows ? St.reminderRows() : ""}</div>
-      <div class="card set-card" id="set-storage"><h3>${t("Storage")}</h3>${use}
-        ${St.screensReadingRow ? St.screensReadingRow() : ""}
-        ${removable.map(([id, l, mb, about]) => row(esc(l), t("{size} · not in use", { size: gb(mb) }), `<button class="btn ghost sm danger" data-act="del-component" data-id="${esc(id)}" data-name="${esc(l)}"${about ? ` data-about="${esc(about)}"` : ""}>${I("x", "sm")} ${t("Remove")}</button>`)).join("")}
-        ${shared.map((m) => row(esc(t("Speech model “{name}”", { name: m.label })), t("{size} · in another program's folder (Hugging Face): IEUStudia uses it from there and doesn't remove it", { size: gb(m.size_mb) }), "")).join("")}</div>
-      <div class="card set-card" id="set-about"><h3>${t("About")}</h3>
-        ${row(`IEUStudia ${esc((S.boot || {}).version || "")}`, t("Free and open source (MIT License). Lectures are transcribed on this PC. AI runs only through the service you chose, and only when you ask."),
+          <button class="btn sm" data-act="startup-fix">${t("Turn it on again")}</button></div>` : ""}</div>`;
+    },
+    // what the notifications say, and when the reminders come (Reminders)
+    notify() {
+      const app = (S.boot || {}).app || {};
+      return `${swRow(t("New lecture recordings"), t("Of your own section."), "notify_recordings", !app.tray)}
+        ${swRow(t("New announcements"), "", "notify_announcements", !app.tray)}
+        ${swRow(t("New files"), "", "notify_materials", !app.tray)}
+        ${swRow(t("Quizzes, exams and deadlines coming up"), t("Before quizzes, exams, deadlines and your own entries."), "notify_reminders")}
+        ${St.reminderRows ? St.reminderRows() : ""}`;
+    },
+    // what takes room on this PC (Files and storage)
+    storage() {
+      const st = storageNow();
+      const use = st ? Object.entries({ speech_models: t("Speech models"), gpu_libraries: t("NVIDIA graphics card files"), offline_ai: t("Offline AI model"), ai_tools: t("Codex CLI (for ChatGPT)"), library: t("Library and transcripts"), cache: t("Temporary files"), your_files: t("Your files (IEUStudia folder)") })
+        .filter(([k]) => st.usage[k]).map(([k, l]) => `<div class="su-row"><span class="grow">${l}</span><b>${bytes(st.usage[k])}</b></div>`).join("") : St.skeleton();
+      return `<div id="set-storage"><h3>${t("Storage")}</h3>${use}${St.screensReadingRow ? St.screensReadingRow() : ""}</div>`;
+    },
+    // models and tools on this PC that nothing uses now, to remove (Files and storage, Advanced)
+    removable() {
+      const st = storageNow(), app = (S.boot || {}).app || {};
+      // (plain text: the row shows it escaped, and the question before removing it names it)
+      // (a speech model only in the shared Hugging Face folder, another program's download: used from there, never removed)
+      const shared = st ? st.catalog.speech.filter((m) => m.ready && m.own === false) : [];
+      const removable = st ? [...st.catalog.speech.filter((m) => m.ready && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.size_mb]),
+        ...st.catalog.llm.filter((m) => m.ready && !(app.ai_provider === "local" && app.local_model === m.id)).map((m) => [`llm:${m.id}`, t("Offline model “{name}”", { name: m.label }), m.size_mb]),
+        // the Codex CLI IEUStudia installed, when the AI chosen isn't ChatGPT through it (api.py's storage: codex)
+        ...(st.codex && st.codex.bytes > 0 && !st.codex.in_use && app.ai_provider !== "codex" ? [["codex", t("Codex CLI (for ChatGPT)"), st.codex.bytes / 1048576,
+          t("IEUStudia installed it for ChatGPT through the Codex CLI, which you don't use now. If you choose that again, IEUStudia installs it again.")]] : [])] : [];
+      return removable.map(([id, l, mb, about]) => setRow(esc(l), t("{size} · not in use", { size: gb(mb) }), `<button class="btn ghost sm danger" data-act="del-component" data-id="${esc(id)}" data-name="${esc(l)}"${about ? ` data-about="${esc(about)}"` : ""}>${I("x", "sm")} ${t("Remove")}</button>`)).join("")
+        + shared.map((m) => setRow(esc(t("Speech model “{name}”", { name: m.label })), t("{size} · in another program's folder (Hugging Face): IEUStudia uses it from there and doesn't remove it", { size: gb(m.size_mb) }), "")).join("");
+    },
+    // the version, its logs, the setup again, and new versions (About)
+    about() {
+      const up = S.update || {};
+      const when = up.checked_at ? St.rel(new Date(up.checked_at * 1000).toISOString()) : "";
+      const said = up.available ? t.html("IEUStudia {version} is available. Updating keeps everything you have.", { version: up.version })
+        : up.error && !up.checked_at ? t.html("Couldn't look for a new version: {error}", { error: up.error })
+        : when ? t.html("You have the newest version (checked {when}).", { when }) : t("Not checked yet.");
+      return `<div id="set-about">${setRow(`IEUStudia ${esc((S.boot || {}).version || "")}`, t("Free and open source (MIT License). Lectures are transcribed on this PC. AI runs only through the service you chose, and only when you ask."),
           `<div style="display:flex;gap:6px"><button class="btn ghost sm" data-act="logs">${I("terminal", "sm")} ${t("Logs")}</button><button class="btn sm" data-act="setup-again">${I("refresh", "sm")} ${t("Run setup again")}</button></div>`)}
-        ${(() => {
-          const up = S.update || {};
-          const when = up.checked_at ? St.rel(new Date(up.checked_at * 1000).toISOString()) : "";
-          const said = up.available ? t.html("IEUStudia {version} is available. Updating keeps everything you have.", { version: up.version })
-            : up.error && !up.checked_at ? t.html("Couldn't look for a new version: {error}", { error: up.error })
-            : when ? t.html("You have the newest version (checked {when}).", { when }) : t("Not checked yet.");
-          return row(t("New versions"), said, up.available
-            ? `<button class="btn sm update-btn" data-act="update-open">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>`
-            : `<button class="btn ghost sm" data-act="update-check">${I("refresh", "sm")} ${t("Check now")}</button>`)
-            + swRow(t("Look for new versions by itself"), t("About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and fetches a tiny file there so the number of people using each version can be counted. Nothing about you is sent. You decide when to update."), "check_updates");
-        })()}
-        ${St.contact ? St.contact.card() : ""}
-        ${St.sq.about()}
-        <div class="su-notice-small">${NOTICE()}</div></div>`;
+        ${setRow(t("New versions"), said, up.available
+          ? `<button class="btn sm update-btn" data-act="update-open">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>`
+          : `<button class="btn ghost sm" data-act="update-check">${I("refresh", "sm")} ${t("Check now")}</button>`)}
+        ${St.contact ? St.contact.card() : ""}${St.sq ? St.sq.about() : ""}</div>`;          // (the way to report a problem, in sight; the maker's other app under it, in sight too: not in Advanced)
+    },
+    // looking for new versions by itself, the anonymous counts' switch (usage.py) and the notices (About, Advanced)
+    aboutMore() {
+      return swRow(t("Look for new versions by itself"), t("About once a day IEUStudia asks GitHub, where it's published, whether there's a new version. You decide when to update."), "check_updates")
+        + `<div id="set-usage">${swRow(t("Count me in, anonymously"), `<span>${t("Tiny downloads from GitHub show how many copies are in use and which parts get used. No ID, nothing about you.")}</span> <a class="ext" role="link" tabindex="0" data-act="url" data-url="https://github.com/mirzaisi/IEUStudia#privacy">${t("What is counted")}</a>`, "usage_counts")}</div>`
+        + `<div class="su-notice-small">${NOTICE()}</div>`;
+    },
   };
   async function loadStorage() {
     const r = await call("storage");
@@ -1153,7 +1204,7 @@
   }
   const startupSaid = (r, asked) => {          // after a switch: the truth, and what to do if Windows said no
     U.startupReal = r.startup; U.startupAt = Date.now();
-    if (asked && r.startup === false && !window.LS_LINUX) toast(STARTUP_BLOCKED(), "error");
+    if (asked && r.startup === false && !window.LS_LINUX && r.startup_here !== false) toast(STARTUP_BLOCKED(), "error");
   };
   Object.assign(A, {
     "ai-provider": async (el) => {
@@ -1167,14 +1218,14 @@
     "codex-model": async (el) => { const r = await call("app_config", { codex_model: el.value }); if (r.ok) S.boot.app = r.app; },
     "app-bool": async (el) => {
       const patch = { [el.dataset.key]: el.checked };
-      if (el.dataset.key === "tray" && !el.checked) patch.start_with_windows = false;
+      if (el.dataset.key === "tray" && !el.checked && startupHere()) patch.start_with_windows = false;
       const r = await call("app_config", patch);
       if (!r.ok) { toast(r.error, "error"); return; }
       S.boot.app = r.app; startupSaid(r, el.dataset.key === "start_with_windows" && el.checked); St.renderView(); St.renderTop();
       if (el.dataset.key === "tray") toast(el.checked ? t("Background checks are on: the IEUStudia icon is next to the clock, bottom right.") : t("Background checks are off."), "info");
     },
     "bg-on": async () => {          // back as it was before "Turn off background checks" in the tray menu
-      const r = await call("app_config", { tray: true, start_with_windows: true });
+      const r = await call("app_config", startupHere() ? { tray: true, start_with_windows: true } : { tray: true });
       if (!r.ok) { toast(r.error, "error"); return; }
       S.boot.app = r.app; startupSaid(r, true); St.renderView(); St.renderTop();
       toast(window.LS_LINUX ? t("Background checks are on.") : t("Background checks are on: the IEUStudia icon is next to the clock, bottom right."), "info");
@@ -1208,10 +1259,11 @@
       models: { "large-v3-turbo": { ok: true }, "large-v3": { ok: true }, medium: { ok: true }, small: { ok: true } },
       summary: [{ label: "Windows", value: "Windows 11 24H2 (build 26100)", ok: "yes" }, { label: "Processor", value: "Intel Core i7-13700H · 20 threads", ok: "yes" },
         { label: "Memory", value: "32 GB", ok: "yes" }, { label: "Graphics", value: "NVIDIA GeForce RTX 4070 Laptop GPU · 8 GB · driver 566.14", ok: "yes" }, { label: "Free disk space", value: "182 GB on C:\\", ok: "yes" }] },
-    catalog: { speech: [{ id: "large-v3-turbo", label: "Fast & accurate", description: "Nearly the best quality, and fast with an NVIDIA graphics card.", size_mb: 1620, ready: false },
-      { id: "large-v3", label: "Maximum accuracy", description: "Slowest, best for hard audio and long Turkish passages.", size_mb: 3090, ready: false },
-      { id: "medium", label: "Medium", description: "More accurate than Small, but very slow without an NVIDIA GPU (hours per lecture). With one, Fast & accurate is both quicker and more accurate.", size_mb: 1530, ready: false },
-      { id: "small", label: "Small", description: "The one for PCs without an NVIDIA GPU: fast enough on the processor, a bit less accurate.", size_mb: 484, ready: false }],
+    // (the app sends these in the student's language, as components.catalog does)
+    catalog: { speech: [{ id: "large-v3-turbo", label: t("Fast & accurate"), description: t("Nearly the best quality, and fast with an NVIDIA graphics card."), size_mb: 1620, ready: false },
+      { id: "large-v3", label: t("Maximum accuracy"), description: t("Best for hard audio and long Turkish passages; the slowest."), size_mb: 3090, ready: false },
+      { id: "medium", label: t("Medium"), description: t("Very slow without an NVIDIA card; with one, pick Fast & accurate."), size_mb: 1530, ready: false },
+      { id: "small", label: t("Small"), description: t("For PCs without an NVIDIA card: fast enough, a bit less accurate."), size_mb: 484, ready: false }],
     cuda: { needed: true, ready: false, size_mb: 560 }, llm: [] } });
   // the preview walks through a fresh PC: signing in with ChatGPT, or Claude Code / the Codex CLI and their sign-in
   // (#ready: ChatGPT and Claude are connected already)
@@ -1229,8 +1281,8 @@
         models: M.login.codex ? ["gpt-6.1-sol", "gpt-6-sol-mini"] : [], needs: "a ChatGPT plan with Codex",
         plan_status: M.login.codex ? { ok: null, label: "ChatGPT", note: "Codex does not show your plan; the test message below shows whether it works." } : { ok: null, label: "", note: "" },
         job: mockJob("codex"), test: M.test.codex || {}, login: (M.cli || {}).codex || {} },
-      local: { model: "qwen3-1.7b", models: [{ id: "qwen3-1.7b", label: "Basic", description: "Short notes and simple questions; runs on most PCs with 8 GB of memory (Qwen3 1.7B).", size_mb: 1745, ready: false },
-        { id: "qwen3-4b", label: "Better", description: "Clearly better notes and answers; needs an NVIDIA graphics card with 8 GB of memory (Qwen3 4B).", size_mb: 4045, ready: false }] } };
+      local: { model: "qwen3-1.7b", models: [{ id: "qwen3-1.7b", label: t("Basic"), description: t("Short notes and simple questions; runs on most PCs with 8 GB of memory (Qwen3 1.7B)."), size_mb: 1745, ready: false },
+        { id: "qwen3-4b", label: t("Better"), description: t("Clearly better notes and answers; needs an NVIDIA graphics card with 8 GB of memory (Qwen3 4B)."), size_mb: 4045, ready: false }] } };
     return which ? { ok: true, provider: all.provider, chosen: all.chosen, [which]: all[which] } : all;
   };
   St.mocks.ai_install = (which) => {

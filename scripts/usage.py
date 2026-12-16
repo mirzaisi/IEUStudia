@@ -1,7 +1,10 @@
 """How many people use IEUStudia: each release's downloads on GitHub. Read only, no token needed.
 
     python scripts/usage.py           every release, newest first
-    python scripts/usage.py --json    the same as JSON (to keep, or to compare with a later run)
+    python scripts/usage.py --json    the same as JSON (to keep, or to compare with a later run; with --csv or
+                                      --history, the kept days' figures too)
+    python scripts/usage.py --history the day, week and month figures from the usage branch's data/usage.csv
+    python scripts/usage.py --csv usage.csv   the same from a copy of that file
 
 The columns:
   installer   IEUStudia-Setup-<version>.exe and IEUStudia-Setup.exe (the README's link) of that release: first
@@ -12,6 +15,11 @@ The columns:
               version were in use; "-" for releases from before the file was attached
   a day       active.txt divided by the days since the release came out: about how many copies used that version on
               an average day (copies that updated count for the newer version from then on)
+
+Then the totals of the "counts" release's files (src/studia/usage.py: day.txt, week.txt, month.txt, install.txt and
+one f-<part>.txt a part). GitHub keeps only totals, so the figures a day, a week and a month come from the daily
+snapshots .github/workflows/usage.yml keeps (scripts/usage_snapshot.py; the public page is USAGE.md on the usage
+branch).
 
 Uses the gh command when it is installed and signed in (higher limits), else GitHub's public API without a token
 (60 requests an hour; one request lists 100 releases)."""
@@ -30,6 +38,8 @@ from typing import Any, Callable, Optional
 REPO = "mirzaisi/IEUStudia"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=100"
 ACTIVE = "active.txt"
+USAGE_TAG = "counts"          # the counts' own release: not a version (src/studia/usage.py's TAG)
+HISTORY = f"https://raw.githubusercontent.com/{REPO}/refs/heads/usage/data/usage.csv"   # (the branch, by its full name)
 
 
 def _pages(text: str) -> list[dict[str, Any]]:
@@ -90,6 +100,8 @@ def counts(releases: list[dict[str, Any]], now: Optional[dt.datetime] = None) ->
     now = now or dt.datetime.now(dt.timezone.utc)
     rows = []
     for rel in releases:
+        if rel.get("tag_name") == USAGE_TAG:
+            continue
         assets = {str(a.get("name") or ""): int(a.get("download_count") or 0) for a in rel.get("assets") or []}
         when = str(rel.get("published_at") or rel.get("created_at") or "")
         try:
@@ -121,9 +133,48 @@ def table(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def usage_totals(releases: list[dict[str, Any]]) -> dict[str, int]:
+    """The "counts" release's files and their downloads so far ({} before the workflow made it)."""
+    for rel in releases:
+        if rel.get("tag_name") == USAGE_TAG:
+            return {str(a.get("name") or ""): int(a.get("download_count") or 0) for a in rel.get("assets") or []}
+    return {}
+
+
+def _snapshot_module() -> Any:
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("usage_snapshot", Path(__file__).with_name("usage_snapshot.py"))
+    mod = importlib.util.module_from_spec(spec)          # type: ignore[arg-type]
+    spec.loader.exec_module(mod)                         # type: ignore[union-attr]
+    return mod
+
+
+def history_text(text: str) -> str:
+    """The figures of the daily snapshots (data/usage.csv): active copies a day, a week and a month, installs."""
+    snap = _snapshot_module()
+    history = snap.read_csv(text)
+    if not history:
+        return "No snapshots yet."
+    f = snap.figures(history)
+    n = snap._n
+    lines = [f"Snapshots {f['first']} to {f['last']}",
+             f"  active copies on {f['last']}: {n(f['day'])}    every version (active.txt): {n(f['day_all'])}",
+             f"  this week so far ({f['week_name']}): {n(f['week'])}    last week ({f['last_week_name']}): {n(f['last_week'])}",
+             f"  this month so far ({f['month_name']}): {n(f['month'])}    last month ({f['last_month_name']}): {n(f['last_month'])}",
+             "  week        active  installs  installer downloads"]
+    for w in f["weeks"]:
+        lines.append(f"  {w['week']:<10}{n(w['active']):>8}{n(w['installs']):>10}{n(w['installer']):>21}"
+                     + ("  (so far)" if w["so_far"] else ""))
+    return "\n".join(lines)
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     p = argparse.ArgumentParser(description="Each IEUStudia release's downloads on GitHub (read only).")
     p.add_argument("--json", action="store_true", help="print JSON instead of a table")
+    p.add_argument("--csv", help="a copy of the usage branch's data/usage.csv: its figures too")
+    p.add_argument("--history", action="store_true", help="read data/usage.csv from the usage branch (public)")
     args = p.parse_args(argv)
     releases = via_gh()
     if releases is None:
@@ -133,7 +184,29 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(f"GitHub couldn't be asked: {exc}", file=sys.stderr)
             return 1
     rows = counts(releases)
-    print(json.dumps(rows, indent=1) if args.json else table(rows))
+    totals = usage_totals(releases)
+    text = ""
+    if args.csv:
+        with open(args.csv, encoding="utf-8") as fh:
+            text = fh.read()
+    elif args.history:
+        try:
+            req = urllib.request.Request(HISTORY, headers={"User-Agent": "IEUStudia usage script"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                text = resp.read().decode("utf-8")
+        except OSError as exc:                       # (no usage branch yet: 404)
+            print(f"\nThe usage branch's data/usage.csv couldn't be read: {exc}", file=sys.stderr)
+    if args.json:                                   # each release's row, the counts release's totals, the kept days
+        snap = _snapshot_module()
+        history = snap.read_csv(text) if text else {}
+        print(json.dumps({"releases": rows, "counts": totals,
+                          "history": snap.figures(history) if history else None}, indent=1, default=str))
+        return 0
+    print(table(rows))
+    print("\nThe counts release (totals so far): "
+          + (", ".join(f"{k} {v}" for k, v in sorted(totals.items())) if totals else "not made yet (usage.yml makes it)"))
+    if text:
+        print("\n" + history_text(text))
     return 0
 
 

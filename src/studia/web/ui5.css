@@ -1,0 +1,95 @@
+/* IEUStudia 5.0: the controls every page shares (ui5.js): dropdowns, their lists, tooltips, ticks and round choices.
+ * Tokens are styles.css's; loaded last, so these are the look everywhere. */
+
+/* ------------------------------------------------------------------ a dropdown's box */
+:root { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23656565' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme="dark"] { --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a8a8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+select:not([multiple]):not([size]):not([data-native]) { appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: var(--chev); background-repeat: no-repeat; background-position: right 11px center; background-size: 15px 15px;
+  padding-right: 34px; text-overflow: ellipsis; }
+select.input:not([multiple]):not([size]) { background-color: var(--card); font-weight: 500; transition: border-color .12s, box-shadow .12s, background-color .12s; }
+select.input:not([multiple]):not([size]):hover:not(:disabled) { border-color: var(--text-3); }
+select.input:not([multiple]):not([size]).dd-open { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 22%, transparent); }
+select.input.sm { height: 32px; padding-left: 10px; padding-right: 30px; background-position: right 9px center; font-size: 13px; }
+select:disabled { cursor: default; opacity: .55; }
+/* the small one inside a chip (the reasoning beside a button): no box of its own, the chip is it */
+.eff-chip select:not([multiple]) { padding-right: 18px; background-position: right 0 center; background-size: 12px 12px; }
+
+/* ------------------------------------------------------------------ its list */
+.dd-list { position: fixed; z-index: 96; max-width: min(460px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 5px; background: var(--card); border-radius: var(--r-tile); box-shadow: var(--shadow-3); outline: 0;
+  font-size: 13.5px; color: var(--text); animation: dd-in .1s ease-out; scrollbar-width: thin; }
+.dd-list.up { animation-name: dd-up; }
+@keyframes dd-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes dd-up { from { opacity: 0; transform: translateY(4px); } }
+.dd-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px 6px 11px; border-radius: 9px; cursor: pointer;
+  user-select: none; line-height: 1.3; }
+.dd-opt .dd-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-opt.at { background: var(--soft); }
+.dd-opt.on { font-weight: 600; }
+.dd-opt .dd-ok { flex: none; display: inline-grid; color: var(--text); }
+.dd-opt .dd-ok .i { width: 15px; height: 15px; stroke-width: 2.4; }
+.dd-opt.off { color: var(--text-3); cursor: default; }
+.dd-group { padding: 8px 11px 3px; font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.dd-list.small { font-size: 13px; }
+.dd-list.small .dd-opt { min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+:root[data-theme="dark"] .dd-list { background: var(--soft); }
+:root[data-theme="dark"] .dd-opt.at { background: var(--soft-2); }
+@media (prefers-reduced-motion: reduce) { .dd-list { animation: none; } }
+
+/* ------------------------------------------------------------------ tooltips */
+.tip5 { position: fixed; left: 0; top: 0; z-index: 99; max-width: min(400px, calc(100vw - 12px)); padding: 6px 10px; border-radius: 9px;
+  background: var(--strong); color: var(--on-strong); font: 500 12.5px/1.45 var(--font); white-space: pre-line; overflow-wrap: anywhere;
+  box-shadow: 0 6px 18px -6px rgba(0, 0, 0, .35); pointer-events: none; opacity: 0; transform: translateY(3px);
+  transition: opacity .12s ease, transform .12s ease; visibility: hidden; }
+.tip5.below { transform: translateY(-3px); }
+.tip5.on { opacity: 1; transform: none; visibility: visible; }
+:root[data-theme="dark"] .tip5 { background: #f4f4f4; color: #0b0b0b; box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .8); }
+@media (prefers-reduced-motion: reduce) { .tip5 { transition: none; } }
+@media print { .tip5, .dd-list { display: none !important; } }
+/* the CSS bubbles of before (a transcript's odd mark, Teach me's round button) are this one now */
+.odd-mark:hover::after, .odd-mark:focus-visible::after, .teach-pop.dot:hover::after, .teach-pop.dot:focus-visible::after { content: none; display: none; }
+
+/* ------------------------------------------------------------------ ticks and round choices: one look everywhere */
+input[type="checkbox"]:not(.switch), input[type="radio"] { --tick: var(--strong); --on-tick: var(--on-strong);
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; flex: none; display: inline-grid; place-items: center;
+  border: 1.5px solid var(--line-2); border-radius: 6px; background: var(--card); cursor: pointer; vertical-align: -3px;
+  transition: background-color .1s, border-color .1s, box-shadow .1s; accent-color: auto; }
+input[type="radio"] { border-radius: 50%; }
+input[type="checkbox"]:not(.switch):hover:not(:disabled), input[type="radio"]:hover:not(:disabled) { border-color: var(--text-3); }
+input[type="checkbox"]:not(.switch):checked, input[type="checkbox"]:not(.switch):indeterminate { background: var(--tick); border-color: var(--tick); }
+input[type="checkbox"]:not(.switch):checked::after { content: ""; width: 9px; height: 5px; border: 2px solid var(--on-tick); border-top: 0; border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px); }
+input[type="checkbox"]:not(.switch):indeterminate::after { content: ""; width: 9px; height: 2px; border: 0; background: var(--on-tick); transform: none; }
+input[type="radio"]:checked { border-color: var(--tick); }
+input[type="radio"]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tick); }
+input[type="checkbox"]:not(.switch):disabled, input[type="radio"]:disabled { opacity: .35; cursor: default; }
+input[type="checkbox"]:not(.switch):focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+/* done marks (a video watched, a topic ticked off): green when ticked */
+.pl-check input[type="checkbox"], .pl-cl input[type="checkbox"] { --tick: var(--green); --on-tick: var(--on-color); width: 20px; height: 20px; border-radius: 7px; }
+.pl-check { display: grid; place-items: start center; padding-top: 2px; }
+.pl-cl input[type="checkbox"] { margin-top: 1px; }
+.cx-radio input[type="radio"] { width: 17px; height: 17px; }
+
+/* ------------------------------------------------------------------ the main buttons of a page: big enough to read */
+/* a course's cover: Ask (white) and Make (glass with a white edge), 42 px, their words in full; ⋯ beside them */
+.cover .hero-acts .crs-acts { gap: 10px; }
+.cover .hero-acts .btn { height: 42px; padding: 0 18px; border-radius: 12px; font-size: 14.5px; gap: 8px; }
+.cover .hero-acts .btn .i { width: 17px; height: 17px; }
+.cover .hero-acts .btn.grad { background: #fff; color: #0a0a0a; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .5); }
+.cover .hero-acts .btn.mk, .cover .hero-acts .btn.icon { background: rgba(255, 255, 255, .16); color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .78); backdrop-filter: blur(6px); }
+.cover .hero-acts .btn.mk:hover:not(:disabled), .cover .hero-acts .btn.icon:hover:not(:disabled) { background: rgba(255, 255, 255, .28); }
+.cover .hero-acts .btn.icon { width: 42px; padding: 0; }
+.cover .hero-acts .btn[aria-disabled="true"] { opacity: .8; }        /* (no AI yet: still readable; a click says why) */
+/* an exam's kinds: Make, Open, Start and + as full-size buttons */
+.xm-page .xm-kind-acts .btn.sm { height: 36px; padding: 0 15px; font-size: 13.5px; border-radius: var(--r-control); }
+.xm-page .xm-kind-acts .btn.icon.sm { width: 36px; padding: 0; }
+/* a lecture's page: Ask and Copy for AI */
+#day-actions > .btn.sm:not(.icon) { height: 36px; padding: 0 15px; font-size: 13.5px; border-radius: var(--r-control); }
+/* ------------------------------------------------------------------ the maker's other app (solvequill.js), in the 5.0 look */
+.sq-card { border: 0; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-2); padding: 12px 14px 12px 12px; gap: 14px; }
+.sq-card b { font-size: 13.5px; }
+.sq-card .sq-mark { width: 40px; height: 40px; border-radius: 12px; background: var(--soft); }
+.sq-card .sq-mark .sq-img { width: 22px; height: 22px; }
+.tab-body .sq-card { margin: 0 0 14px; }

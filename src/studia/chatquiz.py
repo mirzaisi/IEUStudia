@@ -181,5 +181,5 @@ def readable(text: str, usage: Optional[dict[str, Any]]) -> str:
     intro = re.split(r"\n\s*\n", intro)[0].strip() if intro else ""
     n = int(made.get("questions") or 0)
     title = " ".join(str(made.get("title") or "Practice quiz").split())
-    line = f'*Practice quiz "{title}" ({n} question{"" if n == 1 else "s"}), saved to Practice in IEUStudia.*'
+    line = f'*Practice quiz "{title}" ({n} question{"" if n == 1 else "s"}), saved to My study in IEUStudia.*'
     return f"{intro}\n\n{line}" if intro else line

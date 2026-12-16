@@ -1,12 +1,12 @@
-"""Cheatsheets: every formula, definition, key concept, rule, unit and standard method of the files and lectures the
-student picks, on A4 pages in three columns (one or two pages for a few weeks), grouped by topic in the course's order,
-with what the symbols mean and when each one applies, maths drawn by KaTeX; no explanations or worked examples (that
+"""Cheatsheets: what the student would look up while solving the problems the files and lectures they pick lead to
+(formulas, rules, conditions, standard methods), on A4 pages in three columns (two for a midterm), grouped by topic, what
+the lecturer stressed first, with when each one applies, maths drawn by KaTeX; no explanations or worked examples (that
 is the study pack). Shown in the app and saved as HTML and as a PDF (the study pack's printing: Edge headless, or Qt
 WebEngine on Linux without it).
 
 Stages (each one's output is saved with the plan, so a stopped sheet resumes where it stopped):
   gather   - the picked files and lectures (studypack.gather), no AI
-  topics   - the topics in the course's order, every item each one must hold and the pages and lecture passages it
+  topics   - the topics, the items each one must hold (about entry_target of them) and the pages and lecture passages it
              is taught in (AI, JSON): the list the finished sheet is checked against
   entries  - the entries of a few topics at a time, written from those topics' own material (AI, JSON, two requests
              at once, each saved when it is done), with pictures of its pages whose text says little (a slide's
@@ -44,15 +44,18 @@ STAGES = [("gather", N_("Reading the course material")), ("topics", N_("Listing 
 LABELS = dict(STAGES)
 MAX_TOPICS = 40
 MAX_ITEMS = 40                # per topic
+WEEK_ENTRIES = 20             # entries a sheet aims at per week, up to three weeks (entry_target)
+MIDTERM_ENTRIES = 60          # two pages hold about this many to 80
+FINAL_ENTRIES = 100
 BATCH_CHARS = 34_000          # material one entries request is written from (~10k tokens)
 BATCH_TOPICS = 6              # topics in one entries request
 PARALLEL = 2                  # entries requests at once
 KINDS = ("formula", "definition", "rule", "method", "unit", "concept")
 TAGS = {"definition": "Def", "rule": "Rule", "method": "Method", "unit": "Unit", "concept": "Idea"}
 
-SYSTEM = ("You are an experienced university lecturer making a cheatsheet for a student: a compact, complete reference "
-          "of every formula, definition, rule, unit and standard method the course material requires, built only on "
-          "the material you are given, in its notation. Its words are plain and exact, like a good tutor's margin "
+SYSTEM = ("You are an experienced university lecturer making a cheatsheet for a student: a compact reference of "
+          "what they would look up while solving this exam's problems, built only on the material you are given, in "
+          "its notation. Its words are plain and exact, like a good tutor's margin "
           "notes: no filler, no em dashes. You answer with the JSON asked for, maths in LaTeX, and never ask "
           "questions. " + ALERTS_JSON)
 
@@ -66,7 +69,15 @@ def _norm(s: Any) -> str:
 
 
 # ------------------------------------------------------------------ topics (AI)
+def entry_target(facts: dict[str, Any]) -> int:
+    """About how many entries the sheet should have: 20 a week up to three weeks, then slower (a midterm of seven
+    weeks: 76, two pages), at most FINAL_ENTRIES."""
+    n = max(1, len(facts.get("weeks") or []))
+    return min(FINAL_ENTRIES, WEEK_ENTRIES * n if n <= 3 else MIDTERM_ENTRIES + 4 * (n - 3))
+
+
 def topics_prompt(facts: dict[str, Any]) -> str:
+    from .stressed import pack_block
     from .studypack import _terms
 
     return f"""TASK: List everything that belongs on a cheatsheet for the course material below ({facts['span']}): a compact reference a student uses to revise and to solve the course's problems.
@@ -75,18 +86,21 @@ Answer with one JSON object:
  "topics": [{{"id": "t1", "title": "…", "items": ["Ohm's law", "voltage divider", "…"],
    "sources": {{"files": [{{"ref": "F1", "pages": [3, 9]}}], "lectures": [{{"ref": "L1", "part": 1, "from": "12:00", "to": "41:30"}}]}}}}]}}
 Rules:
-- "items": EVERYTHING the material requires the student to know or use, each named in a few words: every formula (also the derived forms and special cases the material uses), definition, key concept, theorem, law, rule or property, unit, constant and conversion, standard method or procedure, and the conditions that decide which one applies. Nothing the material requires may be left out; nothing outside the material is added, nor what every student of the course already knows (basic algebra, SI prefixes). Each item once, in the topic where the material teaches it.
-- Topics in the course's order (by week, then in the material's order), 2–25 of them, each with 2–30 items.
+- Choose by one question: would the student look this up while solving the problems this exam can ask? The problems are the ones the lecturer points to, the class examples and activities, the exercises. Put in the formulas, rules, conditions, standard methods and tables those problems need, each named in a few words, each item once.
+- Leave out what those problems don't use: lists of symbols or notation, how to wire or use instruments, what earlier weeks or courses already taught (unless a problem here needs it), history, and what every student of the course knows (basic algebra, SI prefixes). Nothing outside the material.
+- About {entry_target(facts)} items in all. Fewer when the problems need fewer. Two forms of one formula are one item.
+- Order: the topics the lecturer stressed or tied to an exam first, then the others in the course's order; 2-15 topics, and in each the item needed most often first.
 - "sources": the file pages ([first, last]) and lecture passages (part, from–to as m:ss or h:mm:ss) each topic is taught in. Use only the references (F…, L…) listed below.
 - Titles and items in {facts.get('language') or 'English'}.{_terms(facts)}
-
+{pack_block(facts)}
 === COURSE MATERIAL ===
 {facts['pack']}"""
 
 
 def clean_topics(raw: Any, facts: dict[str, Any]) -> dict[str, Any]:
     """The AI's list, checked: topics with a title and at least one item, items named once in the whole sheet, known
-    references only (studypack.clean_sources), at most MAX_TOPICS topics of MAX_ITEMS items."""
+    references only (studypack.clean_sources), at most MAX_TOPICS topics of MAX_ITEMS items. A list far over what was
+    asked for (twice entry_target, at least 60) loses the last items of its longest topics."""
     from .studypack import clean_sources
 
     if not isinstance(raw, dict):
@@ -106,6 +120,9 @@ def clean_topics(raw: Any, facts: dict[str, Any]) -> dict[str, Any]:
                            "sources": clean_sources(x.get("sources"), facts)})
     if not topics:
         raise RuntimeError(t("The AI found nothing to put on the cheatsheet. Try again."))
+    most = max(60, 2 * entry_target(facts))
+    for _ in range(sum(len(tp["items"]) for tp in topics) - most):
+        max(topics, key=lambda tp: len(tp["items"]))["items"].pop()
     return {"title": _str(raw.get("title"), 140) or span_title(facts), "topics": topics,
             "language": facts.get("language") or "", "taught_in": facts.get("taught_in") or ""}
 
@@ -306,7 +323,8 @@ Rules:
 - where: the symbols of tex a student could misread, each with its meaning and unit (sym in LaTeX without dollars; means is plain text of at most 12 words with any maths, units like $\\\\Omega$ too, in $...$), at most 4. A symbol is explained once on the whole sheet: not again in later entries. [] when none.
 - when: only a condition under which it holds or is used, without "if", starting in lowercase but keeping names and abbreviations as they are written (RC, RL, RLC, DC, KCL, Thevenin), e.g. "$\\\\alpha > \\\\omega_0$", "no load on the output", "source-free RL circuit"; "" if none. Never a remark or a description.
 - covers: the items of the list above that this entry holds, written exactly as in the list.
-- Every entry has a name and a tex or a text. No two entries the same. No explanations, derivations or worked examples.
+- Every entry has a name and a tex or a text. No two entries the same, nor one that only says another's formula again. No explanations, derivations or worked examples.
+- Before you answer, compare your entries with each other: the same quantity has the same sign, direction, unit and condition everywhere. Where two disagree, work it out from the material and correct the wrong one; where the sign depends on a convention (passive sign, reference direction), say which in "when".
 - The material's notation; every backslash doubled as JSON needs."""
 
 
@@ -322,8 +340,8 @@ def entries_prompt(sheet: dict[str, Any], topics: list[dict[str, Any]], mat: str
                 "course material below. A cheatsheet is a compact reference for revising and solving the course's "
                 "problems: formulas and short statements only.\nTopics, each with the items it must hold:\n"
                 + "\n".join(f"{tp['id']} · {tp['title']}: {'; '.join(tp['items'])}" for tp in topics)
-                + "\nEvery item must be in an entry of its topic. Add what else of these topics' material a student "
-                  "needs to solve its problems (a formula, special case, condition, unit or shortcut the list missed).")
+                + "\nEvery item must be in an entry of its topic, and nothing else goes on the sheet: no symbol lists, no "
+                  "instrument wiring, no basics of earlier weeks. One entry may hold two items that belong together.")
     if pictures:
         head += ("\nThe pages of this material whose text says little are attached as pictures, labelled "
                  + ", ".join(pictures) + ": their formulas, circuits and tables are not in the text below. Read them "
@@ -500,12 +518,13 @@ FIT_JS = ("(function(){function fit(){document.querySelectorAll('.cs-doc .cs-tex
 # How a sheet is drawn: raised when the code draws it differently (entry_html, document_body), as changes of the
 # stylesheet and of FIT_JS are seen by themselves. A finished sheet laid out with another is laid out again from its
 # saved data, no AI, before its PDF is opened or saved (studypack.make_pdf).
-LAYOUT = 5           # 2 (4.0): conditions keep their names, wide formulas are broken over lines instead of cut;
+LAYOUT = 6           # 2 (4.0): conditions keep their names, wide formulas are broken over lines instead of cut;
                      # 3 (4.0): a formula keeps the punctuation after it on its line;
                      # 4 (4.1.2): the words IEUStudia writes and the dates in the sheet's language, <html lang>
                      # (doclang.writing_in);
                      # 5 (4.3): where each topic was taught under its heading (not on paper), a star on the topics
-                     # the lecturer stressed, and math.js's copying of formulas as TeX in the file
+                     # the lecturer stressed, and math.js's copying of formulas as TeX in the file;
+                     # 6 (5.0): a unit in brackets kept with its word, KaTeX inside the file (no katex folder)
 
 
 def layout() -> str:
@@ -526,7 +545,17 @@ def _rich(text: str) -> str:
         keep.append(m.group(0))
         return f"\x00{len(keep) - 1}\x00"
 
-    return _inline(_MATH.sub(hold, text.replace("\x00", "")), keep)
+    return _keep_units(_inline(_MATH.sub(hold, text.replace("\x00", "")), keep))
+
+
+# a unit in brackets after its word ("resistance ($\Omega$)", "power (W)", "time (s)"): kept on one line with the
+# word, as the column is narrow and a line broke between "(" and "Ω)"
+_UNIT = re.compile(r"([^\s<>()]+)\s+(\(⁠?(?:\$[^$<>\n]{1,60}\$|\\\([^<>\n]{1,60}?\\\)|[^()\s<>$⁠]{1,16})"
+                   r"⁠?\))(?![^<]*>)")
+
+
+def _keep_units(text: str) -> str:
+    return _UNIT.sub(r'<span class="cs-nb">\1 \2</span>', text)
 
 
 # a condition that starts with one of these words reads on after "if" in lowercase ("Series RLC circuit" → "if series
@@ -833,8 +862,8 @@ def _document_body(sheet: dict[str, Any], entries: dict[str, list], meta: dict[s
 
 
 def document_html(body: str, title: str, folder: Optional[Path] = None, language: str = "") -> str:
-    """The sheet as a page of its own (the file and the PDF): A4 in three columns, KaTeX (a copy in ``folder``, the
-    kept file's, so it works anywhere; else the app's), and formulas too wide for their column made smaller (the page
+    """The sheet as a page of its own (the file and the PDF): A4 in three columns, KaTeX (written into the page when
+    it is kept, ``folder`` given, so it works anywhere with nothing beside it; else the app's), and formulas too wide for their column made smaller (the page
     is laid out at the PDF's width, so what fits on screen fits on paper). ``language``: the sheet's."""
     from .outputs.mathmd import katex_tags
 
@@ -1116,7 +1145,7 @@ def estimate(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, A
     tokens_in = (facts["chars"] / per + PROMPT_OVERHEAD + 600) \
         + batches * (min(full, BATCH_CHARS) / per + PROMPT_OVERHEAD + 1_400) \
         + repair * (BATCH_CHARS / 2 / per + PROMPT_OVERHEAD + 1_000) + pictures * IMAGE_TOKENS
-    tokens_out = 1_500 + full / 60 + batches * 4_000 + repair * 1_200
+    tokens_out = 1_500 + entry_target(facts) * 175 + batches * 600 + repair * 800
     a = 2 + round(batches * 1.5 / PARALLEL) + repair
     return {"main_model": main_model(scope, settings), "effort": _level(scope, settings),
             "main_input": int(tokens_in), "main_output": int(tokens_out), "requests": 1 + batches + repair, "chapters": batches, "files": len(facts["files"]),

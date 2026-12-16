@@ -25,13 +25,13 @@ const toasts = [], draws = [], calls = [];
 const S = { view: { name: "home" }, sync: {}, boot: { services: %(snap)s }, update: {} };
 window.Studia = { S, A: {}, I: () => "", esc: (s) => String(s), toast: (m, l) => toasts.push([l, m]), rel: () => "a minute ago",
   call: (name) => { calls.push(name); return Promise.resolve({ ok: true }); }, renderView: () => draws.push(S.view.name),
-  renderTop() {}, go: (v) => { S.view = v; }, mocks: {}, onEvents: {}, settingsMore: () => "<more>" };
+  renderTop() {}, go: (v) => { S.view = v; }, mocks: {}, onEvents: {} };
 require(%(services)s);
 const St = window.Studia, out = {};
 out.banner = St.svcBanner();
 out.notes = { materials: St.svcNote("materials"), weeks: St.svcNote("weeks"), overview: St.svcNote("overview"),
   lectures: St.svcNote("lectures") };
-out.card = St.settingsMore();
+out.card = St.svcCard();
 const key = %(snap)s.services.find((s) => s.state === "changed").key;
 St.A["svc-hide"]({ dataset: { key } });
 out.hidden = St.svcBanner();
@@ -77,7 +77,7 @@ def test_a_changed_service_is_said_once_on_home_where_it_matters_on_a_course_pag
     assert "What you see here is what IEUStudia read before" in out["notes"]["materials"] and out["notes"]["weeks"]
     assert out["notes"]["overview"] == "" and out["notes"]["lectures"] == ""
     card = out["card"]
-    assert card.startswith("<more>") and 'id="set-services"' in card
+    assert 'id="set-services"' in card
     for name in ("IEULearn", "Panopto", "ChatGPT", "Claude Code", "Codex CLI", "YouTube", "Hugging Face", "GitHub"):
         assert f">{name}<" in card
     assert card.count("svc-dot ok") == 2 and card.count("svc-dot changed") == 1 and "Not used yet." in card

@@ -207,8 +207,8 @@ def weekly_digest(lib: Any, settings: Any, offset: int = 0, today: Optional[dt.d
     for c in courses:
         for e in c["coming"]:
             if e["this_week"] and not e["done"]:
-                say = N_("{name} is this week ({los})") if e["los"] else N_("{name} is this week")
-                values = {"name": e["name"], "los": "LO" + ", LO".join(map(str, e["los"]))}     # the name is an id
+                say = N_("{name} is this week")
+                values = {"name": e["name"]}     # the name is an id
                 todo.insert(0, {"kind": "prepare", "course": c["code"], "course_id": c["id"],
                                 "name": e["name"], "key": e.get("key") or "",       # (its Exam room: a syllabus's too)
                                 "text": t(say, **values), "en": say.format(**values)})

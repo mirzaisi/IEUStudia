@@ -175,9 +175,9 @@ def test_the_focus_comes_back_after_a_dialog_also_when_the_page_was_drawn_again(
     assert out["otherPage"] == "cal-new (gone)"
 
 
-# ------------------------------------------------------------------ PC-7: the sidebar in a short window
+# ------------------------------------------------------------------ PC-7: the sidebar (5.0: its first group on top)
 @node
-def test_the_sidebar_says_how_many_courses_are_under_the_study_group(tmp_path):
+def test_the_sidebar_tells_twin_courses_apart(tmp_path):
     out = run_dom(tmp_path, """
   S.mode = "app";
   const course = (id, code) => ({ id, code, display_name: "Course " + id, counts: {}, content: {} });
@@ -185,22 +185,11 @@ def test_the_sidebar_says_how_many_courses_are_under_the_study_group(tmp_path):
   const html = el("div", { id: "nav" }); fixed["#nav"] = html; fixed["#sfoot"] = el("div");
   St.renderSidebar();
   out.twins = [...html.innerHTML.matchAll(/class="nav-item[^"]*(twin)?[^"]*" data-act="go" data-view="course" data-id="(\\w)"/g)].map((m) => m[2] + (/twin/.test(m[0]) ? ":twin" : ""));
-  out.button = /<div class="nav-study"><button class="nav-more" data-act="nav-more" hidden>/.test(html.innerHTML);
-  // the list as laid out: 5 courses of 30 px from 100; the Study group sticks at 220, or 195 with the line at its top
-  const more = { hidden: true, lastElementChild: { textContent: "" } };
-  const items = [0, 1, 2, 3, 4].map((i) => ({ getBoundingClientRect: () => ({ bottom: 130 + 30 * i - scroll }) }));
-  let scroll = 0;
-  const study = { getBoundingClientRect: () => ({ top: more.hidden ? 220 : 195 }), querySelector: () => more };
-  fixed["#nav"] = { querySelector: () => study, querySelectorAll: () => items };
-  const scrolled = (y) => { scroll = y; listeners.scroll.forEach((f) => f({ target: { id: "nav" } })); return more.hidden ? "" : more.lastElementChild.textContent; };
-  out.said = [scrolled(0), scrolled(40), scrolled(100)];
-  t.load({ lang: "tr", table: %s });
-  out.tr = scrolled(0);
-""" % TR)
+  // 5.0: Home, Ask, My study and Calendar come first, so nothing sticks over the courses any more
+  out.button = /nav-more|nav-study/.test(html.innerHTML);
+""")
     assert out["twins"] == ["a", "b", "c", "d:twin", "e:twin"]
-    assert out["button"] is True
-    assert out["said"] == ["2 more courses", "1 more course", ""]
-    assert out["tr"] == "2 ders daha"
+    assert out["button"] is False
 
 
 def test_the_short_window_rules_come_after_the_rules_they_change():
@@ -211,7 +200,7 @@ def test_the_short_window_rules_come_after_the_rules_they_change():
     block = css[short:css.index("}\n", css.index(".sub { display: none; }", short)) + 2]
     assert ".nav-item { padding-top: 5px; padding-bottom: 5px; }" in block
     assert ".nav-item[data-view=course]:not(.twin) .sub { display: none; }" in block
-    assert "@media (max-height: 600px) { .nav-study { position: static; } }" in css
+    assert ".nav-study" not in css                         # (5.0: no Study group sticking over the courses)
 
 
 # ------------------------------------------------------------------ PG-4: another quiz keeps one in progress
@@ -269,13 +258,13 @@ def test_the_ai_that_wrote_a_summary_is_named_in_the_page_s_language(tmp_path):
   S.view = { name: "digest" };
   t.load({ lang: "tr", table: %s });
   out.tr = labels.map(St.modelLabel);
-  out.digest = (view().match(/Yapay zeka yazdı \\([^)]*\\)/) || [""])[0];
+  out.digest = (view().match(/Claude Haiku[^<]*yazdı/) || [""])[0];
 """ % TR)
     assert out["en"] == ["Claude Haiku, low effort", "Claude Sonnet", "Claude Opus, extra high effort", "ChatGPT, medium reasoning",
                          "ChatGPT, max reasoning", "Offline model", "AI", ""]
     assert out["tr"] == ["Claude Haiku, akıl yürütme: düşük", "Claude Sonnet", "Claude Opus, akıl yürütme: ekstra yüksek",
                          "ChatGPT, akıl yürütme: orta", "ChatGPT, akıl yürütme: maksimum", "Çevrimdışı model", "AI", ""]
-    assert out["digest"] == "Yapay zeka yazdı (Claude Haiku, akıl yürütme: düşük)"
+    assert out["digest"] == "Claude Haiku, akıl yürütme: düşük yazdı"           # "Written by {model}" (rs-plan)
 
 
 # ------------------------------------------------------------------ PG-1: a chat's unsent question stays with it
@@ -301,10 +290,6 @@ def test_a_half_typed_question_stays_with_its_chat(tmp_path):
   S.day = { day_key: "MATH250|2026-11-06|lecture", course: { id: "MATH250", code: "MATH 250" }, kind: "lecture", date_label: "Thu 6 Nov", marks: [] };
   A["ask-day"](); await tick();
   out.newChat = box();
-  draft(); await tick();                                 // a new chat of another course, its question typed
-  type("about the new lecture");
-  A["draft-change"](); await tick(); window.__cp.go(); await tick();          // its lectures changed: same chat, same question
-  out.changed = box();
   St.go({ name: "chat", chatId: a }); await tick();
   out.backInA = box();
   // sent while the student went to another chat: the question doesn't come back in A's box
@@ -318,7 +303,6 @@ def test_a_half_typed_question_stays_with_its_chat(tmp_path):
   out.afterSend = box();
 """)
     assert out["inB"] == "" and out["newChat"] == ""
-    assert out["changed"] == "about the new lecture"
     assert out["backInA"] == "Half-typed EEE 215 question about phasors"
     assert out["afterSend"] == ""
 
@@ -419,12 +403,11 @@ require(%(setup)s);
 const St = window.Studia, tick = () => new Promise((r) => setTimeout(r, 5));
 const out = {};
 (async () => {
-  St.settingsMore(); await tick();
-  const h = St.settingsMore();
-  out.storage = h.slice(h.indexOf('id="set-storage"'), h.indexOf('id="set-about"'));
+  const part = () => St.settingsParts.storage() + St.settingsParts.removable();       // (Files and storage, its Advanced)
+  part(); await tick();
+  out.storage = part();
   t.load({ lang: "tr", table: %(tr)s });
-  const tr = St.settingsMore();
-  out.storageTr = tr.slice(tr.indexOf('id="set-storage"'), tr.indexOf('id="set-about"'));
+  out.storageTr = part();
   process.stdout.write(JSON.stringify(out), () => process.exit(0));
 })().catch((e) => { console.error(e); process.exit(1); });
 """

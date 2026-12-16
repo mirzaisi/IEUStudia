@@ -99,7 +99,7 @@ def test_the_day_is_the_announced_one_the_students_own_or_the_weeks(api):
     assert q3["when"] == {"date": "2026-11-30", "time": "", "from": "class", "others": ["2026-12-02"], "days": 3}
     q4 = _room(api, "Quiz 4")                                   # announced only by its day: week 1's date gives week 13
     assert (q4["assessment"]["week"], q4["when"]["date"], q4["when"]["from"]) == (13, "2026-12-11", "announced")
-    assert q4["assessment"]["origin"] == {"from": "guessed", "since": "Quiz 3", "announcement": None}
+    assert q4["assessment"]["origin"] == {"from": "guessed", "since": "Quiz 3", "announcement": None, "los": []}
     r = api.exam_set_day("c", "syllabus:Final Exam:16", "2027-01-08")
     assert r["ok"] and r["room"]["when"]["from"] == "yours" and r["room"]["when"]["date"] == "2027-01-08"
     d = api.course_detail("c")["course"]
@@ -112,7 +112,7 @@ def test_the_day_is_the_announced_one_the_students_own_or_the_weeks(api):
 def test_the_weeks_say_where_they_come_from_and_the_student_can_change_them(api):
     a = _room(api, "quiz:3")["assessment"]
     assert (a["weeks"], a["weeks_from"], a["guessed"]) == ([10, 11], "announced", [9, 10, 11, 12])
-    assert a["origin"] == {"from": "announced", "since": "Midterm", "announcement": {"id": "a2", "title": "About Quiz 3"}}
+    assert a["origin"] == {"from": "announced", "since": "Midterm", "announcement": {"id": "a2", "title": "About Quiz 3"}, "los": []}
     assert [x["no"] for x in a["los"]] == [2, 3] and a["los"][0]["en"] == "use Bayes"
     for rows in (api.quiz_options("c")["assessments"], api.plan_options("c")["assessments"]):    # the same list
         assert next(e for e in rows if e["key"] == "quiz:3")["weeks"] == a["weeks"]
@@ -299,6 +299,28 @@ def test_get_everything_queues_its_lectures_first_and_downloads_its_files(api):
     r = api.exam_get_everything("c", "quiz:3")
     assert r == {"ok": True, "lectures": 2, "parts": 2, "files": 2, "unknown": 0, "needs_section": False}
     assert calls == [("tx", _day(18), True), ("tx", _day(25), True), ("dl", ["w11", "q3s"])]
+
+
+def test_cancel_takes_only_its_weeks_lectures_off_the_queue(api):
+    """The exam page's banner says "1 lecture queued · Cancel": Cancel takes the class days still waiting (each part)
+    off the queue; one being transcribed goes on, with the rest of its day (cancelled, its work would be thrown away),
+    and another course's or another week's are left alone."""
+    class Jobs:
+        def __init__(self):
+            self.gone = []
+            job = lambda i, day, stage: {"id": i, "day": day, "stage": stage, "progress": 0.0, "detail": ""}  # noqa: E731
+            self.jobs = [job("r2", _day(18), "transcribing"), job("r2b", _day(18), "queued"), job("r3a", _day(25), "queued"),
+                         job("r3b", _day(25), "queued"), job("x1", "other|2026-11-18|lecture", "queued")]
+
+        def snapshot(self):
+            return [j for j in self.jobs if j["id"] not in self.gone]
+
+        def cancel(self, job_id=None):
+            self.gone.append(job_id)
+    api._s.jobs = Jobs()
+    assert api.exam_cancel("c", "quiz:3") == {"ok": True, "cancelled": 1}
+    assert api._s.jobs.gone == ["r3a", "r3b"]
+    assert api.exam_cancel("c", "quiz:3") == {"ok": True, "cancelled": 0}
 
 
 # ------------------------------------------------------------------ practice, cram, condensed

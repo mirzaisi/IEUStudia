@@ -83,7 +83,7 @@ def test_every_document_prompt_asks_for_its_language_and_keeps_the_exam_terms():
             "topics": cheatsheet.topics_prompt(f),
             "entries": cheatsheet.entries_prompt(sheet, [{"id": "t1", "title": "A", "items": ["x"]}], "", "w"),
             "review": plans.prep_prompt(Scope(kind="prep"), f),
-            "video plan": plans.assemble_prompt(Scope(kind="videos"), f, [], {}, None, dt.date(2026, 11, 11)),
+            "video plan": plans.assemble_prompt(Scope(kind="videos"), f, [], [], {}),
             "sum it up": stressed.summary_prompt({"code": "EEE 215", "name": "Circuits"}, "", lang["language"], "",
                                                  lang["taught_in"]),
             "digest": digest.digest_prompt({"week": {"start": "2026-11-09", "end": "2026-11-15"}, "courses": [],
@@ -309,12 +309,12 @@ node = pytest.mark.skipif(not shutil.which("node"), reason="node is not installe
 
 PAGE = r"""
   globalThis.setTimeout = later;
-  els["#qz-cost"] = el(); els["#pd-cost"] = el(); els["#fm-cost"] = el();
   S.settings = { theme: "system", text_size: 100, device: "auto", capture_slides: true, ask_before_closing: true, min_duration_s: 60,
     write_srt: true, keep_audio: false, quiz_questions: 10, cards_per_day: 20, ai_model: "sonnet", plan_model: "", verify_model: "haiku",
     ai_model_light: "haiku", ai_effort: {}, output_dir: "C:/x", doc_language: "course" };
   S.boot = { app: { ai_provider: "claude", tray: false, sync_minutes: 30, notify_recordings: true, notify_announcements: true, notify_materials: false, notify_reminders: true } };
   S.profiles = []; S.view = { name: "settings" };
+  S.set5.sec = "sec-ai"; S.set5.adv.add("sec-ai");        // (5.0: one section at a time; the row is under AI's Advanced)
   St.renderView(); await tick(); St.renderView();
   out.page = plain(els["#view"].innerHTML);
   out.row = St.docLangRow();
@@ -331,26 +331,11 @@ PAGE = r"""
   S.system.ai = { available: true, provider: "claude" };
   out.lines = [St.docLangLine({ language: "English", taught_in: "English" }), St.docLangLine({ language: "Turkish", taught_in: "English" }),
     St.docLangLine(null)].map(plain);
-  // the dialogs: the line comes with the estimate
-  const est = { main_input: 20000, main_output: 4000, requests: 3, chapters: 3, cards: 20, pages: 9, minutes: "about 2–4 minutes",
-    materials_used: [], days_used: [], files_cut: [], language: "Turkish", taught_in: "English" };
-  const weeks = [{ no: 1, current: true, topic: "Circuits", files: [{ id: "f", name: "Week01.pdf", pages: 9, ready: true, downloaded: true }], days: [] }];
-  St.mocks.quiz_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, quant: true, assessments: [], weeks });
-  St.mocks.quiz_estimate = () => ({ ok: true, estimate: est });
-  St.mocks.pack_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, weeks });
-  St.mocks.plan_estimate = () => ({ ok: true, estimate: est });
-  St.mocks.cards_estimate = () => ({ ok: true, estimate: est });
-  St.mocks.plan_options = () => ({ ok: true, model: "sonnet", ai: { available: true }, assessments: [],
-    weeks: [{ no: 1, current: true, start: "2026-09-21", end: "2026-09-27", topic: "Circuits", files: 1, files_ready: 1, missing: [], lectures: 0, lectures_done: 0, todo_days: [] }] });
-  S.courses = [{ id: "m", code: "EEE 215", display_name: "Circuits", days: [], counts: {} }];
-  await A["qz-new"]({ dataset: { cid: "m" } }); await tick(400);
-  out.quiz = plain(els["#qz-cost"].innerHTML);
-  await A["pack-new"]({ dataset: { id: "m", kind: "sheet" } }); await tick(400);
-  out.sheet = plain(els["#pk-cost"].innerHTML);
-  await A["plan-new"]({ dataset: { id: "m", kind: "prep" } }); await tick(400);
-  out.prep = plain(els["#pd-cost"].innerHTML);
-  await A["fc-make"]({ dataset: { cid: "m" } }); await tick(400);
-  out.cards = plain(els["#fm-cost"].innerHTML);
+  // the Make window's line (create.js), for each kind, with the estimate (the old dialogs that each drew it went in 5.0)
+  const est = { language: "Turkish", taught_in: "English" };
+  out.quiz = plain(St.docLangLine(est, { quiz: true }));
+  out.cards = plain(St.docLangLine(est, { cards: true }));
+  out.sheet = out.prep = plain(St.docLangLine(est, {}));
   S.view = { name: "home" };
   A["doclang-settings"]();
   out.went = S.view.name;

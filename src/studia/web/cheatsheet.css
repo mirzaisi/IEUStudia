@@ -52,6 +52,7 @@
 .cs-t { margin-top: 1px; }
 .cs-w, .cs-if { color: var(--cs-dim); font-size: .9em; line-height: 1.35; }
 .cs-doc .cs-w, .cs-doc .cs-if, .cs-doc .cs-t { overflow-wrap: anywhere; }
+.cs-nb { white-space: nowrap; }          /* a word and its unit in brackets on one line (cheatsheet.py _keep_units) */
 .cs-if b { color: var(--cs-accent); font-weight: 600; margin-right: .15em; }
 
 /* where a topic was taught, under its heading (the file shows it on screen, not on paper), and the star of a topic
@@ -93,4 +94,4 @@ body.cs-page .cs-doc .katex { font-size: 1.08em; }
 .cs-topics button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal.pd .cp-modes:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }   /* four kinds of plan: two by two */
 @media (max-width: 700px) { .cs-paper { padding: 16px 14px 20px; } }
-.pk-heavy.light > .i { color: var(--blue); }
+.pk-heavy.light > .i { color: var(--text-2); }

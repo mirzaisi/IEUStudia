@@ -1,0 +1,45 @@
+/* IEUStudia: the chat's jump lines and its find bar (chatnav.js). Black, white and grey only. */
+
+/* ---- one thin line for each question, at the right edge of the messages; their list beside them (the keyboard's).
+   Pointed at, the lines near the pointer grow and lean left by --s (0 to 1, set by chatnav.js from the distance), and
+   the one under it says its question in a small label beside it */
+.nv-rail { position: absolute; z-index: 4; width: 0; pointer-events: none; }
+/* (narrow at rest, so the messages beside it stay clickable; wider only while pointed at, for the grown lines) */
+.nv-lines { position: absolute; right: 1px; top: 50%; transform: translateY(-50%); width: 15px; max-height: calc(100% - 150px); padding: 0; border: 0;
+  background: none; overflow: hidden; display: flex; flex-direction: column; pointer-events: auto; border-radius: 3px; cursor: pointer; }
+.nv-lines:hover, .nv-rail.eye .nv-lines { width: 38px; }
+.nv-lines i { flex: none; display: block; height: 11px; width: 100%; position: relative; }
+.nv-lines i::after { content: ""; position: absolute; top: 4px; right: calc(3px + 8px * var(--s, 0)); width: calc(11px + 13px * var(--s, 0)); height: 2.5px;
+  border-radius: 2px; background: var(--text-2); opacity: calc(.62 + .38 * var(--s, 0));
+  transition: width .16s cubic-bezier(.2, .8, .3, 1), right .16s cubic-bezier(.2, .8, .3, 1), opacity .16s, background .16s; }
+.nv-lines i.on::after { width: calc(16px + 9px * var(--s, 0)); background: var(--text); opacity: 1; }
+.nv-lines i.near::after { background: var(--text); opacity: 1; }
+.nv-lines:focus-visible { outline-color: var(--text); outline-offset: 1px; }
+.nv-tip { position: absolute; right: 46px; transform: translateY(-50%); max-width: min(360px, var(--nv-room, 360px)); padding: 5px 10px; border-radius: 8px;
+  background: var(--strong); color: var(--on-strong); font-size: 12.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: var(--shadow-2); pointer-events: none; animation: nv-in .1s ease; }
+.nv-tip[hidden] { display: none; }
+.nv-list { position: absolute; right: 18px; top: 50%; transform: translateY(-50%); width: min(410px, var(--nv-room, 410px)); max-height: calc(100% - 130px); overflow-y: auto; padding: 5px;
+  display: none; flex-direction: column; gap: 1px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+  box-shadow: var(--shadow-lg); pointer-events: auto; }
+.nv-rail.open .nv-list { display: flex; animation: nv-in .12s ease; }
+.nv-item { flex: none; border: 0; background: none; text-align: left; padding: 6px 9px; border-radius: 6px; font-size: 13px; line-height: 1.4; color: var(--text-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nv-item:hover { background: var(--surface-2); color: var(--text); }
+.nv-item.on { color: var(--text); font-weight: 600; }
+.nv-item:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; color: var(--text); }
+@keyframes nv-in { from { opacity: 0; } }
+
+/* ---- Ctrl+F: over the messages, top right */
+.nv-find { position: absolute; z-index: 6; margin-right: 22px; display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: var(--shadow); }
+.nv-find .input { width: 210px; height: 30px; font-size: 13px; }
+.nv-find .input:focus, .nv-find .input:focus-visible { outline: none; border-color: var(--text); box-shadow: none; }
+.nv-find .btn:focus-visible { outline-color: var(--text); }
+.nv-count { min-width: 74px; padding: 0 8px; text-align: center; font-size: 12.5px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+::highlight(chat-find) { background-color: color-mix(in srgb, var(--text) 20%, transparent); }
+::highlight(chat-find-now) { background-color: var(--text); color: var(--bg); }
+.msg.nv-hit { outline: 2px solid var(--text); outline-offset: 6px; border-radius: 6px; }        /* (without the Highlight API) */
+
+@media (prefers-reduced-motion: reduce) { .nv-rail.open .nv-list, .nv-tip { animation: none; } .nv-lines i::after { transition: none; } }
+@media print { .nv-rail, .nv-find { display: none !important; } }

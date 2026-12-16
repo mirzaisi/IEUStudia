@@ -29,7 +29,6 @@
   "Best for editing, in Word or LibreOffice.": "Word ya da LibreOffice'te düzenlemek için en iyisi.",
   "Headings and formulas kept as text, for Obsidian, Notion or GitHub.": "Obsidian, Notion ya da GitHub için: başlıklar ve formüller metin olarak kalır.",
   "Just the words, for any program.": "Yalnızca yazı, her programda açılır.",
-  "With their times, to watch the recording with captions in a video player.": "Zamanlarıyla birlikte: kaydı bir video oynatıcıda altyazıyla izlemek için.",
   "Export this chat as PDF, Word, Markdown or text": "Bu sohbeti PDF, Word, Markdown ya da metin olarak dışa aktar",
   "Export as PDF, Word, Markdown, text or subtitles": "PDF, Word, Markdown, metin ya da altyazı olarak dışa aktar",
   "This chat": "Bu sohbet",
@@ -47,7 +46,6 @@
   "SRT (most players)": "SRT (çoğu oynatıcı)",
   "VTT (web players)": "VTT (web oynatıcıları)",
   "Looking at the course's lectures…": "Dersin kayıtlarına bakılıyor…",
-  "Subtitles come as a zip, with a file for each part of each lecture.": "Altyazılar zip olarak gelir: her dersin her bölümü için bir dosya.",
   "With the study notes, exam focus and flashcards": "Çalışma notları, sınavda çıkabilecekler ve bilgi kartlarıyla",
   "A file for each lecture, in a zip": "Her ders için bir dosya, zip içinde"
 }

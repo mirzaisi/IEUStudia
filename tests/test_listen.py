@@ -254,8 +254,6 @@ def test_the_plans_limits_and_why_a_video_is_left_out(hearing, monkeypatch):
         "long0000000": "too_long", "b0000000001": "heard", "b0000000002": "heard", "b0000000003": "limit"}
     assert used["sound_s"] == 45 * 60 + 10 * 60 and hearing["downloads"] == ["b0000000001", "b0000000002"]
     assert videos.heard("b0000000001")["upto"] == 45 * 60 and videos.heard("b0000000002")["upto"] == 0
-    assert listen.reason_text("limit") == "the plan listens to at most 2 videos"
-    assert listen.reason_text("too_long", english=True) == "it is longer than 120 minutes"
     # the plan's time for listening: what it used before counts
     used = {"videos": 0, "sound_s": 0, "wall_s": listen.MAX_WALL_S}
     out = listen.listen(FakeJobs(FakeEngine()), Settings(), [("c0000000001", info("c0000000001"), "none")], used,
@@ -305,15 +303,17 @@ def test_which_speech_model_and_languages(monkeypatch):
 
     have = {"large-v3"}
     monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in have)
-    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
-    monkeypatch.setattr(listen, "_ai_on_card", lambda: False)
+    # a PC with an NVIDIA card it can use (the lectures' own check, with Settings' device: "Processor only" says no)
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cpu", "int8") if pref == "cpu" else ("cuda", "float16"))
     s = Settings(model="large-v3", device="auto")
-    assert listen.speech_choice(s) == ("large-v3", "auto", "cuda", "")       # the lectures' own, on the card
-    monkeypatch.setattr(listen, "_ai_on_card", lambda: True)                  # the offline AI is on the card
-    assert listen.speech_choice(s) == ("", "", "", "no_model")
+    assert listen.speech_choice(s) == ("large-v3", "auto", "cuda", "")       # the picked one, on the card
+    assert listen.speech_choice(Settings(model="large-v3-turbo", device="cuda")) == ("", "", "", "no_model")   # not here
+    assert listen.speech_choice(Settings(model="large-v3", device="cpu")) == ("", "", "", "no_model")
     have.add("small")
+    assert listen.speech_choice(Settings(model="large-v3", device="cpu")) == ("small", "cpu", "cpu", "")   # processor only
+    assert listen.speech_choice(Settings(model="small", device="auto")) == ("small", "auto", "cuda", "")    # Small picked: on the card
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cpu", "int8"))                            # no NVIDIA card
     assert listen.speech_choice(s) == ("small", "cpu", "cpu", "")             # the small model on the processor
-    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cpu", "int8"))
     assert listen.speech_choice(Settings(model="small")) == ("small", "auto", "cpu", "")   # the lectures' own engine
     assert listen.languages_for(types.SimpleNamespace(language="en-US"), ("en", "tr")) == ("en",)
     assert listen.languages_for(types.SimpleNamespace(language="tr"), ("en", "tr")) == ("tr", "en")
@@ -463,3 +463,275 @@ def test_transcribe_decodes_in_the_languages_it_is_given(monkeypatch):
         with pytest.raises(Stop):
             e.transcribe(np.zeros(16000, dtype=np.float32), lambda *a: None, None, {}, speech, languages=langs)
     assert seen == [("tr", "en"), ("en",), ("en", "tr")]          # (none given: the engine's own, as for a lecture)
+
+
+# ------------------------------------------------------------------ 5.0 round 5: video plans and the picked model
+class Logged:
+    """The "studia" log's lines while it is open (the app's own handlers may not pass them up to pytest's)."""
+
+    def __enter__(self):
+        import logging
+
+        self.lines, self.log = [], logging.getLogger("studia")
+        self.handler = logging.Handler()
+        self.handler.emit = lambda r: self.lines.append(r.getMessage())
+        self.level = self.log.level
+        self.log.addHandler(self.handler)
+        self.log.setLevel(logging.INFO)
+        return self.lines
+
+    def __exit__(self, *a):
+        self.log.removeHandler(self.handler)
+        self.log.setLevel(self.level)
+
+
+def test_a_picked_model_not_on_this_pc_listens_with_small_and_the_log_says_so(monkeypatch):
+    from studia.engine import models
+
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "small")
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
+    with Logged() as lines:
+        assert listen.speech_choice(Settings(model="large-v3-turbo", device="auto")) == ("small", "cpu", "cpu", "")
+    assert any("large-v3-turbo isn't on this PC" in x and "small on the processor" in x for x in lines), lines
+
+
+class LendingJobs(FakeJobs):
+    """The lectures' queue: what was asked of it (the model lent, the mic waited for)."""
+
+    def __init__(self, engine, mic=0):
+        super().__init__(engine)
+        self.asked, self.mic, self.waited = [], mic, 0
+
+    @contextlib.contextmanager
+    def lend_engine(self, model, device):
+        self.asked.append((model, device))
+        with super().lend_engine(model, device) as e:
+            yield e
+
+    def mic_wait(self, cancel=None):
+        if self.mic:
+            self.waited += 1
+            self.mic -= 1
+
+
+def test_a_plan_listens_with_the_picked_model_on_the_card_and_logs_it(monkeypatch):
+    from studia.engine import models
+
+    def download(vid, folder, cancel=None, progress=None):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{vid}.webm").write_bytes(b"sound")
+        return folder / f"{vid}.webm"
+
+    monkeypatch.setattr(videos, "download_audio", download)
+    monkeypatch.setattr(listen, "_decode", lambda path, cancel, upto=listen.LISTEN_S: [0.0] * 16000)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in ("large-v3", "small"))
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
+    jobs, used = LendingJobs(FakeEngine(), mic=2), {}
+    with Logged() as lines:
+        out = listen.listen(jobs, Settings(model="large-v3", device="auto"), [("p0000000001", info("p0000000001"), "none")],
+                            used, ("en",), threading.Event(), who="plan-7")
+    assert out["p0000000001"]["heard"] and out["p0000000001"]["device"] == "cuda"
+    assert jobs.asked == [("large-v3", "auto")]                    # Settings' own: the lectures' engine, not a second copy
+    assert used["model"] == "large-v3" and used["device"] == "cuda"
+    assert any(x == "Plan plan-7 listens to its videos with large-v3 on the graphics card" for x in lines), lines
+    assert any(x.startswith("Plan plan-7 listened to p0000000001") for x in lines), lines
+    assert jobs.waited == 1                                        # the chat's mic on: it waited between passages
+    # no NVIDIA card: Small on the processor, and the log says so
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cpu", "int8"))
+    jobs, used = LendingJobs(FakeEngine()), {}
+    jobs.engine.device = "cpu"
+    with Logged() as lines:
+        listen.listen(jobs, Settings(model="large-v3", device="auto"), [("p0000000002", info("p0000000002"), "none")],
+                      used, ("en",), threading.Event(), who="plan-8")
+    assert jobs.asked == [("small", "cpu")] and used["device"] == "cpu"
+    assert any(x == "Plan plan-8 listens to its videos with small on the processor" for x in lines), lines
+
+
+def test_the_mic_waits_for_nothing_once_a_lecture_is_queued_or_the_plan_stopped(tmp_path):
+    import time
+
+    from studia.library import Library
+
+    settings = Settings(model="large-v3", device="auto")
+    jm = jobs_mod.JobManager(Library(tmp_path / "lib.db"), None, lambda: settings, lambda s: Engine(s), lambda e: None,
+                             lambda d: {}, lambda *a: [])
+    t0 = time.monotonic()
+    jm.mic_wait(threading.Event())
+    assert time.monotonic() - t0 < 0.1                              # the mic off: no wait
+    jm.mic_start()
+    t0 = time.monotonic()
+    threading.Timer(0.3, lambda: jm.mic_end(True)).start()
+    jm.mic_wait(threading.Event())
+    assert 0.25 <= time.monotonic() - t0 < 2                         # until the clip is in
+    jm.mic_start()
+    stop = threading.Event()
+    stop.set()
+    t0 = time.monotonic()
+    jm.mic_wait(stop)
+    assert time.monotonic() - t0 < 0.3                              # stopped: it goes on (and stops) at once
+    jm.mic_end(False)
+
+
+def test_a_model_a_lecture_loaded_is_shared_never_loaded_twice(tmp_path):
+    from studia.library import Library
+
+    made = []
+    settings = Settings(model="large-v3", device="auto")
+    jm = jobs_mod.JobManager(Library(tmp_path / "lib.db"), None, lambda: settings,
+                             lambda s: made.append(Engine(s)) or made[-1], lambda e: None, lambda d: {}, lambda *a: [])
+    lecture = jm._use_engine(settings)                              # a lecture loaded it and is done with it
+    jm._done_with_engine()
+    with jm.lend_engine(settings.model, settings.device) as e:
+        assert e is lecture
+    assert made == [lecture] and lecture.unloaded == 0              # one copy, kept for the lectures
+
+
+# ------------------------------------------------------------------ the review of round 5
+class Sound:
+    """Decoded sound of ``n`` seconds (without holding it): what the engine was given is measured by its length."""
+
+    def __init__(self, n):
+        self.n = n
+
+    def __len__(self):
+        return int(self.n * 16000)
+
+    def __getitem__(self, cut):
+        return Sound(min(self.n, (cut.stop or len(self)) / 16000))
+
+
+def test_a_card_that_cant_load_the_picked_model_listens_with_small_on_the_processor(monkeypatch):
+    """The offline AI on an 8 GB card, large-v3 picked: the card couldn't load it, the engine went on with large-v3 on
+    the processor (Engine.ensure_model doesn't raise), and the plan listened to 45 minutes of a video with it."""
+    from studia.engine import models
+
+    class Full(FakeEngine):                         # the card can't hold it: on the processor, the card's error kept
+        def ensure_model(self, progress, cancel=None):
+            self.loaded, self.device, self.gpu_error = True, "cpu", "CUDA failed with error out of memory"
+
+    heard = []
+
+    class Small(FakeEngine):
+        def transcribe(self, audio, progress, cancel, meta=None, languages=None):
+            heard.append(audio.n)
+            tr = super().transcribe(audio, progress, cancel, meta, languages)
+            tr.model, tr.device = "small", "cpu"
+            return tr
+
+    big, small = Full(), Small()
+    small.device = "cpu"
+
+    class Jobs(LendingJobs):
+        @contextlib.contextmanager
+        def lend_engine(self, model, device):
+            self.asked.append((model, device))
+            yield big if model == "large-v3" else small
+            self.back.append(model)
+
+    def download(vid, folder, cancel=None, progress=None):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{vid}.webm").write_bytes(b"sound")
+        return folder / f"{vid}.webm"
+
+    monkeypatch.setattr(videos, "download_audio", download)
+    monkeypatch.setattr(listen, "_decode", lambda path, cancel, upto=listen.LISTEN_S: Sound(upto))
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in ("large-v3", "small"))
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
+    jobs, used = Jobs(None), {}
+    jobs.back = []
+    todo = [(f"full000000{i}", info(f"full000000{i}", minutes=m), "none") for i, m in ((1, 50), (2, 30), (3, 10))]
+    with Logged() as lines:
+        out = listen.listen(jobs, Settings(model="large-v3", device="auto"), todo, used, ("en",), threading.Event(), who="plan-9")
+    assert jobs.asked == [("large-v3", "auto"), ("small", "cpu")] and jobs.back == ["large-v3", "small"]   # given back
+    assert out["full0000001"]["heard"] and out["full0000001"]["device"] == "cpu" and out["full0000001"]["model"] == "small"
+    assert heard == [listen.LISTEN_CPU_S] * 2                         # of each only the processor's first 20 minutes
+    assert out["full0000003"] == {"skipped": "time"}                  # the processor's limit of sound, not the card's
+    assert used["sound_s"] == listen.MAX_SOUND_CPU_S and used["model"] == "small" and used["device"] == "cpu"
+    assert any("graphics card couldn't load large-v3" in x and "small on the processor instead" in x for x in lines), lines
+    assert "Plan plan-9 listens to its videos with small on the processor" in lines
+    # an earlier round used more than the processor's limit: nothing more (not the card's limit)
+    jobs, used = Jobs(None), {"videos": 1, "sound_s": 35 * 60, "wall_s": 0}
+    jobs.back = []
+    out = listen.listen(jobs, Settings(model="large-v3", device="auto"), [("full0000004", info("full0000004"), "none")],
+                        used, ("en",), threading.Event())
+    assert out == {"full0000004": {"skipped": "time"}} and jobs.back == ["large-v3"] and used["sound_s"] == 35 * 60
+    # without Small on this PC: nothing is listened to (not the big model on the processor)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "large-v3")
+    jobs, used = Jobs(None), {}
+    jobs.back = []
+    out = listen.listen(jobs, Settings(model="large-v3", device="auto"), [("full0000003", info("full0000003"), "none")],
+                        used, ("en",), threading.Event())
+    assert out == {"full0000003": {"skipped": "no_model"}} and jobs.asked == [("large-v3", "auto")] and jobs.back == ["large-v3"]
+
+
+def test_the_lectures_fallback_engine_goes_after_a_plan_borrowed_it(tmp_path, monkeypatch):
+    """The plan's load fell to the processor: that engine stayed the lectures' for 10 minutes, and the next lecture ran
+    on the processor with it."""
+    from studia import hardware
+    from studia.library import Library
+
+    class Fell(Engine):
+        device, gpu_error = "cpu", "CUDA failed with error out of memory"
+
+    made = []
+    settings = Settings(model="large-v3", device="auto")
+    jm = jobs_mod.JobManager(Library(tmp_path / "lib.db"), None, lambda: settings,
+                             lambda s: made.append(Fell(s)) or made[-1], lambda e: None, lambda d: {}, lambda *a: [])
+    monkeypatch.setattr(hardware, "card_unusable", lambda: False)
+    with jm.lend_engine("large-v3", "auto") as e:
+        assert e is jm._engine
+    assert jm._engine is None and e.unloaded == 1                   # the next lecture loads it again, on the card
+
+
+def test_a_lecture_waits_for_a_plan_to_give_the_card_back_while_the_offline_ai_is_on_it(tmp_path, monkeypatch):
+    import time
+
+    from studia.engine import transcriber
+    from studia.library import Library
+
+    settings = Settings(model="large-v3", device="auto")
+    jm = jobs_mod.JobManager(Library(tmp_path / "lib.db"), None, lambda: settings, lambda s: Engine(s), lambda e: None,
+                             lambda d: {}, lambda *a: [])
+    job = types.SimpleNamespace(cancel=threading.Event())
+    monkeypatch.setattr(transcriber, "_ai_on_gpu", lambda: True)
+    done = threading.Event()
+    with jm.lend_engine("large-v3", "auto"):
+        waiter = threading.Thread(target=lambda: (jm._wait_for_lent(job), done.set()), daemon=True)
+        waiter.start()
+        assert not done.wait(0.4)                                   # the plan still has it: the lecture waits
+    assert done.wait(2)                                             # given back: it starts
+    # the offline AI not on the card: no wait (two batches fit, as for two lectures)
+    monkeypatch.setattr(transcriber, "_ai_on_gpu", lambda: False)
+    with jm.lend_engine("large-v3", "auto"):
+        t0 = time.monotonic()
+        jm._wait_for_lent(job)
+        assert time.monotonic() - t0 < 0.2
+        # never for long, and a lecture cancelled meanwhile stops waiting
+        monkeypatch.setattr(transcriber, "_ai_on_gpu", lambda: True)
+        monkeypatch.setattr(jobs_mod, "LENT_WAIT_MAX_S", 0.3)
+        t0 = time.monotonic()
+        jm._wait_for_lent(job)
+        assert 0.25 <= time.monotonic() - t0 < 1.5
+        job.cancel.set()
+        with pytest.raises(Cancelled):
+            jm._wait_for_lent(job)
+    # a lecture's own transcribing asks first
+    asked = []
+
+    class Stop(Exception):
+        pass
+
+    monkeypatch.setattr(jm, "_wait_for_lent", lambda j: asked.append(j) or (_ for _ in ()).throw(Stop()))
+    with pytest.raises(Stop):
+        jm._transcribe(job)
+    assert asked == [job]
+
+
+def test_the_log_names_small_only_when_it_is_there(monkeypatch):
+    from studia.engine import models
+
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: False)
+    monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
+    with Logged() as lines:
+        assert listen.speech_choice(Settings(model="small")) == ("", "", "", "no_model")
+    assert lines == ["Listening: the picked speech model small isn't on this PC (yet)"], lines

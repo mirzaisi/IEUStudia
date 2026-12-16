@@ -1,0 +1,70 @@
+/* IEUStudia: the chat's question card, what was made in it, and the exact list behind "what it reads" (r4-chat:
+   chatactions.js, chatauto.js). The 5.0 look: white rounded cards on the black-and-white base, the course's colour as
+   an accent, real buttons; both themes from the tokens in styles.css. */
+
+/* ---- a question the AI asks, with options and Other */
+.qa-card { margin-top: 12px; padding: 14px 14px 12px; border: 1px solid var(--line-2); border-radius: var(--r-tile); background: var(--card);
+  box-shadow: var(--shadow-1); display: grid; gap: 10px; max-width: 560px; }
+.qa-top { display: flex; gap: 10px; align-items: baseline; }
+.qa-q { flex: 1; font-size: 14.5px; line-height: 1.4; }
+.qa-step { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qa-sub { color: var(--text-2); font-size: 12px; margin-top: -6px; }
+.qa-opts { display: grid; gap: 6px; }
+.qa-opt { display: flex; gap: 9px; align-items: center; width: 100%; min-height: 38px; padding: 7px 12px; text-align: left; font: inherit; font-size: 13.5px;
+  color: var(--text); background: var(--soft); border: 1px solid transparent; border-radius: var(--r-control); cursor: pointer; transition: background .12s, border-color .12s; }
+.qa-opt:hover { background: var(--soft-2); }
+.qa-opt.on { background: var(--card); border-color: var(--strong); box-shadow: inset 0 0 0 1px var(--strong); font-weight: 600; }
+.qa-opt:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.qa-box { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--line-2); border-radius: 5px; }
+.qa-opt.on .qa-box { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }
+.qa-other { width: 100%; height: 36px; }
+.qa-foot { display: flex; gap: 8px; align-items: center; }
+.qa-foot .grow { flex: 1; }
+.qa-card.done, .qa-card.past { gap: 6px; padding: 10px 12px; background: var(--sheet); box-shadow: none; border-color: var(--line); }
+.qa-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; }
+.qa-row > .i { flex: none; margin-top: 2px; color: var(--green); }
+.qa-card.past .qa-row > .i { color: var(--text-3); }
+.qa-row span { display: grid; gap: 1px; min-width: 0; color: var(--text-2); }
+.qa-row small { color: var(--text-2); font-size: 12px; }
+.qa-row b { color: var(--text); font-weight: 600; }
+
+/* ---- the chat's own Make in its header: its word only where the title keeps room (else the plus, named on hover);
+   the title never squeezed away, the usage numbers giving way first (their bars stay, the numbers on hover) */
+.ch-top .cm-make .lbl { margin-left: 4px; }
+.ch-top:has(.cm-make) .ch-title { flex: 0 1 auto; min-width: 120px; }     /* (its whole title first, the gap after it) */
+@media (max-width: 1299px) { .ch-top .cm-make { width: 30px; padding: 0; justify-content: center; } .ch-top .cm-make .lbl { display: none; } }
+@media (max-width: 1179px) { .ch-top:has(.cm-make) .lim { font-size: 0; gap: 0; } .ch-top:has(.cm-make) .limits { gap: 6px; } }
+
+/* ---- what was made in this chat: a strip under its title, a card under the message it came after */
+.cm-strip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.cm-strip > small { color: var(--text-2); font-size: 12px; margin-right: 2px; }
+.cm-chip { display: inline-flex; gap: 6px; align-items: center; height: 28px; max-width: 260px; padding: 0 10px 0 9px; font: inherit; font-size: 12.5px;
+  color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.cm-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cm-chip:hover { background: var(--soft-2); }
+.cm-chip:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.cm-chip.cm-done > .i:last-child { color: var(--green); }
+.cm-chip.cm-failed > .i:last-child { color: var(--orange-text); }
+.cm-chip .spin { width: 12px; height: 12px; }
+.cm-chip.cm-more { color: var(--text-2); }
+.cm-after { margin: -4px 0 14px 44px; max-width: 560px; }
+
+/* ---- the line above the box: its counts open the exact list of what it reads */
+.ca-bits.ca-open { border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; align-items: center; border-radius: 15px; }
+.ca-bits.ca-open:focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+.ca-bits.ca-open:hover > span { background: var(--tone-line, var(--soft-2)); }
+.ca-bits.ca-open > .i { color: var(--text-2); transition: transform .15s; }
+.ca-line.open .ca-bits.ca-open > .i { transform: rotate(180deg); }
+.ca-ls { flex-basis: 100%; display: grid; gap: 6px; max-height: 190px; overflow-y: auto; padding: 10px 12px; margin-top: 2px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r-tile); box-shadow: var(--shadow-1); }
+.ca-ls-row { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: start; }
+.ca-ls-row > small { color: var(--text-2); font-size: 12px; padding-top: 4px; }
+.ca-ls-items { display: flex; flex-wrap: wrap; gap: 5px; }
+.ca-ls-chip { display: inline-flex; gap: 5px; align-items: center; height: 24px; padding: 0 9px 0 7px; border-radius: 12px; background: var(--soft); color: var(--text);
+  font-size: 12.5px; max-width: 100%; }
+.ca-ls-chip small { color: var(--text-2); font-size: 11.5px; margin-left: 2px; }
+.ca-hint { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 0; color: var(--text-2); font-size: 13px; text-align: center; }
+.ca-hint .i { flex: none; }
+
+@media (prefers-reduced-motion: reduce) { .qa-opt, .ca-bits.ca-open > .i { transition: none; } }
+@media print { .qa-card:not(.done), .cm-strip { display: none !important; } }

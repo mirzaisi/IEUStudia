@@ -37,9 +37,11 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     Windows' certificates stay out of the test run: once in, they would stay for every later test."""
     import tempfile
 
-    from studia import i18n, net, paths
+    from studia import i18n, launch, net, paths      # (launch before the env changes: it notes the PC's XDG folder)
 
     monkeypatch.setenv("STUDIA_HOME", str(tmp_path / "home"))
+    if sys.platform != "win32":                  # start at login: the test's own ~/.config/autostart, never the user's
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
     monkeypatch.setenv("STUDIA_LANG", "en")          # the tests read English, also on a Turkish Windows
     i18n.set_language("en")
     if sys.platform != "win32":                  # Linux: a fixed key instead of the desktop keyring (none on CI)
@@ -61,9 +63,23 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
         monkeypatch.setattr(launch, "APPROVED_KEY", GUARD_KEY + r"\StartupApproved\Run")
     paths.set_profile_dir("")
     yield tmp_path / "home"
+    _wait_for_answers()
     paths.set_profile_dir("")
     if windows:
         _forget_guard_key()
+
+
+def _wait_for_answers(seconds: float = 10.0) -> None:
+    """A test that asks a chat something and doesn't wait for the answer left its thread (chat.py _answer) running
+    into the next one, without this test's folder: paths.py then refused it ("A test reached the real data folder").
+    Its service was told to stop by its own fixture; here the thread gets to its end while the folder is still set."""
+    import threading
+    import time
+
+    end = time.monotonic() + seconds
+    for th in threading.enumerate():
+        if th.name == "chat" and th is not threading.current_thread():
+            th.join(max(0.0, end - time.monotonic()))
 
 
 GUARD_KEY = r"Software\IEUStudiaTests\Guard"

@@ -249,12 +249,12 @@ def test_finalize_keeps_views_likes_weeks_and_opens_unchecked_videos_at_their_ch
             "BBBBBBBBBBB": {"title": "Blocked one", "channel": "Nope", "channel_id": "UC" + "b" * 22, "duration_s": 600}}
     raw = {"items": [{"n": 1, "video": "https://www.youtube.com/watch?v=AAAAAAAAAAA", "concepts": ["c1"], "role": "required"},
                      {"n": 2, "video": "BBBBBBBBBBB", "concepts": ["c1"], "role": "required"}]}
-    r = finalize(raw, concepts, {}, vids, [], "", blocked=lambda cid, name: cid == "UC" + "b" * 22)
+    r = finalize(raw, concepts, vids, [], "", blocked=lambda cid, name: cid == "UC" + "b" * 22)
     assert [it["video"] for it in r["items"]] == ["AAAAAAAAAAA"]           # a link is understood; the blocked one left out
     it = r["items"][0]
     assert (it["view_count"], it["like_count"], it["weeks"], it["channel_id"]) == (506722, 6000, [4], "UC" + "c" * 22)
     assert it["chapter"] == {"start": 300, "title": "Thevenin equivalents"} and it["url"].endswith("&t=300s")
-    assert "506.7k views · 6k likes" in plans.plan_markdown({**r, "title": "T"}, {"code": "EEE 215", "name": "x"}, Scope())
+    assert "**[Circuits 1](" in plans.plan_markdown({**r, "title": "T"}, {"code": "EEE 215", "name": "x"}, Scope())
 
 
 def test_a_plan_for_one_language_ranks_titles_in_the_other_lower():
@@ -297,9 +297,9 @@ def test_the_playlist_header_says_how_long_the_videos_take_to_watch(tmp_path):
              {"video": "d", "minutes": 4}]                                              # only its minutes known
     every, one, tr, _ = _head(tmp_path, items)
     # 374 + 794 + 3000 + 240 s = 4408 s, 73 min
-    assert "4 videos in the order to study · about 1 h 13 min to watch" in every
-    assert "1 video in the order to study · about 6 min to watch" in one
-    assert "Çalışma sırasıyla 4 video · izlemesi yaklaşık 1 sa 13 dk" in tr
+    assert "4 videos · about 1 h 13 min" in every
+    assert "1 video · about 6 min" in one
+    assert "4 video · yaklaşık 1 sa 13 dk" in tr
 
 
 def _head(tmp_path, items):
@@ -324,7 +324,7 @@ def test_the_playlist_leaves_out_alternatives_and_counts_optional_videos_apart(t
     items = [part("a", "prerequisite", 360), part("b", "required", 780), part("c", "alternative", 600),
              part("d", "optional", 900)]                    # c is watched instead of b
     every, _, tr, html = _head(tmp_path, items)
-    # the alternative counts with the optional ones, as the plan's own "+N optional" does (plans.py optional_minutes)
-    assert "4 videos in the order to study · about 19 min to watch · +25 min optional" in every
-    assert "izlemesi yaklaşık 19 dk · +25 dk isteğe bağlı" in tr
+    # the second explanation is shown under its video, for who needs it: in no count (plans.py optional_minutes too)
+    assert "3 videos · about 19 min · +15 min optional" in every
+    assert "3 video · yaklaşık 19 dk · +15 dk isteğe bağlı" in tr
     assert "video_ids=a,b,d" in html                           # Play all: not both a video and its alternative

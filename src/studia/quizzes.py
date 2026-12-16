@@ -96,6 +96,34 @@ def _syllabus_exams(d: dict[str, Any], plan: list[dict[str, Any]]) -> list[dict[
     return out
 
 
+def _told(d: dict[str, Any], plan: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``plan`` (the announced exams with a week, then the syllabus's) with what was announced of a syllabus exam
+    without its week ("The final will cover weeks 9 and 10", its outcomes, its day) given to that exam: one exam, under
+    one key ("also": the keys it would have had on its own). "Midterm 2" is the second midterm of the course; "the
+    midterm" is none of two."""
+    from .exams import _number
+
+    alerts = d.get("alerts") or {}
+    loose = [x for x in [*(alerts.get("plan") or []), *(alerts.get("covered") or [])]
+             if not x.get("week") and x["kind"] != "quiz"]
+    out = [dict(e) for e in plan]
+    mids = sorted((e for e in out if e["kind"] == "midterm"), key=lambda e: e["week"])
+    for x in loose:
+        if x["kind"] == "final":
+            mine = [e for e in out if e["kind"] == "final"]
+        elif x["no"]:
+            mine = [e for i, e in enumerate(mids, 1) if (_number(e) or i) == x["no"]]
+        else:
+            mine = mids if len(mids) == 1 else []
+        for e in (e for e in mine if e.get("syllabus")):
+            e["also"] = [*(e.get("also") or []), assessment_key(x)]
+            e["los"] = sorted({*(e.get("los") or []), *(x.get("los") or [])})
+            e["sources"] = [*(e.get("sources") or []), *(x.get("sources") or [])]
+            e.update({k: x[k] for k in ("covers", "covers_from") if x.get("covers")})
+            e.update({k: x.get(k) or "" for k in ("date", "time", "date_from") if x.get("date")})
+    return out
+
+
 def assessment_key(e: dict[str, Any]) -> str:
     """An assessment's name for keeping things with it that stays when its week moves: "quiz:3", "midterm:1",
     "final:0"; a syllabus exam week (no announcement, no sources): "syllabus:<its name>:<week>"."""
@@ -105,8 +133,11 @@ def assessment_key(e: dict[str, Any]) -> str:
 def former_keys(d: dict[str, Any], e: dict[str, Any]) -> list[str]:
     """The keys an announced exam had before it was announced, gone now: the syllabus exam week it took the place of
     (one of its kind a week away: _syllabus_exams) and, for Midterm 1, "midterm:0" (a "Midterm" that
-    alerts.assessment_plan folded into it). The weeks and day the student set there are still its own."""
-    if e.get("syllabus") or e.get("kind") == "quiz" or not e.get("week"):
+    alerts.assessment_plan folded into it); of a syllabus exam, those of what was announced of it without a week
+    (_told). The weeks and day the student set there are still its own."""
+    if e.get("syllabus"):
+        return list(e.get("also") or [])
+    if e.get("kind") == "quiz" or not e.get("week"):
         return []
     plan = list((d.get("alerts") or {}).get("plan") or [])
     now = {assessment_key(x) for x in plan + _syllabus_exams(d, [x for x in plan if x.get("week")])}
@@ -121,38 +152,124 @@ def _weeks_meta(course_id: str, key: str) -> str:
     return f"exam-weeks:{course_id}:{key}"
 
 
-def own_weeks(lib: Any, course_id: str, key: str) -> list[int]:
-    """The weeks the student set for an assessment (meta "exam-weeks:<course>:<key>"), [] for none."""
+def _week_nos(weeks: Any) -> list[int]:
+    return sorted({int(n) for n in weeks if str(n).isdigit() and 1 <= int(n) <= 30}) if isinstance(weeks, (list, tuple)) else []
+
+
+def kept_weeks(lib: Any, course_id: str, key: str) -> dict[str, Any]:
+    """The weeks kept for an assessment (meta "exam-weeks:<course>:<key>"): {"weeks", "from"}. A list is the
+    student's own ("yours"); {"weeks", "from": "chat", "covers", "covers_from"} are the ones of a chat's suggestion the
+    student pressed, with what was announced then. No weeks: none kept."""
     try:
         raw = json.loads(lib.get_meta(_weeks_meta(course_id, key)) or "[]") if lib is not None and course_id else []
     except (ValueError, TypeError):
-        return []
-    return sorted({int(n) for n in raw if str(n).isdigit() and 1 <= int(n) <= 30}) if isinstance(raw, list) else []
+        raw = []
+    if isinstance(raw, dict) and raw.get("from") == "chat":
+        return {"weeks": _week_nos(raw.get("weeks")), "from": "chat", "covers": _week_nos(raw.get("covers")),
+                "covers_from": str(raw.get("covers_from") or "")}
+    return {"weeks": _week_nos(raw), "from": "yours"}
 
 
-def set_weeks(lib: Any, course_id: str, key: str, weeks: Any) -> list[int]:
-    """Keep the weeks the student says an assessment covers ([]: back to the announced or guessed ones)."""
-    nos = sorted({int(n) for n in weeks or [] if str(n).isdigit() and 1 <= int(n) <= 30})
-    lib.set_meta(_weeks_meta(course_id, key), json.dumps(nos) if nos else "")
+def own_weeks(lib: Any, course_id: str, key: str) -> list[int]:
+    """The weeks the student set themself for an assessment, [] for none."""
+    kept = kept_weeks(lib, course_id, key)
+    return kept["weeks"] if kept["from"] == "yours" else []
+
+
+def set_weeks(lib: Any, course_id: str, key: str, weeks: Any, origin: str = "yours",
+              announced: Optional[dict[str, Any]] = None) -> list[int]:
+    """Keep the weeks the student says an assessment covers ([]: back to the announced or guessed ones). ``origin``
+    "chat": from a chat's suggestion they pressed, with what an announcement had said by then (``announced``: the
+    assessment's "covers" and "covers_from"), so that a later one wins over it."""
+    nos = _week_nos(list(weeks or []))
+    kept: Any = nos if origin != "chat" else {"weeks": nos, "from": "chat",
+                                              "covers": _week_nos((announced or {}).get("covers")),
+                                              "covers_from": str((announced or {}).get("covers_from") or "")}
+    lib.set_meta(_weeks_meta(course_id, key), json.dumps(kept) if nos else "")
     return nos
+
+
+def covered_weeks(lib: Any, course_id: str, keys: list[str], e: dict[str, Any],
+                  guess: list[int]) -> tuple[list[int], str]:
+    """The weeks an assessment covers and where they come from: the student's own ("yours"), else the ones saved from
+    a chat ("chat") unless an announcement has said the coverage since, else the announced ones ("announced"), else
+    the guess ("guessed"). ``keys``: its key, then the ones it had before (former_keys)."""
+    covers = _week_nos(list(e.get("covers") or []))
+    kept = next((k for k in (kept_weeks(lib, course_id, key) for key in keys) if k["weeks"]), None) if lib is not None else None
+    if kept and kept["from"] == "chat" and covers and \
+            (covers, str(e.get("covers_from") or "")) != (kept["covers"], kept["covers_from"]):
+        kept = None
+    if kept:
+        return kept["weeks"], kept["from"]
+    return (covers, "announced") if covers else (guess, "guessed")
+
+
+# the words of a learning outcome that say nothing about its topic ("use", "compute", "the"): left out when an
+# outcome is matched to the weeks whose topics name it
+_LO_STOP = set("""about after also among analyse analyze apply applying basic basics build calculate compute concept
+    concepts corresponding define demonstrate describe design determine develop different discuss evaluate examine
+    explain find fundamental given identify illustrate interpret investigate learn methods perform principles problems
+    related relationship relevant solve their them these they this those through understand using various which with
+    within""".split())
+
+
+def _lo_stems(text: str) -> set[str]:
+    """A text's topic words, cut to their first six letters (eigenvalues, eigenvectors: "eigenv")."""
+    from .alerts import _fold
+
+    return {w[:6] for w in re.findall(r"[a-zçğöşü]{4,}", _fold(text or "")) if w not in _LO_STOP}
+
+
+def lo_weeks(d: dict[str, Any], los: Any) -> list[int]:
+    """The weeks whose topics name the learning outcomes ``los`` (the syllabus's words, the course page's weekly
+    topics): a week answers to an outcome when they share a word that two weeks at most name (a word of many weeks,
+    "matrix", says nothing). [] when nothing answers: no outcomes, no topics, or none in common."""
+    outcomes = [d.get("outcomes_en") or [], d.get("outcomes_tr") or []]
+    weeks = [w for w in d.get("weeks") or [] if not w.get("exam")]
+    topics = {w["no"]: [_lo_stems(w.get("topic_en") or ""), _lo_stems(w.get("topic_tr") or "")] for w in weeks}
+    count: dict[str, int] = {}
+    for pair in topics.values():
+        for s in pair[0] | pair[1]:
+            count[s] = count.get(s, 0) + 1
+    out: set[int] = set()
+    for n in {int(x) for x in los or [] if str(x).isdigit()}:
+        for side in (0, 1):
+            if not 0 < n <= len(outcomes[side]):
+                continue
+            words = {s for s in _lo_stems(outcomes[side][n - 1]) if count.get(s, 0) <= 2}
+            out |= {no for no, pair in topics.items() if words & pair[side]}
+    return sorted(out)
+
+
+def _guess(d: dict[str, Any], e: dict[str, Any], start: int) -> tuple[list[int], bool]:
+    """The weeks an assessment is guessed to cover: from ``start`` (the week after the one before it) to its own
+    week; earlier when its learning outcomes (as announced: "Quiz 4 15. hafta LO7–LO8") are taught earlier, but not
+    before the week of the one before it (taught after it in that week). (weeks, whether its outcomes moved them)."""
+    plain = list(range(min(start, e["week"]), e["week"] + 1))
+    taught = [n for n in lo_weeks(d, e.get("los") or []) if max(1, start - 1) <= n <= e["week"]]
+    if not taught or taught[0] >= plain[0]:
+        return plain, False
+    return list(range(taught[0], e["week"] + 1)), True
 
 
 def assessments(d: dict[str, Any], lib: Any = None) -> list[dict[str, Any]]:
     """The one place that says which weeks each quiz and exam covers (views.course_detail keeps it as
     d["assessments"]; the quiz, plan and pack dialogs, Get ready and the Exam room read it from there). Each of the
     assessments the lecturer announced (alerts.assessment_plan) and the syllabus' exam weeks no announcement covers,
-    with:
+    with what was announced of them without their week (_told), each with:
       key        - a stable name (assessment_key)
-      weeks      - the weeks it covers: the student's own (with ``lib``), else the ones an announcement named ("Quiz 3
-                   will cover weeks 8 and 9"), else a guess (a quiz since the one before it, Midterm 2 since Midterm 1,
-                   a final all of them)
-      weeks_from - where they come from: "yours", "announced" or "guessed"; "guessed" keeps the guess
+      weeks      - the weeks it covers: the student's own (with ``lib``), else the ones saved from a chat, else the
+                   ones an announcement named ("Quiz 3 will cover weeks 8 and 9"), else a guess (a quiz since the one
+                   before it, Midterm 2 since Midterm 1, a final all of them)
+      weeks_from - where they come from: "yours", "chat", "announced" or "guessed" (covered_weeks); "guessed" keeps
+                   the guess
       covers     - the weeks an announcement named ([] when none did), "covers_from" that announcement
       files      - the course-wide and announcement files tied to it (its posted solutions: tied_files)
       ahead      - whether it is still ahead"""
     past = {w["no"] for w in d.get("weeks") or [] if w.get("past")}
     plan = [e for e in (d.get("alerts") or {}).get("plan") or [] if e.get("week")]
-    plan += _syllabus_exams(d, plan)
+    plan = _told(d, plan + _syllabus_exams(d, plan))
+    today = dt.date.today().isoformat()
     out, prev, midterm, mids = [], 0, 0, 0
     for e in sorted(plan, key=lambda e: e["week"]):
         if e["kind"] == "midterm":
@@ -163,15 +280,15 @@ def assessments(d: dict[str, Any], lib: Any = None) -> list[dict[str, Any]]:
             midterm = e["week"]
         else:
             start = 1 if e["kind"] == "final" else prev + 1
-        guess = list(range(min(start, e["week"]), e["week"] + 1))
+        guess, by_los = _guess(d, e, start)
         covers = sorted({int(n) for n in e.get("covers") or [] if 1 <= int(n) <= 30})
         key = assessment_key(e)
-        mine = own_weeks(lib, d.get("id") or "", key)
-        for k in former_keys(d, e) if lib is not None and not mine else []:     # (set before it was announced)
-            mine = mine or own_weeks(lib, d.get("id") or "", k)
-        weeks, origin = (mine, "yours") if mine else (covers, "announced") if covers else (guess, "guessed")
-        out.append({**e, "key": key, "weeks": weeks, "weeks_from": origin, "guessed": guess, "covers": covers,
-                    "covers_from": e.get("covers_from") or "", "files": [], "ahead": e["week"] not in past})
+        keys = [key] if lib is None or kept_weeks(lib, d.get("id") or "", key)["weeks"] else [key, *former_keys(d, e)]
+        weeks, origin = covered_weeks(lib, d.get("id") or "", keys, e, guess)       # (set before it was announced)
+        out.append({**e, "key": key, "weeks": weeks, "weeks_from": origin, "guessed": guess, "guess_los": by_los,
+                    "covers": covers,
+                    "covers_from": e.get("covers_from") or "", "files": [],
+                    "ahead": e["date"] >= today if e.get("syllabus") and e.get("date") else e["week"] not in past})
         prev = e["week"]
     tied = tied_files(d, out)
     from .examroom import when                  # the day it is on (announced, the student's own, its week's): "on"
@@ -186,9 +303,6 @@ def of(d: dict[str, Any]) -> list[dict[str, Any]]:
     return d["assessments"] if "assessments" in d else assessments(d)
 
 
-_ANN_FILE_LINK = re.compile(r"https?://[^\s<>\"]+")
-
-
 def tied_files(d: dict[str, Any], plan: list[dict[str, Any]]) -> dict[str, list[str]]:
     """The course-wide and announcement files (d["general"]) tied to an assessment: {resource id: [its keys]}. A
     file is tied when its name names it ("Quiz1 - Solutions.pdf"), or it is attached to an announcement that names it
@@ -196,16 +310,10 @@ def tied_files(d: dict[str, Any], plan: list[dict[str, Any]]) -> dict[str, list[
     "Quiz_Duyurusu" is a source of every quiz)."""
     from .alerts import named_assessments
     from .library import ANN_UNIT
+    from .materials import announcement_files, private_name
 
     cid = d.get("id") or ""
-    by_rid: dict[str, dict[str, Any]] = {}             # an attached file's announcement (its link is in the text)
-    for a in d.get("announcements") or []:
-        for url in _ANN_FILE_LINK.findall(a.get("body") or ""):
-            url = url.rstrip(").,;:!?'\"]")
-            m = re.search(r"/announcements/(\d+)/file/(\d+)", url)
-            rid = f"ann-{cid}-{m.group(1)}-{m.group(2)}" if m else \
-                f"ann-{cid}-{hashlib.sha1(url.encode('utf-8')).hexdigest()[:12]}"
-            by_rid.setdefault(rid, a)
+    by_rid = announcement_files(cid, d.get("announcements"))   # an attached file's announcement (its link: the text)
 
     def matches(kind: str, no: int) -> list[str]:
         same = [e for e in plan if e["kind"] == kind]
@@ -214,10 +322,14 @@ def tied_files(d: dict[str, Any], plan: list[dict[str, Any]]) -> dict[str, list[
     out: dict[str, list[str]] = {}
     for u in d.get("general") or []:
         for m in u.get("materials") or []:
+            # grades or a class list, by its name or its announcement's title ("Quiz 3 Sonuçları"): tied to nothing,
+            # so "For Quiz 3" never ticks it and the exam room never fetches it (materials.private_file)
+            a = by_rid.get(m["id"]) if u.get("id") == ANN_UNIT else None
+            if private_name(m.get("title"), m.get("file_name"), (a or {}).get("title") or m.get("ann_title")):
+                continue
             keys: list[str] = []
             for kind, no in named_assessments(f"{m.get('title') or ''} {m.get('file_name') or ''}"):
                 keys += matches(kind, no)
-            a = by_rid.get(m["id"]) if u.get("id") == ANN_UNIT else None
             if a is not None:
                 of_it = [e["key"] for e in plan if any(s.get("id") == a["id"] for s in e.get("sources") or [])]
                 keys += of_it if len(of_it) == 1 else []
@@ -229,15 +341,17 @@ def tied_files(d: dict[str, Any], plan: list[dict[str, Any]]) -> dict[str, list[
 
 
 def _focus(d: dict[str, Any], scope: Any) -> Optional[dict[str, Any]]:
-    """The assessment the quiz prepares for (an announced one, or a syllabus exam week: the one still ahead when two
-    have its name), with its learning outcomes' text (the syllabus's)."""
-    named = [x for x in of(d) if x["name"] == scope.focus] if scope.focus else []
-    e = next((x for x in named if x["ahead"]), named[0] if named else None)
+    """The assessment the quiz prepares for (by its key, else by its name: exams.match), with its learning outcomes'
+    text (the syllabus's). One the course's plan doesn't have keeps the name it was given."""
+    from .exams import match
+
+    key = getattr(scope, "focus_key", "") or ""
+    e = next((x for x in of(d) if key and x["key"] == key), None) or (match(d, scope.focus) if scope.focus else None)
     los = sorted(set(e["los"] if e else []) | set(scope.los or []))
-    if not e and not los:
+    if not e and not los and not scope.focus:
         return None
     outcomes = d.get("outcomes_en") or d.get("outcomes_tr") or []
-    return {"name": e["name"] if e else "", "week": e["week"] if e else None,
+    return {"name": e["name"] if e else scope.focus, "week": e["week"] if e else None,
             "los": [{"no": n, "text": outcomes[n - 1] if 0 < n <= len(outcomes) else ""} for n in los]}
 
 

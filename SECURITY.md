@@ -1,7 +1,8 @@
 # Security
 
-IEUStudia keeps your IEULearn (EkoID) password encrypted with Windows DPAPI on your own PC and sends it only to
-`learn.ieu.edu.tr`. There is no IEUStudia server.
+IEUStudia keeps your IEULearn (EkoID) password encrypted on your own computer (Windows DPAPI; on a Mac a key in the
+Keychain; on Linux a key in your desktop's keyring) and sends it only to `learn.ieu.edu.tr`. There is no IEUStudia
+server.
 
 ## Reporting a vulnerability
 
