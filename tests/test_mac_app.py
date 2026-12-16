@@ -99,6 +99,33 @@ def test_the_mac_app_starts_its_helper_from_inside_the_app(monkeypatch):
     assert launch.app_command("--agent") == [APP_EXE, "--agent"]
 
 
+def test_the_mac_app_finds_programs_where_terminal_would():
+    """Started from the Finder, an app gets only macOS's own folders on PATH: Homebrew's (npm's Codex CLI and the
+    Node.js it needs) and ~/.local/bin (Claude Code) come after them, once."""
+    from studia import macutil
+
+    home_bin = os.path.expanduser("~/.local/bin")
+    got = macutil.usual_path(os.pathsep.join(["/usr/bin", "/bin", "/usr/local/bin"])).split(os.pathsep)
+    assert got == ["/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin", "/opt/homebrew/sbin", home_bin]
+    assert macutil.usual_path("").split(os.pathsep)[0] == "/opt/homebrew/bin"
+
+
+@pytest.mark.parametrize("mac, frozen, widened", [(True, True, True), (True, False, False), (False, True, False)])
+def test_only_the_mac_app_widens_its_path(monkeypatch, mac, frozen, widened):
+    import sys
+
+    from studia import app
+
+    monkeypatch.setattr(app, "MAC", mac)
+    monkeypatch.setattr(sys, "frozen", frozen, raising=False)
+    monkeypatch.setattr(app, "_unblock_bundle", lambda: [])
+    monkeypatch.setattr(app, "_selftest", lambda out: 0)
+    monkeypatch.setenv("PATH", os.pathsep.join(["/usr/bin", "/bin"]))
+    with pytest.raises(SystemExit):
+        app.main(["--selftest"])
+    assert ("/opt/homebrew/bin" in os.environ["PATH"].split(os.pathsep)) is widened
+
+
 # ------------------------------------------------------------------ looking for a new version
 @pytest.mark.parametrize("api_status", [200, 403])                           # 403: GitHub's hourly limit, shared
 def test_a_mac_looks_for_the_new_dmg_not_the_windows_installer(mac_app, api_status):

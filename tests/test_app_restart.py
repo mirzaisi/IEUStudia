@@ -149,7 +149,11 @@ def test_closing_while_transcribing_asks_in_the_page_once(isolated_home, monkeyp
     assert seen["setting"] is (not dont_ask)
 
 
-def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_home, monkeypatch, tmp_path):
+@pytest.mark.parametrize("update, said", [("IEUStudia-Setup-9.9.0.exe", "couldn't start the update"),
+                                          # a Mac's app: the .dmg the Finder didn't open (test_mac_app.py)
+                                          ("IEUStudia-9.9.0-mac.dmg", "download the .dmg there")])
+def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_home, monkeypatch, tmp_path, update,
+                                                                      said):
     from studia import app, updates, osutil
 
     winutil = osutil.impl()          # winutil on Windows, linuxutil on Linux
@@ -164,7 +168,7 @@ def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_h
     def start(**kw):
         api = seen["window"].api
         assert api._ready.wait(30)
-        api._update_installer = tmp_path / "IEUStudia-Setup-9.9.0.exe"
+        api._update_installer = tmp_path / update
         seen["window"].destroy()
 
     fake.create_window, fake.start = create_window, start
@@ -176,7 +180,7 @@ def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_h
     monkeypatch.setattr(winutil, "message_box", lambda text, title="", flags=0: shown.append(text) or 1)
     monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
     app._main([])
-    assert shown and "couldn't start the update" in shown[0]
+    assert shown and said in shown[0]
     assert [c for c in calls if c[1:3] == ["-m", "studia.app"]]                 # opened again
 
 

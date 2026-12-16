@@ -220,7 +220,11 @@ def main(argv: Optional[list[str]] = None) -> None:
         from .splash import main as splash_main
 
         sys.exit(splash_main(args[1:]))
-    left = _unblock_bundle()                     # before anything loads .NET (the window, the self-test)
+    if MAC and getattr(sys, "frozen", False):    # IEUStudia.app from the Finder: the folders Terminal would add too
+        from .macutil import usual_path
+
+        os.environ["PATH"] = usual_path(os.environ.get("PATH", ""))
+    left = _unblock_bundle()                    # before anything loads .NET (the window, the self-test)
     if "--agent" in args or args[:1] == ["--selftest"]:
         from .net import use_windows_certificates
 
@@ -970,7 +974,8 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
             from .osutil import message_box
 
             message_box(t("IEUStudia couldn't open the update. The release page has the new version: download the "
-                          ".dmg there and drag IEUStudia onto Applications.") if MAC else
+                          ".dmg there and drag IEUStudia onto Applications.")
+                        if Path(api._update_installer).suffix.lower() == ".dmg" else
                         t("IEUStudia couldn't start the update: Windows or your antivirus blocked the installer. "
                           "The release page has the new version."),
                         APP_NAME, 0x30)

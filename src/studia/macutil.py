@@ -54,6 +54,19 @@ def _applescript(text: str) -> str:
     return '"' + (text or "").replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+# where Homebrew, npm's global tools (through Homebrew's Node.js) and Anthropic's installer put programs
+USUAL_BIN = ("/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "~/.local/bin")
+
+
+def usual_path(path: str) -> str:
+    """PATH for IEUStudia.app: started from the Finder or the Dock it gets only macOS's own folders (/usr/bin:/bin:
+    /usr/sbin:/sbin), not the ones Terminal adds, so the Codex CLI that npm put in Homebrew's folder (and the Node.js it
+    needs) would not be found. Those usual folders go after the ones already there."""
+    parts = [p for p in (path or "").split(os.pathsep) if p]
+    extra = [d for d in (os.path.expanduser(x) for x in USUAL_BIN) if d not in parts]
+    return os.pathsep.join(parts + extra)
+
+
 # ----------------------------------------------------------------------------- the desktop
 def message_box(text: str, title: str = "IEUStudia", flags: int = 0x40) -> int:
     """A Windows-style MessageBox through AppleScript's ``display dialog``: IDYES/IDNO for MB_YESNO, IDOK/IDCANCEL
