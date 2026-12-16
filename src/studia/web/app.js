@@ -526,6 +526,7 @@
     if (S.qpOpen) closePane();     // a sidebar or toast button: the page is not drawn under the pane
     saveChatScroll();
     if (S.view.name === "day" && view.name !== "day") S.day = null;
+    // (a page left: what it watches stops now, not only once its going is seen: Home
     // ticked recordings belong to the page they were ticked on (another course's "Transcribe 2 selected" queued these)
     if (view.name !== S.view.name || view.courseId !== S.view.courseId) S.selected.clear();
     if (view.name === "chat" && view.chatId) {

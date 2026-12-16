@@ -415,6 +415,7 @@
   St.crumbs.home = hello;
   const afterHome = St.after.home;
   St.after.home = (v) => { if (afterHome) afterHome(v); watchSide(); };
+  (St.onLeave = St.onLeave || {}).home = () => { if (sideWatch) sideWatch.disconnect(); };   // (another page: it stops at once)
   const goHome = St.onGo.home;
   // (back from that exam's page: its room as the page last read it, a day or weeks changed there included)
   const fromPage = () => { const er = (St.examroom || {}).state; if (er && er.room && H.room && H.room.k === `${er.cid}|${er.key}`) H.room = { k: H.room.k, ...er.room }; };
