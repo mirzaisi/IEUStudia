@@ -8,7 +8,6 @@ name: Mac app
 on:
   push:
     tags: ["v*"]
-    branches: [mac-app]          # TEMPORARY: while the branch is built and checked; taken out before it is merged
   workflow_dispatch:
 
 permissions:
