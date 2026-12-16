@@ -32,7 +32,7 @@
   };
   let REAL = false;
   // Extension points: views/events/actions from the other UI files (course.js, plans.js) plug in here.
-  const Studia = window.Studia = { views: {}, onEvents: {}, mocks: {}, after: {}, onGo: {}, crumbs: {}, inputs: {} };
+  const Studia = window.Studia = { views: {}, onEvents: {}, mocks: {}, after: {}, onGo: {}, onLeave: {}, crumbs: {}, inputs: {} };
 
   // ------------------------------------------------------------------ API bridge
   function call(name, ...args) {
@@ -526,7 +526,8 @@
     if (S.qpOpen) closePane();     // a sidebar or toast button: the page is not drawn under the pane
     saveChatScroll();
     if (S.view.name === "day" && view.name !== "day") S.day = null;
-    // (a page left: what it watches stops now, not only once its going is seen: Home
+    // (a page left: what it watches stops now, not only once its going is seen: Home's column watch)
+    if (view.name !== S.view.name && Studia.onLeave && Studia.onLeave[S.view.name]) Studia.onLeave[S.view.name](S.view, view);
     // ticked recordings belong to the page they were ticked on (another course's "Transcribe 2 selected" queued these)
     if (view.name !== S.view.name || view.courseId !== S.view.courseId) S.selected.clear();
     if (view.name === "chat" && view.chatId) {
