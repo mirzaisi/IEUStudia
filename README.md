@@ -58,7 +58,8 @@ You need a Mac with Apple silicon (M1 or newer) and macOS 14 Sonoma or newer.
    once.
 
 To update, click *Update* in the app: it downloads the new version and opens it in a Finder window, and you drag
-IEUStudia onto Applications again and choose *Replace*. A version updated this way opens without the step above.
+IEUStudia onto Applications again and choose *Replace*. A version updated this way should open without the step
+above.
 
 On a Mac, lectures are transcribed on the processor, which is slower than a Windows PC with an NVIDIA graphics card.
 The microphone in the chat isn't there yet.

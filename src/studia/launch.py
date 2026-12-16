@@ -87,8 +87,8 @@ def startup_here() -> bool:
     belongs to the installed app. Written from source or a test home, it would start this checkout's helper on the
     real data folder at the next sign-in (or, turned off, delete the release's entry). On Linux IEUStudia only runs
     from source, so there only STUDIA_HOME leaves it alone; so on a Mac too, where IEUStudia.app doesn't start at login
-    yet either (macutil.set_startup: a LaunchAgent comes with the helper's Mac version). The tests try it on a key (or an XDG config
-    folder) of their own."""
+    yet either (macutil.set_startup: a LaunchAgent comes with the helper's Mac version). The tests try it on a key (or
+    an XDG config folder) of their own."""
     from . import osutil
 
     test_home = bool(os.environ.get("STUDIA_HOME", "").strip())

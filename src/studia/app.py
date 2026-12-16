@@ -969,7 +969,8 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         from .osutil import release_single_instance
 
         release_single_instance()
-        # (a Mac: the new .dmg opens in the Finder, and the student drags the app over this one: updates.py)
+        # (a Mac: this app's background helper is stopped, the new .dmg opens in the Finder, and the student drags the
+        # app over this one: updates.py)
         if not updates.run_installer(api._update_installer):       # blocked by an antivirus, say
             from .osutil import message_box
 

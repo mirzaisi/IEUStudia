@@ -28,8 +28,14 @@ API_ANSWER = {"tag_name": "v9.9.0", "html_url": "https://github.com/mirzaisi/IEU
 class Site:
     """GitHub as the updater sees it (the API, or only the "latest" redirect) and the .dmg's checksum file."""
 
-    def __init__(self, api_status=200, sums=DMG_SUM):
-        self.api_status, self.sums, self.asked = api_status, sums, []
+    def __init__(self, api_status=200, sums=DMG_SUM, missing=()):
+        self.api_status, self.sums, self.asked, self.missing, self.headed = api_status, sums, [], missing, []
+
+    def head(self, url, **kw):
+        """Is a release file there (the 403 fallback asks before it offers the .dmg)? ``missing``: not yet."""
+        assert kw.get("allow_redirects") and kw.get("timeout")
+        self.headed.append(url)
+        return types.SimpleNamespace(status_code=404 if url.rsplit("/", 1)[-1] in self.missing else 200)
 
     def get(self, url, **kw):
         self.asked.append(url)
@@ -136,6 +142,39 @@ def test_a_mac_looks_for_the_new_dmg_not_the_windows_installer(mac_app, api_stat
     assert latest["sums"] == f"{BASE}/IEUStudia-9.9.0-mac.dmg.sha256"
 
 
+@pytest.mark.parametrize("missing", [("IEUStudia-9.9.0-mac.dmg", "IEUStudia-9.9.0-mac.dmg.sha256"),
+                                     ("IEUStudia-9.9.0-mac.dmg",), ("IEUStudia-9.9.0-mac.dmg.sha256",)])
+def test_a_rate_limited_look_offers_the_dmg_only_once_it_is_there(mac_app, missing):
+    """GitHub's API said no (403): the files' addresses come from the tag alone, and mac.yml adds the .dmg later (or
+    never, if the Mac build fails): until both are there, no Update button, and no error either."""
+    site = Site(api_status=403, missing=missing)
+    st = updates.check(force=True, session=site)
+    assert st["available"] and not st["can_install"] and not st["error"]
+    assert f"{BASE}/IEUStudia-9.9.0-mac.dmg" in site.headed or f"{BASE}/IEUStudia-9.9.0-mac.dmg.sha256" in site.headed
+    latest = json.loads(updates._state_file().read_text(encoding="utf-8"))["latest"]
+    assert latest["installer"] == "" and latest["sums"] == ""
+
+
+def test_a_rate_limited_look_that_cannot_ask_offers_no_dmg(mac_app):
+    class Offline(Site):
+        def head(self, url, **kw):
+            raise OSError("no network")
+
+    st = updates.check(force=True, session=Offline(api_status=403))
+    assert st["available"] and not st["can_install"] and not st["error"]
+
+
+def test_a_rate_limited_look_on_windows_asks_nothing_more(monkeypatch, tmp_path):
+    """Windows' installer is uploaded with the release itself (release.yml): the fallback stays as it was."""
+    (tmp_path / "unins000.exe").write_bytes(b"x")
+    _as(monkeypatch, "win32", True, str(tmp_path / "IEUStudia.exe"))
+    site = Site(api_status=403, missing=NAMES)
+    st = updates.check(force=True, session=site)
+    assert st["available"] and st["can_install"] and site.headed == []
+    latest = json.loads(updates._state_file().read_text(encoding="utf-8"))["latest"]
+    assert latest["installer"] == f"{BASE}/IEUStudia-Setup-9.9.0.exe"
+
+
 def test_a_release_without_a_dmg_yet_offers_only_its_page(mac_app):
     """mac.yml adds the .dmg a little after release.yml makes the release: until then the Update button stays away
     (the release page is still offered)."""
@@ -166,19 +205,47 @@ def test_the_dmg_is_used_only_when_its_checksum_matches(monkeypatch, mac_app):
     path = updates.download()
     assert path.name == "IEUStudia-9.9.0-mac.dmg" and path.read_bytes() == DMG
     fake_download.payload = b"something else"
-    with pytest.raises(RuntimeError, match="checksum doesn't match"):
+    with pytest.raises(RuntimeError, match="checksum doesn't match") as failed:
         updates.download()
     assert not path.exists()
+    assert "disk image" in str(failed.value) and "installer" not in str(failed.value)
+
+
+@pytest.mark.parametrize("exe, stopped", [
+    ("/Volumes/IEUStudia/IEUStudia.app/Contents/MacOS/IEUStudia", True),               # run from the .dmg itself
+    ("/private/var/folders/x/T/AppTranslocation/1A2B/d/IEUStudia.app/Contents/MacOS/IEUStudia", True),
+    (APP_EXE, False),
+])
+def test_a_copy_not_in_applications_says_to_move_it_first(monkeypatch, exe, stopped):
+    """Run from the mounted .dmg or from App Translocation, its free space would be the read-only image's: the update
+    says to drag IEUStudia to Applications first, not to free up space."""
+    import shutil as sh
+
+    _as(monkeypatch, exe=exe)
+    updates.check(force=True, session=Site())
+    monkeypatch.setattr(updates, "_session", lambda: Site())
+    monkeypatch.setattr(sh, "disk_usage", lambda p: types.SimpleNamespace(free=0))   # a read-only image: no room
+    with pytest.raises(RuntimeError) as failed:
+        updates.download()
+    said = str(failed.value)
+    assert updates.not_in_place() is stopped
+    if stopped:
+        assert "Applications" in said and "free" not in said.lower()
+    else:
+        assert "free disk space" in said
 
 
 # ------------------------------------------------------------------ updating
 class _Mac:
     """``open`` and ``osascript`` as the update runs them; ``opens``: how ``open`` ends."""
 
-    def __init__(self, opens=0):
-        self.opens, self.ran, self.started = opens, [], []
+    def __init__(self, opens=0, ps=""):
+        self.opens, self.ran, self.started, self.ps, self.listed = opens, [], [], ps, []
 
     def run(self, cmd, **kw):
+        if cmd[0] == "ps":                                          # the process list (the helper is stopped first)
+            self.listed.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, self.ps, "")
         self.ran.append(cmd)
         if isinstance(self.opens, BaseException):
             raise self.opens
@@ -199,6 +266,59 @@ def test_a_mac_update_opens_the_dmg_and_says_to_drag_the_app(monkeypatch, tmp_pa
     assert len(mac.started) == 1 and mac.started[0][:2] == ["osascript", "-e"]
     assert "Drag IEUStudia onto Applications" in mac.started[0][2] and "Replace" in mac.started[0][2]
     assert not any(str(c).startswith("/SILENT") for cmd in mac.ran + mac.started for c in cmd)   # never Inno Setup
+
+
+def test_a_mac_update_stops_only_this_app_s_own_helper_first(monkeypatch, tmp_path, mac_app):
+    """The background helper (IEUStudia --agent) would keep the old app in use (the Finder can refuse Replace): it is
+    stopped before the .dmg opens; other programs, another app with a similar name and this process never are."""
+    import signal
+
+    me = os.getpid()
+    ps = "\n".join([
+        f"  {me} {APP_EXE}",                                                     # this process
+        f"  501 {APP_EXE} --agent --at-login",                                   # the helper: stopped
+        "  502 /Applications/Safari.app/Contents/MacOS/Safari",
+        f"  503 {APP_EXE}2 --agent",                                             # another app's executable
+        f"  504 /usr/bin/python3 {APP_EXE} --agent",                              # only named in a command
+        "  505 /Users/me/Downloads/IEUStudia.app/Contents/MacOS/IEUStudia --agent",   # another copy's helper
+        "garbage line",
+    ])
+    mac = _Mac(ps=ps)
+    monkeypatch.setattr(updates.subprocess, "run", mac.run)
+    monkeypatch.setattr(updates.subprocess, "Popen", mac.popen)
+    killed, gone = [], set()
+
+    def fake_kill(pid, sig):
+        if sig == 0:                                                # still there?
+            if pid in gone:
+                raise ProcessLookupError(pid)
+            return
+        assert not mac.ran, "the helper is stopped before the .dmg opens"
+        killed.append((pid, sig))
+        gone.add(pid)
+
+    monkeypatch.setattr(updates.os, "kill", fake_kill)
+    assert updates.run_installer(tmp_path / "IEUStudia-9.9.0-mac.dmg") is True
+    assert killed == [(501, signal.SIGTERM)]
+    assert mac.listed and mac.ran == [["open", str(tmp_path / "IEUStudia-9.9.0-mac.dmg")]]
+
+
+def test_a_helper_that_does_not_end_when_asked_is_ended(monkeypatch, mac_app):
+    import signal
+
+    mac = _Mac(ps=f"501 {APP_EXE} --agent")
+    monkeypatch.setattr(updates.subprocess, "run", mac.run)
+    sent = []
+    monkeypatch.setattr(updates.os, "kill", lambda pid, sig: sent.append((pid, sig)))
+    updates._stop_own_helpers(wait_s=0.2)
+    assert sent[0] == (501, signal.SIGTERM) and sent[-1] == (501, getattr(signal, "SIGKILL", signal.SIGTERM))
+
+
+def test_no_process_is_stopped_off_a_mac(monkeypatch, tmp_path):
+    (tmp_path / "unins000.exe").write_bytes(b"x")
+    _as(monkeypatch, "win32", True, str(tmp_path / "IEUStudia.exe"))
+    monkeypatch.setattr(updates.subprocess, "run", lambda *a, **k: pytest.fail("no process list on Windows"))
+    assert updates._own_processes() == []
 
 
 @pytest.mark.parametrize("opens", [1, OSError("no open"), subprocess.TimeoutExpired("open", 60)])
@@ -305,7 +425,12 @@ def test_the_mac_words_have_turkish():
                      "IEUStudia couldn't open the update. The release page has the new version: download the .dmg "
                      "there and drag IEUStudia onto Applications.",
                      "{version} isn't in place yet, so you still have {current}. Press Update now again: in the window "
-                     "that opens, drag IEUStudia onto Applications and choose Replace."):
+                     "that opens, drag IEUStudia onto Applications and choose Replace.",
+                     "This IEUStudia runs from the disk image or from Downloads, so it can't be updated there. "
+                     "Quit it, drag IEUStudia onto Applications, open it from Applications, then press Update now "
+                     "again.",
+                     "The downloaded disk image isn't the released file (its checksum doesn't match), so it wasn't "
+                     "opened. Nothing changed; try again later."):
             assert i18n.t(text) != text, text
     finally:
         i18n.set_language("en")

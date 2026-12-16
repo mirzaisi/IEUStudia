@@ -77,6 +77,16 @@ def installed() -> bool:
     return mac_app() or Path(sys.executable).with_name("unins000.exe").exists()
 
 
+def not_in_place() -> bool:
+    """IEUStudia.app run where it can't be replaced: from the mounted .dmg itself (/Volumes/...) or from macOS's App
+    Translocation (an app opened from Downloads without being moved first runs from a hidden read-only copy). Its
+    update has to wait until it was dragged to Applications and opened from there."""
+    if not mac_app():
+        return False
+    exe = str(sys.executable)
+    return exe.startswith("/Volumes/") or "/AppTranslocation/" in exe
+
+
 def update_files(version: str) -> tuple[str, str]:
     """(the update's file, the file with its checksum) on a release: Windows' installer and SHA256SUMS.txt
     (release.yml), or a Mac's .dmg and its own .sha256 (mac.yml, which adds them to the release a little later)."""
@@ -216,10 +226,23 @@ def _latest(s: Any) -> dict[str, Any]:
     (name, sums_name), base = update_files(version), f"{RELEASES}/download/{tag}"
     if assets is None:                                  # not listed: the release build always uploads both
         installer, sums = f"{base}/{name}", f"{base}/{sums_name}"
+        if mac_app() and not (_exists(s, installer) and _exists(s, sums)):
+            installer, sums = "", ""                    # (mac.yml adds the .dmg later, if at all: not yet)
     else:
         installer, sums = assets.get(name, ""), assets.get(sums_name, "")
     return {"version": version, "tag": tag, "notes": notes[:6000], "page": page or f"{RELEASES}/tag/{tag}",
             "installer": installer if sums else "", "sums": sums}
+
+
+def _exists(s: Any, url: str) -> bool:
+    """A release file is there (HEAD, through GitHub's redirect to its file host). Not known (offline, a filter, an
+    odd answer) counts as not there: the next look asks again."""
+    try:
+        r = s.head(url, timeout=(5, 10), allow_redirects=True)
+        return 200 <= int(getattr(r, "status_code", 0)) < 300
+    except Exception:  # noqa: BLE001
+        log.debug("Could not ask whether %s is there", url, exc_info=True)
+        return False
 
 
 def check(force: bool = False, session: Any = None) -> dict[str, Any]:
@@ -386,8 +409,8 @@ def _sha256(path: Path) -> str:
 
 
 def _room_for_update() -> None:
-    """The installer is downloaded, then the new version is written beside the old one before it takes its place:
-    without room for that the update would fail halfway, so it says so before it starts."""
+    """The installer (a Mac's disk image) is downloaded, then the new version is written beside the old one before it
+    takes its place: without room for that the update would fail halfway, so it says so before it starts."""
     import shutil
 
     places = {_dir()}
@@ -406,13 +429,18 @@ def _room_for_update() -> None:
 
 def download(progress: Optional[Callable[[int, int], None]] = None,
              cancel: Optional[threading.Event] = None) -> Path:
-    """The new version's installer in ``<app data>\\updates``, checked against the release's checksums."""
+    """The new version's installer (a Mac's .dmg) in ``<app data>\\updates``, checked against the release's
+    checksums."""
     from . import httpdl
 
     latest = _load().get("latest") or {}
     url, sums = str(latest.get("installer") or ""), str(latest.get("sums") or "")
     if not url or not newer(str(latest.get("version") or "")):
         raise RuntimeError(t("There's no newer version to install."))
+    if not_in_place():                   # (its free space would be the read-only disk image's: none)
+        raise RuntimeError(t("This IEUStudia runs from the disk image or from Downloads, so it can't be updated "
+                             "there. Quit it, drag IEUStudia onto Applications, open it from Applications, then "
+                             "press Update now again."))
     _room_for_update()
     s = _session()
     name = url.rsplit("/", 1)[-1]
@@ -424,6 +452,9 @@ def download(progress: Optional[Callable[[int, int], None]] = None,
         httpdl.raise_explained(exc, "github.com")
     if _sha256(dest) != expected:
         dest.unlink(missing_ok=True)
+        if mac_app():
+            raise RuntimeError(t("The downloaded disk image isn't the released file (its checksum doesn't match), so "
+                                 "it wasn't opened. Nothing changed; try again later."))
         raise RuntimeError(t("The downloaded installer isn't the released file (its checksum doesn't match), so it "
                              "wasn't run. Nothing changed; try again later."))
     log.info("Update %s downloaded and checked", name)
@@ -445,6 +476,7 @@ def run_installer(path: Path) -> bool:
         st["attempt"] = {"version": m.group(1) if m else "", "at": time.time()}
         _save(st)
     if path.suffix.lower() == ".dmg":
+        _stop_own_helpers()
         return _open_disk_image(path)
     cmd = [str(path), "/SILENT", "/NORESTART", "/RELAUNCH=1"]
     try:                                         # what the installer did, beside IEUStudia's own log (Logs button)
@@ -467,6 +499,57 @@ def run_installer(path: Path) -> bool:
         return True
     log.warning("The update's installer ended at once (exit code %s): it didn't run", code)
     return False
+
+
+def _own_processes() -> list[int]:
+    """This app's other processes on a Mac (the background helper, ``IEUStudia --agent``): those whose command starts
+    with this copy's own executable, never another program's, never this process."""
+    exe = str(sys.executable)
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return []
+    try:
+        r = subprocess.run(["ps","-axww", "-o", "pid=,command="], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    pids = []
+    for line in (r.stdout or "").splitlines():
+        pid, _, command = line.strip().partition(" ")
+        command = command.strip()
+        if pid.isdigit() and int(pid) != os.getpid() and (command == exe or command.startswith(exe + " ")):
+            pids.append(int(pid))
+    return pids
+
+
+def _stop_own_helpers(wait_s: float = 3.0) -> None:
+    """Before the .dmg opens: this app's background helper still running would keep the old version in use (the Finder
+    can refuse Replace). Windows' installer ends IEUStudia.exe the same way (packaging/IEUStudia.iss)."""
+    import signal
+
+    pids = found = _own_processes()
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    end = time.monotonic() + wait_s
+    while pids and time.monotonic() < end:
+        time.sleep(0.1)
+        pids = [p for p in pids if _alive(p)]
+    for pid in pids:                                 # (didn't end when asked)
+        try:
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+        except OSError:
+            pass
+    if found:
+        log.info("Stopped IEUStudia's own processes before the update: %s", found)
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
 
 
 def _open_disk_image(path: Path) -> bool:
