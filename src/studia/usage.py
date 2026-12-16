@@ -83,7 +83,8 @@ def again(now: str, noted: Any, ahead: str) -> bool:
 
 # ----------------------------------------------------------------------------- may it count
 def here() -> bool:
-    """An installed copy, run as itself: not from source, not the portable zip, not with a test home."""
+    """An installed copy (IEUStudia.app on a Mac counts as one), run as itself: not from source, not the portable zip,
+    not with a test home."""
     from . import updates
 
     return updates.installed() and not os.environ.get("STUDIA_HOME", "").strip()

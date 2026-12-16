@@ -817,8 +817,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                     self._push({"type": "update", "state": "error", "error": self._at_work_text("update")})
                     return
                 self._update_installer = path
-                self._push({"type": "update", "state": "installing"})
-                time.sleep(1.5)                        # long enough to read that the window closes now
+                self._push({"type": "update", "state": "installing", "mac": updates.mac_app()})
+                # long enough to read that the window closes now (a Mac's says what to do next: a little longer)
+                time.sleep(4 if updates.mac_app() else 1.5)
                 if self._s.jobs.busy():                # started in that moment: closing would cut it off
                     self._update_installer = None
                     self._push({"type": "update", "state": "error", "error": t(

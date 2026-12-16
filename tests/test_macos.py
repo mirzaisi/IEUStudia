@@ -338,6 +338,7 @@ def test_the_self_test_reports_a_mac_s_blas_without_failing_on_it(tmp_path, monk
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(__file__=str(vad.parent.parent / "x.py")))
     monkeypatch.setattr(ocr, "self_check", lambda: {"ok": True, "status": "skipped", "why": ""})
     monkeypatch.setattr(threadpoolctl, "threadpool_info", lambda: [])
+    monkeypatch.setattr(app, "_speech_check", lambda: {"cpu": ["int8"]})        # (its own test: test_mac_app.py)
     out = tmp_path / "selftest.json"
     monkeypatch.setattr(app, "MAC", True)
     assert app._selftest(str(out)) == 0

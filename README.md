@@ -20,7 +20,8 @@
 
 <p align="center">
   <a href="https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-Setup.exe"><b>Download for Windows</b></a>
-  &nbsp;·&nbsp; <a href="#run-it-from-source-macos-and-linux">macOS and Linux</a>
+  &nbsp;·&nbsp; <a href="#on-a-mac">Mac</a>
+  &nbsp;·&nbsp; <a href="#run-it-from-source-macos-and-linux">Linux</a>
   &nbsp;·&nbsp; <a href="#details">Details</a>
 </p>
 
@@ -41,8 +42,26 @@
 3. Open IEUStudia. A short setup checks your PC, picks a speech model, connects AI if you want it and signs you in
    to IEULearn.
 
-It updates itself when you click *Update*. You need Windows 10 or 11 (64-bit) and 4 GB of memory. On a Mac or on
-Linux you can [run it from source](#run-it-from-source-macos-and-linux).
+It updates itself when you click *Update*. You need Windows 10 or 11 (64-bit) and 4 GB of memory. On Linux you can
+[run it from source](#run-it-from-source-macos-and-linux). An Intel Mac can't run IEUStudia yet.
+
+### On a Mac
+
+You need a Mac with Apple silicon (M1 or newer) and macOS 14 Sonoma or newer.
+
+1. Download [IEUStudia-mac.dmg](https://github.com/mirzaisi/IEUStudia/releases/latest/download/IEUStudia-mac.dmg)
+   from the latest release and open it.
+2. Drag IEUStudia onto the Applications folder next to it.
+3. Open IEUStudia from Applications. The app isn't signed by Apple yet, so the first time macOS stops it and says it
+   can't check it. Click *Done* (or *OK*), open System Settings, go to *Privacy & Security*, scroll down to the line
+   about IEUStudia and click *Open Anyway*. Confirm with *Open Anyway* again and your password. You only do this
+   once.
+
+To update, click *Update* in the app: it downloads the new version and opens it in a Finder window, and you drag
+IEUStudia onto Applications again and choose *Replace*. A version updated this way opens without the step above.
+
+On a Mac, lectures are transcribed on the processor, which is slower than a Windows PC with an NVIDIA graphics card.
+The microphone in the chat isn't there yet.
 
 ## What it does
 
@@ -404,8 +423,9 @@ notes in Documents are never deleted.
 
 ## Run it from source (macOS and Linux)
 
-There is no installer for macOS or Linux yet. You need [uv](https://docs.astral.sh/uv/) (on a Mac: `brew install uv`),
-then:
+There is no installer for Linux yet. On a Mac with Apple silicon the [Mac app](#on-a-mac) is easier; running from
+source there is for working on IEUStudia itself. You need [uv](https://docs.astral.sh/uv/) (on a Mac:
+`brew install uv`), then:
 
 ```bash
 git clone https://github.com/mirzaisi/IEUStudia.git
@@ -414,15 +434,15 @@ uv sync                        # on Linux with an NVIDIA card: uv sync --extra g
 uv run studia-gui              # the app; `uv run studia --help` lists the command-line version
 ```
 
-To update: `git pull` and `uv sync`. The app's own updater only installs the Windows version. Mac and Linux are
-looked after by the community: their tests run in CI but don't block a change. If something doesn't work,
+To update: `git pull` and `uv sync`. The app's own updater only updates the Windows version and the Mac app. Mac and
+Linux are looked after by the community: their tests run in CI but don't block a change. If something doesn't work,
 please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
 
 <details>
 <summary><b>On a Mac</b></summary>
 
-- Needs Apple silicon (M1 or later) and macOS 14 Sonoma or later: some libraries (onnxruntime) come built only for
-  those, so `uv sync` doesn't install on an Intel Mac or an older macOS.
+- Needs Apple silicon (M1 or later) and macOS 14 Sonoma or later, also for the Mac app: some libraries (onnxruntime)
+  come built only for those, so `uv sync` doesn't install on an Intel Mac or an older macOS.
 - The window is the Mac's own WebKit (pywebview's Cocoa backend).
 - Your EkoID password is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access).
 - Transcribing runs on the processor; which speech model suits Apple silicon best is still being measured.
@@ -473,7 +493,9 @@ uv run pytest -q               # run the tests
 - `scripts/readme_shots.py` makes this page's pictures from the made-up data:
   `uv run --no-project --with playwright --with pillow python scripts/readme_shots.py` (add `--gif` for the tour).
 - Releases are built by GitHub Actions: pushing a version tag such as `v5.0.0` builds the installer and the zip and
-  attaches them to a draft release, with `active.txt` for the count of copies in use. `python scripts/usage.py`
+  attaches them to a draft release, with `active.txt` for the count of copies in use. The same tag starts
+  `.github/workflows/mac.yml` on GitHub's Mac machines, which builds the Mac app (`packaging/IEUStudia-mac.spec`),
+  tests it and adds `IEUStudia-<version>-mac.dmg` and `IEUStudia-mac.dmg` to that draft. `python scripts/usage.py`
   prints each release's downloads. `.github/workflows/usage.yml` keeps the public usage page: every day it reads
   GitHub's counters and writes `USAGE.md` on the `usage` branch (`scripts/usage_snapshot.py`);
   `python scripts/usage.py --history` prints the same figures.

@@ -5,6 +5,10 @@ release's SHA256SUMS.txt and run once the window has closed; it installs over th
 Downloaded by the app rather than a browser, the installer carries no "came from the internet" mark, so Windows
 doesn't stop it with a SmartScreen warning. The checksum is what makes sure it is the file that was released.
 
+A Mac's IEUStudia.app (the release's .dmg, .github/workflows/mac.yml) has no installer: its update downloads the new
+.dmg the same way (checked against its .sha256 file), opens it once the window has closed, and says to drag the new
+app onto Applications (_open_disk_image).
+
 The anonymous counts (usage.py, with "Count me in, anonymously" in Settings → About) include this version's tiny
 active.txt: an installed copy downloads it from its own version's release at most once a calendar day (count_in),
 only once the student has seen the notice that says so (the setup's first step), so GitHub's download counter of
@@ -56,10 +60,29 @@ def newer(version: str, than: str = __version__) -> bool:
     return bool(a) and a > b
 
 
+def mac_app() -> bool:
+    """IEUStudia.app on a Mac (from the release's .dmg: packaging/IEUStudia-mac.spec). It has no installer: its update
+    is the new .dmg, opened for the student to drag the new app over the old one (run_installer)."""
+    if sys.platform != "darwin" or not getattr(sys, "frozen", False):
+        return False
+    exe = Path(sys.executable)
+    return exe.parent.name == "MacOS" and exe.parent.parent.name == "Contents" and exe.parent.parent.parent.suffix == ".app"
+
+
 def installed() -> bool:
-    """An installed copy (Inno Setup put its uninstaller next to the exe), which an installer can update; not a run
-    from source or from the portable zip."""
-    return bool(getattr(sys, "frozen", False)) and Path(sys.executable).with_name("unins000.exe").exists()
+    """An installed copy (Inno Setup put its uninstaller next to the exe, or IEUStudia.app on a Mac), which a new
+    release can update; not a run from source or from the portable zip."""
+    if not getattr(sys, "frozen", False):
+        return False
+    return mac_app() or Path(sys.executable).with_name("unins000.exe").exists()
+
+
+def update_files(version: str) -> tuple[str, str]:
+    """(the update's file, the file with its checksum) on a release: Windows' installer and SHA256SUMS.txt
+    (release.yml), or a Mac's .dmg and its own .sha256 (mac.yml, which adds them to the release a little later)."""
+    if mac_app():
+        return f"IEUStudia-{version}-mac.dmg", f"IEUStudia-{version}-mac.dmg.sha256"
+    return f"IEUStudia-Setup-{version}.exe", "SHA256SUMS.txt"
 
 
 # ----------------------------------------------------------------------------- what is known
@@ -115,9 +138,13 @@ def status() -> dict[str, Any]:
     out = {"current": __version__, "available": newer(version), "version": version,
            "notes": str(latest.get("notes") or ""), "page": str(latest.get("page") or f"{RELEASES}/latest"),
            "can_install": installed() and bool(latest.get("installer")),
-           "checked_at": float(st.get("checked_at") or 0), "error": error}
+           "checked_at": float(st.get("checked_at") or 0), "error": error, "mac": mac_app()}
     tried = st.get("attempt") if isinstance(st.get("attempt"), dict) else {}
-    if newer(str(tried.get("version") or ""), __version__):
+    if newer(str(tried.get("version") or ""), __version__) and out["mac"]:
+        out.update(failed=str(tried["version"]), state="error", error=t(
+            "{version} isn't in place yet, so you still have {current}. Press Update now again: in the window that "
+            "opens, drag IEUStudia onto Applications and choose Replace.", version=tried["version"], current=__version__))
+    elif newer(str(tried.get("version") or ""), __version__):
         out.update(failed=str(tried["version"]), state="error", error=t(
             "The update to {version} didn't finish, so you still have {current}; nothing of yours changed. Windows or "
             "an antivirus may have stopped its installer. Try again; if it stops again, download the installer from "
@@ -186,11 +213,11 @@ def _latest(s: Any) -> dict[str, Any]:
     from . import health
 
     health.ok("github", "releases")
-    name, base = f"IEUStudia-Setup-{version}.exe", f"{RELEASES}/download/{tag}"
+    (name, sums_name), base = update_files(version), f"{RELEASES}/download/{tag}"
     if assets is None:                                  # not listed: the release build always uploads both
-        installer, sums = f"{base}/{name}", f"{base}/SHA256SUMS.txt"
+        installer, sums = f"{base}/{name}", f"{base}/{sums_name}"
     else:
-        installer, sums = assets.get(name, ""), assets.get("SHA256SUMS.txt", "")
+        installer, sums = assets.get(name, ""), assets.get(sums_name, "")
     return {"version": version, "tag": tag, "notes": notes[:6000], "page": page or f"{RELEASES}/tag/{tag}",
             "installer": installer if sums else "", "sums": sums}
 
@@ -412,11 +439,13 @@ def run_installer(path: Path) -> bool:
     the next start also says it when the new version didn't come up for another reason (see status())."""
     from .launch import DETACHED
 
-    m = re.match(r"IEUStudia-Setup-(.+?)\.exe$", path.name)
+    m = re.match(r"IEUStudia-Setup-(.+?)\.exe$", path.name) or re.match(r"IEUStudia-(.+?)-mac\.dmg$", path.name)
     with _lock:
         st = _load()
         st["attempt"] = {"version": m.group(1) if m else "", "at": time.time()}
         _save(st)
+    if path.suffix.lower() == ".dmg":
+        return _open_disk_image(path)
     cmd = [str(path), "/SILENT", "/NORESTART", "/RELAUNCH=1"]
     try:                                         # what the installer did, beside IEUStudia's own log (Logs button)
         from .paths import logs_dir
@@ -440,11 +469,41 @@ def run_installer(path: Path) -> bool:
     return False
 
 
-def cleanup() -> None:
-    """Installers of versions that are installed now (or older) aren't needed any more."""
+def _open_disk_image(path: Path) -> bool:
+    """A Mac: the new version's .dmg opens in the Finder (the new IEUStudia beside a link to Applications), and a
+    message says what to do once this copy has ended: drag it onto Applications and choose Replace. IEUStudia doesn't
+    put itself there: macOS asks for a permission of its own (App Management) before an app changes another app, and a
+    copy still running can't replace its own files safely. The .dmg came
+    from the app, not a browser, so it carries no "downloaded from the internet" mark: the new version opens without
+    the first open's Open Anyway step. False when the Finder couldn't open it."""
     try:
-        for f in _dir().glob("IEUStudia-Setup-*"):
-            m = re.match(r"IEUStudia-Setup-(.+?)\.exe", f.name)
+        r = subprocess.run(["open", str(path)], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        log.exception("Could not open the update %s", path)
+        return False
+    if r.returncode != 0:
+        log.warning("The update %s didn't open: %s", path.name, (r.stderr or "").strip()[:300])
+        return False
+    log.info("Opened the update: %s", path.name)
+    from .macutil import _applescript
+
+    text = t("Drag IEUStudia onto Applications in the window that just opened, choose Replace, then open IEUStudia "
+             "again. Everything of yours stays.")
+    script = (f"display dialog {_applescript(text)} with title {_applescript('IEUStudia')} with icon note "
+              f"buttons {{{_applescript(t('OK'))}}} default button {_applescript(t('OK'))}")
+    try:                                         # (its own process: this copy ends now, so the app can be replaced)
+        subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, start_new_session=True)
+    except OSError:
+        log.debug("The update's message could not be shown", exc_info=True)
+    return True
+
+
+def cleanup() -> None:
+    """Installers (a Mac's .dmg) of versions that are installed now (or older) aren't needed any more."""
+    try:
+        for f in [*_dir().glob("IEUStudia-Setup-*"), *_dir().glob("IEUStudia-*-mac.dmg*")]:
+            m = re.match(r"IEUStudia-Setup-(.+?)\.exe", f.name) or re.match(r"IEUStudia-(.+?)-mac\.dmg", f.name)
             if m and not newer(m.group(1)):
                 f.unlink(missing_ok=True)
     except OSError:

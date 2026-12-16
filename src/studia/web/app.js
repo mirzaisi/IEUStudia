@@ -2805,7 +2805,9 @@
     const u = S.update || {};
     const pc = updatePc(u);
     const body = u.state === "installing"
-      ? `<div class="callout info">${I("info")}<div>${t("Installing. IEUStudia restarts by itself in about a minute.")}</div></div>`
+      ? `<div class="callout info">${I("info")}<div>${u.mac
+          ? t("IEUStudia closes now and the new version opens in a Finder window. Drag IEUStudia onto Applications, choose Replace, then open it again.")
+          : t("Installing. IEUStudia restarts by itself in about a minute.")}</div></div>`
       : u.state === "downloading"
         ? `<div class="bar up-bar ${u.total ? "" : "indet"}"><i style="width:${pc}%"></i></div>
            <div class="dim sm up-txt" style="margin-top:6px">${updateText(u, pc)}</div>`
