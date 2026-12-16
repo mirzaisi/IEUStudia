@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 75          # a build takes about 35 minutes (5.0's tests alone ~25); one that hangs fails, not after GitHub's 6 hours
+    timeout-minutes: 90          # a build takes about 35 minutes (5.0's tests alone ~25); one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -22,8 +22,12 @@ jobs:
       - name: Install
         run: uv sync --group build --group dev
       - name: Tests
-        timeout-minutes: 45      # (4.3.0's first build waited 6 hours on one test; 5.0's run takes ~25 minutes)
-        run: uv run pytest -q
+        timeout-minutes: 60      # (4.3.0's first build waited 6 hours on one test; 5.0's run takes ~25 minutes)
+        # a page test (a real browser) can be late on a busy runner: the ones that failed run once more, and a real
+        # failure fails twice (5.0.0's builds each lost a different, timing-only page test that passes on its own)
+        run: |
+          uv run pytest -q
+          if ($LASTEXITCODE -ne 0) { Write-Host "Once more, only the tests that failed"; uv run pytest -q --lf }
       - name: Build the app (PyInstaller)
         run: uv run pyinstaller packaging/IEUStudia.spec --noconfirm --distpath build/dist --workpath build/work
       - name: Self-test of the build (imports, bundled files, Windows' text reading)
