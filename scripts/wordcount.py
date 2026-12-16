@@ -66,7 +66,8 @@ TARGETS = {
     # the screens before the app (pv-entry, 14 Dec; their first count, after their leads were cut to one line). The
     # welcome step is mostly "Before you start", kept whole on purpose; the AI step lists every kind of AI with its steps
     # (setup-speech 150 -> 160, merge check: its made-up models now carry the app's own descriptions, a little longer)
-    "signin": 100, "setup-welcome": 250, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
+    # (setup-welcome 250 -> 260, 5.0 release: on Linux and macOS its words for running from source are a few more)
+    "signin": 100, "setup-welcome": 260, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
     "setup-download": 60, "setup-signin": 50,
 }
 

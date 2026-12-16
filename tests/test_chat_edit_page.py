@@ -92,6 +92,7 @@ def test_a_sent_question_is_edited_and_asked_again(tmp_path):
     assert out["after"] == [["What is total probability?"], False, "chat-input"]   # (one question: no jump lines)
 
 
+@browser
 def test_no_pencil_on_a_teach_me_this_chat_s_first_question_or_without_the_ai(tmp_path):
     out = run(tmp_path, SETUP + """
     await open();
