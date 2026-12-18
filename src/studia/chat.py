@@ -97,11 +97,16 @@ DRAW_LINE = ("- You can draw. For a circuit, a graph, a diagram, a timeline, a f
              "app typesets it.")
 
 
-# how long an answer is: sized to the question (5.0: a plain question had about nine screens of answer)
-SIZE_LINE = ("- Size the answer to the question. A short or simple question gets a short, focused answer: a few "
-             "sentences or a short list, one screen at most, with no headings. Go into depth (sections, tables, worked "
-             "examples, drawings) only when the student asks for it or the question can't be answered well without it. "
-             "When there is clearly more worth knowing, end with one short line offering it (a worked example, the "
+# how long an answer is: sized to the question (5.0: a plain question had about nine screens of answer). (5.0.1, the
+# owner's last chats: one-line questions still got headings and several sections) the short case said in plain
+# numbers, with an example, and headings kept for long explanations or when asked
+SIZE_LINE = ("- Size the answer to the question. A short or simple question gets a short, focused answer: a one-line "
+             "question (what is X, why, which one, is this right) gets 1 to 4 plain sentences or a short list, with no "
+             "headings, no bold titles and no closing summary; e.g. \"What does KVL say?\" gets two sentences and its "
+             "formula. Use headings only in a long explanation the student asked for (explain in detail, a whole topic "
+             "or week, a full solution) or when they ask for them. Go into depth (sections, tables, worked examples, "
+             "drawings) only when the student asks for it or the question can't be answered well without it. When "
+             "there is clearly more worth knowing, end with one short line offering it (a worked example, the "
              "derivation, the lecturer's own example).")
 
 
@@ -352,6 +357,36 @@ LOOKUP_LINE = ("- To look something up, end your message with one block per look
                "  exam (name: a quiz or exam's day, weeks, topics, grade share, what the lecturer said of it)\n"
                "  mistakes (focus, optional: the student's missed practice questions, weak topics)\n"
                "  taught (week: what its classes covered: file pages shown, what was stressed)")
+
+
+# (r3-chat2, the owner's list, items 16 and 18) a Teach me this chat has the app's abilities too: what it does, the
+# lookups (find_video among them: asked for a video, it never says it can't), the question card, drawing and the
+# student's memory. Its instructions are kept with it (teach.build); these go in each time they are put together
+# (teach_system), after its "How to teach" rules and before its material, so every Teach chat shares that beginning and
+# an older one gets them too; the memory goes at the very end, as in a course chat.
+TEACH_CAN_LINE = ("- You are inside the IEUStudia app, which does things for the student, so never say you can't do "
+                  "them or that you have no access: it looks things up (below: YouTube videos, the course's lectures, "
+                  "files and exams, the student's practice mistakes) and makes video study plans, study guides, "
+                  "cheatsheets, practice quizzes and flashcards. What you can't do is browse other websites: say so "
+                  "only for that. When the student asks for one of the things it makes, say in one sentence that the "
+                  "app makes it and end with ONE block ```ieustudia {\"action\": \"make\", \"kind\": \"quiz\"}``` (kind: "
+                  "\"guide\", \"sheet\", \"quiz\", \"cards\" or \"videos\"): the app shows it as a button that opens Make.")
+TEACH_RULES_END = "- Reply in the language the student writes in."      # (teach.SYSTEM's last rule)
+
+
+def teach_lines(local: bool) -> str:
+    """What a Teach me this chat is told about the app (the offline model gets no lookups: only the question card)."""
+    return "\n".join([*([] if local else [TEACH_CAN_LINE, LOOKUP_LINE]), *([DRAW_LINE] if may_draw(local) else []),
+                      ASK_LINE.format(course="")])
+
+
+def teach_system(system: str, local: bool, memo: str = "") -> str:
+    """A Teach me this chat's instructions as they go: its kept ones (teach.build) with the app's lines after its rules
+    (or at the end, for instructions of another shape) and the student's memory at the very end."""
+    lines = teach_lines(local)
+    head, end, rest = system.partition(TEACH_RULES_END)
+    out = f"{head}{end}\n{lines}{rest}" if end else f"{system}\n\n{lines}"
+    return out + (f"\n\n{memo}" if memo else "")
 
 
 def tool_blocks(text: str) -> list[dict[str, Any]]:
@@ -805,7 +840,8 @@ class ChatService:
 
         A Teach me this chat (focus "teach", ``uploads``: its id) has its own small material, kept with it (teach.py)."""
         if focus == "teach":
-            return self._teach_ctx(((self.lib.get_chat(uploads) or {}).get("scope") or {}).get("teach") or {}, model)
+            return self._teach_ctx(((self.lib.get_chat(uploads) or {}).get("scope") or {}).get("teach") or {}, model,
+                                   course_id)
         send_n = chatslides.normalize(send)
         # the lectures' taught maps (the page each captured slide shows), made now when missing or their screens were
         # read again (not while a lecture is being transcribed)
@@ -1131,13 +1167,15 @@ class ChatService:
                 "upload_text": chatfiles.local_text(up) if up and up["local"] else "",
                 "upload_passages": up["passages"] if up and up["local"] else []}, (leftover, dirs, seen)
 
-    def _teach_ctx(self, teach: dict[str, Any], model: str) -> dict[str, Any]:
+    def _teach_ctx(self, teach: dict[str, Any], model: str, course_id: str = "") -> dict[str, Any]:
         """A Teach me this chat's material as context() gives it: its instructions with the pages and passages it
-        reads (teach.build, kept with the chat), and the cited pages as pictures when the AI takes them."""
+        reads (teach.build, kept with the chat) and what it is told about the app and the student (teach_system), and
+        the cited pages as pictures when the AI takes them."""
         p = ai.provider()
         lim = chatlimits.of(p, model or self._s.settings.ai_model)
         per = ai.chars_per_token()
-        system = str(teach.get("system") or "")
+        system = teach_system(str(teach.get("system") or ""), p == "local",
+                              memory.prompt_block(self.lib, course_id) if p != "local" else "")
         pics = [(str(label), chatslides.PagePicture(str(pdf), int(page)))
                 for label, pdf, page in (teach.get("pictures") or [])[:lim.pictures]] if lim.pictures > 0 else []
         tokens = ai.text_tokens(system, per) + ai.PROMPT_OVERHEAD + len(pics) * ai.IMAGE_TOKENS
@@ -1178,9 +1216,14 @@ class ChatService:
         from . import teach
 
         course_id, inp = self._teach_input(spec)
-        lim = chatlimits.of(ai.provider(), model or self._s.settings.ai_model)
-        return course_id, teach.build(self.lib, course_id, inp["quote"], inp.get("days") or [], inp.get("topic"),
-                                      inp.get("facts"), can_pictures=lim.pictures > 0)
+        p = ai.provider()
+        lim = chatlimits.of(p, model or self._s.settings.ai_model)
+        built = teach.build(self.lib, course_id, inp["quote"], inp.get("days") or [], inp.get("topic"),
+                            inp.get("facts"), can_pictures=lim.pictures > 0)
+        # (what goes with it each time: the app's lines and the memory, teach_system)
+        whole = teach_system(built["system"], p == "local", memory.prompt_block(self.lib, course_id) if p != "local" else "")
+        built["tokens"] += ai.text_tokens(whole, ai.chars_per_token()) - ai.text_tokens(built["system"], ai.chars_per_token())
+        return course_id, built
 
     def teach_preview(self, spec: Any, model: str = "") -> dict[str, Any]:
         """What a Teach me this chat would read, before anything is sent: its sources and its size."""

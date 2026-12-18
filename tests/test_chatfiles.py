@@ -490,8 +490,9 @@ def test_pictures_of_the_student_s_files_are_counted_by_their_size(env, image_bl
     # in the cached part of the instructions; 4200 -> 4300, 18 Dec, 5.0.1's merge: the transcript's unsure-word mark
     # (unsure.AI_NOTE, w-lecture), the drawings' look (DRAW_LINE, w-ui) and a video plan's "own" lectures: ~4240;
     # 4300 -> 4450, 18 Dec, the owner's list (item 16): the course's lookups beside find_video, one short line each
-    # (chat.LOOKUP_LINE, lookups.py), in the cached part too: ~4380)
-    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4450
+    # (chat.LOOKUP_LINE, lookups.py), in the cached part too: ~4380; 4450 -> 4550, 18 Dec, r3-chat2: a one-line question
+    # gets a few plain sentences, said with an example (chat.SIZE_LINE): ~4480)
+    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4550
 
 
 def test_a_big_photo_is_made_small_before_anything_else(tmp_path):

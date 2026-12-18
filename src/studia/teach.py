@@ -37,6 +37,8 @@ RANGE_PAGES = 12           # a cited range longer than this: its first pages onl
 QUOTE_CHARS = 2400         # the words picked, at most
 OUTPUT_TOKENS = 2500       # what the answer writes, about (for the estimate)
 
+# (its last rule, "Reply in the language ...", is where chat.teach_system adds the app's lines each time: what the app
+# does, the lookups, the question card, drawing; the student's memory goes at the very end)
 SYSTEM = """You are a patient tutor for a university engineering student. The student picked something from their study \
 material (a chat answer, a cheatsheet or an exam review sheet) and asked you to teach it to them from zero. Below you \
 get only the material it points to: the text of the course file pages it cites (with pictures of the pages when they \
