@@ -26,6 +26,7 @@ import collections
 import contextlib
 import dataclasses as dc
 import datetime as dt
+import json
 import logging
 import os
 import re
@@ -219,6 +220,35 @@ def lecture_lock(delivery_id: str) -> Iterator[None]:
         yield
 
 
+def answered(info: Optional[dict[str, Any]]) -> bool:
+    """``info`` is Panopto's own DeliveryInfo, not None and not the stand-in made from the lecture's podcasts when its
+    answer changed (panopto.podcast_instead, "OtherWay": no streams, no PowerPoint, though the lecture may have both).
+    Only an answer says the lecture has no PowerPoint for good."""
+    return isinstance(info, dict) and not info.get("OtherWay")
+
+
+OWED_KEY = "screens_owed"     # lectures transcribed while Panopto's details couldn't be read: screens still to capture
+_owed_lock = threading.Lock()
+
+
+def owed_screens(lib: Any) -> set[str]:
+    try:
+        ids = json.loads(lib.get_meta(OWED_KEY) or "[]")
+    except (ValueError, TypeError, AttributeError):
+        return set()
+    return {str(i) for i in ids} if isinstance(ids, list) else set()
+
+
+def owe_screens(lib: Any, delivery_id: str, owed: bool = True) -> None:
+    """Remember (or forget) a lecture whose screens weren't captured because Panopto's details couldn't be read (its
+    podcast was downloaded instead): the background job captures them once Panopto answers again."""
+    with _owed_lock:
+        ids = owed_screens(lib)
+        new = ids | {delivery_id} if owed else ids - {delivery_id}
+        if new != ids:
+            lib.set_meta(OWED_KEY, json.dumps(sorted(new)))
+
+
 def _doc(times: str, screens: dict[str, dict[str, Any]], ppt: Optional[bool]) -> dict[str, Any]:
     return {"v": 1, "made": dt.datetime.now().replace(microsecond=0).isoformat(), "times": times, "screens": screens,
             "powerpoint": ppt}
@@ -264,6 +294,8 @@ def build_timeline(svc: Any, delivery_id: str, info: Optional[dict[str, Any]], s
     from .ocr import MERGE
 
     reader = default_reader() if read == "default" else read
+    if not answered(info):                                 # the podcasts' stand-in: as if Panopto couldn't be asked
+        info = None
     with lecture_lock(delivery_id):
         slides = store.load_slides(delivery_id)
         old = store.load_screens(delivery_id) or {}
@@ -589,12 +621,14 @@ class ScreenWorker:
         return None
 
     def _find_backlog(self) -> list[str]:
-        """Transcribed lectures (newest first) with no timeline, or one made while Panopto couldn't be asked; then
+        """Transcribed lectures (newest first) with no timeline, or one made while Panopto couldn't be asked, or whose
+        screens weren't captured while Panopto's details couldn't be read (owe_screens); then
         those whose screens two OCR engines read before their readings were weighed as now (ocr.MERGE: an English
         slide's "the" kept as the Turkish engine's "tlıe"), read again once from the pictures on disk."""
         lib = self.svc.lib
         done = lib.transcribed_ids()
         out, unread, again = [], set(), []
+        owed = owed_screens(lib)
         can_reread = self._two_readers()
         for rec in sorted((r for r in lib.recordings() if r.delivery_id in done), key=lambda r: r.start,
                           reverse=True):
@@ -606,7 +640,7 @@ class ScreenWorker:
                 if did in unread or self.svc.settings.capture_slides:
                     out.append(did)
             else:
-                if doc.get("powerpoint") is None and doc.get("screens"):
+                if doc.get("powerpoint") is None and doc.get("screens") or did in owed:
                     out.append(did)
                 if can_reread and _read_before_merge(doc) and _pictures_here(did):
                     again.append(did)
@@ -672,6 +706,14 @@ class ScreenWorker:
             sync.absorb(s)
         except Exception:  # noqa: BLE001
             log.debug("Keeping Panopto's cookies failed", exc_info=True)
+        if not answered(info):            # Panopto changed its answer: only the podcasts' stand-in came back. Not
+            if asked:                     # "no PowerPoint, no screens": the lecture stays to be asked again later
+                raise Unreachable(t("IEUStudia can't read the details of lectures on Panopto right now. It downloads "
+                                    "their sound another way meanwhile, without the slides."))
+            log.info("Panopto's details of %s couldn't be read (its answer changed): asked again later",
+                     rec.delivery_id)
+            self._offline_until = time.monotonic() + self.OFFLINE_S
+            return None, None
         return info, s
 
     def work(self, did: str, again: bool = False) -> None:
@@ -699,12 +741,17 @@ class ScreenWorker:
             sum(1 for src, _ in screens if src.tag == "SCREEN") > 1
         tablet = not has and bool(screens) and all(src.tag == "DV" for src, _ in screens) and \
             svc.settings.capture_slides and not _no_screen(did, _slides_key(screens))
+        # transcribed while Panopto's details couldn't be read (panopto.podcast_instead): its screens are captured
+        # once Panopto answers again (the mark goes then, also when the lecture has no screen stream)
+        marked = info is not None and did in owed_screens(svc.lib)
+        owed = marked and not has and bool(screens) and svc.settings.capture_slides
         if again and info is None:
             raise Unreachable(t("Panopto couldn't be reached. Check your connection and try again."))
         before = [dc.astuple(e) for e in store.load_slides(did)]
-        if (again or multi_old or tablet) and screens:
+        if (again or multi_old or tablet or owed) and screens:
             log.info("Capturing the screens of %s again (%s)", did,
-                     "asked" if again else "an old capture of one stream" if multi_old else "a tablet")
+                     "asked" if again else "an old capture of one stream" if multi_old else
+                     "not captured while Panopto's details couldn't be read" if owed else "a tablet")
             job = type("ScreenJob", (), {"id": did, "cancel": self.cancel, "info": info})()
             got = svc.slides_task(job, screens, session, again=again or multi_old)
             if again and not got:                         # (a classroom camera, say: nothing that is a screen)
@@ -714,6 +761,8 @@ class ScreenWorker:
             raise RuntimeError(t("This lecture has no screen recording in Panopto."))
         elif has or info is not None:
             build_timeline(svc, did, info, session, fresh=False, cancel=self.cancel, reread=reread)
+        if marked:
+            owe_screens(svc.lib, did, False)
         after = [dc.astuple(e) for e in store.load_slides(did)]
         doc = store.load_screens(did) or {}
         if after and (after != before or doc.get("screens")):

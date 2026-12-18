@@ -877,3 +877,21 @@ def test_a_transcript_saved_before_its_files_are_written_is_written_at_the_next_
     gate.set()
     assert wait_for(lambda: not jm.busy())
     assert jm.unwritten() == [] and lib.get_recording("r1").status == "done"
+
+
+def test_a_lecture_downloaded_through_its_podcast_instead_owes_its_screens(env):
+    """Panopto's details couldn't be read (panopto.podcast_instead's stand-in): the lecture is transcribed from its
+    podcast, and its screens are marked for the background job (screens.owe_screens), not taken as none."""
+    from studia import screens
+
+    env["mp"].setattr(FakePanopto, "delivery_info", lambda self, did: {
+        "Delivery": {"IsAudioPodcastEncodeComplete": True, "Streams": [], "PodcastStreams": []}, "OtherWay": True})
+    lib = env["lib"]
+    for capture, did in ((False, "r1"), (True, "r2")):
+        jm = jobs_mod.JobManager(lib, FakeSync(), lambda c=capture: Settings(parallel_downloads=1, capture_slides=c),
+                                 lambda s: env["state"]["engine"], env["events"].append, lambda did: {},
+                                 lambda *a: [])
+        jm.enqueue([did])
+        assert wait_for(lambda: not jm.busy()) and lib.get_recording(did).status == "done"
+        jm.shutdown()
+    assert screens.owed_screens(lib) == {"r2"}                 # (screens not captured: nothing owed for r1)

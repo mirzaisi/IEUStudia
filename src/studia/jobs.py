@@ -1205,6 +1205,9 @@ class JobManager:
             screens = p.screen_sources(info)          # every stretch of screen sharing, in time order
             if screens:
                 job.slides = self._slides_pool.submit(self.slides_task, job, screens, self.sync.worker_session())
+            elif info.get("OtherWay"):                # only the podcast's stand-in (Panopto changed its answer): not
+                from .screens import owe_screens      # "no screens", the background job captures them later
+                owe_screens(self.lib, job.id)
         last_exc: Optional[BaseException] = None
         silent: Optional[np.ndarray] = None
         silent_path: Optional[Path] = None
