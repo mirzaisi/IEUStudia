@@ -19,6 +19,8 @@ from studia.config import Settings
 from studia.domain import Course, Recording, Segment, Transcript
 from studia.library import Library
 
+pytestmark = pytest.mark.mac_gpu        # (fakes the Mac's GPU check itself: conftest.no_real_mac_gpu stays out)
+
 
 def wait_for(cond, timeout=30.0):
     end = time.monotonic() + timeout
