@@ -744,6 +744,12 @@ def test_the_lecturer_s_parts_only_when_the_student_asks_for_them():
     items, _ = plans.choose_items(Scope(weeks=[6, 7, 8]), cs, rows)
     assert not any(it.get("lecture") for it in items) and any("c7" in it["concepts"] for it in items if it.get("video"))
     assert cs[6]["lecture"]["start"] == 1850            # (the passage stays saved, for an Update that asks for it)
+    # YouTube has nothing for it and the lectures are off: the plan keeps the short note for it (the owner, 18 Dec)
+    cid = cs[6]["id"]
+    items, notes = plans.choose_items(Scope(weeks=[6, 7, 8]), cs, {k: v for k, v in rows.items() if k != cid})
+    assert not any(cid in it["concepts"] for it in items) and cid in notes
+    assert cid not in plans.choose_items(Scope(weeks=[6, 7, 8], own_lectures=True), cs,
+                                         {k: v for k, v in rows.items() if k != cid})[1]       # (its lecture part)
 
 
 def test_a_plan_from_before_5_0_1_with_lecture_parts_keeps_them_on_update(tmp_path):
