@@ -124,7 +124,7 @@ def test_its_document_starts_with_a_csp_that_loads_nothing_and_cleans_the_code_b
     doc, csp = out["doc"], out["csp"]
     head = doc[:doc.index("</head>")]
     # the first element of the frame's document is its CSP
-    assert re.match(r'<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="([^"]+)">', doc)
+    assert re.match(r'<!DOCTYPE html><html(?: class="themable(?: dark)?")?><head><meta http-equiv="Content-Security-Policy" content="([^"]+)">', doc)
     assert f'content="{csp}"' in head
     rules = dict((r.split(" ", 1) + [""])[:2] for r in (x.strip() for x in csp.split(";")) if r)
     assert rules["default-src"] == "'none'" and rules["script-src"] == "'unsafe-inline'"
