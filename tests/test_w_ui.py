@@ -103,6 +103,44 @@ def test_the_citation_forms_the_prompts_ask_for_become_chips(tmp_path):
     assert r["notes"] == ["S Week 6 · p.14"]             # (notes beside a lecture have no file viewer)
 
 
+@browser
+def test_formulas_in_drawings_are_typeset_and_drawings_are_tidied(tmp_path):
+    out = run(tmp_path, r"""
+    const D = St.draw;
+    const svg = String.raw`<svg viewBox="0 0 400 200"><rect x="0" y="0" width="400" height="200" fill="#fff"/><rect x="20" y="20" width="120" height="60" stroke="#2563eb"/>
+      <rect x="200" y="20" width="120" height="60" rx="2" stroke="#2563eb"/><line x1="140" y1="50" x2="200" y2="50" stroke="#1f2937" marker-end="url(#arr)"/>
+      <text x="80" y="55" text-anchor="middle">$V = IR$</text><text x="260" y="55" fill="#dc2626">plain</text>
+      <text x="170" y="40" text-anchor="middle">one label</text><text x="172" y="42" text-anchor="middle">another one</text></svg>`;
+    const typed = D.typeset(svg);
+    out.math = [typed.includes("<foreignObject"), typed.includes("<math"), typed.includes("$V = IR$"), typed.includes("plain")];
+    out.html = D.typeset("<p>Resonance at $\\omega_0$ and \\(x^2\\), not <code>$x$</code></p>");
+    out.none = D.typeset("<svg><text>no formula, $5 and $6</text></svg>") === "<svg><text>no formula, $5 and $6</text></svg>";
+    out.bad = D.typeset("<p>$\\frac{$</p>");
+    const host = document.createElement("div"); host.innerHTML = svg; document.body.appendChild(host);
+    D.tidy(host);
+    const s = host.querySelector("svg"), rects = host.querySelectorAll("rect"), line = host.querySelector("line"), texts = host.querySelectorAll("text");
+    out.tidy = [s.getAttribute("stroke-linecap"), rects[0].getAttribute("rx"), rects[1].getAttribute("rx"), rects[2].getAttribute("rx"),
+      line.getAttribute("stroke-width"), !!host.querySelector("marker#arr path"), texts[0].getAttribute("stroke"), texts[1].getAttribute("paint-order")];
+    const ys = () => [...texts].slice(2).map((x) => +x.getAttribute("y"));
+    out.before = ys(); D.unclutter(host); out.after = ys();
+""")
+    assert out["math"] == [True, True, False, True]
+    assert out["html"].count("<math") == 2 and "<code>$x$</code>" in out["html"]
+    assert out["none"] is True                                   # (prices are not formulas: nothing is re-written)
+    assert "<math" not in out["bad"]                              # a formula KaTeX can't read stays as written
+    # the background keeps its square corners, a box gets rounded ones, one with its own rx keeps it
+    assert out["tidy"] == ["round", None, "8", "2", "1.75", True, "#fff", "stroke"]
+    assert out["before"] == [40, 42] and out["after"][1] > 42 + 10
+
+
+def test_the_drawing_line_asks_for_the_apps_look_and_typeset_formulas():
+    from studia import chat as chat_mod
+
+    line = chat_mod.DRAW_LINE
+    assert "#2563eb" in line and "rounded boxes" in line and "<marker>" in line and "never on top of them" in line
+    assert "between $ signs" in line and "—" not in line
+
+
 def test_a_file_cited_by_a_shorter_label_opens(monkeypatch):
     mats = [{"resource_id": "a", "file_name": "Week06_Student.pdf", "title": "Week 6"},
             {"resource_id": "b", "file_name": "Week01_Student.pdf", "title": "Week 1"},
