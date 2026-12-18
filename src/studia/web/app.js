@@ -2025,16 +2025,33 @@
   // the bottom, until the student scrolls; going: while it glides there, until it arrives (a long
   // glide takes over 0.8 s in Edge; the timer is for one that never does: the list got shorter meanwhile)
   const GLIDE_MAX_MS = 1500;
-  let heldAt = null, going = 0;
+  let heldAt = null, heldOn = null, going = 0;          // (heldOn: below)
   const arrived = () => { clearTimeout(going); going = 0; };
-  const letGo = () => { arrived(); heldAt = null; };
+  const letGo = () => { arrived(); heldAt = null; heldOn = null; };
+  // what the held view shows at its top: that message and how far it is from the box's top. A message above it out of
+  // sight that is laid out at last (styles.css: content-visibility; its guessed size gives way to its real one) moves
+  // scrollTop, and the browser keeps the view where it was (scroll anchoring): that scroll is not the student's, and
+  // the view stays held (5.0.1: it let go, and the next words could pull the view to the answer's end)
+  function topMsg(box) {
+    const list = box.querySelectorAll ? box.querySelectorAll(".msg[data-seq]") : [];
+    if (!list.length || !box.getBoundingClientRect) return null;
+    const y0 = box.getBoundingClientRect().top;
+    let lo = 0, hi = list.length - 1;                   // (in order down the list: the first one whose bottom is in view)
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].getBoundingClientRect().bottom > y0) hi = mid; else lo = mid + 1; }
+    return { seq: list[lo].dataset.seq, y: list[lo].getBoundingClientRect().top - y0 };
+  }
+  function samePlace(box) {
+    if (!heldOn) return false;
+    const el = box.querySelector(`.msg[data-seq="${heldOn.seq}"]`);
+    return !!el && Math.abs(el.getBoundingClientRect().top - box.getBoundingClientRect().top - heldOn.y) < 2;
+  }
   function chatGo(top) {
     const box = $("#chat-msgs");
     if (!box) return;
     clearTimeout(gliding); gliding = 0; letGo();
     S.chat.follow = false; followedTo = null;
     heldAt = Math.max(0, Math.min(Math.round(top), box.scrollHeight - box.clientHeight));
-    if (calm() || !box.scrollTo || Math.abs(heldAt - box.scrollTop) > 3 * box.clientHeight) box.scrollTop = heldAt;
+    if (calm() || !box.scrollTo || Math.abs(heldAt - box.scrollTop) > 3 * box.clientHeight) { box.scrollTop = heldAt; heldOn = topMsg(box); }
     else {
       going = setTimeout(arrived, GLIDE_MAX_MS) || 0;
       box.scrollTo({ top: heldAt, behavior: "smooth" });
@@ -2089,9 +2106,10 @@
     const box = e.target;
     if (!box || box.id !== "chat-msgs") return;
     if (gliding) { if (atBottom(box)) { clearTimeout(gliding); gliding = 0; } }
-    else if (heldAt != null && Math.abs(box.scrollTop - heldAt) < 2) arrived();           // where the jump put it
+    else if (heldAt != null && Math.abs(box.scrollTop - heldAt) < 2) { arrived(); heldOn = topMsg(box); }   // where the jump put it
     else if (heldAt != null && going) { /* on its way there */ }
-    else { heldAt = null; S.chat.follow = atBottom(box); }
+    else if (heldAt != null && samePlace(box)) heldAt = box.scrollTop;   // the browser kept the view as sizes above changed
+    else { letGo(); S.chat.follow = atBottom(box); }
     renderJump();
   }
   // the student scrolls up (the wheel, a finger, the keys): no longer following, before the next words could pull the

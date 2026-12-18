@@ -129,7 +129,10 @@ def test_a_long_glide_to_the_end_holds_and_the_student_can_take_over(tmp_path):
     $(".nv-lines i:nth-child(12)").click(); await tick(850); out.midway = [St.chatHeld(), S.chat.follow];
     await tick(400); const top = box().scrollTop;
     out.there = [St.chatHeld(), S.chat.follow, box().scrollHeight - top - box().clientHeight < 9];
-    await write(24, "More words. ".repeat(200)); out.held = [box().scrollTop === top, S.chat.follow];
+    // held: what the student sees stays put. (Not scrollTop: a message above laid out at last, content-visibility in
+    // styles.css, changes it while the browser keeps the view where it is, and that keeps the hold too: 5.0.1)
+    const seen = () => Math.round($('.msg[data-seq="23"]').getBoundingClientRect().top - box().getBoundingClientRect().top), at = seen();
+    await write(24, "More words. ".repeat(200)); out.held = [Math.abs(seen() - at) < 2, S.chat.follow, St.chatHeld()];
     // the wheel while it glides, down too: the view is the student's at once
     out.wheel = [];
     for (const deltaY of [120, -120]) {
@@ -138,7 +141,7 @@ def test_a_long_glide_to_the_end_holds_and_the_student_can_take_over(tmp_path):
     }
 """)
     assert out["midway"] == [True, False] and out["there"] == [True, False, True]
-    assert out["held"] == [True, False]
+    assert out["held"] == [True, False, True]
     assert out["wheel"] == [[True, False, False], [True, False, False]]
 
 
