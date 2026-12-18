@@ -648,11 +648,14 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             gpu_info = {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old, "failed": failed}
             if sys.platform == "darwin":
                 from .engine.models import mps_available
+                from .hardware import mac_too_slow
 
                 if mps_available():          # an Apple silicon Mac: its own GPU transcribes (Metal), no NVIDIA card
                     gpu_info = {"available": True, "name": "Apple GPU", "vram_mb": 0, "libraries": True,
                                 "used": self._s.settings.device != "cpu", "fits": True, "old": False, "failed": False,
                                 "apple": True}
+                # Settings' model cards: what may be slow on a Mac, and what was (jobs.JobManager._switch_to_small)
+                gpu_info = {**gpu_info, "mac": True, "slow": mac_too_slow()}
             info = {"gpu": gpu_info, "presets": presets,
                     "ai": claude_info(),
                     "engine": {"model": self._s.settings.model, "loaded": self._s.jobs.engine_loaded()}}

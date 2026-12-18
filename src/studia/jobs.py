@@ -36,7 +36,7 @@ import requests
 from . import hls, local_llm, net, store
 from .cancel import Cancelled
 from .config import Settings
-from .i18n import date_short, pct, t
+from .i18n import date_short, num, pct, t
 from .ieulearn import AuthError, NeedLogin
 from .library import Library
 from .net import plain_error
@@ -150,6 +150,39 @@ def _forget_download(dest: Path) -> None:
 
 class ModelFailed(RuntimeError):
     """The speech model couldn't be downloaded or loaded for a lecture; the message says why and what to do."""
+
+
+# The Mac's speed guard (JobManager._pace). On an M3's processor Turbo took 3 h 22 min for a 65-minute lecture (Small
+# about 8 minutes), and no real Mac has measured Turbo on its GPU. Once a lecture's first MAC_GUARD_AFTER_S seconds of
+# audio are transcribed with a model other than Small, one that would take more than MAC_SLOW_FACTOR times the
+# lecture's own length stops and is transcribed with Small instead (once per lecture), and Small becomes the model.
+MAC_SLOW_FACTOR = 1.5
+MAC_GUARD_AFTER_S = 180.0
+MAC_GUARD_UNTIL = 0.8             # past this share of the work, finishing costs less than starting again
+
+
+def _on_mac() -> bool:
+    return sys.platform == "darwin"
+
+
+class TooSlow(Exception):
+    """A lecture on a Mac would take much longer than its own length with this model (see MAC_SLOW_FACTOR)."""
+
+    def __init__(self, model: str, device: str, speed: float, projected_s: float, audio_s: float) -> None:
+        super().__init__(f"{model} on {device}: {speed:.2f} s of audio a second, about {projected_s:.0f} s for "
+                         f"{audio_s:.0f} s of audio")
+        self.model, self.device, self.speed, self.projected_s, self.audio_s = model, device, speed, projected_s, audio_s
+
+
+def _takes_pace(fn: Any) -> bool:
+    """The engine's transcribe can be told its pace (Engine.transcribe's ``pace``; a test's own fakes often can't)."""
+    import inspect
+
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return "pace" in ps or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values())
 
 
 class EngineBusy(RuntimeError):
@@ -288,6 +321,11 @@ class Job:
     own_speed: bool = True           # its transcribing time is its own: not gone on from a checkpoint, the card unshared
     model_phase: str = ""            # what the speech model was doing for it last: "download" or "load" (see _ensure_model)
     slides_read: float = 0.0         # how much of its screen recording the slide capture has gone through (0 to 1)
+    speed: float = 0.0               # seconds of audio transcribed a second so far (JobManager._pace; 0: not yet known)
+    pace_paused: float = 0.0         # paused_s when the engine's run began (its own seconds leave the pauses out)
+    switched: bool = False           # too slow on a Mac and transcribed again with Small (once: JobManager._switch_to_small)
+    pace_told: bool = False          # the Mac's speed for this run was logged (and checked: JobManager._pace)
+    slow_note: str = ""              # what the lecture's note says of that switch (kept with its transcript too)
 
     def spent(self, step: str) -> float:
         """Seconds it has spent in this step so far (all its times in it)."""
@@ -318,6 +356,7 @@ class Job:
                 "age_s": round(time.monotonic() - self.started, 1), "slides": self.slides is not None,
                 "dl": [self.dl_done, self.dl_total, round(self.dl_speed)] if self.dl_total else None,
                 "model": self.model, "device": self.device, "notes": list(self.notes),
+                "speed": round(self.speed, 2) if self.speed > 0 else None,
                 "anomalies": [dict(a) for a in self.anomalies]}
 
 
@@ -334,6 +373,8 @@ class JobManager:
         self.write_outputs = writer
         self.slides_task = slides_task
         self.log = log_ or log
+        # saves another speech model in the settings (services: update_settings), when Turbo was too slow on a Mac
+        self.choose_model: Optional[Callable[[str], None]] = None
         self._jobs: dict[str, Job] = {}
         self._lock = threading.RLock()
         # the queues (lock order: self._lock, then self._q): lectures waiting to download, in order of (rank, seq),
@@ -1676,12 +1717,77 @@ class JobManager:
         if note and note not in job.notes:
             job.notes.append(note)
         job.audio = _to_float32(job.audio)                # its turn: the samples as decoded
-        found = {"speech": job.speech} if job.speech is not None else {}
+        found: dict[str, Any] = {"speech": job.speech} if job.speech is not None else {}
+        if _takes_pace(engine.transcribe):
+            job.speed, job.pace_paused, job.pace_told = 0.0, job.paused_s, False
+            length = len(job.audio) / 16000 if job.audio is not None else 0.0
+            found["pace"] = lambda ran, elapsed: self._pace(job, engine, length, ran, elapsed)
         transcript = engine.transcribe(job.audio, lambda st, f, d: self._engine_progress(job, st, f, d),
                                        job.cancel, self._meta(job), **found)
         if getattr(engine, "resumed_passages", 0):    # (Job.metrics)
             job.own_speed = False
         return transcript
+
+    def _pace(self, job: Job, engine: Any, length: float, ran: float, elapsed: float) -> None:
+        """After each batch (Engine.transcribe's ``pace``): ``ran`` of this run's work done in ``elapsed`` seconds. The
+        speed (seconds of the lecture a second) goes to the jobs pane; on a Mac, a model other than Small that would
+        take more than MAC_SLOW_FACTOR times the lecture's length stops the lecture (TooSlow), said in the log with its
+        numbers either way, so a tester's log shows what the GPU or processor really does."""
+        elapsed = max(0.0, elapsed - max(0.0, job.paused_s - job.pace_paused))       # (a pause is no work)
+        if length <= 0 or ran <= 0 or elapsed <= 0:
+            return
+        job.speed = ran * length / elapsed
+        if not _on_mac():
+            return
+        model = getattr(engine, "model_name", "") or job.model
+        device = getattr(engine, "device", "") or job.device
+        if ran * length < MAC_GUARD_AFTER_S or job.pace_told:
+            return
+        job.pace_told = True
+        projected = elapsed / ran
+        self.log.info("Mac speed: %s on %s, %.2f s of audio a second after %.0f s of the lecture's %.0f s (about %.0f "
+                      "s in all, %.1fx its length)", model, device, job.speed, ran * length, length, projected,
+                      projected / length)
+        if (model != "small" and not job.switched and ran < MAC_GUARD_UNTIL
+                and projected > MAC_SLOW_FACTOR * length):
+            raise TooSlow(model, device, job.speed, projected, length)
+
+    def _switch_to_small(self, job: Job, slow: TooSlow, settings: Settings) -> Settings:
+        """A lecture on a Mac was going slower than its own length (TooSlow): it is transcribed again with Small, once.
+        That is remembered on this Mac (hardware.remember_mac_too_slow: the setup and Settings say so), Small becomes
+        the model in the settings (the page is told), and the lecture's note and a toast say it plainly."""
+        from . import hardware
+        from .engine.models import MODEL_PRESETS
+
+        self.log.warning("%s was too slow on this Mac (%s): transcribing it again with small", job.id, slow)
+        job.switched, job.own_speed, job.speed = True, False, 0.0
+        try:
+            hardware.remember_mac_too_slow(slow.model, slow.device, slow.speed)
+        except Exception:  # noqa: BLE001 - only what is recommended next time
+            self.log.debug("Remembering the slow model failed", exc_info=True)
+        label = lambda k: t(MODEL_PRESETS.get(k, {}).get("label") or k)      # noqa: E731
+        saved = False
+        if settings.model == slow.model and self.choose_model is not None:
+            try:
+                self.choose_model("small")
+                saved = True
+            except Exception:  # noqa: BLE001 - this lecture uses Small either way
+                self.log.warning("Saving Small as the speech model failed", exc_info=True)
+        try:                                      # the page: Settings' cards and the chosen model, without a restart
+            self.emit({"type": "settings", "patch": {"model": "small"} if saved else {}, "slow": hardware.mac_too_slow()})
+        except Exception:  # noqa: BLE001
+            self.log.debug("Telling the page about the slow model failed", exc_info=True)
+        said = dict(model=label(slow.model), x=num(slow.speed, 1, group=False), small=label("small"))
+        note = (t("{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped "
+                  "it and transcribed this lecture with {small} instead. {small} is now the speech model in Settings → "
+                  "Lectures; you can choose {model} there again.", **said) if saved else
+                t("{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped "
+                  "it and transcribed this lecture with {small} instead.", **said))
+        if note not in job.notes:
+            job.notes.append(note)
+        job.slow_note = note
+        self.emit({"type": "toast", "level": "warning", "message": note})
+        return dc.replace(settings, model="small")
 
     def _drop_engine(self, engine: Any) -> None:
         """An engine whose graphics card stopped working: the next lecture makes a new one, as after a change of the
@@ -1706,6 +1812,17 @@ class JobManager:
                 time.sleep(0.5)
         self._wait_for_lent(job)                  # a study plan listening with the model gives it back first
         settings = self.settings()
+        try:
+            engine, transcript = self._transcribe_with(job, settings)
+        except TooSlow as slow:                   # a Mac, slower than real time: once more with Small
+            engine, transcript = self._transcribe_with(job, self._switch_to_small(job, slow, settings))
+        self._drop_audio(job)
+        transcript.delivery_id = job.id
+        self._save_transcript(job, engine, transcript)
+
+    def _transcribe_with(self, job: Job, settings: Settings) -> tuple[Any, Any]:
+        """The lecture's transcript with the engine for these settings, and that engine; once more with a fresh one
+        when the graphics card stopped working in the middle."""
         for again in (False, True):
             engine = self._use_engine(settings)
             stopped: Optional[BaseException] = None
@@ -1730,18 +1847,24 @@ class JobManager:
             self._drop_engine(engine)
             if again:                     # in plain words, not CUDA's (it failed again with the fresh model)
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
-        self._drop_audio(job)
-        transcript.delivery_id = job.id
+        return engine, transcript
+
+    def _save_transcript(self, job: Job, engine: Any, transcript: Any) -> None:
         info = getattr(engine, "device_info", None)
         info = info if isinstance(info, dict) else {}
-        # one line a lecture, as the YouTube path's "Listened to …": which model, where and in what precision
-        self.log.info("Transcribed %s (%.0f s of sound) in %.1f s with %s on %s/%s", job.id, transcript.duration_s,
-                      max(0.0, job.spent("transcribe") - job.paused_s), job.model or transcript.model,
-                      info.get("device") or job.device or "?", info.get("compute_type") or "?")
+        # one line a lecture, as the YouTube path's "Listened to …": which model, where and in what precision, how fast
+        took = max(0.0, job.spent("transcribe") - job.paused_s)
+        self.log.info("Transcribed %s (%.0f s of sound) in %.1f s with %s on %s/%s (%s s of audio a second)", job.id,
+                      transcript.duration_s, took, job.model or transcript.model, info.get("device") or job.device or "?",
+                      info.get("compute_type") or "?",
+                      f"{transcript.duration_s / took:.2f}" if took >= 1 and job.own_speed else
+                      f"~{job.speed:.2f}" if job.speed else "?")
         path = store.save_transcript(transcript)
         quality = (transcript.meta or {}).get("quality") or {}
-        warnings = quality.get("warnings") or []
+        warnings = list(quality.get("warnings") or [])
         job.notes += [w["message"] for w in warnings if isinstance(w, dict) and w.get("message")]
+        if job.slow_note:                         # (Small instead of a model too slow on this Mac: the lecture says so)
+            warnings.append({"code": "mac_slow", "level": "warning", "message": job.slow_note})
         if job.local_path is None:
             self.lib.save_transcript(transcript, path, quality=quality.get("stats"))
             self.lib.set_warnings(job.id, warnings)

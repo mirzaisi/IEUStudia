@@ -108,6 +108,11 @@
         if (S.view.name === "chat" && !$("#chat-input")) renderView();   // Claude availability is now known
         else if (panelOn() && !$("#chat-input")) renderChatMain();         // (the same beside a page: chatpanel.js)
         break;
+      case "settings":                                  // changed by Python (a Mac where Turbo was too slow: jobs.py)
+        S.settings = { ...S.settings, ...(e.patch || {}) };
+        if (e.slow && S.system.gpu) S.system.gpu = { ...S.system.gpu, slow: e.slow };
+        if (S.view.name === "settings") renderView();
+        break;
       case "toast": toast(e.message, e.level, e.action); break;     // (a reminder's: Open)
       case "open": openTarget(e.target); break;
       case "update": onUpdate(e); break;
@@ -846,7 +851,7 @@
       : ns.every((n, i) => !i || n === ns[i - 1] + 1) ? t("Parts {a}–{b}", { a: ns[0], b: ns[ns.length - 1] }) : t("Parts {list}", { list: t.list(ns) });
     // the transcript's quality warnings and the odd things about its recordings: one quiet box (5.0), each line kept
     const checks = [...warns.map((w) => `<li>${t("Part {n}", { n: w.part })}: ${esc(w.message)}</li>`), ...[...odd].map(([text, ns]) => `<li>${partsLabel(ns)}: ${esc(text)}</li>`)];
-    if (checks.length) h += `<div class="callout warning rl-check">${I("alert")}<div><b>${warns.some((w) => w.code === "not_written") ? t("Notes") : t("Worth checking")}</b><ul>${checks.join("")}</ul></div></div>`;
+    if (checks.length) h += `<div class="callout warning rl-check">${I("alert")}<div><b>${warns.some((w) => w.code === "not_written" || w.code === "mac_slow") ? t("Notes") : t("Worth checking")}</b><ul>${checks.join("")}</ul></div></div>`;
     h += `<div id="notes-slot">${notesHTML()}</div><div id="marks-slot">${marksHTML()}</div>`;
     h += `<div id="hl-slot">${highlightsHTML()}</div>`;
     for (const p of d.parts) {
@@ -1640,11 +1645,16 @@
     const small = ((sys.presets || []).find((x) => x.id === "small") || { label: "Small" }).label;   // its name as its card shows it
     const fast = (sys.presets || []).find((x) => x.id === "large-v3-turbo");
     // Medium picked where the graphics card transcribes: its text says plainly that Fast & accurate is better here
-    const better = (id) => id === "medium" && id === s.model && !!fast && !!sys.gpu && gpuUsed(sys.gpu);
+    const better = (id) => id === "medium" && id === s.model && !!fast && !!sys.gpu && gpuUsed(sys.gpu) && !sys.gpu.mac;
+    // a Mac (api._system_info: gpu.mac): every model but Small may be slow there (Turbo took hours on an M3's
+    // processor, and no Mac has measured it on its GPU); one that was slower than the lecture itself says so
+    const macSlow = (id) => (!sys.gpu || !sys.gpu.mac || id === "small" ? "" : `<div class="d warn-txt">${I("alert", "xs")} ${(sys.gpu.slow || {})[id]
+      ? t.html("Too slow on this Mac when tried: {model} is the one for it.", { model: small })
+      : t.html("May be slow on a Mac: {model} takes minutes per lecture.", { model: small })}</div>`);
     const presets = (sys.presets || []).map((x) => `<button class="preset ${x.id === s.model ? "on" : ""}" data-act="set" data-key="model" data-val="${x.id}" aria-pressed="${x.id === s.model}">
       <div class="n">${esc(x.label)} <span class="sz">${x.size_mb >= 1024 ? `${t.num(x.size_mb / 1024, 1, false)} GB` : `${t.num(x.size_mb, 0, false)} MB`}</span></div><div class="d">${better(x.id) ? t.html("On this PC {model} is quicker and better.", { model: fast.label }) : esc(x.description)}</div>
       ${x.downloaded ? `<div class="d ok-txt">${I("check", "xs")} ${t("on this PC")}</div>` : `<div class="d">${I("download", "xs")} ${t("Downloads on first use")}</div>`}
-      ${slowHere(x.id) ? `<div class="d warn-txt">${I("alert", "xs")} ${t.html("Very slow on this PC (no NVIDIA graphics card in use): {model} is the one for it.", { model: small })}</div>` : ""}</button>`).join("");
+      ${macSlow(x.id) || (slowHere(x.id) ? `<div class="d warn-txt">${I("alert", "xs")} ${t.html("Very slow on this PC (no NVIDIA graphics card in use): {model} is the one for it.", { model: small })}</div>` : "")}</button>`).join("");
     const g = sys.gpu;
     const row = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`;
     const sw = (key, label) => `<input type="checkbox" class="switch" data-act="set-bool" data-key="${key}" ${s[key] ? "checked" : ""} aria-label="${esc(label)}">`;
@@ -2461,11 +2471,13 @@
     if (s === "transcribe" && j.progress) return [t("{pct} done", { pct: pctText(j.progress) }), jobDetail(j)].filter(Boolean).join(" · ");
     return jobDetail(j);
   }
-  const deviceText = (d) => (d === "cuda" || d === "mps" ? t("on the graphics card") : d === "cpu" ? t("on the processor") : "");
+  const deviceText = (d) => (d === "mps" ? t("on the Mac's graphics processor") : d === "cuda" ? t("on the graphics card") : d === "cpu" ? t("on the processor") : "");
   const qpAge = (j) => t("{time} so far", { time: mmss(ageNow(j)) });
   // (the model by the name Settings gives it: "Fast & accurate", as the student picked it)
   const modelName = (id) => ((S.system.presets || []).find((x) => x.id === id) || { label: id }).label;
-  const qpMeta = (j) => [j.model ? t("Speech model: {model}", { model: modelName(j.model) }) : "", deviceText(j.device)].filter(Boolean).join(" · ");
+  // what it is transcribed with, where, and how fast so far (jobs.JobManager._pace: seconds of the lecture a second)
+  const qpMeta = (j) => [j.model ? t("Speech model: {model}", { model: modelName(j.model) }) : "", deviceText(j.device),
+    j.speed && stepOf(j) === "transcribe" ? t("{x}× real time", { x: t.num(j.speed, 1) }) : ""].filter(Boolean).join(" · ");
   const qpNotesHTML = (j) => (j.notes || []).map((n) => `<div class="qp-note">${I("info", "xs")}<span>${esc(n)}</span></div>`).join("")
     + (j.anomalies || []).map((a) => `<div class="qp-anom">${I("alert", "xs")}<span>${esc(a.text)}</span></div>`).join("");
   function qpJobHTML(j) {
@@ -2531,7 +2543,7 @@
 
   function qpFinished(e) {       // the lectures finished in this session, newest first, with what they took
     if (!["done", "failed", "processing", "cancelled"].includes(e.stage)) return;
-    const keep = ["id", "stage", "error", "day", "local", "age_s", "steps", "audio_s", "passages", "transcribe_s", "model", "device", "notes", "anomalies", "slides"];
+    const keep = ["id", "stage", "error", "day", "local", "age_s", "steps", "audio_s", "passages", "transcribe_s", "speed", "model", "device", "notes", "anomalies", "slides"];
     const x = Object.fromEntries(keep.map((k) => [k, e[k]]));
     S.qDone = [{ ...x, name: jobName(e), kept: e.status === "done", ended: new Date() }, ...(S.qDone || []).filter((y) => y.id !== e.id)].slice(0, 60);
   }
@@ -2565,6 +2577,7 @@
     return eng.phase === "download" ? t("Downloading the speech model (one time)") : t("Loading the speech model");
   }
   const qpSpeed = (x) => (x.stage === "done" && x.audio_s > 0 && x.transcribe_s >= 1 ? x.audio_s / x.transcribe_s : 0);
+  const qpPace = (x) => (x.stage === "done" && !qpSpeed(x) && x.speed > 0 ? x.speed : 0);     // (the last run's own, e.g. after a switch to Small)
   function qpFinLine(x) {        // the short line: what came of it, how long it took, how fast
     const total = mmss(x.age_s || 0), speed = qpSpeed(x);
     if (x.stage === "cancelled") return t("Cancelled after {time}", { time: total });
@@ -2581,7 +2594,7 @@
       ${row(t("Result"), result)}
       ${row(t("Total time"), esc(mmss(x.age_s || 0)))}
       ${row(t("Audio length"), x.audio_s ? esc(fmtDur(x.audio_s)) : "")}
-      ${row(t("Speed"), speed ? esc(t("{x}× real time", { x: t.num(speed, 1) }) + " · " + t("transcribing took {time}", { time: mmss(x.transcribe_s) })) : "")}
+      ${row(t("Speed"), speed ? esc(t("{x}× real time", { x: t.num(speed, 1) }) + " · " + t("transcribing took {time}", { time: mmss(x.transcribe_s) })) : qpPace(x) ? esc(t("{x}× real time", { x: t.num(qpPace(x), 1) })) : "")}
       ${row(t("Speech model"), x.model ? esc([modelName(x.model), dev].filter(Boolean).join(" · ")) : "")}
       ${row(t("Passages"), x.passages ? esc(t("{done} of {n}", { done: x.passages[0], n: x.passages[1] })) : "")}
       ${row(t("Finished"), esc(t.date(x.ended, "time")))}</dl>

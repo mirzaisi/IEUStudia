@@ -58,19 +58,35 @@ def test_windows_never_asks_for_metal(monkeypatch):
     models.mps_available.cache_clear()
 
 
-def test_the_setup_recommends_turbo_on_a_mac_whose_gpu_runs_it(mac, monkeypatch):
+def test_the_setup_recommends_small_on_every_mac_and_turbo_stays_selectable_with_a_warning(mac, monkeypatch):
+    """Until a real Mac measures Turbo on its GPU (on GitHub's virtual Mac the GPU was only 1.65x its processor with
+    Small, and Turbo took 3 h 22 min on an M3's processor), every Mac is recommended Small."""
     facts = {"windows": {"x64": True, "build": 99999, "linux": True}, "cpu": {"avx": True, "avx2": True},
              "gpu": {"present": False}, "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "/Users/x"},
              "webview2": True}
     monkeypatch.setattr(hardware, "_summary", lambda *a: [])            # (the screen's lines: not what is tested here)
     ct2(monkeypatch, ["float16"])
     a = hardware.assess(facts)
-    assert a["recommended_model"] == "large-v3-turbo" and a["apple_gpu"] is True and a["gpu"] is False
+    assert a["recommended_model"] == "small" and a["apple_gpu"] is True and a["gpu"] is False and a["mac"] is True
     assert a["models"]["large-v3-turbo"]["ok"] and not any("NVIDIA graphics card, the processor" in w for w in a["warnings"])
+    assert a["models"]["large-v3-turbo"]["note"].startswith("May be slow on a Mac") and "note" not in a["models"]["small"]
     models.mps_available.cache_clear()
     ct2(monkeypatch, None)
     a = hardware.assess(facts)
     assert a["recommended_model"] == "small" and a["apple_gpu"] is False
+    assert not a["models"]["large-v3-turbo"]["ok"]                     # (the processor alone: hours per lecture)
+
+
+def test_windows_and_linux_keep_turbo_with_a_card_and_no_mac_notes(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(hardware, "_summary", lambda *a: [])
+    monkeypatch.setattr(hardware, "card_failed", lambda gpu=None: {})
+    facts = {"windows": {"x64": True, "build": 99999}, "cpu": {"avx": True, "avx2": True},
+             "gpu": {"present": True, "driver": "566.36", "vram_mb": 8188, "compute_cap": "8.9", "name": "RTX"},
+             "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "C:\\x"}, "webview2": "1"}
+    a = hardware.assess(facts)
+    assert a["recommended_model"] == "large-v3-turbo" and a["mac"] is False
+    assert not any("note" in m for m in a["models"].values())
 
 
 def test_a_mac_whose_gpu_fails_transcribes_with_small_and_turbo_is_no_longer_recommended(mac, monkeypatch, tmp_path):
@@ -99,7 +115,7 @@ def test_a_mac_whose_gpu_fails_transcribes_with_small_and_turbo_is_no_longer_rec
              "gpu": {"present": False}, "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "/Users/x"},
              "webview2": True}
     monkeypatch.setattr(hardware, "_summary", lambda *a: [])
-    assert hardware.assess(facts)["recommended_model"] == "large-v3-turbo"
+    assert hardware.assess(facts)["apple_gpu"] is True
     e = transcriber.Engine("large-v3-turbo")
     e.ensure_model(lambda *a: None)
     assert loaded == [(str(tmp_path / "small"), "cpu")] and e.model_name == "small" and e.gpu_tried == "mps"
