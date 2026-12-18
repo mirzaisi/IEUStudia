@@ -29,26 +29,43 @@
   const skip = (el) => el.closest(".modal, .menu, #overlay, .backdrop") || el.hasAttribute("data-keep")
     || el.querySelector("[data-act=svc-hide]") || el.closest(".ntc, .callout") !== el;
 
-  // each box drawn since the last look: hidden when closed before, else given its ×
+  // each box drawn since the last look: hidden when closed before, else given its × (only in what was added since:
+  // a long chat's answer being written adds a little at a time to a very long list)
+  let added = [];
   function look() {
     pending = false;
-    for (const root of document.querySelectorAll(ROOTS)) {
-      for (const el of root.querySelectorAll(`:is(${SEL}):not([data-x])`)) {
-        if (skip(el)) { el.dataset.x = "0"; continue; }
-        const key = keyOf(el);
-        el.dataset.x = key;
-        if (closed.has(key)) { el.classList.add("x-hidden"); continue; }
-        el.classList.add("x-on");
-        el.insertAdjacentHTML("beforeend", `<button type="button" class="btn ghost icon sm note-x" data-act="note-close" title="${t("Close")}" aria-label="${t("Close")}">${I("x", "sm")}</button>`);
-      }
-      // a list whose boxes are all closed takes no room
-      for (const list of root.querySelectorAll(".ntc-list")) list.classList.toggle("x-hidden", !list.querySelector(".ntc:not(.x-hidden)"));
+    const nodes = added; added = [];
+    const boxes = new Set(), lists = new Set();
+    const take = (n) => {
+      if (n.matches(SEL)) boxes.add(n);
+      for (const el of n.querySelectorAll(SEL)) boxes.add(el);
+      const list = n.closest(".ntc-list"); if (list) lists.add(list);
+      for (const l of n.querySelectorAll(".ntc-list")) lists.add(l);
+    };
+    for (const n of nodes) {
+      if (!n.isConnected || !n.closest) continue;
+      if (n.closest(ROOTS)) take(n);
+      else for (const root of n.querySelectorAll(ROOTS)) take(root);       // (the whole app drawn: its page and panel)
     }
+    for (const el of boxes) {
+      if (el.dataset.x) continue;
+      if (skip(el)) { el.dataset.x = "0"; continue; }
+      const key = keyOf(el);
+      el.dataset.x = key;
+      if (closed.has(key)) { el.classList.add("x-hidden"); continue; }
+      el.classList.add("x-on");
+      el.insertAdjacentHTML("beforeend", `<button type="button" class="btn ghost icon sm note-x" data-act="note-close" title="${t("Close")}" aria-label="${t("Close")}">${I("x", "sm")}</button>`);
+    }
+    // a list whose boxes are all closed takes no room
+    for (const list of lists) list.classList.toggle("x-hidden", !list.querySelector(".ntc:not(.x-hidden)"));
   }
   let pending = false;
   const soon = () => { if (!pending) { pending = true; requestAnimationFrame(look); } };
-  const watch = new MutationObserver((recs) => { if (recs.some((r) => r.addedNodes.length)) soon(); });
-  const start = () => { watch.observe(document.body, { childList: true, subtree: true }); soon(); };
+  const watch = new MutationObserver((recs) => {
+    for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) added.push(n);
+    if (added.length) soon();
+  });
+  const start = () => { watch.observe(document.body, { childList: true, subtree: true }); added.push(document.body); soon(); };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 
   Object.assign(A, {

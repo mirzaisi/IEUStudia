@@ -510,6 +510,7 @@
   function renderView() {
     const el = $("#view"); if (!el) return;
     if (S.view.name === "chat") renderPanel();       // (the panel's chat put away first: one #chat-main at a time)
+    else if (!panelOn()) letChatGo();
     const v = S.view, same = drawn === viewKey(v);
     let again = "", caret = null;
     try {
@@ -2041,6 +2042,12 @@
     if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (chatOn()) followChat(); });
     sizeWatch.disconnect();
     [$("#chat-msgs"), $("#chat-msgs-inner")].forEach((x) => { if (x && x.nodeType === 1) sizeWatch.observe(x); });
+  }
+  // the chat is off the screen (another page, no panel): nothing here holds its old list any more (5.0.1, measured: a
+  // long chat's whole list, 260 000 nodes, stayed in memory behind the page through these two)
+  function letChatGo() {
+    followedTo = null;
+    if (sizeWatch) sizeWatch.disconnect();
   }
   // (the panel's list is narrower than the Ask page's: at its bottom it comes back at the bottom, not at a pixel)
   function saveChatScroll() {

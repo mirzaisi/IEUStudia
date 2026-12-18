@@ -141,6 +141,16 @@ def test_the_drawing_line_asks_for_the_apps_look_and_typeset_formulas():
     assert "between $ signs" in line and "—" not in line
 
 
+def test_a_long_chat_lays_out_only_what_is_in_sight_and_is_let_go_off_screen():
+    # (measured in the preview, 220 messages with formulas: 0.4 s for every streamed word before, 0.03 s after; the
+    # whole list stayed in memory behind other pages through followedTo and the size watch)
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert ".chat-scroll .msg { content-visibility: auto; contain-intrinsic-size: auto" in css
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "else if (!panelOn()) letChatGo();" in app and "followedTo = null;\n    if (sizeWatch) sizeWatch.disconnect();" in app
+    assert "cache.size >= 2400" in (WEB / "math.js").read_text(encoding="utf-8")
+
+
 def test_a_file_cited_by_a_shorter_label_opens(monkeypatch):
     mats = [{"resource_id": "a", "file_name": "Week06_Student.pdf", "title": "Week 6"},
             {"resource_id": "b", "file_name": "Week01_Student.pdf", "title": "Week 1"},
