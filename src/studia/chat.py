@@ -89,7 +89,12 @@ DRAW_LINE = ("- You can draw. For a circuit, a graph, a diagram, a timeline, a f
              "self-contained page (inline CSS and JavaScript only; no external files, fonts, images, links or network, "
              "which are blocked). The app draws it in the answer. Size it for about 700 px wide on a white background. "
              "Do it only when a picture really helps, never in a quiz. A plain table stays a Markdown table, and HTML "
-             "or SVG code the student should read rather than see drawn goes in a ```text block.")
+             "or SVG code the student should read rather than see drawn goes in a ```text block. Draw it clean, in the "
+             "app's look: lines and text in #1f2937, at most two accents from #2563eb, #ea580c, #16a34a, #dc2626, "
+             "#7c3aed, light fills such as #eff6ff, #fff7ed, #f0fdf4; strokes 1.5 to 2.5 wide; rounded boxes (rx 8); "
+             "sans-serif text of 13 to 16 px; arrows with a <marker>; labels set apart from lines and from each other, "
+             "never on top of them. Write a formula in a label as LaTeX between $ signs (<text>$V = IR$</text>): the "
+             "app typesets it.")
 
 
 # how long an answer is: sized to the question (5.0: a plain question had about nine screens of answer)

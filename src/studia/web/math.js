@@ -56,7 +56,7 @@
     let html = cache.get(key);
     if (html == null) {
       html = draw(src, display);
-      if (cache.size >= 800) cache.delete(cache.keys().next().value);
+      if (cache.size >= 2400) cache.delete(cache.keys().next().value);     // (a long chat has thousands: 800 went round and round)
       cache.set(key, html);
     }
     return html;

@@ -39,6 +39,10 @@
   // the slide files it reads; with some chosen ones not on this PC, of how many (the notice's number: chat.reading_of)
   const filesText = (r) => (r.files_missing ? t.n(r.files + r.files_missing, "{sent} of {n} slide file", "{sent} of {n} slide files", { sent: r.files })
     : t.n(r.files, "{n} slide file", "{n} slide files"));
+  const readTip = (r) => t.n(r.pages,
+    "{n} page doesn't fit in one request to {ai}, so {ai} reads it in batches before its first answer and keeps notes of it. The first answer takes longer and uses more of your plan, once: later questions reuse the notes. Change → Read long files in parts turns it off.",
+    "{n} pages don't fit in one request to {ai}, so {ai} reads them in batches before its first answer and keeps notes of them. The first answer takes longer and uses more of your plan, once: later questions reuse the notes. Change → Read long files in parts turns it off.",
+    { ai: St.aiName ? St.aiName() : "AI" });
   function bitsOf(r) {
     const bits = [];
     if (!r.lectures && !r.all_lectures) {          // (a course with no lecture transcribed yet: what it has, r4-chat)
@@ -52,11 +56,12 @@
     else bits.push(["lecture", t.n(r.lectures, "{n} lecture", "{n} lectures")]);
     if (r.files) bits.push(["file-text", filesText(r)]);
     if (r.uploads) bits.push(["folder", t.n(r.uploads, "{n} of your files", "{n} of your files")]);
-    // (w-chat) pages read once and kept say so: "109 pages read first" with every question read as if they were read
-    // every time ("pages_new": the ones not read yet; an older reply without it: as before)
-    if (r.pages && r.pages_new === 0) bits.push(["layers", t.n(r.pages, "notes of {n} page", "notes of {n} pages")]);
-    else if (r.pages && r.pages_new && r.pages_new < r.pages) bits.push(["layers", t.n(r.pages_new, "{n} new page to read first", "{n} new pages to read first")]);
-    else if (r.pages) bits.push(["layers", t.n(r.pages, "{n} page read first", "{n} pages read first")]);
+    // (w-chat) pages read once and kept say so ("pages_new": the ones not read yet; an older reply without it: as
+    // before); (w-ui) what "109 pages read first" meant, said plainly (the owner, 18 Dec): pages too long for one
+    // request, which the AI goes through in batches before its first answer; the tooltip says why and what it costs
+    if (r.pages && r.pages_new === 0) bits.push(["layers", t.n(r.pages, "notes of {n} page", "notes of {n} pages"), readTip(r)]);
+    else if (r.pages && r.pages_new && r.pages_new < r.pages) bits.push(["layers", t.n(r.pages_new, "{n} new page to read first", "{n} new pages to read first"), readTip(r)]);
+    else if (r.pages) bits.push(["layers", t.n(r.pages, "{n} long page read before answering", "{n} long pages read before answering"), readTip(r)]);
     else if (r.in_parts) bits.push(["layers", t("the rest in parts")]);
     if (!r.course) bits.push(["search", t("matching passages of the rest")]);
     return bits;
@@ -77,7 +82,7 @@
     // (everything the counts say is in it: the lecture videos' slides and the pages read first too)
     return `<div class="ca-ls" id="ca-ls">${row(t("Lectures"), lectures)}${L.video ? row(t("Lecture videos"), [chip("monitor", t.n(L.video, "{n} slide", "{n} slides"))]) : ""}
       ${row(t("Slides"), (L.files || []).map((f) => chip("file-text", f.name, f.first ? t("first") : "")))}
-      ${row(t("Your files"), (L.uploads || []).map((u) => chip("file", u.name)))}${r.pages ? row(t("Read first"), [chip("layers", t.n(r.pages, "{n} page", "{n} pages"))]) : ""}
+      ${row(t("Your files"), (L.uploads || []).map((u) => chip("file", u.name)))}${r.pages ? row(t("Read before answering"), [chip("layers", t.n(r.pages, "{n} long page", "{n} long pages"), t("in batches, notes kept"))]) + `<div class="ca-ls-note">${esc(readTip(r))}</div>` : ""}
       ${L.brief ? row(t("Course info"), [chip("info", t("syllabus, plan, exams, announcements"))]) : ""}</div>`;
   }
   let listOpen = false, listOf = null;          // (open for one chat: another one opens with it shut)
@@ -95,7 +100,7 @@
     const hinted = x === S.chat.draft && x.lectures === 0;            // (autoEmptyHTML's hint says it)
     const missing = r.missing ? `<span class="ca-missing">${esc(t.n(r.missing, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}</span>`
       : none && !hinted ? `<span class="ca-missing" title="${esc(t("Transcribed lectures make the answers better."))}">${esc(t("No lecture transcribed yet"))}</span>` : "";
-    const bits = bitsOf(r).map(([ic, b]) => `<span>${I(ic, "sm")}${esc(b)}</span>`).join(""), can = !!r.list && bits;
+    const bits = bitsOf(r).map(([ic, b, tip]) => `<span${tip ? ` title="${esc(tip)}"` : ""}>${I(ic, "sm")}${esc(b)}</span>`).join(""), can = !!r.list && bits;
     // (the counts open their exact list: what goes, by name)
     const counts = can ? `<button type="button" class="ca-bits ca-open" data-act="ca-list" aria-expanded="${listOpen}"${listOpen ? ` aria-controls="ca-ls"` : ""} title="${esc(t("See exactly what it reads"))}">${bits}${I("chevron-down", "xs caret")}</button>`
       : `<span class="ca-bits">${bits}</span>`;

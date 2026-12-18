@@ -140,7 +140,7 @@ button.lec-pic:hover .play { transform: scale(1.12); }
 /* its counts in words: where the chips are hidden (a narrow window), in their place */
 .week-sum.by-chips { display: none; }
 
-@media (max-width: 1100px) {
+@container main (max-width: 832px) {
   .week-body.pv-week, .week-body.pv-week.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-left: 16px; }
   .week-body.pv-week .pv-files { grid-column: 1 / -1; }
   .week-chips { display: none; }

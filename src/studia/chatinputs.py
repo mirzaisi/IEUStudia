@@ -213,9 +213,18 @@ def cite_ref(svc: Any, chat_id: str, name: str) -> str:
         if _plain_name(meta.get("name") or "") == want:
             return f"upload:{meta['id']}"
     if sp["course_id"]:
-        for m in svc.lib.materials(sp["course_id"]):
+        mats = svc.lib.materials(sp["course_id"])
+        for m in mats:
             if want in {_plain_name(x) for x in (m.get("file_name"), m.get("title"), chatslides.label_of(m)) if x}:
                 return f"material:{m['resource_id']}"
+        # a shorter label an answer gave it ("[Week 6 p.14]", "[W1, pp.2-4]", "[Hafta 6 s.3]"): the shortest file name
+        # that answers to it, as Teach me this finds it (teach.find_file)
+        from .teach import find_file
+
+        hit = find_file([{**m, "file_name": m.get("file_name") or chatslides.label_of(m)} for m in mats],
+                        re.sub(r"^(?:hafta|week)\s*", "week ", str(name or "").strip(), flags=re.I))
+        if hit:
+            return f"material:{hit['resource_id']}"
     raise RuntimeError(t("{name} isn't among this chat's files or its course's files.", name=str(name or "").strip()))
 
 

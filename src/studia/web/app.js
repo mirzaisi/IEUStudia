@@ -425,19 +425,30 @@
       return { cls: "busy", html: `${S.paused ? I("pause", "sm") : SPIN()} ${label}`, title: checked };
     }
     if (problems) return { cls: "warn", html: `${I("alert-circle", "sm")} ${S.sync.partial ? t("Synced with problems") : t("Couldn't check IEULearn")}`, title: problems };
-    // (when it last looked, in sight as in 4.3: "Up to date · 5 min ago")
-    return { cls: "", html: `${I("check", "sm")} ${S.lastSync ? `${t("Up to date")} <span class="dim">· ${esc(rel(S.lastSync))}</span>` : t("Not checked yet")}`, title: checked };
+    // (when it last looked, in sight as in 4.3: "Up to date · 5 min ago"; a narrow bar keeps the words only)
+    return { cls: "", html: `${I("check", "sm")} ${S.lastSync ? `${t("Up to date")}<span class="dim"> · ${esc(rel(S.lastSync))}</span>` : t("Not checked yet")}`, title: checked };
   }
   const topStatusHTML = () => { const s = topStatus(); return `<span class="top-status ${s.cls}" id="top-status" role="status" title="${esc(s.title)}">${s.html}</span>`; };
+  // what the status's menu adds to checking: notes that are not problems (background checks off, a graphics card that
+  // could transcribe faster). They used to be chips of their own in the bar; now a small dot on the status says
+  // there is something to read, and its menu says it in full
+  function topNotes() {
+    const g = S.system.gpu, app = (S.boot || {}).app || {}, notes = [];
+    if (app.onboarded && app.tray === false && S.view.name !== "settings")
+      notes.push({ id: "bg", icon: "info", label: t("Background checks off"), desc: t("You get no notifications about new lectures, announcements or coming quizzes. Click to turn them on again in Settings."), run: () => A["bg-settings"]() });
+    if (g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu")
+      notes.push({ id: "gpu", icon: "cpu", label: t("Graphics card not set up"), desc: t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again."), run: () => go({ name: "settings" }) });
+    return notes;
+  }
   function renderTopStatus() {           // (the queue's events: only the status changes, the buttons stay)
     const el = $("#top-status"); if (!el) return;
     const s = topStatusHTML(); if (el.outerHTML !== s) el.outerHTML = s;
   }
+  // The top bar, calm (5.0.1, the owner found it too dense): the page's title, then one quiet status (a dot on it when
+  // there is a note to read; pressed, a menu with Check for new, Get lectures ready and the notes), Check for new as
+  // an icon, Ask, and More. Every action of the old bar is in the status's menu or in More.
   function renderTop() {
     const top = $("#top"); if (!top) return;
-    const g = S.system.gpu;
-    // the graphics card: said only when it could transcribe but isn't set up (all is normal otherwise)
-    const gpu = g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu" ? `<span class="chip gpu-chip" title="${t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again.")}"><span class="dot"></span>${t("Graphics card not set up")}</span>` : "";
     // waiting for the connection (for the recordings, or the files and announcements after them): the status says it
     // (the reason is on Home and in the tooltip), with a way to stop waiting
     const step = S.sync.running ? S.sync : S.content || {};
@@ -446,18 +457,30 @@
     const stopWaiting = !waiting ? "" : S.stopping ? `<button class="btn ghost sm" disabled>${SPIN()} ${t("Stopping…")}</button>`
       : `<button class="btn ghost sm" data-act="sync-stop" title="${esc(step.message || "")}">${I("stop", "sm")} ${t("Stop waiting")}</button>`;
     const up = S.update || {};
-    const app = (S.boot || {}).app || {};          // background checks turned off (the tray menu, or Settings): said calmly
-    const bgOff = app.onboarded && app.tray === false && S.view.name !== "settings"
-      ? `<button class="btn ghost sm bg-off" data-act="bg-settings" aria-label="${t("Background checks off")}" title="${t("You get no notifications about new lectures, announcements or coming quizzes. Click to turn them on again in Settings.")}">${I("info", "sm")} <span class="lbl">${t("Background checks off")}</span></button>` : "";
+    const notes = topNotes();
+    const tip = [t("Check for new, Get lectures ready"), ...notes.map((n) => n.label)].join(" · ");
     top.innerHTML = `<div class="crumbs">${crumbs()}</div>
+      <div class="tb-right">
       ${Studia.downloadChip ? Studia.downloadChip() : ""}${Studia.waitChip ? Studia.waitChip() : ""}
       ${up.available ? `<button class="btn sm update-btn" data-act="update-open" title="${t.html("IEUStudia {version} is available: see what's new and update", { version: up.version })}">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>` : ""}
-      ${bgOff}${gpu}
-      ${topStatusHTML()}${stopWaiting}
-      <button class="btn ghost sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("New lectures, files and announcements (F5)")}">${I("refresh", "sm")}<span class="tb-lbl"> ${t("Check for new")}</span></button>
-      <button class="btn ghost sm" data-act="full-sync" ${S.catchup && S.catchup.running ? "disabled" : ""} title="${t("Transcribe every lecture not done yet and download the files (asks first)")}">${S.catchup && S.catchup.running ? SPIN() : I("zap", "sm")}<span class="tb-lbl"> ${t("Get lectures ready")}</span></button>
+      <button class="tb-status ${notes.length ? "noted" : ""}" data-act="status-menu" aria-haspopup="menu" title="${esc(tip)}">${topStatusHTML()}${notes.length ? `<span class="tb-dot" aria-label="${esc(notes.map((n) => n.label).join(", "))}"></span>` : ""}${I("chevron-down", "sm")}</button>${stopWaiting}
+      <button class="btn ghost icon sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} aria-label="${t("Check for new")}" title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("Check for new: lectures, files and announcements (F5)")}">${S.sync.running ? SPIN() : I("refresh", "sm")}</button>
       ${Studia.chatPanel && S.view.name !== "chat" ? Studia.chatPanel.topBtn() : ""}
-      <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>`;
+      <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>
+      </div>`;
+  }
+  // the status's menu: checking, getting lectures ready, and the notes in full
+  function statusMenu(el) {
+    const running = !!S.sync.running, readying = !!(S.catchup && S.catchup.running);
+    menu(el, [
+      { id: "sync", icon: "refresh", label: running ? t("Checking IEULearn…") : t("Check for new"), desc: t("New lectures, files and announcements (F5)"), run: () => { if (!running) A.sync(); } },
+      { id: "ready", icon: "zap", label: t("Get lectures ready"), desc: readying ? t("Running now") : t("Transcribe every lecture not done yet and download the files (asks first)"), run: () => A["full-sync"]() },
+      ...(topNotes().length ? ["-", ...topNotes()] : []),
+    ]);
+    const m = $("#menu"); if (!m) return;
+    m.classList.add("tb-menu");                                   // (narrow: its notes wrap; placed again at its width)
+    const r = el.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + "px";
   }
   setInterval(() => { if (!S.sync.running) renderTop(); refreshAppConfig(); }, 30000);
   // Background checks turned off (or on) in the tray helper's menu while this window is open: when the window comes
@@ -488,6 +511,7 @@
   function renderView() {
     const el = $("#view"); if (!el) return;
     if (S.view.name === "chat") renderPanel();       // (the panel's chat put away first: one #chat-main at a time)
+    else if (!panelOn()) letChatGo();
     const v = S.view, same = drawn === viewKey(v);
     let again = "", caret = null;
     try {
@@ -1103,8 +1127,9 @@
   // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens ("[Screen at P2 14:05]" too: a
   // captured slide that shows no course page, as the chat's material names it).
   const TSP = "\\d{1,2}:\\d{2}(?::\\d{2})?";
-  const CITE_TOKEN = new RegExp(`L(\\d+)|P(?:art)?\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
-  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|ve|&amp;)*$/;
+  // (the kits and the ranked moments write "L2 part 1 14:05", a Turkish answer may say "Bölüm 2")
+  const CITE_TOKEN = new RegExp(`L(\\d+)|(?:P(?:art)?|part|[Bb]ölüm|[Kk]ısım)\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
+  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|[Ee]kran(?:da)?|ve|&amp;)*$/;
   // a chat's lecture by its number (L2: the chat's second class day, in date order): its date, for the chip. ``keys``:
   // the lectures as they were numbered for that answer (usage.days, chat.py): Add week may have numbered them anew
   // (a chat's message drawn beside another page counts too: drawingMsg, chatMsgHTML; a lecture's own notes there don't)
@@ -1141,16 +1166,42 @@
   // chat's file viewer, chatfiles.js); the moment in brackets stays a play chip. The text is escaped already.
   const FILE_CITE = /^(.{1,120}?\.(?:pdf|pptx?|docx?|txt|md))(?:\s*,?\s*(?:pp?\.|pages?|s\.|sayfa|slides?|slayt)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?)?(?:\s*\(([^()]{1,80})\))?$/i;
   const unescText = (s) => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  function fileCites(content, hold, keys) {
+  // The other forms the app's prompts and AIs use (chat.py, teach.py, kit.py, chatread.py, review sheets), which
+  // stayed plain text before 5.0.1: a file by a shorter label and its page ("[Week 6 p.14]", "[W1, pp.2–4]", "[F3
+  // p.12]", "[Hafta 6 s.3]", "[Week06_Student p.14]"), with a moment after it ("[Week 6 p.14, P2 14:05]"); a page of
+  // the file named last ("[p.5]", "[s.14]", "[sayfa 3]"); a captured slide by its number ("[slide 5]", "[L2 Part 1,
+  // slide 3]", "[slayt 5]"), which has no page or moment to open: a chip that only says it.
+  const PAGE_AT = "(?:pp?\\.|pages?|s\\.|sayfa|slides?|slayt)\\s*(\\d{1,4})(?:\\s*[–-]\\s*(\\d{1,4}))?";
+  const LABEL_CITE = new RegExp(`^([^\\d\\s,;()\\[\\]\\u0000][^,;()\\[\\]\\u0000]{0,58}?)\\s*,?\\s*${PAGE_AT}(?:\\s*\\(([^()]{1,80})\\)|\\s*,\\s*([^()]{1,80}))?$`, "i");
+  const BARE_PAGE = new RegExp(`^${PAGE_AT}$`, "i");
+  const SLIDE_CITE = /^(?:L(\d+)\s*,?\s*)?(?:(?:P(?:art)?|part|[Bb]ölüm)\s*(\d+)\s*,?\s*)?(?:slide|slayt)\s*(\d{1,4})$/i;
+  function fileChip(name, from, to, opts) {
+    const page = +(from || 1), pages = to ? `${from}–${to}` : from || "";
+    const label = `${I("file-text", "xs")}${name}${pages ? ` · ${to ? "pp." : "p."}${pages}` : ""}`;
+    // (a chat opens it in its file viewer; notes beside a lecture have no viewer: the chip only says it)
+    if (!opts.files) return `<span class="cite file static" title="${esc(t("Page {page} of {name}", { name: unescText(name), page }))}">${label}</span>`;
+    return `<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${esc(t("Open {name} at page {page}", { name: unescText(name), page }))}">${label}</button>`;
+  }
+  function fileCites(content, hold, keys, opts = { files: true }) {
     const out = [];
-    for (const piece of content.split(/\s*;\s*/)) {
-      const m = FILE_CITE.exec(piece.trim());
-      if (!m) return null;
-      const name = m[1].trim(), page = +(m[2] || 1), pages = m[3] ? `${m[2]}–${m[3]}` : m[2] || "";
-      const tip = esc(t("Open {name} at page {page}", { name: unescText(name), page }));
-      out.push(hold(`<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${tip}">${I("file-text", "xs")}${name}${pages ? ` · ${m[3] ? "pp." : "p."}${pages}` : ""}</button>`));
-      const at = m[4] ? citeGroup(m[4], hold, keys) : null;            // "(on screen at P2 14:05)": its moment too
-      if (at) out.push(at);
+    for (const raw of content.split(/\s*;\s*/)) {
+      const piece = raw.trim();
+      let m = FILE_CITE.exec(piece), name, from, to, at = "";
+      if (m) { name = m[1].trim(); from = m[2]; to = m[3]; at = m[4] || ""; }
+      else if ((m = SLIDE_CITE.exec(piece))) {
+        const what = [m[1] ? t("Lecture {n}", { n: m[1] }) : "", m[2] ? t("Part {n}", { n: m[2] }) : "", t("slide {n}", { n: m[3] })].filter(Boolean).join(" · ");
+        out.push(hold(`<span class="cite static" title="${esc(t("A slide from the lecture video"))}">${I("presentation", "xs")}${what}</span>`)); continue;
+      } else if ((m = BARE_PAGE.exec(piece))) {
+        if (!opts._file) return null;                                 // (a page of no file named before: left as written)
+        name = opts._file; from = m[1]; to = m[2];
+      } else if ((m = LABEL_CITE.exec(piece)) && m[1].trim().split(/\s+/).length <= 4) {
+        name = m[1].trim(); from = m[2]; to = m[3]; at = m[4] || m[5] || "";
+      } else return null;
+      const moment = at ? citeGroup(at, hold, keys) : null;           // "(on screen at P2 14:05)", ", P2 14:05": its moment too
+      if (at && !moment) return null;
+      opts._file = name;
+      out.push(hold(fileChip(name, from, to, opts)));
+      if (moment) out.push(moment);
     }
     return out.length ? out.join(" ") : null;
   }
@@ -1169,7 +1220,7 @@
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => hold(`<a class="ext" role="link" tabindex="0" data-act="url" data-url="${url}" title="${url}">${emph(txt)}</a>`));
     if (opts.cites) out = out.replace(/\[([^[\]\n]{1,240})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold, opts.days)
-      ?? (a != null && opts.files ? fileCites(a, hold, opts.days) : null) ?? m);
+      ?? (a != null ? fileCites(a, hold, opts.days, opts) : null) ?? m);
     out = emph(out);
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
@@ -1857,7 +1908,7 @@
   function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
   function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.readingRender) Studia.readingRender(); if (Studia.chatSideRender) Studia.chatSideRender(); renderPanelBar(); }
   // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
-  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
+  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); measureChat(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
   function renderChatMsg(m) {
     const box = $("#chat-msgs"), node = box && box.querySelector(`.msg[data-seq="${m.seq}"]`);
     if (!node) return false;
@@ -2018,12 +2069,32 @@
     if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (chatOn()) followChat(); });
     sizeWatch.disconnect();
     [$("#chat-msgs"), $("#chat-msgs-inner")].forEach((x) => { if (x && x.nodeType === 1) sizeWatch.observe(x); });
+    measureChat();
+  }
+  // a list drawn anew that will not be shown at its end (a scroll put back, a jump to a found word): every message
+  // laid out once (for a few frames), so each keeps its real size while it is out of sight afterwards (styles.css:
+  // content-visibility); else the place lands where guessed sizes said. At its end (the usual case) the last messages
+  // are always laid out, and the rest only when scrolled to (a long chat opens in 0.4 s rather than 4)
+  function measureChat() {
+    const box = $("#chat-msgs"); if (!box || !box.classList) return;
+    if (S.chat.follow && S.chat.scroll == null && !(Studia.chatNav && Studia.chatNav.pending && Studia.chatNav.pending())) return;
+    box.classList.add("cv-off");
+    const raf = window.requestAnimationFrame || ((f) => setTimeout(f, 16));
+    clearTimeout(measureChat.t);                      // (a few frames, and a moment: the sizes are taken at a frame)
+    raf(() => raf(() => { measureChat.t = setTimeout(() => box.classList.remove("cv-off"), 300); }));
+  }
+  // the chat is off the screen (another page, no panel): nothing here holds its old list any more (5.0.1, measured: a
+  // long chat's whole list, 260 000 nodes, stayed in memory behind the page through these two)
+  function letChatGo() {
+    followedTo = null;
+    if (sizeWatch) sizeWatch.disconnect();
   }
   // (the panel's list is narrower than the Ask page's: at its bottom it comes back at the bottom, not at a pixel)
   function saveChatScroll() {
     if (!chatOn()) return;
     const box = $("#chat-msgs");
-    S.chat.scroll = box && !(S.view.name !== "chat" && atBottom(box)) ? box.scrollTop : null;
+    // (at its end, on either: it comes back at its end, which also spares laying out a long chat whole: measureChat)
+    S.chat.scroll = box && !atBottom(box) ? box.scrollTop : null;
   }
   function restoreChatScroll() {
     const box = $("#chat-msgs");
@@ -2982,6 +3053,7 @@
     "qp-open": (el) => { closePane(); openDay(el.dataset.day); },
     "qp-fin": (el) => qpFinToggle(el),
     "bg-settings": () => Studia.settingsGo("set-bg"),        // (Settings: General)
+    "status-menu": (el) => statusMenu(el),
     "usage-settings": () => Studia.settingsGo("set-usage"),  // (Settings: About, the counts' switch)
     "open-day": (el) => openDay(el.dataset.day),
     "sr-open": (el) => openHit(S.search.items[+el.dataset.i], +el.dataset.m, S.search.q),
@@ -3175,6 +3247,7 @@
       { id: "course", icon: "library", label: t("Whole course (all lectures)"), desc: t("Study notes prompt + every transcribed day"), run: () => copyAI("notes", "course:" + S.day.course.id) },
     ]),
     "menu-more": (el) => menu(el, [
+      { id: "ready", icon: "zap", label: t("Get lectures ready"), desc: t("Transcribe every lecture not done yet and download the files (asks first)"), run: () => A["full-sync"]() },
       { id: "file", icon: "file-audio", label: t("Transcribe a file from this PC…"), desc: t("Any audio/video file"), run: async () => { const r = await call("transcribe_local_file"); if (r.ok && r.queued) toast(t.n(r.queued, "{n} file added to the queue", "{n} files added to the queue")); } },
       { id: "out", icon: "folder-open", label: t("Open IEUStudia folder"), run: () => A["open-output"]() },
       ...(A["cx-open"] ? [{ id: "export", icon: "archive", label: t("Export for AI chat"), desc: t("All your courses, as a zip"), run: () => A["cx-open"]({ dataset: { id: "" } }) }] : []),

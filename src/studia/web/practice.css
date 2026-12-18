@@ -153,8 +153,8 @@ button.pill-btn:hover { filter: brightness(.96); text-decoration: underline; }
 .pr-src-text { white-space: pre-wrap; padding: 12px 14px; font-size: 13px; }
 
 /* the course page has a seventh tab (Practice): narrower tabs keep all seven in view in a small window */
-@media (max-width: 1240px) { .tabs .tab { padding-left: 9px; padding-right: 9px; gap: 5px; } }
-@media (max-width: 1060px) { .tabs .tab { font-size: 13px; padding-left: 7px; padding-right: 7px; } }
+@container main (max-width: 972px) { .tabs .tab { padding-left: 9px; padding-right: 9px; gap: 5px; } }
+@container main (max-width: 792px) { .tabs .tab { font-size: 13px; padding-left: 7px; padding-right: 7px; } }
 
 @media (max-width: 760px) {
   .pr-quiz { flex-wrap: wrap; }

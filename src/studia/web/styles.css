@@ -179,6 +179,9 @@ a { color: var(--link); text-decoration: none; }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--sheet); border-radius: var(--r-sheet);
   box-shadow: var(--shadow-2); }
+/* the pages size themselves by the main area's width, not the window's (Ask beside a page takes 320-900 px of it):
+   their "@container main" queries are the old window widths less the sidebar and gaps (268 px) */
+.main { container: main / inline-size; }
 .topbar { min-height: 60px; flex: none; display: flex; align-items: center; gap: var(--gap-s); padding: 10px 16px 4px 26px; background: none; }
 .topbar .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font: 600 18px/24px var(--font-display);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -441,6 +444,10 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text);
   font: 600 12px var(--mono); vertical-align: 1px; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
 .cite:hover { background: var(--blue); color: var(--on-color); box-shadow: none; }
+/* a reference with nothing to open (a captured slide by its number, a file's page in notes beside a lecture): the
+   same chip, quieter, not a button */
+.cite.static { cursor: default; color: var(--text-2); background: var(--soft); box-shadow: none; }
+.cite.static:hover { background: var(--soft); color: var(--text-2); }
 
 /* ------------------------------------------------------------------ chat with Claude */
 .view.chat-mode { padding: 0; overflow: hidden; display: flex; scroll-behavior: auto; }
@@ -481,6 +488,11 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .chat-msgs-inner { max-width: 820px; margin: 0 auto; }
 .chat-opening { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; }
 .msg { margin: 16px 0; }
+/* a long chat stays quick (5.0.1, measured: 220 messages with formulas took 0.4 s for every streamed word, 4 s to
+   open): a message out of sight is not laid out or painted until it comes near; its last size is kept for the
+   scrollbar. Its words stay in the page, for Find and for copying */
+.chat-scroll .msg:not(:nth-last-child(-n+6)) { content-visibility: auto; contain-intrinsic-size: auto 260px; }   /* (the last few, and the answer being written, always) */
+.chat-scroll.cv-off .msg { content-visibility: visible; }      /* (drawn anew: each laid out once, app.js measureChat) */
 .msg.user { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .msg.user .bubble { max-width: 78%; min-width: 0; background: var(--accent-soft); color: var(--text); padding: 9px 14px;
   border-radius: 14px 14px 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(14px * var(--read)); line-height: 1.55;
@@ -757,9 +769,6 @@ kbd { font: 500 12px/16px var(--font); color: var(--text-2); background: var(--s
 .qp-dl dd { margin: 0; color: var(--text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .qp-wt { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 @container (max-width: 700px) { .qp-now .bar { width: 110px; } }
-.topbar .bg-off { color: var(--text-3); font-weight: 500; }
-/* a narrow window: the graphics card chip (all is normal there) gives way, so "Background checks off" stays readable */
-@media (max-width: 1220px) { .topbar .gpu-chip { display: none; } }
 .bg-hint { align-items: center; } .bg-hint > div { flex: 1; }
 
 /* ------------------------------------------------------------------ overlays */
@@ -812,8 +821,8 @@ body:has(#overlay .modal) .backdrop.ask-back { background: rgba(0, 0, 0, .2); } 
 /* ------------------------------------------------------------------ sign-in (its screen: entry.css) */
 .err { color: var(--danger); font-size: 13px; margin: -4px 0 12px; display: flex; gap: 6px; align-items: flex-start; }
 .btn.block { width: 100%; height: 40px; }
-@media (max-width: 1100px) { .rec { grid-template-columns: 28px 56px 92px 72px 1fr auto; } .rec .state .bar { width: 80px; } }
-@media (max-width: 1180px) {
+@container main (max-width: 832px) { .rec { grid-template-columns: 28px 56px 92px 72px 1fr auto; } .rec .state .bar { width: 80px; } }
+@container main (max-width: 912px) {
   .hero { flex-wrap: wrap; }
   .hero .grow { flex: 1 1 calc(100% - 70px); }
   .hero-acts { order: 3; flex-basis: 100%; padding-left: 70px; flex-wrap: wrap; }
@@ -967,7 +976,7 @@ button.stat:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
 /* the course details under both columns when that leaves less empty beside the outcomes (course.js placeDetails): two
    of them a row on a wide window */
 .ov-wide { grid-column: 1 / -1; }
-@media (min-width: 1200px) { .ov-wide .info-list { grid-template-columns: 130px minmax(0, 1fr) 130px minmax(0, 1fr); column-gap: 14px; } }
+@container main (min-width: 932px) { .ov-wide .info-list { grid-template-columns: 130px minmax(0, 1fr) 130px minmax(0, 1fr); column-gap: 14px; } }
 .ov-card { padding: 16px 18px; }
 .ov-card h3 { margin: 0 0 10px; font: 600 14.5px var(--font-display); display: flex; align-items: center; gap: 8px; }
 .ov-card p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.6; }
@@ -1052,7 +1061,7 @@ button.stat:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
 .cc-go { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--soft-2);
   color: var(--text); transition: background .14s, color .14s; }
 .cc:hover .cc-go { background: var(--strong); color: var(--on-strong); }
-@media (max-width: 1100px) { .ov-grid { grid-template-columns: 1fr; } .week-body { grid-template-columns: 1fr; } .week-col + .week-col { border-left: 0; border-top: 1px solid var(--border); }
+@container main (max-width: 832px) { .ov-grid { grid-template-columns: 1fr; } .week-body { grid-template-columns: 1fr; } .week-col + .week-col { border-left: 0; border-top: 1px solid var(--border); }
   .alert-item { grid-template-columns: minmax(0, 1fr) 18px; } .alert-item .cat-chip { grid-column: 1 / -1; } }
 
 /* the assessment plan (which week, which learning outcomes) */
@@ -1082,7 +1091,7 @@ button.stat:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
 .plan-src { justify-self: end; min-width: 0; max-width: 100%; color: var(--text-3); }
 .plan-src span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pill.due { background: var(--orange-soft); color: var(--orange-text); }
-@media (max-width: 1100px) { .plan-row { grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr); } .plan-src { display: none; } }
+@container main (max-width: 832px) { .plan-row { grid-template-columns: 84px minmax(0, 1fr) minmax(0, 1fr); } .plan-src { display: none; } }
 
 /* ------------------------------------------------------------------ profiles (several accounts) */
 button.profile { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--text);
@@ -1228,7 +1237,7 @@ button.link:hover { text-decoration-color: currentColor; }
 .dg-src .i { vertical-align: -2px; }
 .dg-misc { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
 .dg-misc .i { vertical-align: -3px; }
-@media (max-width: 1100px) { .pl-item { grid-template-columns: 22px 120px minmax(0, 1fr); } .pl-thumb { width: 120px; } .pd-grid { grid-template-columns: 1fr; } }
+@container main (max-width: 832px) { .pl-item { grid-template-columns: 22px 120px minmax(0, 1fr); } .pl-thumb { width: 120px; } .pd-grid { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ course colour, sections, sync */
 /* each course has a hue (--h, set from its code): the Home cover, the course page's stripe and badge */
@@ -1451,7 +1460,7 @@ button.link:hover { text-decoration-color: currentColor; }
 .nd-state .detail { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .nd-state .bar { width: 90px; flex: none; }
 .nd-acts { display: flex; gap: 4px; justify-content: flex-end; }
-@media (max-width: 1040px) { .new-day { grid-template-columns: 90px 1fr auto; } .nd-what { display: none; } }
+@container main (max-width: 772px) { .new-day { grid-template-columns: 90px 1fr auto; } .nd-what { display: none; } }
 
 /* the end of a transcript: the lectures before and after */
 .day-nav { display: flex; justify-content: space-between; gap: 12px; margin: 28px 0 0; padding-top: 16px; border-top: 1px solid var(--border); }

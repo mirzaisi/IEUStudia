@@ -55,3 +55,8 @@
 .chip.aw-chip > span:not(.aw-chip-t) { overflow: hidden; text-overflow: ellipsis; }
 .chip.aw-chip:hover { border-color: var(--border-strong); }
 .aw-chip-t { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* the close (×) on a notice or a page's warning box (dismiss.js): closed, it stays closed until its words change */
+.x-hidden { display: none !important; }
+.note-x { flex: none; align-self: flex-start; width: 26px; height: 26px; min-height: 0; margin: -4px -6px -4px auto; padding: 0; color: var(--text-2); background: none; opacity: .7; }
+.note-x:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }

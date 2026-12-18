@@ -31,7 +31,10 @@
   // with the frame, step by step), the AI's code read inertly in a template, then cleaned and put in
   const BASE_CSS = "html{background:#fff;color:#1a1a1a;color-scheme:light;font:14px/1.5 \"Segoe UI\",system-ui,sans-serif}" +
     "html,body{height:auto!important;min-height:0!important}body{margin:8px}body.svg{text-align:center}" +
-    "svg{max-width:100%;height:auto}body.big.svg>svg{width:100%}";
+    "svg{max-width:100%;height:auto}body.big.svg>svg{width:100%}" +
+    // formulas typeset as MathML (typeset): the system's math font, a label's box at its place
+    "math{font-family:\"Cambria Math\",\"STIX Two Math\",math;font-size:1.05em}" +
+    ".studia-math-label{display:flex;box-sizing:border-box;line-height:1.1;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}";
   /** A line drawn as a path, a polyline or a line with no fill of its own (nor from a group around it) is filled black
    * by SVG's default: two dashed guides to a point became a black triangle. Such a line gets fill="none", and a
    * stroke in the text's colour when it has none either (else it would not show). An explicit fill (an attribute, a
@@ -66,6 +69,152 @@
       if (!stroke) el.setAttribute("stroke", "currentColor");
     }
   }
+  /** A light tidy of an SVG drawing, before it is shown (runs in the frame, RUN): round line ends and joins, strokes
+   * 1.75 wide where none is given, rounded corners on boxes that have none, a white edge round each label so a line
+   * under it doesn't cross its letters, and an arrowhead for a marker the drawing names but never made. Only what the
+   * drawing leaves unsaid: a value it gives (an attribute, a style, a class's rule) stays as it is. */
+  function tidy(root) {
+    var own = function (el, prop) {
+      return el.hasAttribute(prop) || new RegExp("(^|;)\\s*" + prop + "\\s*:", "i").test(el.getAttribute("style") || "");
+    };
+    var given = function (el, prop) {
+      for (var p = el; p && p.nodeType === 1; p = p.parentNode) {
+        if (own(p, prop)) return true;
+        if (String(p.nodeName).toLowerCase() === "svg") break;
+      }
+      return false;
+    };
+    var inDef = function (el) {
+      for (var p = el.parentNode; p && p.nodeType === 1; p = p.parentNode) {
+        if (/^(marker|pattern|clippath|mask|symbol|defs)$/i.test(String(p.nodeName))) return true;
+      }
+      return false;
+    };
+    var svgs = root.querySelectorAll("svg");
+    for (var s = 0; s < svgs.length; s++) {
+      var svg = svgs[s];
+      if (svg.parentNode && svg.parentNode.closest && svg.parentNode.closest("svg")) continue;      // (the outer one only)
+      if (!own(svg, "stroke-linecap")) svg.setAttribute("stroke-linecap", "round");
+      if (!own(svg, "stroke-linejoin")) svg.setAttribute("stroke-linejoin", "round");
+      var vb = (svg.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number), area = vb.length === 4 ? vb[2] * vb[3] : 0;
+      var shapes = svg.querySelectorAll("line, path, polyline, polygon, rect, circle, ellipse");
+      for (var i = 0; i < shapes.length; i++) {
+        var el = shapes[i];
+        if (inDef(el)) continue;
+        if (given(el, "stroke") && !given(el, "stroke-width")) el.setAttribute("stroke-width", "1.75");
+        if (String(el.nodeName).toLowerCase() === "rect" && !own(el, "rx") && !own(el, "ry")) {
+          var w = parseFloat(el.getAttribute("width")), h = parseFloat(el.getAttribute("height"));
+          if (w >= 30 && h >= 20 && !(area && w * h >= area * 0.8)) el.setAttribute("rx", String(Math.min(8, Math.round(h / 4))));
+        }
+      }
+      var texts = svg.querySelectorAll("text");
+      for (var j = 0; j < texts.length; j++) {
+        var tx = texts[j];
+        if (inDef(tx) || given(tx, "stroke") || given(tx, "paint-order")) continue;
+        tx.setAttribute("paint-order", "stroke"); tx.setAttribute("stroke", "#fff");
+        tx.setAttribute("stroke-width", "3"); tx.setAttribute("stroke-linejoin", "round");
+      }
+      // an arrowhead the drawing points to (marker-end="url(#arrow)") but never defined
+      var made = {}, ms = svg.querySelectorAll("marker[id]");
+      for (var k = 0; k < ms.length; k++) made[ms[k].id] = true;
+      var users = svg.querySelectorAll("[marker-end], [marker-start], [marker-mid]"), defs = null;
+      for (var u = 0; u < users.length; u++) {
+        ["marker-end", "marker-start", "marker-mid"].forEach(function (a) {
+          var m = /url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/.exec(users[u].getAttribute(a) || "");
+          if (!m || made[m[1]]) return;
+          made[m[1]] = true;
+          var ns = "http://www.w3.org/2000/svg";
+          if (!defs) { defs = document.createElementNS(ns, "defs"); svg.insertBefore(defs, svg.firstChild); }
+          var mk = document.createElementNS(ns, "marker");
+          mk.setAttribute("id", m[1]); mk.setAttribute("viewBox", "0 0 10 10"); mk.setAttribute("refX", "9"); mk.setAttribute("refY", "5");
+          mk.setAttribute("markerWidth", "7"); mk.setAttribute("markerHeight", "7"); mk.setAttribute("orient", "auto-start-reverse");
+          var head = document.createElementNS(ns, "path");
+          head.setAttribute("d", "M0,0 L10,5 L0,10 z"); head.setAttribute("fill", users[u].getAttribute("stroke") || "#1f2937");
+          mk.appendChild(head); defs.appendChild(mk);
+        });
+      }
+    }
+  }
+  /** Labels drawn on top of each other (an AI can't see what it drew): once the drawing is laid out, a label that
+   * covers much of an earlier one moves down below it. Plain labels only (one x and y, no transform). Runs in the frame. */
+  function unclutter(root) {
+    var svgs = root.querySelectorAll("svg");
+    for (var s = 0; s < svgs.length; s++) {
+      var texts = Array.prototype.slice.call(svgs[s].querySelectorAll("text")).filter(function (tx) {
+        if (!tx.getBBox || tx.querySelector("[y],[dy]") || tx.hasAttribute("dy")) return false;
+        for (var p = tx; p && p !== svgs[s]; p = p.parentNode) if (p.hasAttribute && p.hasAttribute("transform")) return false;
+        return /^\s*-?[\d.]+\s*$/.test(tx.getAttribute("y") || "");
+      });
+      if (texts.length < 2 || texts.length > 300) continue;
+      var boxes = texts.map(function (tx) { var b = tx.getBBox(); return { el: tx, x: b.x, y: b.y, w: b.width, h: b.height }; });
+      boxes.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+      for (var i = 1; i < boxes.length; i++) {
+        var a = boxes[i];
+        for (var j = 0; j < i; j++) {
+          var b = boxes[j];
+          var ix = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), iy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+          if (ix <= 0 || iy <= 0 || ix * iy < 0.3 * Math.min(a.w * a.h, b.w * b.h)) continue;
+          var d = b.y + b.h - a.y + 2;
+          a.el.setAttribute("y", String(parseFloat(a.el.getAttribute("y")) + d)); a.y += d;
+        }
+      }
+    }
+  }
+  /** Formulas in a drawing ("<text>$V = IR$</text>", "$\\omega_0$" in an HTML demo): typeset here with KaTeX as MathML
+   * (the frame has no KaTeX and loads no fonts; WebView2 draws MathML itself, in Cambria Math), before the frame is
+   * made. In SVG a label with a formula becomes a foreignObject at the label's place (its anchor, size and colour).
+   * The AI's code is read in an inert template (nothing in it runs or loads here); anything else is left as written. */
+  const MATH_IN = /\$(?=\S)[^$\n]{1,200}?(?<=\S)\$(?!\d)|\\\((?:[^\\\n]|\\(?!\)))+?\\\)/;      // (as Pandoc: "$5 and $6" is money)
+  function typeset(code) {
+    const K = window.katex;
+    if (!K || !MATH_IN.test(code) || !document.createElement) return code;
+    const ml = (tex) => { try { return K.renderToString(tex, { output: "mathml", throwOnError: true, strict: "ignore", trust: false, maxExpand: 500 }); } catch (e) { return null; } };
+    // a text's pieces: [plain, mathml, plain, …] (null: nothing typeset in it)
+    const pieces = (s) => {
+      const re = /\$(?=\S)([^$\n]{1,200}?)(?<=\S)\$(?!\d)|\\\(((?:[^\\\n]|\\(?!\)))+?)\\\)/g; let m, last = 0, any = false; const out = [];
+      while ((m = re.exec(s))) { const h = ml(m[1] != null ? m[1] : m[2]); if (!h) continue; out.push(esc(s.slice(last, m.index)), h); last = re.lastIndex; any = true; }
+      out.push(esc(s.slice(last)));
+      return any ? out.join("") : null;
+    };
+    const tpl = document.createElement("template");
+    tpl.innerHTML = code;
+    const root = tpl.content, SVG = "http://www.w3.org/2000/svg";
+    let changed = false;
+    // SVG labels: the whole <text> as a box at its place
+    for (const tx of Array.from(root.querySelectorAll("text"))) {
+      if (tx.namespaceURI !== SVG || !MATH_IN.test(tx.textContent || "")) continue;
+      const html = pieces(tx.textContent); if (!html) continue;
+      const num = (v, d) => { const n = parseFloat(String(v || "").split(/[\s,]+/)[0]); return Number.isFinite(n) ? n : d; };
+      const up = (prop) => { for (let p = tx; p && p.nodeType === 1; p = p.parentNode) { const v = p.getAttribute(prop) || ((p.getAttribute("style") || "").match(new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`, "i")) || [])[1]; if (v) return v.trim(); if (p.localName === "svg") break; } return ""; };
+      const size = num(up("font-size"), 16), anchor = up("text-anchor") || "start", base = up("dominant-baseline");
+      const x = num(tx.getAttribute("x"), 0), y = num(tx.getAttribute("y"), 0), W = 600, H = Math.ceil(size * 2.6);
+      const fo = document.createElementNS(SVG, "foreignObject");
+      fo.setAttribute("x", String(anchor === "middle" ? x - W / 2 : anchor === "end" ? x - W : x));
+      fo.setAttribute("y", String(/middle|central/.test(base) ? y - H / 2 : y - size * 1.95));
+      fo.setAttribute("width", String(W)); fo.setAttribute("height", String(H));
+      if (tx.getAttribute("transform")) fo.setAttribute("transform", tx.getAttribute("transform"));
+      const div = document.createElement("div");
+      div.className = "studia-math-label";
+      div.setAttribute("style", `height:${H}px;font-size:${size}px;color:${up("fill") || "#1f2937"};font-weight:${up("font-weight") || "normal"};` +
+        `align-items:${/middle|central/.test(base) ? "center" : "flex-end"};justify-content:${anchor === "middle" ? "center" : anchor === "end" ? "flex-end" : "flex-start"};` +
+        (/middle|central/.test(base) ? "" : `padding-bottom:${Math.round(size * 0.65)}px;`));
+      div.innerHTML = `<span>${html}</span>`;
+      fo.appendChild(div);
+      tx.replaceWith(fo); changed = true;
+    }
+    // words in an HTML demo
+    const walk = document.createTreeWalker(root, 4);
+    const texts = [];
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    for (const n of texts) {
+      const p = n.parentNode;
+      if (!p || !MATH_IN.test(n.data) || (p.closest && p.closest("script, style, textarea, code, pre, title, svg, math"))) continue;
+      const html = pieces(n.data); if (!html) continue;
+      const span = document.createElement("span"); span.innerHTML = html;
+      p.replaceChild(span, n); changed = true;
+    }
+    return changed ? tpl.innerHTML : code;
+  }
   const RUN = "(function(){" +
     // WebRTC reaches the network past any CSP: gone before the drawing's own code runs
     "['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCSctpTransport'].forEach(function(k){" +
@@ -83,13 +232,18 @@
     "if(!s.hasAttribute('viewBox')&&px.test(w)&&px.test(h))s.setAttribute('viewBox','0 0 '+parseFloat(w)+' '+parseFloat(h));});" +
     // a line with no fill: not a black shape (paintDefaults)
     "try{(" + paintDefaults.toString() + ")(f);}catch(e){}" +
+    // the light tidy (round ends, stroke widths, rounded boxes, labels with a white edge, missing arrowheads), then,
+    // once laid out, labels moved off each other
+    "try{(" + tidy.toString() + ")(f);}catch(e){}" +
     "bd.appendChild(f);" +
+    // (once the frame is laid out: measured while its document is still being read, labels have no size yet)
+    "var unc=" + unclutter.toString() + ";function tid(){try{unc(bd);}catch(e){}}" +
     // its height for the page (a number, nothing else), with room for a scrollbar across its foot; a height that keeps
     // growing by a small step is one that grows with the frame (made to fill its window): no more after a few
     "var last=-1,ups=0;function send(){var b=document.body,d=document.documentElement;" +
     "var h=Math.ceil(Math.max(d.getBoundingClientRect().height,b.scrollHeight)+Math.max(0,innerHeight-d.clientHeight));" +
     "if(h===last)return;if(last>0&&h>last&&h-last<=40){if(++ups>4)return;}else ups=0;last=h;parent.postMessage(h,'*');}" +
-    "send();addEventListener('load',send);" +
+    "send();addEventListener('load',function(){tid();send();});setTimeout(function(){tid();send();},150);setTimeout(function(){tid();send();},700);" +
     "if(window.ResizeObserver){var r=new ResizeObserver(send);r.observe(document.documentElement);r.observe(document.body);}" +
     "setTimeout(send,300);})();";
 
@@ -101,7 +255,7 @@
   function doc(lang, code, big) {
     return `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}">` +
       `<meta charset="utf-8"><meta name="referrer" content="no-referrer"><style>${BASE_CSS}</style></head>` +
-      `<body class="${lang === "svg" ? "svg" : "html"}${big ? " big" : ""}"><template id="studia-drawing">${inert(code)}</template>` +
+      `<body class="${lang === "svg" ? "svg" : "html"}${big ? " big" : ""}"><template id="studia-drawing">${typeset(inert(code))}</template>` +
       `<script>${RUN}</script></body></html>`;
   }
 
@@ -225,5 +379,5 @@
 
   St.drawBlock = drawBlock;
   St.drawKeep = drawKeep;
-  St.draw = { doc, inert, drawBlock, drawKeep, morph, onMessage, paintDefaults, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
+  St.draw = { doc, inert, typeset, tidy, unclutter, drawBlock, drawKeep, morph, onMessage, paintDefaults, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
 })();

@@ -87,10 +87,11 @@ def test_the_counts_open_the_exact_list(tmp_path):
     assert out["shut"] == [False, "false", None]                 # (it points at the list only while it is there)
     assert out["open"][0] == "true" and out["open"][3] == "ca-ls"
     # everything the counts say is in the list: the pages read first too
-    assert "15 pages read first" in out["counts"]
-    assert out["open"][1] == ["Lectures", "Slides", "Read first", "Course info"]
+    # (5.0.1, the owner: "109 pages read first" was unclear; said plainly, why and what it costs in its note)
+    assert "15 long pages read before answering" in out["counts"]
+    assert out["open"][1] == ["Lectures", "Slides", "Read before answering", "Course info"]
     chips = out["open"][2]
-    assert chips[0].startswith("Wed 7 Oct") and "week 3" in chips[0] and "Week03_Student" in chips and "15 pages" in chips
+    assert chips[0].startswith("Wed 7 Oct") and "week 3" in chips[0] and "Week03_Student" in chips and any(c.startswith("15 long pages") for c in chips)
     assert out["other"] is False
     assert out["once"] == [True, 0]
 

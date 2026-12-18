@@ -180,7 +180,7 @@
 .my-course { padding: 12px 14px; margin-bottom: 12px; }
 .my-course-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 
-@media (max-width: 760px) {
+@container main (max-width: 492px) {
   .crs-head { flex-direction: column; }
   .xm-kind-grid { grid-template-columns: minmax(0, 1fr); }
   .lt-line > .cat-chip { display: none; }
