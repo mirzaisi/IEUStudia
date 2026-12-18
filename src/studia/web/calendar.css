@@ -68,11 +68,11 @@
 .cal-cls-more span { margin-left: 3px; overflow: hidden; text-overflow: ellipsis; }
 .cal-cell.has-ev .cal-dots { display: none; }
 .cal-cell.has-ev .cal-cls-more { display: flex; }
-@media (min-height: 850px) and (min-width: 1500px) {
+@media (min-height: 850px) { @container main (min-width: 1232px) {
   .cal-cell { min-height: 122px; }
   .cal-cell.has-ev .cal-dots { display: grid; }
   .cal-cell.has-ev .cal-cls-more { display: none; }
-}
+} }
 @container (max-width: 100px) { .cal-dot small, .cal-cls-more span { display: none; } }
 
 /* an item inside its day: an exam is a block in its course's colour, a deadline its soft colour, a dashed edge when
@@ -167,7 +167,7 @@
 .cal-soon-t b { font-weight: 600; line-height: 20px; }
 .cal-soon-t small { font-size: 13px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-soon-t small.hot { color: var(--orange-text); font-weight: 600; }
-@media (min-width: 1600px) {
+@container main (min-width: 1332px) {
   .cal-soon { display: block; }
   .view-inner.cal:has(.cal-split) { max-width: 1580px; }
   .cal-split { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 18px; align-items: start; }
@@ -179,7 +179,7 @@
   .cal-side .ci-when { grid-area: when; flex-direction: row; gap: 8px; align-items: baseline; }
   .cal-side .ci-ico { grid-area: ico; } .cal-side .ci-main { grid-area: main; } .cal-side .ci-acts { grid-area: acts; }
 }
-@media (max-width: 1100px) {
+@container main (max-width: 832px) {
   .cal-item { grid-template-columns: 84px 18px minmax(0, 1fr) auto; gap: 8px; }
   .cal-cell { min-height: 78px; padding: 3px 3px 5px; }
 }

@@ -424,19 +424,30 @@
       return { cls: "busy", html: `${S.paused ? I("pause", "sm") : SPIN()} ${label}`, title: checked };
     }
     if (problems) return { cls: "warn", html: `${I("alert-circle", "sm")} ${S.sync.partial ? t("Synced with problems") : t("Couldn't check IEULearn")}`, title: problems };
-    // (when it last looked, in sight as in 4.3: "Up to date · 5 min ago")
-    return { cls: "", html: `${I("check", "sm")} ${S.lastSync ? `${t("Up to date")} <span class="dim">· ${esc(rel(S.lastSync))}</span>` : t("Not checked yet")}`, title: checked };
+    // (when it last looked, in sight as in 4.3: "Up to date · 5 min ago"; a narrow bar keeps the words only)
+    return { cls: "", html: `${I("check", "sm")} ${S.lastSync ? `${t("Up to date")}<span class="dim"> · ${esc(rel(S.lastSync))}</span>` : t("Not checked yet")}`, title: checked };
   }
   const topStatusHTML = () => { const s = topStatus(); return `<span class="top-status ${s.cls}" id="top-status" role="status" title="${esc(s.title)}">${s.html}</span>`; };
+  // what the status's menu adds to checking: notes that are not problems (background checks off, a graphics card that
+  // could transcribe faster). They used to be chips of their own in the bar; now a small dot on the status says
+  // there is something to read, and its menu says it in full
+  function topNotes() {
+    const g = S.system.gpu, app = (S.boot || {}).app || {}, notes = [];
+    if (app.onboarded && app.tray === false && S.view.name !== "settings")
+      notes.push({ id: "bg", icon: "info", label: t("Background checks off"), desc: t("You get no notifications about new lectures, announcements or coming quizzes. Click to turn them on again in Settings."), run: () => A["bg-settings"]() });
+    if (g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu")
+      notes.push({ id: "gpu", icon: "cpu", label: t("Graphics card not set up"), desc: t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again."), run: () => go({ name: "settings" }) });
+    return notes;
+  }
   function renderTopStatus() {           // (the queue's events: only the status changes, the buttons stay)
     const el = $("#top-status"); if (!el) return;
     const s = topStatusHTML(); if (el.outerHTML !== s) el.outerHTML = s;
   }
+  // The top bar, calm (5.0.1, the owner found it too dense): the page's title, then one quiet status (a dot on it when
+  // there is a note to read; pressed, a menu with Check for new, Get lectures ready and the notes), Check for new as
+  // an icon, Ask, and More. Every action of the old bar is in the status's menu or in More.
   function renderTop() {
     const top = $("#top"); if (!top) return;
-    const g = S.system.gpu;
-    // the graphics card: said only when it could transcribe but isn't set up (all is normal otherwise)
-    const gpu = g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu" ? `<span class="chip gpu-chip" title="${t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again.")}"><span class="dot"></span>${t("Graphics card not set up")}</span>` : "";
     // waiting for the connection (for the recordings, or the files and announcements after them): the status says it
     // (the reason is on Home and in the tooltip), with a way to stop waiting
     const step = S.sync.running ? S.sync : S.content || {};
@@ -445,18 +456,30 @@
     const stopWaiting = !waiting ? "" : S.stopping ? `<button class="btn ghost sm" disabled>${SPIN()} ${t("Stopping…")}</button>`
       : `<button class="btn ghost sm" data-act="sync-stop" title="${esc(step.message || "")}">${I("stop", "sm")} ${t("Stop waiting")}</button>`;
     const up = S.update || {};
-    const app = (S.boot || {}).app || {};          // background checks turned off (the tray menu, or Settings): said calmly
-    const bgOff = app.onboarded && app.tray === false && S.view.name !== "settings"
-      ? `<button class="btn ghost sm bg-off" data-act="bg-settings" aria-label="${t("Background checks off")}" title="${t("You get no notifications about new lectures, announcements or coming quizzes. Click to turn them on again in Settings.")}">${I("info", "sm")} <span class="lbl">${t("Background checks off")}</span></button>` : "";
+    const notes = topNotes();
+    const tip = [t("Check for new, Get lectures ready"), ...notes.map((n) => n.label)].join(" · ");
     top.innerHTML = `<div class="crumbs">${crumbs()}</div>
+      <div class="tb-right">
       ${Studia.downloadChip ? Studia.downloadChip() : ""}${Studia.waitChip ? Studia.waitChip() : ""}
       ${up.available ? `<button class="btn sm update-btn" data-act="update-open" title="${t.html("IEUStudia {version} is available: see what's new and update", { version: up.version })}">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>` : ""}
-      ${bgOff}${gpu}
-      ${topStatusHTML()}${stopWaiting}
-      <button class="btn ghost sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("New lectures, files and announcements (F5)")}">${I("refresh", "sm")}<span class="tb-lbl"> ${t("Check for new")}</span></button>
-      <button class="btn ghost sm" data-act="full-sync" ${S.catchup && S.catchup.running ? "disabled" : ""} title="${t("Transcribe every lecture not done yet and download the files (asks first)")}">${S.catchup && S.catchup.running ? SPIN() : I("zap", "sm")}<span class="tb-lbl"> ${t("Get lectures ready")}</span></button>
+      <button class="tb-status ${notes.length ? "noted" : ""}" data-act="status-menu" aria-haspopup="menu" title="${esc(tip)}">${topStatusHTML()}${notes.length ? `<span class="tb-dot" aria-label="${esc(notes.map((n) => n.label).join(", "))}"></span>` : ""}${I("chevron-down", "sm")}</button>${stopWaiting}
+      <button class="btn ghost icon sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} aria-label="${t("Check for new")}" title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("Check for new: lectures, files and announcements (F5)")}">${S.sync.running ? SPIN() : I("refresh", "sm")}</button>
       ${Studia.chatPanel && S.view.name !== "chat" ? Studia.chatPanel.topBtn() : ""}
-      <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>`;
+      <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>
+      </div>`;
+  }
+  // the status's menu: checking, getting lectures ready, and the notes in full
+  function statusMenu(el) {
+    const running = !!S.sync.running, readying = !!(S.catchup && S.catchup.running);
+    menu(el, [
+      { id: "sync", icon: "refresh", label: running ? t("Checking IEULearn…") : t("Check for new"), desc: t("New lectures, files and announcements (F5)"), run: () => { if (!running) A.sync(); } },
+      { id: "ready", icon: "zap", label: t("Get lectures ready"), desc: readying ? t("Running now") : t("Transcribe every lecture not done yet and download the files (asks first)"), run: () => A["full-sync"]() },
+      ...(topNotes().length ? ["-", ...topNotes()] : []),
+    ]);
+    const m = $("#menu"); if (!m) return;
+    m.classList.add("tb-menu");                                   // (narrow: its notes wrap; placed again at its width)
+    const r = el.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + "px";
   }
   setInterval(() => { if (!S.sync.running) renderTop(); refreshAppConfig(); }, 30000);
   // Background checks turned off (or on) in the tray helper's menu while this window is open: when the window comes
@@ -2950,6 +2973,7 @@
     "qp-open": (el) => { closePane(); openDay(el.dataset.day); },
     "qp-fin": (el) => qpFinToggle(el),
     "bg-settings": () => Studia.settingsGo("set-bg"),        // (Settings: General)
+    "status-menu": (el) => statusMenu(el),
     "usage-settings": () => Studia.settingsGo("set-usage"),  // (Settings: About, the counts' switch)
     "open-day": (el) => openDay(el.dataset.day),
     "sr-open": (el) => openHit(S.search.items[+el.dataset.i], +el.dataset.m, S.search.q),
@@ -3140,6 +3164,7 @@
       { id: "course", icon: "library", label: t("Whole course (all lectures)"), desc: t("Study notes prompt + every transcribed day"), run: () => copyAI("notes", "course:" + S.day.course.id) },
     ]),
     "menu-more": (el) => menu(el, [
+      { id: "ready", icon: "zap", label: t("Get lectures ready"), desc: t("Transcribe every lecture not done yet and download the files (asks first)"), run: () => A["full-sync"]() },
       { id: "file", icon: "file-audio", label: t("Transcribe a file from this PC…"), desc: t("Any audio/video file"), run: async () => { const r = await call("transcribe_local_file"); if (r.ok && r.queued) toast(t.n(r.queued, "{n} file added to the queue", "{n} files added to the queue")); } },
       { id: "out", icon: "folder-open", label: t("Open IEUStudia folder"), run: () => A["open-output"]() },
       ...(A["cx-open"] ? [{ id: "export", icon: "archive", label: t("Export for AI chat"), desc: t("All your courses, as a zip"), run: () => A["cx-open"]({ dataset: { id: "" } }) }] : []),

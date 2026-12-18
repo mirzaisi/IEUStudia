@@ -139,7 +139,7 @@
 
 /* ---------- sizes ---------- */
 /* a wide window: the page widens, what the lecturer said and what was made stand on its right */
-@media (min-width: 1600px) {
+@container main (min-width: 1332px) {
   .view-inner.xm-page:has(> .xm-side) { display: grid; max-width: 1640px; grid-template-columns: minmax(0, 1fr) 360px; column-gap: 22px; row-gap: 18px;
     grid-template-areas: "main side" "rest side" "dock ."; grid-template-rows: auto 1fr auto; align-items: start; }
   .xm-page > .xm-main { grid-area: main; } .xm-page > .xm-side { grid-area: side; } .xm-page > .xm-rest { grid-area: rest; } .xm-page > .xm-dock { grid-area: dock; }
@@ -148,16 +148,16 @@
   .xm-side .xm-left { display: block; }
   .xm-side:not(:has(> :not(.xm-left))) { display: flex; }
 }
-@media (max-width: 1180px) {
+@container main (max-width: 912px) {
   .xm-left-row { flex-wrap: wrap; }
   .xm-left-row .xm-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); flex-basis: 100%; }
 }
 /* the ideas only where they fit, else once the bar is in use */
-@media (max-width: 1440px) {
+@container main (max-width: 1172px) {
   .xm-idea { display: none; }
   .xm-ask-bar:focus-within .xm-idea { display: inline-flex; align-items: center; }
 }
-@media (max-width: 1180px) {
+@container main (max-width: 912px) {
   .xm-page .xm-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .xm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .xm-tiles > :nth-child(3) { display: none; }
@@ -166,7 +166,7 @@
   .xm-count b { font-size: 40px; line-height: 44px; }
   .xm-cover .cover-text { padding-right: 124px; }
 }
-@media (max-width: 760px) {
+@container main (max-width: 492px) {
   .xm-page .xm-kind.videos { flex-direction: column; }
   .xm-kind.videos > .kind-pic { width: auto; }
 }

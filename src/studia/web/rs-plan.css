@@ -11,7 +11,7 @@
 .pl-top h1 { margin: 2px 0 8px; }
 .pl-chips .chip { height: 26px; font-size: 12.5px; background: var(--soft); border: 0; color: var(--text-2); }
 .pl-top > .pl-acts { align-self: flex-start; }
-@media (max-width: 1100px) { .pl-top > .kind-pic { width: 104px; height: 76px; } }
+@container main (max-width: 832px) { .pl-top > .kind-pic { width: 104px; height: 76px; } }
 
 /* ------------------------------------------------------------------ a study guide's text (plans.js guideBody) */
 /* (room at its right for Teach me this's round button beside an item: teach.js puts it just outside the item, and it
@@ -92,7 +92,7 @@ button.ref-chip:hover { background: var(--soft-2); color: var(--text); }
 .pl-progress .pl-concepts { margin-top: 14px; }
 .pl-ghost .skel { display: inline-block; height: 30px; border-radius: var(--r-s); }
 .pl-progress .note-sm { margin-top: 14px; }
-@media (max-width: 900px) { .pl-steps.n8 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container main (max-width: 632px) { .pl-steps.n8 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .pl-progress .bar > i { transition: none; } }
 
 /* ------------------------------------------------------------------ the weekly digest */

@@ -87,7 +87,8 @@ def test_the_interface_leftovers_on_the_page(tmp_path):
     out = run(tmp_path, PAGE % {"tr": TR})
     top = out["top"]
     assert "gpu-chip" not in top and "GPU ·" not in top            # 5.0: the graphics card is said only when it is a problem
-    assert '<span class="lbl">Background checks off</span>' in top
+    # (5.0.1, the owner found the bar too dense: background checks off is a dot on the status, said in its menu)
+    assert 'class="tb-dot" aria-label="Background checks off"' in top
     assert out["whyOff"] == ['aria-disabled="true" data-why="Because."', ""]
     assert out["whyToast"] == ["Transcribe a lecture first."] and out["ran"] == 0
     # (r4-chat: Ask works before a lecture is transcribed, the chat reads the course's information and files)
@@ -111,8 +112,8 @@ def test_the_interface_leftovers_on_the_page(tmp_path):
 
 def test_the_top_bar_and_settings_links_fit_a_small_window():
     css = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert ".topbar .bg-off .lbl { display: none" not in css                       # readable at 1024 px
-    assert re.search(r"@media \(max-width: 1220px\) \{ \.topbar \.gpu-chip \{ display: none; \} \}", css)
+    # (5.0.1: no chips for background checks or the graphics card in the bar; a dot on the status and its menu)
+    assert ".topbar .bg-off" not in css and ".topbar .gpu-chip" not in css
     # (5.0: Settings shows one section at a time from its own list; the row of links and its styles are gone)
     assert ".set-nav" not in css
     practice = (WEB / "practice.js").read_text(encoding="utf-8")

@@ -81,10 +81,10 @@
 .er-foot { text-align: center; margin: 2px 0 6px; }
 .er-pick { max-height: 46vh; overflow-y: auto; }
 
-@media (max-width: 900px) {
+@container main (max-width: 632px) {
   .er-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 640px) {
+@container main (max-width: 372px) {
   .er-counts { grid-template-columns: minmax(0, 1fr); }
   .er-missing { flex-wrap: wrap; }
   .er-title h1 { font-size: 21px; }

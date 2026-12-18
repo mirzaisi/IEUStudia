@@ -169,7 +169,7 @@ body.sp-page { margin: 0; background: #fff; padding: 28px 16px; }
 .pk-heavy > .i { flex: none; margin-top: 2px; color: var(--amber); }
 .pk-heavy:not(.light) { color: var(--orange-text); }
 .pk-heavy b { display: block; }
-@media (max-width: 1000px) {
+@container main (max-width: 732px) {
   .pk-layout { grid-template-columns: 1fr; }
   .pk-toc { position: static; max-height: none; }
   .pk-toc ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }

@@ -1,11 +1,28 @@
 /* Home (5.0, home.js): Next, This week and Courses; the top bar's one status; the sidebar's first group; Settings in
    sections. The tokens are styles.css's (--card, --soft, --text-2, --r-card ...), with the older names as fallbacks. */
 
-/* ---------- the top bar's status */
-.topbar .top-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); white-space: nowrap;
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+/* ---------- the top bar's right side: one quiet status (a button that opens its menu), Check for new, Ask, More */
+.topbar .tb-right { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 72%; }
+.topbar .tb-status { position: relative; display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 6px 0 8px;
+  border: 0; border-radius: var(--r-control); background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.topbar .tb-status:hover { background: var(--soft); color: var(--text); }
+.topbar .tb-status > .i { flex: none; width: 14px; height: 14px; opacity: .55; }
+.topbar .tb-dot { position: absolute; left: 4px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--orange);
+  box-shadow: 0 0 0 2px var(--sheet); }
+.topbar .top-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: inherit; white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
+.topbar .top-status .dim { color: var(--text-3); }
 .topbar .top-status.warn { color: var(--orange-text, var(--amber)); }
 .topbar .top-status .i, .topbar .top-status svg { flex: none; }
+.menu.tb-menu { width: 330px; }
+.menu.tb-menu button .d { white-space: normal; line-height: 16px; margin-top: 1px; }
+/* a narrower bar (a small window, or Ask beside the page): the time goes first, then the words, the icon stays */
+@container topbar (max-width: 820px) { .topbar .top-status .dim { display: none; } }
+@container topbar (max-width: 620px) {
+  .topbar .top-status { font-size: 0; gap: 0; }
+  .topbar .top-status .i, .topbar .top-status svg, .topbar .top-status .spin { font-size: 13px; }
+  .topbar .tb-right .tb-lbl { display: none; }
+}
 
 /* ---------- rows (My study's stand-in below; Home's own look is home5.css) */
 .h-greet { font: 600 23px/30px var(--font-display); margin: 4px 2px 18px; }
@@ -49,7 +66,7 @@
   font-weight: 500; cursor: pointer; text-align: left; }
 .set-adv > .set-adv-btn:hover { color: var(--text); }
 .set-adv-body > .set-row:first-child { border-top: 0; }
-@media (max-width: 860px) {
+@container main (max-width: 592px) {
   .set5 { grid-template-columns: minmax(0, 1fr); }
   .set5 .set5-nav { position: static; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; }
   .set5 .set5-nav button { flex: none; }

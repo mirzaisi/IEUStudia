@@ -50,7 +50,9 @@ def test_the_sidebar_has_home_ask_my_study_and_calendar_then_the_courses(tmp_pat
 def test_the_top_bar_has_one_status_and_two_buttons(tmp_path):
     out = run(tmp_path, """
     const st = () => { const s = $("#top-status"); return [s.textContent.trim(), s.className]; };
-    const btns = () => $$("#top .btn[data-act=sync], #top .btn[data-act=full-sync]").map((b) => b.textContent.trim());
+    // (5.0.1, the owner found the bar too dense: Check for new is an icon with its name in aria-label, Get lectures
+    // ready is in the status's menu and in More, the notes are a dot on the status and in its menu)
+    const btns = () => $$("#top .btn[data-act=sync], #top .btn[data-act=full-sync]").map((b) => b.getAttribute("aria-label") || b.textContent.trim());
     S.queue = []; S.batch = {}; St.renderTop(); out.calm = [st(), btns()];
     const job = (id) => ({ id, stage: "transcribing", title: "MATH 240", progress: 0.2 });
     window.__lsEvent({ type: "queue", jobs: [job("a"), job("b"), job("c"), job("d")], batch: { finished: 1, total: 5 } });
@@ -60,11 +62,13 @@ def test_the_top_bar_has_one_status_and_two_buttons(tmp_path):
     out.problem = [st(), $("#top-status").title];
     S.sync = { running: false, error: "" }; St.renderTop();
     S.system = { ...S.system, gpu: { name: "RTX", available: true, fits: true, libraries: true } }; St.renderTop();
-    out.gpuFine = !!$("#top .gpu-chip");
+    out.gpuFine = !!$("#top .tb-dot");
     S.system = { ...S.system, gpu: { name: "RTX", available: true, fits: true, libraries: false } }; St.renderTop();
-    out.gpuProblem = $("#top .gpu-chip") && $("#top .gpu-chip").textContent.trim();
+    out.gpuProblem = $("#top .tb-dot") && $("#top .tb-dot").getAttribute("aria-label");
+    out.status = [$("#top .tb-status").dataset.act, $("#top .tb-status").title];
 """)
-    assert out["calm"][0][0].startswith("Up to date · ") and out["calm"][1] == ["Check for new", "Get lectures ready"]
+    assert out["calm"][0][0].startswith("Up to date · ") and out["calm"][1] == ["Check for new"]
+    assert out["status"][0] == "status-menu" and "Get lectures ready" in out["status"][1]
     assert out["busy"][0] == "Transcribing 2 of 5" and "busy" in out["busy"][1]
     assert out["after"][0].startswith("Up to date")      # (and when it looked: "· 2 min ago", as in 4.3)
     assert out["problem"][0][0] == "Synced with problems" and "Panopto isn't answering." in out["problem"][1]
