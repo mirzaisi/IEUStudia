@@ -1,0 +1,5 @@
+{
+  "{lecture}, recording part {p}. Opens its transcript.": "{lecture}, kaydın {p}. bölümü. Ders metnini açar.",
+  "Recording part {p}. Opens its transcript.": "Kaydın {p}. bölümü. Ders metnini açar.",
+  "Lecture of {date}, the recording that started at {start}, at {at}. Opens the transcript there.": "{date} dersi, saat {start} kaydı, {at}. Ders metnini orada açar."
+}

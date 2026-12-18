@@ -77,3 +77,42 @@ def test_a_one_line_question_is_answered_in_a_few_plain_sentences(material):
 
 def test_the_size_rule_stays_small():
     assert ai.text_tokens(chat_mod.SIZE_LINE, ai.chars_per_token()) < 260       # (~245: in the cached part)
+
+
+# ------------------------------------------------------------------ 2. the forms that stayed plain text
+@browser
+def test_another_lectures_label_several_pages_and_a_part_without_a_time_become_chips(tmp_path):
+    out = run(tmp_path, """
+    const chips = (s, o) => { const d = document.createElement("div"); d.innerHTML = St.mdToHtml(s, o || { cites: true, files: true });
+      return [...d.querySelectorAll(".cite")].map((c) => (c.classList.contains("static") ? "S " : (c.dataset.act || "") + " ") + c.textContent.trim()); };
+    out.r = {
+      rec: chips("[lecture Wed 23 Sep 08:42 recording, 07:40] and [lecture Mon 5 Oct 10:30 recording, 01:02:03, 04:05]"),
+      pages: chips("[File.pdf p.37, p.50]"),
+      many: chips("[File.pdf p.16, p.34, p.37–38, p.49–51]"),
+      review: chips("[W1, pp.2–4] [Week 6 p.14, P2 14:05]"),
+      part: chips("[L4 P1] and [P2] and [L2 P1 05:10; L3 P2]"),
+      not: chips("(Part 2) [L4] [lecture notes] [recording, 07:40]"),
+    };
+    const d = document.createElement("div"); d.innerHTML = St.mdToHtml("[File.pdf p.37, p.50]", { cites: true, files: true });
+    out.pages = [...d.querySelectorAll(".cite")].map((c) => c.dataset.page);
+    d.innerHTML = St.mdToHtml("[L4 P1]", { cites: true, files: true });
+    out.part = [d.querySelector(".cite").dataset.p, d.querySelector(".cite").dataset.t, d.querySelector(".cite").dataset.l];
+    // a moment of another lecture plays in the app: the course's class day of that date
+    const c = S.courses.find((x) => x.id === "17933"), day = c.days.find((x) => x.date);
+    const label = new Date(day.date + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+    S.chat.data = { id: "x", course_id: "17933", messages: [], days: [] };
+    act("cite-rec", { day: label, start: "08:30", t: "460" });
+    await until(() => S.view.name === "day" && S.day); await tick(150);
+    out.opened = [S.view.dayKey === day.day_key, label];
+""")
+    r = out["r"]
+    assert r["rec"] == ["cite-rec Lecture of Wed 23 Sep · 07:40", "cite-rec Lecture of Mon 5 Oct · 01:02:03",
+                        "cite-rec Lecture of Mon 5 Oct · 04:05"]
+    assert r["pages"] == ["cite-file File.pdf · p.37", "cite-file File.pdf · p.50"] and out["pages"] == ["37", "50"]
+    assert r["many"] == ["cite-file File.pdf · p.16", "cite-file File.pdf · p.34", "cite-file File.pdf · pp.37–38",
+                         "cite-file File.pdf · pp.49–51"]
+    assert r["review"] == ["cite-file W1 · pp.2–4", "cite-file Week 6 · p.14", "cite Part 2 · 14:05"]   # (as before)
+    assert r["part"] == ["cite Lecture 4 · Part 1", "cite Part 2", "cite Lecture 2 · Part 1 · 05:10", "cite Lecture 3 · Part 2"]
+    assert out["part"] == ["1", "0", "4"]
+    assert r["not"] == []
+    assert out["opened"][0], out["opened"]

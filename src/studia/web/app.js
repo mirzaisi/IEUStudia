@@ -1160,25 +1160,40 @@
     const d = key ? (c.days || []).find((x) => x.key === key) : Array.isArray(keys) ? null : (c.days || [])[+l - 1];
     return d && !d.gone ? d : null;
   };
+  // (``ts`` "": a part without a time, "[L4 P1]": it opens that lecture's part at its start)
   function citeBtn(l, p, ts, ts2, keys) {
-    const secs = ts.split(":").reduce((a, x) => a * 60 + +x, 0), day = citeDay(l, keys), at = `${ts}${ts2 ? `–${ts2}` : ""}`;
+    const secs = ts ? ts.split(":").reduce((a, x) => a * 60 + +x, 0) : 0, day = citeDay(l, keys), at = ts ? `${ts}${ts2 ? `–${ts2}` : ""}` : "";
     // (what "L2 · Part 1" means, said: the lecture's date on the chip, its words in the tooltip)
     const lec = l ? (day ? day.label : t("Lecture {n}", { n: l })) : "";
-    const tip = l ? t("{lecture}, recording part {p}, at {at}. Opens the transcript there.", { lecture: day ? t("Lecture of {date}", { date: day.label }) : t("Lecture {n}", { n: l }), p, at })
-      : t("Recording part {p}, at {at}. Opens the transcript there.", { p, at });
+    const lecture = l ? (day ? t("Lecture of {date}", { date: day.label }) : t("Lecture {n}", { n: l })) : "";
+    const tip = !at ? (l ? t("{lecture}, recording part {p}. Opens its transcript.", { lecture, p }) : t("Recording part {p}. Opens its transcript.", { p }))
+      : l ? t("{lecture}, recording part {p}, at {at}. Opens the transcript there.", { lecture, p, at })
+        : t("Recording part {p}, at {at}. Opens the transcript there.", { p, at });
     const key = l && Array.isArray(keys) ? keys[+l - 1] || "" : "";
-    return `<button class="cite" data-act="cite" data-l="${l || ""}"${key ? ` data-key="${esc(key)}"` : ""} data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p} ${at}" title="${esc(tip)}">${I("play", "xs")}${lec ? `${esc(lec)} · ` : ""}${t("Part {n}", { n: p })} · ${at}</button>`;
+    return `<button class="cite" data-act="cite" data-l="${l || ""}"${key ? ` data-key="${esc(key)}"` : ""} data-p="${p}" data-t="${secs}" data-cite="${l ? `L${l} ` : ""}P${p}${at ? ` ${at}` : ""}" title="${esc(tip)}">${I("play", "xs")}${lec ? `${esc(lec)} · ` : ""}${t("Part {n}", { n: p })}${at ? ` · ${at}` : ""}</button>`;
   }
-  function citeGroup(content, hold, keys) {
+  // The app's own label for a passage of another lecture (knowledge.py retrieve, "cite the ones you use as given"):
+  // "[lecture Wed 23 Sep 08:42 recording, 07:40]": that day, the recording that started at 08:42, at 07:40. A chip that
+  // plays it in the app (openRecCite)
+  const REC_CITE = new RegExp(`^lecture\\s+((?:\\p{L}{2,4}\\.?\\s+)?\\d{1,2}\\s+\\p{L}{3,9}\\.?)\\s+(\\d{1,2}:\\d{2})\\s+recording\\s*,\\s*(${TSP}(?:\\s*,\\s*${TSP})*)$`, "u");
+  function recCite(content, hold) {
+    const m = REC_CITE.exec(content); if (!m) return null;
+    return m[3].split(/\s*,\s*/).map((at) => hold(`<button class="cite" data-act="cite-rec" data-day="${m[1]}" data-start="${m[2]}" data-t="${at.split(":").reduce((a, x) => a * 60 + +x, 0)}" title="${esc(t("Lecture of {date}, the recording that started at {start}, at {at}. Opens the transcript there.", { date: m[1], start: m[2], at }))}">${I("play", "xs")}${esc(t("Lecture of {date}", { date: m[1] }))} · ${at}</button>`)).join(" ");
+  }
+  // ``bare``: a square bracket, where a lecture's part without a time ("[L4 P1]", "[P2]") is a chip too
+  function citeGroup(content, hold, keys, bare) {
     let l = "", p = "", last = 0, out = "", n = 0, located = false, m;
+    let timed = false;
+    const flush = () => { if (bare && p && !timed) out += (n++ ? " " : "") + hold(citeBtn(l, p, "", "", keys)); };
     CITE_TOKEN.lastIndex = 0;
     while ((m = CITE_TOKEN.exec(content))) {
       if (!CITE_FILLER.test(content.slice(last, m.index))) return null;
       last = CITE_TOKEN.lastIndex;
-      if (m[1]) { l = m[1]; p = ""; located = true; }
-      else if (m[2]) { p = m[2]; located = true; }
-      else { out += (n++ ? " " : "") + hold(citeBtn(l, p || "1", m[3], m[4], keys)); }
+      if (m[1]) { flush(); l = m[1]; p = ""; located = true; }
+      else if (m[2]) { flush(); p = m[2]; timed = false; located = true; }
+      else { timed = true; out += (n++ ? " " : "") + hold(citeBtn(l, p || "1", m[3], m[4], keys)); }
     }
+    flush();
     return n && located && CITE_FILLER.test(content.slice(last)) ? out : null;
   }
   // A file's page, as the chat's material labels it: "[Week11_Student.pdf p.2]", "[notes.pdf pp.3–4]", "[A.pdf p.2;
@@ -1202,9 +1217,13 @@
     if (!opts.files) return `<span class="cite file static" title="${esc(t("Page {page} of {name}", { name: unescText(name), page }))}">${label}</span>`;
     return `<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${esc(t("Open {name} at page {page}", { name: unescText(name), page }))}">${label}</button>`;
   }
+  // several pages of one file, "[File.pdf p.37, p.50]", "[File.pdf p.16, p.34, p.37–38]": a chip for each (the pages
+  // after the first are pages of the file named before it)
+  const PG = "(?:pp?\\.|pages?|s\\.|sayfa)\\s*\\d{1,4}(?:\\s*[–-]\\s*\\d{1,4})?";
+  const PAGE_SPLIT = new RegExp(`(?<=${PG})\\s*,\\s*(?=${PG}(?:\\s*$|\\s*,))`, "i");
   function fileCites(content, hold, keys, opts = { files: true }) {
     const out = [];
-    for (const raw of content.split(/\s*;\s*/)) {
+    for (const raw of content.split(/\s*;\s*/).flatMap((x) => x.split(PAGE_SPLIT))) {
       const piece = raw.trim();
       let m = FILE_CITE.exec(piece), name, from, to, at = "";
       if (m) { name = m[1].trim(); from = m[2]; to = m[3]; at = m[4] || ""; }
@@ -1239,8 +1258,8 @@
     /(^|[^\w])_([^_\s](?:[^_\n]*?[^_\s])?)_(?!\w)/g, "$1<i>$2</i>")
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => hold(`<a class="ext" role="link" tabindex="0" data-act="url" data-url="${url}" title="${url}">${emph(txt)}</a>`));
-    if (opts.cites) out = out.replace(/\[([^[\]\n]{1,240})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold, opts.days)
-      ?? (a != null ? fileCites(a, hold, opts.days, opts) : null) ?? m);
+    if (opts.cites) out = out.replace(/\[([^[\]\n]{1,240})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => (a != null ? recCite(a, hold) : null)
+      ?? citeGroup(a != null ? a : b, hold, opts.days, a != null) ?? (a != null ? fileCites(a, hold, opts.days, opts) : null) ?? m);
     out = emph(out);
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
@@ -3244,6 +3263,26 @@
     ]),
     // a file's page in an answer ("[Week11_Student.pdf p.2]"): the chat's file viewer, at that page (chatfiles.js)
     "cite-file": (el) => { if (Studia.chatOpenCite) Studia.chatOpenCite(el.dataset.name || "", +el.dataset.page || 1); },
+    // another lecture's moment by the label its passage came with ("[lecture Wed 23 Sep 08:42 recording, 07:40]"): that
+    // passage (an answer's usage.sources) has its day and recording; else the course's class day of that date and its
+    // part that started then
+    "cite-rec": async (el) => {
+      const sec = +el.dataset.t || 0, m = /(\d{1,2})\s+(\p{L}+)/u.exec(el.dataset.day || ""), start = el.dataset.start || "";
+      if (!m) return;
+      const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], mon = m[2].slice(0, 3).toLowerCase();
+      const isoOf = (key) => String(key || "").split("|")[1] || "";
+      const same = (iso) => { const d = /^\d{4}-(\d{2})-(\d{2})$/.exec(iso || ""); return !!d && +d[2] === +m[1] && (!MON.includes(mon) || MON[+d[1] - 1] === mon); };
+      const c = S.chat.data || {};
+      const src = (c.messages || []).flatMap((x) => (x.usage || {}).sources || []).filter((s) => s && s.kind === "lecture" && same(isoOf(s.day_key)));
+      const hit = src.find((s) => Math.abs(+s.t - sec) < 2);
+      if (hit) { await openDay(hit.day_key, false, { t: sec, id: hit.delivery_id }); return; }
+      const day = (((S.courses || []).find((x) => x.id === c.course_id) || {}).days || []).find((x) => same(x.date || isoOf(x.day_key)));
+      const key = (src[0] || {}).day_key || (day && day.day_key);
+      if (!key) { toast(t("That class day is no longer in your library."), "warning"); return; }
+      await openDay(key);
+      const part = S.day && S.day.day_key === key ? (S.day.parts || []).find((x) => String(x.time_range || "").startsWith(start)) : null;
+      setTimeout(() => jumpTo(part ? part.index : null, sec), 60);
+    },
     cite: async (el) => {
       const sec = +el.dataset.t, part = +el.dataset.p || 1, L = +el.dataset.l || 1;
       const side = !!(el.closest && el.closest("#chat-panel"));        // an answer in the panel beside the page
