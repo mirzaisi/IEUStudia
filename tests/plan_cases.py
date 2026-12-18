@@ -95,7 +95,8 @@ def new_plan(lecture=True):
     if lecture:
         cs[6]["lecture"] = {"day_key": DAYS[0]["day_key"], "date": DAYS[0]["date"], "part": 1, "start": 1850, "end": 2600,
                             "t": 1870, "quote": "a table like this one, with probing"}
-    scope = Scope(weeks=[6, 7, 8])
+    # (since 18 Dec the lecturer's own parts are used only when the student asks for them: this plan asks)
+    scope = Scope(weeks=[6, 7, 8], own_lectures=lecture)
     items, notes = plans.choose_items(scope, cs, rows)
     r = plans.finalize(ai_words(items, notes, cs), cs, videos,
                        [{"concept": "c7", "question": "Insert 3, 10, 17 into 7 slots.", "answer": "Slots 3, 4, 5.", "source": "ex.pdf p.2"}],

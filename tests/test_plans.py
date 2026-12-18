@@ -507,7 +507,8 @@ def test_finalize_checks_the_items_against_the_real_data(monkeypatch):
                      {"n": 9, "video": "v1", "segments": [[50, 40], "x"], "concepts": ["c2"]}]}
     r = finalize(raw, concepts, vids, [], "", verdicts={"c2": {"v1": {"coverage": "none"}}})
     a, b = r["items"]                                  # the third: looked into, and it does not teach c2
-    assert (a["start"], a["end"], a["role"], a["concepts"]) == (80, 300, "required", ["c1"])
+    # a 5-minute video is watched from 0:00 (18 Dec: a part from 1:20 came without what it needs first)
+    assert (a["start"], a["end"], a["role"], a["concepts"]) == (0, 300, "required", ["c1"])
     assert b["alternative_to"] == 1 and b["whole"] and r["optional_minutes"] == 0   # (a backup: not planned)
     assert a["state"] == "unverified" and a["teaches"][0]["state"] == "unchecked"        # nobody looked into it for c1
     assert {c["concept"]: (c["state"], c["items"]) for c in r["coverage"]} == {"c1": ("unverified", [1, 2]), "c2": ("missing", [])}

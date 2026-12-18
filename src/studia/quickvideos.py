@@ -14,8 +14,9 @@ Turkish one when the student wants Turkish videos), then the best hits are inspe
 (videos.inspect: metadata and captions). A video in another language, or whose captions can't show what it teaches, is
 left out (nothing is listened to here), and the rest are ranked again on what inspection told: the channel, views and
 likes, how much the captions talk about the topic (videos.windows), and since no AI checks them, a penalty under
-LOW_VIEWS views. Each topic gets CARDS cards that open the video where its captions start talking about the topic (a
-video of SHORT_S or less at its start), with the line that matched; a video longer than LONG_S only when such a part
+LOW_VIEWS views. Each topic gets CARDS cards that open the video where the part that talks about the topic can be
+followed (a video of SHORT_S or less at its start; else planpicks.opening: the chapter's start, or a sentence's start
+a little before), with the line that matched; a video longer than LONG_S only when such a part
 is found. A result is kept for 7 days
 per course, weeks, topics and language (``cache/videos/quick``).
 
@@ -36,10 +37,11 @@ from urllib.parse import quote_plus
 
 from . import videos, ytprefs
 from .i18n import t
+from .planpicks import opening
 
 log = logging.getLogger("studia")
 
-VERSION = 1                    # of the cached results (a new one makes the old ones stale)
+VERSION = 2                    # of the cached results (a new one makes the old ones stale; 2: where cards start)
 MAX_TOPICS = 3                 # searched a click (from the weeks)
 MAX_CHAT_TOPICS = 4            # the chat's own (2-4)
 SYLLABUS_TOPICS = 3            # from one week's syllabus subject
@@ -53,7 +55,6 @@ LONG_S = 45 * 60               # longer: a card only with a part found to start 
 SHORT_S = 10 * 60              # up to this long: opens at its start (the line found still has its own link)
 CAPTION_WEIGHT, CAPTION_CAP = 0.25, 12.0     # what the captions say about the topic (windows' score) lifts a video
 NO_MENTION_PENALTY = 1.0       # captions that never name the topic
-LEAD_S = 3                     # a link starts this much before the line
 TTL_S = 7 * 86400
 LASTING = frozenset({"private", "members", "age", "geo", "upcoming", "payment", "unavailable"})   # a video's own refusal
 MAX_TERMS = 24
@@ -381,12 +382,16 @@ def judge(info: videos.VideoInfo, tp: dict[str, Any], lang: str, langs: tuple[st
         ch = max((c for c in info.chapters if c.start <= found + 1), key=lambda c: c.start, default=None)
         if ch is not None:
             line, chapter = {"start": ch.start, "text": ch.title}, ch.title
-    start = found if wins and info.duration_s > SHORT_S else 0.0      # a short video is watched from its start
+    # a short video is watched from its start; else where the part can be followed: its chapter's start, or a
+    # sentence's start a little before (planpicks.opening; the owner, 18 Dec 2026: no starts in the middle of things)
+    start = found if wins and info.duration_s > SHORT_S else 0.0
+    if start:
+        start = opening(start, info.duration_s, info.chapters, info.cues)
     return {"video": info.id, "title": info.title, "channel": info.channel, "channel_id": info.channel_id,
             "duration_s": info.duration_s, "view_count": info.view_count, "like_count": info.like_count,
             "caption_kind": info.caption_kind, "caption_lang": info.caption_lang,
             "start": round(start, 1), "end": round(end, 1) if start else 0.0,
-            "url": videos.watch_url(info.id, max(0.0, start - LEAD_S) if start else None),
+            "url": videos.watch_url(info.id, start or None),
             "line": line["text"] if line else "", "line_at": line["start"] if line else None,
             "line_url": videos.watch_url(info.id, max(0.0, line["start"] - 1)) if line else "", "chapter": chapter,
             "score": round(score, 3), "long": info.duration_s > LONG_S}
