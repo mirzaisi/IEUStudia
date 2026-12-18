@@ -118,13 +118,17 @@ def no_real_mac_gpu(request, monkeypatch):
 
     if sys.platform != "darwin" or request.node.get_closest_marker("mac_gpu"):
         return
+    from studia import config
     from studia.engine import models
 
     monkeypatch.setattr(models, "mps_available", lambda: False)
+    # (and the Mac's own default speech model, Small: the tests written for Windows expect Turbo)
+    monkeypatch.setattr(config, "default_model", lambda: "large-v3-turbo")
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "mac_gpu: the test fakes the Mac GPU check itself (no_real_mac_gpu stays out)")
+    config.addinivalue_line("markers", "mac_gpu: the test handles the Mac's own GPU check and default model itself "
+                                       "(no_real_mac_gpu stays out)")
 
 
 @pytest.fixture(autouse=True)

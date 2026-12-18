@@ -329,13 +329,11 @@ def resolve_device(preference: str) -> tuple[str, str]:
     """(device, compute_type) for a user preference of "auto" | "cuda" | "cpu". The GPU is used only when its
     libraries (cuBLAS) are on this PC: without them CTranslate2 loads the model and then fails mid-way."""
     pref = (preference or "auto").lower()
-    if sys.platform == "darwin":
-        # an Apple silicon Mac: its GPU through Metal (CTranslate2 4.9.1+, device "mps"). On the processor a lecture
-        # took hours (an M3: 3 h 22 min for 65 minutes with Turbo); a failure to load there falls back to it
-        # (transcriber.Transcriber._load)
-        if pref != "cpu" and mps_available():
-            return "mps", mps_compute_type()
-        return "cpu", "int8"
+    # an Apple silicon Mac: its GPU through Metal (CTranslate2 4.9.1+, device "mps"). On the processor a lecture took
+    # hours (an M3: 3 h 22 min for 65 minutes with Turbo); a failure to load there falls back to it
+    # (transcriber.Transcriber._load). Without Metal a Mac goes on below: no NVIDIA card there, so the processor.
+    if pref != "cpu" and sys.platform == "darwin" and mps_available():
+        return "mps", mps_compute_type()
     if pref != "cpu" and cublas_available() and detect_gpu()["available"] and (pref == "cuda" or not _card_unusable()):
         return "cuda", cuda_compute_type()
     return "cpu", "int8"

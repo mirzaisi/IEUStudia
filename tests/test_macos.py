@@ -347,6 +347,7 @@ def test_the_self_test_reports_a_mac_s_blas_without_failing_on_it(tmp_path, monk
     assert app._selftest(str(out)) == 1
 
 
+@pytest.mark.mac_gpu                         # (its own platform: conftest leaves the Mac default alone)
 def test_a_mac_transcribes_with_small_and_windows_keeps_turbo(monkeypatch):
     """The Mac tester (PR #19): Turbo on an M3's processor took 3 h 22 min for a 65-minute lecture, Small ~8 min."""
     import sys

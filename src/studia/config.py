@@ -18,6 +18,11 @@ log = logging.getLogger("studia")
 CHAT_PANEL_W, CHAT_PANEL_MIN, CHAT_PANEL_MAX = 400, 320, 2400    # Ask beside a page: its first, least and most width (px)
 
 
+def default_model() -> str:
+    """The speech model before the setup picks one: Small on a Mac, Turbo elsewhere (see Settings.model)."""
+    return "small" if sys.platform == "darwin" else "large-v3-turbo"
+
+
 @dc.dataclass
 class CoursePrefs:
     show_mode: str = "mine"            # "mine" | "all"
@@ -33,7 +38,7 @@ class Settings:
     # engine.models.mps_available), and the setup recommends Turbo there (hardware.assess); if the GPU fails to load
     # the model, the processor transcribes with Small instead and Turbo is no longer recommended on that Mac
     # (hardware.remember_mac_gpu_failed). Windows and Linux keep Turbo.
-    model: str = dc.field(default_factory=lambda: "small" if sys.platform == "darwin" else "large-v3-turbo")
+    model: str = dc.field(default_factory=lambda: default_model())
     device: str = "auto"               # auto | cuda | cpu
     languages: list[str] = dc.field(default_factory=lambda: ["en", "tr"])
     keep_audio: bool = False
