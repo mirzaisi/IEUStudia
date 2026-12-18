@@ -1816,7 +1816,10 @@
     return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div>${Studia.chatOfferHTML ? Studia.chatOfferHTML(m) : ""}</div></div>`;
   }
   // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)
-  function composerPlaceholder() { return t("{ask} (type / for more)", { ask: composerAsk() }); }
+  function composerPlaceholder() {
+    const c = S.chat.data, busy = !S.chat.draft && c && c.running && Studia.chatHold;     // (a queued message: chatqueue.js)
+    return busy ? composerAsk() : t("{ask} (type / for more)", { ask: composerAsk() });
+  }
   function composerAsk() {
     const d = S.chat.draft, c = S.chat.data;
     if (c && !d && c.running && Studia.chatHold) return t("Write your next message: it waits until this answer ends…");   // (chatqueue.js)
@@ -3777,7 +3780,7 @@
           timers[id] = setInterval(() => {
             i += 28; m.text = reply.slice(0, i);
             const done = i >= reply.length;
-            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}), ...(said ? { all_weeks: true, acts: 2 } : {}) }; }
+            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}), ...(said ? { all_weeks: true, acts: 2 } : {}), ...(Studia.mockUsage ? Studia.mockUsage(text) : {}) }; }
             emit({ type: "chat", chat_id: id, seq, state: m.status, text: m.text, usage: m.usage, limits });
           }, 70);
         };

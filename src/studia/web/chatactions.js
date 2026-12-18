@@ -993,13 +993,18 @@
     // (r4-chat) a real choice first: a question card with options; a request that names nothing: the chat's exam
     if (/help me (study|prepare)|hazırlanmama yardım/i.test(q)) {
       return (tr ? "Olur. Önce iki şey:" : "Sure. Two quick things first:")
-        + BLOCK({ action: "ask", questions: [{ q: tr ? "Hangi sınav için?" : "Which exam is it for?", options: ["Quiz 3", tr ? "Ara sınav" : "Midterm"] },
+        + BLOCK({ action: "ask", questions: [{ q: tr ? "Hangi sınav için?" : "Which exam is it for?", options: [tr ? "Quiz 3 (önerilen)" : "Quiz 3 (recommended)", tr ? "Ara sınav" : "Midterm"] },
           { q: tr ? "Ne kadar vaktin var?" : "How much time do you have?", options: [tr ? "Bir akşam" : "One evening", tr ? "Birkaç gün" : "A few days", tr ? "Bir hafta" : "A week"] }] });
     }
     if (/^\s*(make (me )?a cheatsheet|kopya kağıdı hazırla)\s*$/i.test(q)) return (tr ? "Kopya kağıdını başlatıyorum." : "Starting your cheatsheet.") + BLOCK({ action: "make", now: true, kind: "sheet" });
     if (/video\s*(study\s*)?plan|video\s*plan[ıi]|make videos|video hazırla/i.test(q)) {
       return (tr ? "Quiz 3 için video planını başlatıyorum: 3. ve 4. hafta." : "Starting your video plan for Quiz 3: weeks 3 and 4.")
         + BLOCK({ action: "video_plan", now: true, focus: "Quiz 3", weeks: [3, 4], topics: ["Bayes' theorem", "Conditional probability"], hard: "Bayes denominators", minutes: 60 });
+    }
+    // (w-chat) a video asked for: the app looked it up (chat.py's find_video; its cards come with mockUsage)
+    if (/youtube|video for this|video var m/i.test(q)) {
+      return tr ? "YouTube'da bu soruyu adım adım çözen iki video buldum:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): 2:03'ten itibaren kazancı kondansatörlü hesaplıyor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): h_ie'yi baştan anlatıyor."
+        : "I found two videos that solve this kind of question step by step:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): from 2:03 it finds the gain with the bypass capacitor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): explains h_ie from the start.";
     }
     if (/quiz\s*3/i.test(q)) {
       return (tr ? "Hocan Quiz 3 için iki konu söyledi [P1 18:41]:\n\n1. **Bayes teoremi**\n2. **Koşullu olasılık**\n\nTahminim: bir ağaç diyagramı sorusu."
@@ -1008,5 +1013,18 @@
         + BLOCK({ action: "make", kind: "sheet", focus: "Quiz 3", weeks: [3, 4] });
     }
     return "";
+  };
+  // (w-chat) what the made-up answer's usage adds: the videos the app found, a note kept in the student's memory
+  St.mockUsage = (q) => {
+    const out = {};
+    if (/youtube|video for this|video var m/i.test(q)) {
+      out.tools = [{ action: "find_video", topic: "common emitter amplifier solved example", inspected: 5, videos: [
+        { video: "abc", title: "Common emitter amplifier: solved example", channel: "ALL ABOUT ELECTRONICS", duration_s: 840, url: "https://www.youtube.com/watch?v=abc&t=120s" },
+        { video: "def", title: "BJT small signal analysis", channel: "Neso Academy", duration_s: 610, url: "https://www.youtube.com/watch?v=def" }] }];
+    }
+    if (/know nothing|explain every|hiçbir şey bilmiyorum/i.test(q)) {
+      out.remembered = [{ id: "a1", kind: "preference", text: t.lang && t.lang() === "tr" ? "Her sembolün sıfırdan, çözülmüş örneklerle anlatılmasını istiyor" : "Wants every symbol explained from zero, with worked examples" }];
+    }
+    return out;
   };
 })();
