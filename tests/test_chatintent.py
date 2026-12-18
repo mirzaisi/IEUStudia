@@ -30,6 +30,9 @@ from studia import ai, chat as chat_mod, chatauto, chatintent
     ("give me a quiz on week 6", {"action": "make", "kind": "quiz", "weeks": [6]}),
     ("make a quiz for the final", {"action": "make", "kind": "quiz", "exam": "the final"}),
     ("finale kopya kağıdı hazırla", {"action": "make", "kind": "sheet", "exam": "finale"}),
+    # (18 Dec) videos come from YouTube; "from my lectures" asks for parts of the student's own recordings too
+    ("Make videos for Quiz 3 from my lectures", {"action": "video_plan", "exam": "quiz 3", "own": True}),
+    ("Quiz 3 için derslerimden videolar hazırla", {"action": "video_plan", "exam": "quiz 3", "own": True}),
 ])
 def test_a_clear_request_is_told_on_this_pc(text, want):
     got = chatintent.make_request(text)

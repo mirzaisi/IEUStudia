@@ -919,12 +919,19 @@
   Studia.onEvents.transcript_fixed = (e) => {
     if (S.view.name === "day" && S.day && S.day.parts.some((p) => p.id === e.id)) openDay(S.view.dayKey, true);
   };
+  // (18 Dec, the owner: a moment of the transcript or of Highlights plays in the app, not in Panopto in a browser)
+  const playHere = () => !!(Studia.player && Studia.player.open);
+  function whenHTML(x) {      // a highlight's or a mark's "Part 1 · 18:41": a button that plays that moment here
+    const label = `${t("Part {n}", { n: x.part })} · ${esc(x.ts)}`;
+    return playHere() ? `<button class="when hl-play" data-act="ts-play" data-part="${x.part}" data-t="${x.t}" title="${t("Play from this moment")}">${I("play", "xs")}${label}</button>`
+      : `<span class="when">${label}</span>`;
+  }
   function highlightsHTML() {   // what the lecturer stressed; while finding, only those with the words (marked)
     const d = S.day, m = dayFinder();
     const shown = (d.highlights || []).map((x) => [x, m && m.match(x.text)]).filter(([, hit]) => !m || findShows(hit));
     if (!shown.length) return "";
     return `<div class="card hl-card"><h3>${I("star")} ${t("Highlights")} <span class="count">${shown.length}</span></h3>` +
-      shown.map(([x, hit]) => `<div class="hl-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button"><span class="when">${t("Part {n}", { n: x.part })} · ${esc(x.ts)}</span>
+      shown.map(([x, hit]) => `<div class="hl-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button">${whenHTML(x)}
         <span class="tags">${esc(x.tags.join(", "))}</span><span class="para-text">${hit && hit.marks.length ? Match.html(x.text, hit.marks) : esc(x.text)}</span></div>`).join("") + `</div>`;
   }
   function dayNavHTML() {   // the course's lectures before and after this one (your section's)
@@ -970,7 +977,8 @@
       para.uncertain ? `<span class="pill" title="${t("Unclear audio: check the recording")}">${I("alert")}${t("unclear")}</span>` : ""].join("");
     const mk = para.mark;
     return `<div class="para ${para.tag ? "tr" : ""} ${para.star ? "star" : ""} ${para.uncertain ? "uncertain" : ""} ${mk ? "marked" : ""}" data-part="${p.index}" data-t="${para.t}" data-e="${para.e ?? para.t}" ${hidden ? 'style="display:none"' : ""}>
-      <span class="ts-col"><span class="ts" data-act="ts" data-url="${esc(p.viewer_url)}" data-t="${para.t}" tabindex="0" role="button" title="${t("Open in Panopto at this moment")}">${esc(para.ts)}</span>
+      <span class="ts-col"><span class="ts" data-act="ts-play" data-part="${p.index}" data-url="${esc(p.viewer_url)}" data-t="${para.t}" tabindex="0" role="button" title="${playHere() ? t("Play from this moment") : t("Open in Panopto at this moment")}">${esc(para.ts)}</span>
+        ${playHere() ? `<button class="ts-pano" data-act="ts" data-url="${esc(p.viewer_url)}" data-t="${para.t}" title="${t("Open in Panopto at this moment")}">${I("external", "xs")}</button>` : ""}
         <button class="ts-link" data-act="copy-moment" data-part="${p.index}" data-t="${para.t}" title="${t("Copy a link to this moment (for classmates: they open it with their own IEU login)")}">${I("link", "xs")}</button>
         <button class="ts-mark ${mk ? "on" : ""}" data-act="mark" data-part="${p.index}" data-t="${para.t}" title="${mk ? t("Remove your mark") : t("Mark this passage to come back to it")}">${I("bookmark", "xs")}</button></span>
       <div class="para-text">${marks ? `<span class="marks">${marks}</span>` : ""}${text}</div></div>`;
@@ -979,9 +987,11 @@
     const d = S.day; if (!d) return "";
     const ai = S.system.ai || {};
     const hasText = d.parts.some((p) => p.paragraphs.length);
-    // (5.0: one black button, Ask; Copy for AI beside it, named (black itself with no AI in the app); Play, Quiz me,
-    // Study notes, Export and the lecture's files in its ⋯)
-    return `<button class="btn${ai.available ? " primary" : ""} sm" data-act="ask-day" ${aiBtn(hasText && ai.available)} title="${ai.available ? t.html("Chat with {ai} about this lecture ({plan})", { ai: aiName(), plan: aiPlan() }) : aiHint()}">${I("chat", "sm")} ${t("Ask")}</button>
+    // (5.0: one black button, Ask; Copy for AI beside it, named (black itself with no AI in the app); Quiz me, Study
+    // notes, Export and the lecture's files in its ⋯. 18 Dec, the owner: Play first, plain to see: the lecture plays
+    // here, its transcript following)
+    const play = playHere() && d.parts.length ? `<button class="btn sm rl-play" data-act="lp-play" title="${esc(t("Play the lecture here, with its slides and transcript following along"))}">${I("play", "sm")} ${t("Play")}</button>` : "";
+    return `${play}<button class="btn${ai.available ? " primary" : ""} sm" data-act="ask-day" ${aiBtn(hasText && ai.available)} title="${ai.available ? t.html("Chat with {ai} about this lecture ({plan})", { ai: aiName(), plan: aiPlan() }) : aiHint()}">${I("chat", "sm")} ${t("Ask")}</button>
       <button class="btn${ai.available ? "" : " primary"} sm" data-act="menu-copy" aria-haspopup="menu" ${hasText ? "" : "disabled"} title="${esc(t("The transcript and a prompt, to paste into ChatGPT or Claude"))}">${I("copy", "sm")} ${t("Copy for AI")} ${I("chevron-down", "sm caret")}</button>
       <span class="spacer"></span>
       <button class="btn ghost icon sm" data-act="menu-day" data-place="day" data-id="${esc(d.day_key)}" aria-haspopup="menu" title="${t("More")}" aria-label="${t("More")}">${I("more", "sm")}</button>`;
@@ -995,7 +1005,6 @@
     const notes = () => (S.ai.running ? toast(t("{ai} is still writing for another lecture. Try again when it's done.", { ai: aiName() }), "info") : A.claude());
     const file = (what) => () => A.file({ dataset: { what } });
     const items = [
-      ...(Studia.player && d.parts.length ? [{ id: "play", icon: "play", label: t("Play"), run: () => A["lp-play"]() }] : []),
       ...(quiz ? [{ id: "quiz", icon: "list-checks", label: t("Quiz me"), run: () => A["day-quiz"]() }] : []),
       // (without an AI in the app it stays, and says how to connect one)
       ...(hasText && !writing ? [{ id: "notes", icon: "ai", label: t("Study notes"), run: ai.available ? notes : () => aiOffAsk(false) }] : []),
@@ -1040,7 +1049,7 @@
     return `<div class="card hl-card marks-card"><h3>${I("bookmark")} ${t("Your marks")} <span class="count">${m.length}</span><span class="spacer"></span>
         ${ai.available ? `<button class="btn ghost sm" data-act="marks-ask" title="${t("Start a chat about this lecture that asks about these passages")}">${I("chat", "sm")} ${t.html("Ask {ai} about them", { ai: aiName() })}</button>` : ""}</h3>` +
       m.map((x) => `<div class="hl-item mk-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button">
-        <span class="when">${t("Part {n}", { n: x.part })} · ${esc(x.ts)}</span><span class="para-text">${esc(x.text)}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}</span>
+        ${whenHTML(x)}<span class="para-text">${esc(x.text)}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}</span>
         <span class="mk-acts"><button class="btn ghost icon sm" data-act="mark-note" data-id="${esc(x.id)}" data-t="${x.t}" title="${x.note ? t("Change the note") : t("Add a note")}">${I("pencil", "sm")}</button>
         <button class="btn ghost icon sm" data-act="mark-del" data-id="${esc(x.id)}" data-t="${x.t}" title="${t("Remove the mark")}">${I("x", "sm")}</button></span></div>`).join("") + `</div>`;
   }
@@ -2995,6 +3004,9 @@
       renderTop(); if (S.view.name === "settings") renderView();
     },
     ts: (el) => Studia.said(call("open_url", `${el.dataset.url}&start=${Math.floor(+el.dataset.t)}`)),
+    // a moment played here (player.js); without the player, on Panopto as before
+    "ts-play": (el) => (playHere() && S.day ? Studia.player.open(S.day.day_key, +el.dataset.part, +el.dataset.t)
+      : el.dataset.url ? A.ts(el) : jumpTo(+el.dataset.part, +el.dataset.t)),
     "copy-moment": async (el) => {     // for a study group: each classmate opens it on Panopto with their own login
       const d = S.day; if (!d) return;
       const p = d.parts.find((x) => x.index === +el.dataset.part) || {};

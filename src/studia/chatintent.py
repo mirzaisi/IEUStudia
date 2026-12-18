@@ -8,7 +8,8 @@ started line at once.
 
 Only a short message that is plainly an order counts: a make word (EN at its start, TR at its end), one thing the app
 makes (a practice quiz, flashcards, a cheatsheet, a study guide, an exam review sheet, videos), the weeks by number or
-a quiz or exam the course lists, and nothing left over but those, a number of questions, minutes and a length. A
+a quiz or exam the course lists, and nothing left over but those, a number of questions, minutes, a length and, for
+videos, "from my lectures" (parts of the student's own recordings too: "own"). A
 question about a quiz ("What's in Quiz 3?",
 "How do I make a cheatsheet?"), a topic ("make a quiz on Thevenin"), a relative week ("this week") or anything more
 goes to the AI as before, which works its values out from the conversation.
@@ -78,6 +79,10 @@ _TR_DEFINITE = re.compile(r"(?:quizi|quizini|testi|testini|kartlari|kartlarini|k
 _QUESTIONS = re.compile(r"\b(\d{1,2})\s*(?:-\s*)?(?:questions?|qs|soru\w*)\b")
 _MINUTES = re.compile(r"\b(?:up\s+to\s+|at\s+most\s+|en\s+fazla\s+)?(\d{1,3})\s*(?:min|mins|minutes|dk|dakika\w*)\b"
                       r"|\b(?:up\s+to\s+|at\s+most\s+)?(\d)\s*(?:h|hr|hrs|hours?|saat\w*)\b")
+# videos from the student's own lectures too ("from my lectures", "derslerimden", "ders kayitlarimdan"): Scope.own_lectures
+_OWN = re.compile(r"\b(?:(?:from|of|using|with|in)\s+(?:my\s+)?(?:own\s+)?(?:lectures?|lecture\s+recordings?|class\s+recordings?|"
+                  r"recordings?|panopto(?:\s+recordings?)?)|(?:kendi\s+)?(?:derslerim\w*|ders\s+kayit\w*|kayitlarim\w*)"
+                  r"|panopto\w*)")
 _SHORT = re.compile(r"\b(?:short|quick|brief|kisa)\b(?!\s+sinav)")
 _FULL = re.compile(r"\b(?:full|detailed|long|complete|in\s+depth|detayli|uzun|ayrintili|tam)\b")
 _FEW = re.compile(r"\b(?:a\s+few|some\s+quick|quick|birkac|biraz)\b")
@@ -150,6 +155,10 @@ def make_request(text: str) -> Optional[dict[str, Any]]:
         rest = rest[:mins.start()] + " " + rest[mins.end():]
     if kind == "videos" and _FEW.search(rest):
         return None                                  # "a few videos on X": Quick videos, the AI's to word
+    own = _OWN.search(rest) if kind == "videos" else None
+    if own:
+        block["own"] = True
+        rest = rest[:own.start()] + " " + rest[own.end():]
     if kind == "guide":
         if _SHORT.search(rest):
             block["length"] = "short"

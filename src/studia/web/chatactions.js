@@ -284,7 +284,8 @@
     const kind = a.action === "video_plan" ? "videos" : a.action === "prep_pack" ? "guide" : makeKind(a);
     const len = a.action === "prep_pack" ? "short" : a.kind === "pack" || a.length === "full" ? "full" : a.kind === "prep" || a.length === "short" ? "short" : "";
     return { cid, kind, len, focus: focusOf(a), weeks: nums(a.weeks), day: dayGiven(a), topics: chatTopics(a).join(", "),
-      hard: String(a.hard || "").trim().slice(0, 300), minutes: +a.minutes > 0 ? +a.minutes : 0, count: +a.questions > 0 ? +a.questions : 0 };
+      hard: String(a.hard || "").trim().slice(0, 300), minutes: +a.minutes > 0 ? +a.minutes : 0, count: +a.questions > 0 ? +a.questions : 0,
+      ...(kind === "videos" && a.own === true ? { own: true } : {}) };     // ("from my lectures": parts of them too, this plan only)
   }
   // "Video plan · Quiz 3 · weeks 3, 9, 10 · up to 60 min"
   function nowSummary(v) {
@@ -879,7 +880,7 @@
       const key = el.dataset.key, n = nowAt[key]; if (!n || !St.make) return;
       const rec = recAt(n), v = (rec && rec.values) || wanted(n.a, n.cid);
       St.make.open({ cid: v.cid || n.cid, kind: v.kind, len: v.len, key: v.key, focus: v.focus, day: v.day, weeks: v.weeks,
-        topics: v.topics, hard: v.hard, minutes: v.minutes || undefined, count: v.count || undefined,
+        topics: v.topics, hard: v.hard, minutes: v.minutes || undefined, count: v.count || undefined, own: v.own || undefined,
         after: async (r, values) => {
           if (!r || !r.plan) return;
           jobState[r.plan.id] = { status: r.plan.status || "queued" };
