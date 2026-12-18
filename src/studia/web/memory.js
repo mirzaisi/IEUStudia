@@ -7,16 +7,26 @@
   "use strict";
   const St = window.Studia;
   const { S, A, I, esc, call, toast } = St;
-  const M = S.memory5 = { data: null, loading: false, editing: "", adding: false };
+  // at: when the notes were last asked for; seen: the notes answers said they kept (a new one: asked again)
+  const M = S.memory5 = { data: null, loading: false, editing: "", adding: false, at: 0, seen: new Set() };
   const KIND = () => ({ preference: t("How you learn"), goal: t("Goal"), struggle: t("Finds hard"), habit: t("Exam habit") });
+  const FRESH_MS = 3000;
 
+  // asked again in the background each time the section is drawn (at most every few seconds: its answer draws it once
+  // more), and redrawn only when the notes changed and nothing is being typed in it
   function load() {
-    if (M.loading || M.data) return;
+    if (M.loading || (M.data && Date.now() - M.at < FRESH_MS)) return;
     M.loading = true;
-    call("memory_get").then((r) => { M.loading = false; if (r.ok) { M.data = r; redraw(); } });
+    call("memory_get").then((r) => {
+      M.loading = false; M.at = Date.now();
+      if (!r || !r.ok) return;
+      const same = M.data && JSON.stringify(M.data) === JSON.stringify(r);
+      M.data = r;
+      if (!same && !M.editing && !M.adding) redraw();
+    });
   }
   const redraw = () => { if (S.view.name === "settings") St.renderView(); };
-  const take = (r) => { if (!r.ok) { toast(r.error, "error"); return false; } M.data = r; redraw(); return true; };
+  const take = (r) => { if (!r.ok) { toast(r.error, "error"); return false; } M.data = r; M.at = Date.now(); redraw(); return true; };
 
   function itemHTML(x) {
     if (M.editing === x.id) {
@@ -48,6 +58,13 @@
   St.memoryLineHTML = (m, streaming) => {
     const got = (((m && m.usage) || {}).remembered || []).filter((x) => x && x.text);
     if (streaming || !got.length) return "";
+    // a note not seen before: the list is asked for again (now, when Settings is open beside the chat panel)
+    const fresh = got.filter((x) => x.id && !M.seen.has(x.id));
+    if (fresh.length) {
+      fresh.forEach((x) => M.seen.add(x.id));
+      M.at = 0;
+      if (M.data && S.view && S.view.name === "settings") setTimeout(load, 0);
+    }
     return got.map((x) => `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span>
       <button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("");
   };
@@ -79,7 +96,12 @@
     },
     "mem-settings": () => { if (St.settingsGo) St.settingsGo("sec-memory"); },
   });
-  document.addEventListener("keydown", (e) => {        // Enter in the boxes: Add, or Save
+  document.addEventListener("keydown", (e) => {        // Enter in the boxes: Add, or Save; Escape in an edit: Cancel
+    if (e.key === "Escape" && e.target && e.target.id === "mem-edit") {
+      e.preventDefault(); e.stopPropagation();
+      A["mem-cancel"]();
+      return;
+    }
     if (e.key !== "Enter" || e.isComposing || !e.target) return;
     const b = e.target.id === "mem-new" ? document.querySelector("[data-act='mem-add']") : e.target.id === "mem-edit" ? document.querySelector("[data-act='mem-save']") : null;
     if (b) { e.preventDefault(); b.click(); }
