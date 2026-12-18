@@ -25,10 +25,5 @@ jobs:
       - name: Tests
         run: uv run pytest -q
       - name: UI scripts parse
-        if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          Get-ChildItem src/studia/web/*.js | ForEach-Object {
-            node -e "new Function(require('fs').readFileSync(process.argv[1], 'utf8'))" $_.FullName
-            if ($LASTEXITCODE -ne 0) { throw "Syntax error in $($_.Name)" }
-          }
+          node -e "const fs = require('fs'), path = require('path'); for (const f of fs.readdirSync('src/studia/web').filter((x) => x.endsWith('.js'))) { try { new Function(fs.readFileSync(path.join('src/studia/web', f), 'utf8')); } catch (e) { console.error('Syntax error in ' + f + ': ' + e.message); process.exit(1); } }"

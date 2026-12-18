@@ -200,7 +200,7 @@
   document.addEventListener("scroll", (e) => { if (outside(e)) { if (inSight(DD.sel)) place(); else close(); } }, { capture: true, passive: true });
 
   // ------------------------------------------------------------------ tooltips
-  const TIP = { el: null, on: null, timer: 0, watch: 0, mouse: null };
+  const TIP = { el: null, on: null, at: null, timer: 0, watch: 0, mouse: null };
   const WAIT = 450, WAIT_KEY = 120;
   // what it says: its title as it is now, else the one moved away (data-tt), else data-tip. Teach me's round button says
   // its short label (data-tip): its long sentence is for a screen reader
@@ -266,7 +266,7 @@
     b.style.left = Math.round(left) + "px"; b.style.top = Math.round(top) + "px";
     b.classList.toggle("below", below);
     b.classList.add("on");
-    TIP.on = el;
+    TIP.on = el; TIP.at = [Math.round(r.left), Math.round(r.top)];
     el.setAttribute("aria-describedby", "tip5");
     clearInterval(TIP.watch);
     TIP.watch = setInterval(() => { if (!TIP.on || !TIP.on.isConnected) hideTip(); }, 250);
@@ -274,7 +274,7 @@
   function hideTip() {
     clearTimeout(TIP.timer); clearInterval(TIP.watch);
     if (TIP.on && TIP.on.getAttribute("aria-describedby") === "tip5") TIP.on.removeAttribute("aria-describedby");
-    TIP.on = null;
+    TIP.on = null; TIP.at = null;
     if (TIP.el) TIP.el.classList.remove("on");
   }
   function later(el, ms) {
@@ -305,8 +305,13 @@
   });
   document.addEventListener("focusout", (e) => { if (TIP.on && TIP.on === holder(e.target) && TIP.mouse !== TIP.on) hideTip(); });
   ["pointerdown", "wheel"].forEach((ev) => document.addEventListener(ev, hideTip, { capture: true, passive: true }));
-  // (a scroll that moves it: a part of the page scrolling by itself beside it, a chat's answer coming in, leaves it)
-  document.addEventListener("scroll", (e) => { if (TIP.on && (e.target === document || (e.target.contains && e.target.contains(TIP.on)))) hideTip(); }, { capture: true, passive: true });
+  // (a scroll that moves it: a part of the page scrolling by itself beside it, a chat's answer coming in, or a late
+  // scroll event from focusing the element before the bubble appeared, leaves it)
+  document.addEventListener("scroll", (e) => {
+    if (!TIP.on || (e.target !== document && !(e.target.contains && e.target.contains(TIP.on)))) return;
+    const r = TIP.on.getBoundingClientRect();
+    if (!TIP.at || Math.round(r.left) !== TIP.at[0] || Math.round(r.top) !== TIP.at[1]) hideTip();
+  }, { capture: true, passive: true });
   document.addEventListener("keydown", (e) => { if (TIP.on && (e.key === "Escape" || e.key === "Tab")) hideTip(); }, true);
   window.addEventListener("blur", hideTip);
   // a title the page writes, empties or takes away (an estimate being worked out, a level's words): what the bubble and a
