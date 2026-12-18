@@ -116,10 +116,28 @@ def test_the_app_keeps_the_name_and_number_when_the_courses_came_the_second_way(
     site = Site({("GET", "/student"): (200, "<h1>Yeni panel</h1>"),
                  ("GET", "/student/courses/overview-fragment"): (200, COURSE_LIST),
                  ("GET", "https://panopto.ieu.edu.tr/Panopto/Api/v1/auth/legacyLogin"): (401, "")})
+    from studia.domain import Course
+
+    lib.upsert_courses([Course(id="111", title="2026-1 EEE 242 Sayısal Tasarım 1", code="EEE 242", name="n",
+                               term="2026-2027 Fall Undergrad", progress=40, instructor="Jane Doe")])
     monkeypatch.setattr(sync_mod, "clone_session", lambda s_: site)
     res = s.sync()
     assert {c.id for c in lib.courses()} == {"111", "222"} and res.changed == []
     assert s.profile.name == "Test Student" and s.profile.student_number == "20230000000"
+    # the term and progress the last full read stored stay (upsert_courses blanked them)
+    eee = lib.get_course("111")
+    assert (eee.term, eee.progress) == ("2026-2027 Fall Undergrad", 40) and lib.get_course("222").progress is None
+    assert type(s.profile) is Profile                                  # (saved as an ordinary profile)
+    # signing in again while the courses page is still changed: the name, term and progress stay too
+    monkeypatch.setattr(sync_mod, "make_session", lambda: site)
+    monkeypatch.setattr(sync_mod.IEULearn, "login", lambda self, u, p: None)
+    monkeypatch.setattr(sync_mod.secrets_store, "set_credentials", lambda u, p: None)
+    monkeypatch.setattr(sync_mod.SyncService, "_save_cookies", lambda self: None)
+    got = s.sign_in("TS", "pw")
+    assert (got.name, got.student_number, got.username) == ("Test Student", "20230000000", "TS")
+    assert s.profile.name == "Test Student" and lib.get_course("111").term == "2026-2027 Fall Undergrad"
+    s._set_profile(Profile(name="Someone Else", username="other"))      # another account's stored name: not taken
+    assert s.sign_in("ts", "pw").name == ""
 
 
 # ------------------------------------------------------------------ course cards after a small change of markup

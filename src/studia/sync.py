@@ -22,7 +22,7 @@ from .config import Settings
 from .domain import Course, Profile
 from .health import ServiceChanged
 from .i18n import t
-from .ieulearn import AccountAction, AuthError, Busy, IEULearn, NeedLogin, SiteChanged, account_action
+from .ieulearn import AccountAction, AuthError, Busy, IEULearn, ListedProfile, NeedLogin, SiteChanged, account_action
 from .library import Library
 from .net import clone_session, export_cookies, import_cookies, make_session, merge_cookies, plain_session
 from .panopto import Panopto
@@ -44,6 +44,28 @@ class SyncResult:
 def who(c: Course) -> str:
     """A course for the log: its code, and its section and IEULearn number (FENG 495 has two pages, one a section)."""
     return f"{c.code or c.name or c.id}" + (f" (section {c.section}, {c.id})" if c.section else f" ({c.id})")
+
+
+def keep_stored(courses: list[Course], stored: dict[str, Course]) -> list[Course]:
+    """Courses read from IEULearn's small "My courses" list (no term or progress) with what the last full read of a
+    known course stored: its term and progress, and its instructor and cover when the list has none (else
+    upsert_courses would blank them)."""
+    for c in courses:
+        old = stored.get(c.id)
+        if old:
+            c.instructor, c.term, c.progress = c.instructor or old.instructor, c.term or old.term, old.progress
+            c.cover_url = c.cover_url or old.cover_url
+    return courses
+
+
+def keep_profile(profile: Profile, old: Optional[Profile]) -> Profile:
+    """dashboard()'s profile, with the stored name and student number when its courses came from the small list
+    (ListedProfile: it has none) and the stored profile is this account's."""
+    if isinstance(profile, ListedProfile) and old is not None and old.name and \
+            (not profile.username or not old.username or old.username.casefold() == profile.username.casefold()):
+        return Profile(name=old.name, student_number=profile.student_number or old.student_number,
+                       username=profile.username or old.username)
+    return profile
 
 
 class SyncService:
@@ -153,6 +175,9 @@ class SyncService:
             learn.login(username, password)
             profile, courses = learn.dashboard()
             profile.username = username.strip()
+            if isinstance(profile, ListedProfile):     # (the small course list: the stored name, term and progress)
+                profile = keep_profile(profile, self.profile)
+                courses = keep_stored(courses, {c.id: c for c in self.lib.courses(include_inactive=True)})
             secrets_store.set_credentials(username.strip(), password)
             self._session = s
             self._gen += 1
@@ -442,12 +467,7 @@ class SyncService:
         courses = learn.course_list()
         if courses is None:
             return learn.dashboard()
-        for c in courses:
-            old = stored.get(c.id)
-            if old:
-                c.instructor, c.term, c.progress = c.instructor or old.instructor, c.term or old.term, old.progress
-                c.cover_url = c.cover_url or old.cover_url
-        return dc.replace(profile), courses
+        return dc.replace(profile), keep_stored(courses, stored)
 
     def sync(self, progress: Callable[[str], None] = lambda m: None,
              partial: Callable[[list[str]], None] = lambda ids: None,
@@ -540,6 +560,9 @@ class SyncService:
                     profile.username = old.username
                 if old and not profile.name:          # a page that came back without the name: keep who this is
                     profile.name, profile.student_number = old.name, profile.student_number or old.student_number
+                if isinstance(profile, ListedProfile):    # the small course list: the stored term and progress
+                    courses = keep_stored(courses, {c.id: c for c in self.lib.courses(include_inactive=True)})
+                    profile = Profile(**dc.asdict(profile))
                 self._set_profile(profile)
                 if not courses and self.lib.courses():     # (an empty list is never taken for "no courses": see
                     self.log.warning("IEULearn listed no courses; the %d known stay", len(self.lib.courses()))
