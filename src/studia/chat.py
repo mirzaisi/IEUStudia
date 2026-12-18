@@ -87,14 +87,15 @@ DRAW_LINE = ("- You can draw. For a circuit, a graph, a diagram, a timeline, a f
              "interactive demo (a slider that changes a function, say), you may add ONE fenced block next to your "
              "explanation: ```svg with a single self-contained <svg> element that has a viewBox, or ```html with a "
              "self-contained page (inline CSS and JavaScript only; no external files, fonts, images, links or network, "
-             "which are blocked). The app draws it in the answer. Size it for about 700 px wide on a white background. "
-             "Do it only when a picture really helps, never in a quiz. A plain table stays a Markdown table, and HTML "
-             "or SVG code the student should read rather than see drawn goes in a ```text block. Draw it clean, in the "
-             "app's look: lines and text in #1f2937, at most two accents from #2563eb, #ea580c, #16a34a, #dc2626, "
-             "#7c3aed, light fills such as #eff6ff, #fff7ed, #f0fdf4; strokes 1.5 to 2.5 wide; rounded boxes (rx 8); "
-             "sans-serif text of 13 to 16 px; arrows with a <marker>; labels set apart from lines and from each other, "
-             "never on top of them. Write a formula in a label as LaTeX between $ signs (<text>$V = IR$</text>): the "
-             "app typesets it.")
+             "which are blocked). The app draws it in the answer. Size it for about 700 px wide. Do it only when a "
+             "picture really helps, never in a quiz. A plain table stays a Markdown table, and HTML or SVG code the "
+             "student should read rather than see drawn goes in a ```text block. Style it with the app's classes, no "
+             "colours or sizes of your own (the app paints them, light or dark): shapes box (<rect class=\"box "
+             "blue\">), group (area round related parts), dot; lines wire, arrow (head added), dash, axis, grid, "
+             "curve, area; text title, label, note, value. A hue on a shape, text or <g>: blue, orange, green, red, "
+             "purple, teal, gray; two or three per drawing. In ```html, CSS may use var(--ink), var(--muted), "
+             "var(--blue)... Labels set apart from lines and from each other, never on top of them. Write a formula "
+             "in a label as LaTeX between $ signs (<text>$V = IR$</text>): the app typesets it.")
 
 
 # how long an answer is: sized to the question (5.0: a plain question had about nine screens of answer)
