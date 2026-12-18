@@ -104,7 +104,8 @@ def test_files_are_copied_in_read_and_sent_to_claude_with_the_first_message(env,
     assert "=== STUDENT'S FILES ===" in ctx["system"] and "Under STUDENT'S FILES" in ctx["system"]
     assert "[notes.txt]\nBayes: P(A|B)" in ctx["system"] and "[hw.pdf p.2] (no text: see the picture)" in ctx["system"]
     assert "[lab.docx p.1]\nLab report" in ctx["system"]
-    assert ctx["system"].index("=== STUDENT'S FILES ===") < ctx["system"].index("=== LECTURES ===")
+    # (w-chat, Dec 2026: after the lectures, which change less often, so a file added keeps their cached beginning)
+    assert ctx["system"].index("=== LECTURES ===") < ctx["system"].index("=== STUDENT'S FILES ===")
     # the photo, then the PDF's pages (the page without text first in the budget, both fit)
     assert [label for label, _ in ctx["images"]] == ["[My homework photo.png]", "[hw.pdf p.1]", "[hw.pdf p.2]"]
     e = ask(env, chat["id"], "Check my homework")
@@ -484,8 +485,10 @@ def test_pictures_of_the_student_s_files_are_counted_by_their_size(env, image_bl
     parts = (sum(d["tokens"] for d in seen["days"]) + seen["brief_tokens"] + seen["instructions_tokens"]
              + seen["video"]["tokens"] + sum(u["tokens"] for u in seen["uploads"]))
     # (3000 -> 3300, 15 Dec: the question card's line and "the exam the conversation is about", r4-chat; 3300 -> 3450,
-    # 15 Dec: answers sized to the question, chat.SIZE_LINE, r5-chat)
-    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 3450
+    # 15 Dec: answers sized to the question, chat.SIZE_LINE, r5-chat; 3450 -> 4200, 18 Dec, the owner's requests: what the
+    # app does and find_video, asking before a long guess, the student's memory and how to add to it, w-chat. They sit
+    # in the cached part of the instructions)
+    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4200
 
 
 def test_a_big_photo_is_made_small_before_anything_else(tmp_path):

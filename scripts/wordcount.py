@@ -55,6 +55,8 @@ LOCALES = WEB.parent / "locales"
 # (live test, 15 Dec: Carry on lists only what you can carry on with, so the made-up cheatsheet still being written
 # ("Writing the formulas", 7 words) gives its place to the finished short study guide (12 words): home 281 -> 286)
 # (round 6, 15 Dec, owner's request for a nicer study window: Show the answer says its key, Space: flashcard 30 -> 31)
+# (w-chat, 18 Dec, owner's request for a memory the student can see and edit: Settings -> Chat memory is new; its first
+# count with the preview's three made-up notes and the Add box: settings-memory 75)
 TARGETS = {
     "calendar": 160, "chat": 100, "course-alerts": 340, "course-announcements": 340, "course-lectures": 160,
     "course-materials": 230, "course-overview": 321, "course-practice": 214, "course-weeks": 232,
@@ -62,7 +64,7 @@ TARGETS = {
     "flashcard": 31, "home": 286, "lecture": 310, "make-cards": 64,
     "make-guide": 70, "make-quiz": 70, "make-sheet": 70, "make-videos": 70, "new": 140, "plan": 220, "quiz-start": 50, "search": 90,
     "settings-about": 78, "settings-account": 40, "settings-ai": 50, "settings-files": 40, "settings-general": 60,
-    "settings-look": 30, "settings-notify": 40, "settings-study": 30, "settings-tx": 120, "study": 120,
+    "settings-look": 30, "settings-memory": 75, "settings-notify": 40, "settings-study": 30, "settings-tx": 120, "study": 120,
     # the screens before the app (pv-entry, 14 Dec; their first count, after their leads were cut to one line). The
     # welcome step is mostly "Before you start", kept whole on purpose; the AI step lists every kind of AI with its steps
     # (setup-speech 150 -> 160, merge check: its made-up models now carry the app's own descriptions, a little longer)

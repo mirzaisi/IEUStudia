@@ -52,7 +52,11 @@
     else bits.push(["lecture", t.n(r.lectures, "{n} lecture", "{n} lectures")]);
     if (r.files) bits.push(["file-text", filesText(r)]);
     if (r.uploads) bits.push(["folder", t.n(r.uploads, "{n} of your files", "{n} of your files")]);
-    if (r.pages) bits.push(["layers", t.n(r.pages, "{n} page read first", "{n} pages read first")]);
+    // (w-chat) pages read once and kept say so: "109 pages read first" with every question read as if they were read
+    // every time ("pages_new": the ones not read yet; an older reply without it: as before)
+    if (r.pages && r.pages_new === 0) bits.push(["layers", t.n(r.pages, "notes of {n} page", "notes of {n} pages")]);
+    else if (r.pages && r.pages_new && r.pages_new < r.pages) bits.push(["layers", t.n(r.pages_new, "{n} new page to read first", "{n} new pages to read first")]);
+    else if (r.pages) bits.push(["layers", t.n(r.pages, "{n} page read first", "{n} pages read first")]);
     else if (r.in_parts) bits.push(["layers", t("the rest in parts")]);
     if (!r.course) bits.push(["search", t("matching passages of the rest")]);
     return bits;

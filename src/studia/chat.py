@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import (ai, aiuse, aiwait, appconfig, chatauto, chatfiles, chatintent, chatlimits, chatread, chatslides, effort,
-               notices, slidepages, store, unsure)
+               memory, notices, slidepages, store, unsure)
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
@@ -61,6 +61,8 @@ FOCUS = ("full", "highlights", "course")      # course: every lecture's full tra
 EMIT_EVERY_S = 0.08
 SAVE_EVERY_S = 3.0
 READING_SAVE_S = 5.0              # how far "Read everything" got, kept with the answer (said after a restart)
+ADDED_TEXT_TOKENS = 30_000        # files added to a chat with a live Claude process go with the next question up to
+ADDED_PICTURES = 20               # this much text and this many pictures (more: a new process, which budgets them)
 BUILT_KEEP = 6                    # chats' material kept once built (context): a whole course's is a few MB of text
 PREVIEWS_KEEP = 3                 # and a new chat's, built for its line while the question is typed (kept apart)
 
@@ -109,18 +111,47 @@ def may_draw(local: bool) -> bool:
 # the question card (r4-chat, 5.0): a real choice is asked with options the student picks (web/chatactions.js); their
 # picks come back as their next message, in words
 ASK_LINE = ("- When a real choice blocks a good answer and the conversation{course} does not settle it (which quiz or exam, "
-            "which weeks, what level, what kind of help), ask instead of guessing: one short sentence, then ONE "
+            "which weeks, what level, what kind of help, or a message like \"what are these?\" that could point to "
+            "several things), ask instead of guessing: one short sentence, then ONE "
             "```ieustudia block holding {{\"action\": \"ask\", \"questions\": [{{\"q\": \"Which quiz is it for?\", "
-            "\"options\": [\"Quiz 3\", \"Midterm\"]}}]}}: 1 to 3 questions, each with 2 to 4 short options (the app adds "
-            "Other for their own words; add \"multi\": true when several may be picked). Their picks come back as "
-            "their next message. Ask only when the choice really matters: never in every reply, never with \"now\", "
-            "and never about what they already said.")
+            "\"options\": [\"Quiz 3 (recommended)\", \"Midterm\"]}}]}}: 1 to 3 questions, each with 2 to 4 short options; "
+            "put the option you recommend first and mark it so in the student's language, e.g. \"(recommended)\", "
+            "\"(önerilen)\" (the app adds Other for their own words; add \"multi\": true when several may be picked). "
+            "The app shows it as a card with buttons and their picks come back as their next message. Ask BEFORE "
+            "writing a long answer that a wrong guess would waste, never after it in prose. Don't ask when one reading "
+            "is clearly meant (a short question about a term or a figure just shown is answered), never in every "
+            "reply, never with \"now\", and never about what they already said.")
 
 
-def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, material: str = "lectures") -> str:
+def ask_questions(block: dict[str, Any]) -> list[dict[str, Any]]:
+    """A question card's questions as the page draws them (web/chatactions.js askOf, the same rules): 1 to 3, each with
+    its words and 2 to 4 options. Also taken as an AI writes it otherwise: one question at the top
+    ({"question", "options"}), "question"/"text" for "q", "choices" for "options", options as {"label"} objects."""
+    raw = block.get("questions")
+    if not isinstance(raw, list):
+        raw = [block] if any(k in block for k in ("q", "question", "options", "choices")) else []
+    out = []
+    for q in raw[:3]:
+        if not isinstance(q, dict):
+            continue
+        words = str(q.get("q") or q.get("question") or q.get("text") or "").strip()[:200]
+        opts = q.get("options") if isinstance(q.get("options"), list) else q.get("choices")
+        names = []
+        for o in opts if isinstance(opts, list) else []:
+            o = (o.get("label") or o.get("text") or o.get("value") or "") if isinstance(o, dict) else o
+            o = str(o or "").strip()[:120]
+            if o:
+                names.append(o)
+        if words and len(names[:4]) >= 2:
+            out.append({"q": words, "options": names[:4], "multi": bool(q.get("multi"))})
+    return out
+
+
+def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, material: str = "lectures",
+                  tools: bool = True) -> str:
     """The chat's instructions. ``material``: "lectures" (a course chat with transcribed lectures), "course" (a course
     none of whose lectures is transcribed yet: its information and files only) or "plain" (no course: a general
-    chat)."""
+    chat). ``tools``: the app's lookups (find_video) are offered (not to the offline model)."""
     if material == "plain":
         return "\n".join([
             "You are a friendly, precise study assistant for a university engineering student. This chat is not about "
@@ -135,6 +166,7 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
             "- " + notices.ALERTS_MD,
             "",
             "You are inside the IEUStudia app. " + ASK_LINE.format(course="")[2:],
+            *([PLAIN_CAN_LINE, FIND_LINE] if tools else []),
         ])
     if material == "course":
         return "\n".join([
@@ -156,7 +188,7 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
             "clearly labelled as a prediction.",
             "- Reply in the language the student writes in.",
             "- " + notices.ALERTS_MD,
-            *app_lines(),
+            *app_lines(tools),
         ])
     multi = n_days > 1
     cite = "[L2 P1 05:10] (lecture, part, time)" if multi else "[P2 14:05] (part, time)"
@@ -208,14 +240,15 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
         "- Reply in the language the student writes in.",
         "- " + notices.ALERTS_MD,
     ]
-    return "\n".join(lines + app_lines())
+    return "\n".join(lines + app_lines(tools))
 
 
-def app_lines() -> list[str]:
+def app_lines(tools: bool = True) -> list[str]:
     """What a course chat's AI is told about the app's actions: the ```ieustudia blocks (web/chatactions.js), the
-    question card among them."""
+    question card among them, and the lookups (``tools``: find_video)."""
     return [
         "",
+        *([CAN_LINE, FIND_LINE] if tools else []),
         "You are inside the IEUStudia app, which can do things for the student. You tell it with a block like this at "
         "the end of your answer:",
         "```ieustudia",
@@ -265,6 +298,73 @@ NOW_ACTIONS = ("video_plan", "prep_pack", "make")
 
 MADE_KEEP = 30                                # what was made from a chat, listed in it (note_made): the latest this many
 
+# The app's lookups the AI may ask for in an answer (w-chat): the answer stops at the block, the app looks it up and
+# sends the results as the next turn, and the answer goes on (ChatService._use_tools). The owner's chat of 18 Dec: "is
+# there a good YouTube video for this question?" got "I can't look at YouTube myself" and channel names from memory,
+# while the app searches YouTube and checks videos through their captions (video plans, Quick videos).
+TOOLS = ("find_video",)
+TOOL_ROUNDS = 2
+TOOL_RESULTS_HEAD = ("(From the app, not the student: the results of what you asked it to look up. Go on with your "
+                     "answer from here, in the student's language: recommend the best one or two as Markdown links, "
+                     "say in a line why each fits and where to start. Don't repeat what you already wrote, and never "
+                     "name a video or channel that isn't in these results.)")
+
+# What the app does, so the AI never says it can't (w-chat): a compact list, the actions' details follow in app_lines
+CAN_LINE = ("- The app does these things for the student, so never say you can't do them or that you have no access: "
+            "find and check YouTube videos (find_video, below), make video study plans, study guides, cheatsheets, "
+            "practice quizzes and flashcards, open a lecture at a moment, transcribe lectures, download the course's "
+            "files, sync the course with IEULearn, and put quizzes and exams in the calendar. What you can't do is "
+            "browse other websites: say so only for that.")
+PLAIN_CAN_LINE = ("- The app can find and check YouTube videos for the student (find_video, below), so never say you "
+                  "can't look at YouTube. Video study plans, study guides, quizzes and the lectures are made in a chat "
+                  "of one of the student's courses: say so when they ask for one here.")
+FIND_LINE = ("- To find a YouTube video yourself (the student asks for one, even a single one, or one would clearly "
+             "help), write one block ```ieustudia {\"action\": \"find_video\", \"topic\": \"common emitter amplifier "
+             "small signal analysis solved example\"}``` (topic: a short search in English, as one would type it on "
+             "YouTube, or in Turkish for Turkish videos) and end your message right after it. The app searches YouTube, "
+             "checks the best videos through their captions and gives you the results; you then go on with your "
+             "answer. Never make up a video, a channel or a link.")
+
+
+def tool_blocks(text: str) -> list[dict[str, Any]]:
+    """The lookups an answer asks for (TOOLS), at most two."""
+    return [b for b in _blocks(text) if b.get("action") in TOOLS][:2]
+
+
+def without_tools(text: str, actions: tuple[str, ...] = TOOLS) -> str:
+    """An answer without its lookup blocks (``actions``; the rest of its blocks stay)."""
+    def keep(m: "re.Match[str]") -> str:
+        try:
+            a = json.loads(m.group(1).strip())
+        except ValueError:
+            return m.group(0)
+        return "" if isinstance(a, dict) and a.get("action") in actions else m.group(0)
+    return _BLOCK.sub(keep, text or "").rstrip()
+
+
+STEER_TAIL = 1500             # the end of the stopped answer, said again with a steering message
+
+
+def steer_text(partial: str, question: str) -> str:
+    """A steering message as the AI gets it: the answer it was writing was stopped for it (its end said again: a
+    stopped turn may not be in its conversation, and ChatGPT's never is), and it goes on from there, redirected."""
+    said = without_tools(partial or "").strip()
+    tail = said[-STEER_TAIL:]
+    return ("(I stopped your answer while you were writing it, to redirect it. "
+            + (f"It ended here:\n\"…{tail}\"\n" if tail else "You had not written anything yet. ")
+            + "Don't start over and don't repeat what you wrote: take my message below into account and go on from "
+              "where it fits.)\n\n" + question)
+
+
+def _add_usage(a: Any, b: Any) -> dict[str, Any]:
+    """Two requests' usage as one answer's (the token counts added)."""
+    a, b = dict(a or {}), dict(b or {})
+    out = {**a, **b}
+    for k in ai.USAGE_KEYS:
+        if isinstance(a.get(k), (int, float)) or isinstance(b.get(k), (int, float)):
+            out[k] = (a.get(k) or 0) + (b.get(k) or 0)
+    return out
+
 
 def _blocks(text: str) -> list[dict[str, Any]]:
     """An answer's blocks, counted as the page counts its cards: the ones it can read."""
@@ -288,7 +388,7 @@ def _now_block(text: str, i: int) -> bool:
 def _ask_block(text: str, i: int) -> bool:
     """Whether an answer's block ``i`` is a question card (``{"action": "ask", "questions": [...]}``)."""
     blocks = _blocks(text)
-    return 0 <= i < len(blocks) and blocks[i].get("action") == "ask" and isinstance(blocks[i].get("questions"), list)
+    return 0 <= i < len(blocks) and blocks[i].get("action") == "ask" and bool(ask_questions(blocks[i]))
 
 
 def _short_record(record: dict[str, Any], most: int = 4000) -> dict[str, Any]:
@@ -311,16 +411,23 @@ def _short_record(record: dict[str, Any], most: int = 4000) -> dict[str, Any]:
 
 
 def replay_text(history: list[dict[str, Any]]) -> str:
-    """The earlier conversation, for a new Claude process (after an idle close, a model switch or a crash)."""
-    lines = ["(We already talked about these lectures. The conversation so far, oldest first:)", ""]
-    for m in history:
-        text = (m.get("text") or "").strip()
-        if not text:
-            continue
+    """The earlier conversation, for a new Claude process (after an idle close, a model switch or a crash): the latest
+    questions and answers whole, the older answers shortened (chatcompact: a long chat's replay was ~80k tokens)."""
+    from .chatcompact import FULL_TURNS, QUESTION_CHARS, OLD_ANSWER_CHARS, lean, short
+
+    said = [m for m in history if (m.get("text") or "").strip()]
+    asked = [i for i, m in enumerate(said) if m["role"] == "user"]
+    whole_from = asked[-FULL_TURNS] if len(asked) > FULL_TURNS else 0
+    lines = ["(We already talked about these lectures. The conversation so far, oldest first"
+             + ("; the older answers are shortened" if whole_from else "") + ":)", ""]
+    for i, m in enumerate(said):
+        text = m["text"].strip()
+        old = i < whole_from
         if m["role"] == "user":
-            lines.append(f"Student: {text}")
+            lines.append(f"Student: {short(text, QUESTION_CHARS) if old else text}")
         else:
-            lines.append(f"You: {text}" + (" (answer was stopped early)" if m.get("status") == "stopped" else ""))
+            lines.append(f"You: {short(lean(text), OLD_ANSWER_CHARS) if old else text}"
+                         + (" (answer was stopped early)" if m.get("status") == "stopped" else ""))
         lines.append("")
     lines.append("(End of the earlier conversation. My new question:)")
     return "\n".join(lines)
@@ -677,7 +784,9 @@ class ChatService:
         key = json.dumps([course_id, list(day_keys), focus, bool(slides), send_n, uploads, model, read_all],
                          sort_keys=True, default=str)
         brief = course_brief(self.lib, self._s.settings, course_id)
-        stamp = self._stamp(course_id, day_keys, send_n, uploads, model, brief)
+        # the student's memory (memory.py): the very end of the instructions, so a new note keeps the cached beginning
+        memo = memory.prompt_block(self.lib, course_id) if ai.provider() != "local" else ""
+        stamp = self._stamp(course_id, day_keys, send_n, uploads, model, brief + memo)
         with self._gates[hash(key) % len(self._gates)]:
             with self._built_lock:
                 hit = self._built.get(key) or self._previews.get(key)
@@ -691,7 +800,7 @@ class ChatService:
                 return None
             else:
                 ctx, (leftover, dirs, now) = self._build(course_id, day_keys, focus, slides, send, uploads, model,
-                                                         read_all, brief)
+                                                         read_all, brief, memo)
             with self._built_lock:
                 kept = (stamp, ctx, (leftover, dirs, now))
                 if keep == "chat" or key in self._built:
@@ -756,7 +865,7 @@ class ChatService:
         return tuple(out)
 
     def _build(self, course_id: str, day_keys: list[str], focus: str, slides: bool, send: Any, uploads: str,
-               model: str, read_all: Optional[bool], brief: str) -> tuple[dict[str, Any], tuple[Any, ...]]:
+               model: str, read_all: Optional[bool], brief: str, memo: str = "") -> tuple[dict[str, Any], tuple[Any, ...]]:
         """The chat's material (context), and the pages that don't go whole (read in batches when "Read everything" is
         on) with the folders their notes are kept in and those folders' times when what is read of them was counted."""
         multi = len(day_keys) > 1
@@ -913,13 +1022,20 @@ class ChatService:
                                            chatread.prompt_note(read_on and bool(leftover),
                                                                 lectures=bool(lecture_pages))) if x)
             mine = up["text"] if up and not up["local"] else ""   # the offline model gets them with each question
-            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local), material=material) + (f"\n\n{note}" if note else "")
+            # (w-chat, Dec 2026) what changes least goes first, so a new process or a stateless AI reads the long
+            # beginning from the prompt cache: the course's slides and the lectures (a new transcript a week), then the
+            # student's own files (added any time), then COURSE (what was made, announcements: changes most). Before,
+            # COURSE came before the lectures, and a plan made in the app made the next new process write all of a
+            # whole-course chat (~620k tokens) to the cache again (the owner's chat of 18 Dec, measured).
+            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local), material=material,
+                                    tools=not local) + (f"\n\n{note}" if note else "")
                       + (f"\n\n{manifest}" if manifest and not local else "")
                       + (f"\n\n{told}" if told and not local else "")
-                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")
                       + (f"\n\n=== COURSE SLIDES ===\n\n{files['text']}" if files and files["text"] else "")
+                      + ("\n\n=== LECTURES ===\n\n" + "\n\n".join(texts) if material == "lectures" else "")
                       + (f"\n\n=== STUDENT'S FILES ===\n\n{mine}" if mine else "")
-                      + ("\n\n=== LECTURES ===\n\n" + "\n\n".join(texts) if material == "lectures" else ""))
+                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")
+                      + (f"\n\n{memo}" if memo else ""))
             mine_pics = up["picture_tokens"] if up else 0     # the student's pictures: by their size (pages are tall)
             course_pics = files["summary"]["image_tokens"] - len(video) * ai.IMAGE_TOKENS if files else 0
             notes_tokens = chatread.notes_cost(leftover, per) if read_on else 0
@@ -1394,6 +1510,9 @@ class ChatService:
                 "highlights": sum(1 for d in days if d.get("as") == "highlights"),
                 "in_parts": sum(1 for d in days if d.get("as") == "notes"),
                 "files": len(files), "uploads": len(ups), "pages": int(read.get("pages") or 0) if read.get("on") else 0,
+                # of those, the ones not read yet (the rest have their notes kept: the line says "notes of 109 pages",
+                # not "109 pages read first" with every question, w-chat)
+                "pages_new": max(0, int(read.get("pages") or 0) - int(read.get("cached") or 0)) if read.get("on") else 0,
                 # chosen but not on this PC: the same number as the "files_missing" notice (both from the summary), so
                 # the line says "5 of 14 slide files" where it said "5 slide files" beside "9 aren't on this PC"
                 "files_missing": int((ctx.get("files") or {}).get("missing") or 0),
@@ -2032,8 +2151,34 @@ class ChatService:
             if self._running.get(chat_id) is held:
                 del self._running[chat_id]
 
+    def steer(self, chat_id: str, text: str) -> dict[str, Any]:
+        """A message that redirects the answer being written (w-chat; Claude Code's steering): that answer is stopped
+        (what it wrote stays, as a stopped answer), then ``text`` goes as the next question, told to the AI as a
+        redirection of what it was writing (send's ``steer``). With no answer being written it is an ordinary
+        question."""
+        text = (text or "").strip()
+        if not text:
+            raise ValueError(t("Type a question first."))
+        with self._lock:
+            ev = self._running.get(chat_id)
+        if ev is not None:
+            ev.set()
+            end = time.monotonic() + ai.ClaudeSession.STOP_GRACE_S + 5
+            while True:
+                with self._lock:
+                    if chat_id not in self._running:
+                        break
+                if time.monotonic() >= end:
+                    raise RuntimeError(t("{ai} is still answering the previous question.", ai=ai.ai_name()))
+                time.sleep(0.05)
+        msgs = self.lib.chat_messages(chat_id)
+        last = msgs[-1] if msgs else None
+        partial = (last.get("text") or "") if ev is not None and last and last.get("role") == "assistant" \
+            and last.get("status") == "stopped" else None
+        return self.send(chat_id, text, steer=partial)
+
     def send(self, chat_id: str, text: str, answer: Any = None, *, held: Optional[threading.Event] = None,
-             files: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+             files: Optional[list[dict[str, Any]]] = None, steer: Optional[str] = None) -> dict[str, Any]:
         """Ask ``text``. ``answer``: the picks on the last answer's question card that ``text`` says in words; they
         are kept with that answer together with the question (only when it goes: a send that fails leaves the card
         to answer again), once. ``held``: the chat as _reserve held it for the caller (edit, retry); ``files``: the
@@ -2058,7 +2203,8 @@ class ChatService:
             files = [{k: m.get(k) for k in ("id", "name", "kind", "ext")} for m in pending]
             # a later question about a week the chat doesn't have whole: "Add week 7" under its answer
             offer = self._offer(chat, text) if any(m.get("role") == "user" for m in history) else None
-            usage = {**({"files": files} if files else {}), **({"offer": offer} if offer else {})}
+            usage = {**({"files": files} if files else {}), **({"offer": offer} if offer else {}),
+                     **({"steer": True} if steer is not None else {})}    # (it redirected the answer before it)
             claimed = None
             with _ACTS:                         # (a question card's picks: kept with the question that says them)
                 if answer is not None:
@@ -2074,8 +2220,10 @@ class ChatService:
                 self._running.pop(chat_id, None)
             raise
         # (callpool.spawn: the send returns at once, never waiting for a library being loaded)
-        spawn(self._answer, "chat", args=(chat, history, text, seq, stop), kwargs={"user_seq": user_seq})
+        spawn(self._answer, "chat", args=(chat, history, text, seq, stop),
+              kwargs={"user_seq": user_seq, **({"steer": steer} if steer is not None else {})})
         return {"user_seq": user_seq, "seq": seq, "files": files, **({"offer": offer} if offer else {}),
+                **({"steer": True} if steer is not None else {}),
                 **({"answered": {"seq": claimed[0], "answered": claimed[1]}} if claimed else {})}
 
     @staticmethod
@@ -2272,9 +2420,11 @@ class ChatService:
         # (what was made from it is only listed in it: not the AI's material)
         material = {k: v for k, v in (chat.get("scope") or {}).items() if k not in ("effort", "made", "models")}
         material["uploads"] = chatfiles.ids(chat["id"])     # a file added or removed: it all goes again
-        # Claude's process keeps the level it was started with; the others take a new one with the next question.
-        # Another model: a new process (Claude) or session, which gets the conversation so far
-        return p, self._model_of(chat), json.dumps(material, sort_keys=True), level if p == "claude" else ""
+        # Claude's process is told a new level in place (ClaudeSession.set_effort; _session starts a new one when it
+        # can't), except Haiku's, whose thinking budget is set when it starts; the others take a new one with the next
+        # question. Another model: a new process (Claude) or session, which gets the conversation so far
+        fixed = p == "claude" and "haiku" in (self._model_of(chat) or "sonnet").lower()
+        return p, self._model_of(chat), json.dumps(material, sort_keys=True), level if fixed else ""
 
     def upcoming(self, chat: Optional[dict[str, Any]], ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
         """What the next question of a chat (None: a new chat) has besides the lectures, for the line above the box:
@@ -2296,6 +2446,63 @@ class ChatService:
                 return {**had, "how": "kept"} if had else None
         return {**went, "how": "sent"}
 
+    @staticmethod
+    def _take_level(live: Any, level: str) -> bool:
+        """The chat's level for its next question, in its live session: the stateless ones take any; Claude's process
+        is told it in place (set_effort). False: it can't, and a new process is started."""
+        if hasattr(live, "seed") or ai.provider() != "claude":
+            _set_level(live, level)
+            return True
+        if getattr(live, "effort", level) == level:
+            return True
+        return bool(getattr(live, "set_effort", None) and live.set_effort(level))
+
+    def _take_files(self, live: Any, chat: dict[str, Any], key: tuple[Any, ...], level: str) -> bool:
+        """Files the student added to a chat whose Claude process is live: their text and pictures go with the next
+        question instead of a new process that reads the whole chat again (the owner's screenshot in a whole-course
+        chat cost a ~637k-token cache write, 18 Dec). Only when nothing else changed, none was removed, and they are
+        small (ADDED_TEXT_TOKENS, ADDED_PICTURES); else False (a new process, as before)."""
+        if hasattr(live, "seed") or not isinstance(getattr(live, "key", None), tuple) or len(live.key) != 4:
+            return False
+        if live.key[:2] != key[:2] or live.key[3] != key[3] or getattr(live, "effort", level) != level:
+            return False
+        try:
+            old, new = json.loads(live.key[2]), json.loads(key[2])
+        except (TypeError, ValueError):
+            return False
+        had, now = list(old.pop("uploads", []) or []), list(new.pop("uploads", []) or [])
+        added = [u for u in now if u not in had]
+        if old != new or not added or any(u not in now for u in had) or new.get("focus") == "teach":
+            return False
+        lim = (getattr(live, "reading", None) or {}).get("lim")
+        try:
+            col = chatfiles.collect(chat["id"], can_images=bool(lim is not None and lim.pictures > 0))
+            files = [f for f in col["files"] if f[0].get("id") in added]
+            up = chatfiles.assemble({**col, "files": files, "pages": [p for _, _, ps in files for p in ps]},
+                                    max_text_tokens=ADDED_TEXT_TOKENS)
+        except Exception:  # noqa: BLE001 - a new process reads them as before
+            log.debug("The added files couldn't go with the question", exc_info=True)
+            return False
+        if up["text_tokens"] >= ADDED_TEXT_TOKENS or len(up["images"]) > ADDED_PICTURES \
+                or any(isinstance(pic, chatslides.PdfFile) for _, pic in up["images"]):
+            return False
+        blocks: list[dict[str, Any]] = [{"type": "text", "text": (
+            "(The student just added these files to the chat. Treat them like the ones under STUDENT'S FILES and cite "
+            "them by their labels.)" + (f"\n\n=== STUDENT'S FILES (added) ===\n\n{up['text']}" if up["text"] else ""))}]
+        for label, pic in up["images"]:
+            path = pic.path() if hasattr(pic, "path") and callable(pic.path) else pic
+            if path:
+                blocks += [{"type": "text", "text": label}, ai.image_block(Path(path))]
+        live.added_blocks = blocks
+        live.key = key
+        went = dict(getattr(live, "outgoing", None) or {"video": [], "slides": [], "files": []})
+        went["files"] = list(went.get("files") or []) + [{"id": it["id"], "name": it["name"], "kind": it["kind"]}
+                                                         for it in up["items"] if it.get("sent") != "none"]
+        live.outgoing = went
+        live.extra_tokens = getattr(live, "extra_tokens", 0) + up["text_tokens"] + up["picture_tokens"]
+        log.info("Chat %s: %d added file(s) go with the next question (no new process)", chat["id"], len(added))
+        return True
+
     def _session(self, chat: dict[str, Any]) -> tuple[ai.ClaudeSession, Optional[list[tuple[str, Path]]]]:
         """The chat's live Claude process, or a new one when there is none for this model and material; for a
         new one the slide images to attach to its first message are returned too (else None)."""
@@ -2304,9 +2511,12 @@ class ChatService:
         key = self._key(chat)
         with self._lock:
             live = self._live.get(cid)
-            if live is not None and live.alive() and live.key == key:
-                _set_level(live, level)
+        if live is not None and live.alive():
+            # the same material: kept (Claude told a new level in place); files added to it: they go with this
+            # question (Claude keeps them). Either way the conversation and its prompt cache stay (w-chat)
+            if (live.key == key and self._take_level(live, level)) or self._take_files(live, chat, key, level):
                 return live, None
+        with self._lock:
             old = self._live.pop(cid, None)
         if old is not None:
             self._close_later(old)
@@ -2320,6 +2530,8 @@ class ChatService:
         if too_big:
             raise RuntimeError(too_big)
         session = ai.new_session(ctx["system"], model=self._model_of(chat) or "sonnet", effort=level)
+        if hasattr(session, "use_cache_key"):           # ChatGPT's prompt cache, found by the chat (not its prompt)
+            session.use_cache_key(cid)
         session.key = key
         session.notices = ctx["notices"]                # shown with the answer it starts with (not sent to the AI)
         session.upload_passages = ctx["upload_passages"]   # the offline model: the student's files, matched per question
@@ -2348,10 +2560,11 @@ class ChatService:
         return session, ctx["images"]
 
     def _answer(self, chat: dict[str, Any], history: list[dict[str, Any]], question: str, seq: int,
-                stop: threading.Event, user_seq: Optional[int] = None) -> None:
+                stop: threading.Event, user_seq: Optional[int] = None, steer: Optional[str] = None) -> None:
         cid = chat["id"]
         user_seq = seq - 1 if user_seq is None else user_seq
         went: dict[str, Any] = {}          # what went with the question, for the line under it (once it went)
+        tools_used: list[dict[str, Any]] = []      # what the app looked up for it (find_video), shown with the answer
         text = ""
         quiz = _quiz_command(question)                 # "/quiz": the AI gets the quiz's instruction (chatquiz.py)
         last_emit, last_save = [0.0], [time.monotonic()]
@@ -2465,6 +2678,11 @@ class ChatService:
                 content.append({"type": "text", "text": app_turns_text(session.app_turns)})
                 weight += chatlimits.text_bytes(content[-1]["text"])
                 session.app_turns = []
+            added = getattr(session, "added_blocks", None) if images is None else None
+            if added:                                   # files added since its last question (_take_files)
+                session.added_blocks = None
+                content.extend(added)
+                weight += sum(chatlimits.block_bytes(b) for b in added)
             if hasattr(session, "seed"):                # the conversation goes with every question too
                 weight += sum(chatlimits.text_bytes(q) + chatlimits.text_bytes(a)
                               for q, a in (getattr(session, "history", None) or [])[-ai.ChatGPTSession.MAX_TURNS:])
@@ -2494,6 +2712,8 @@ class ChatService:
             turn, made_from = question, None
             if quiz:                                        # the quiz's instruction, and what its sources are found in
                 turn, made_from = self._quiz_turn(chat, quiz, history)
+            elif steer is not None:                         # it redirects the answer the student just stopped
+                turn = steer_text(steer, question)
             # the offline model: the passages of the student's files that match the question (and the one before it),
             # first, so that its small window keeps them before the other passages
             asked = " ".join([question] + [m.get("text") or "" for m in history[-2:] if m.get("role") == "user"])
@@ -2510,12 +2730,12 @@ class ChatService:
             content.append({"type": "text", "text": turn})
             if stop.is_set():
                 res = {"text": "", "usage": {}, "stopped": True}
-                if images is not None:      # it never got its first message: start afresh next time
+                if images is not None or added:   # it never got its first message (or the files added): afresh next time
                     self._drop(cid)
             else:
                 wait.expect(weight + sum(chatlimits.block_bytes(b) for b in content[asked_from:]),
                             0 if hasattr(session, "seed") else getattr(session, "pictures_sent", 0))
-                went = self._went(session, images is not None, made_by, read)
+                went = self._went(session, images is not None or bool(added), made_by, read)
                 if went:                                    # kept with the question, and said under it now
                     self.lib.merge_chat_message_usage(cid, user_seq, {"sent": went})
                     self._emit(cid, seq, "streaming", text, wait=wait.snapshot(),
@@ -2530,9 +2750,17 @@ class ChatService:
                 commit()
                 if res.get("model_refused"):                  # Codex turned the chosen model down: said once
                     shown += notices.fresh([notices.notice("codex_model", "info", model=res["model_refused"])], history)
+                if not quiz:              # it asked the app to look something up (find_video): the results, then the rest
+                    res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
             text = res["text"] or text
             state = "stopped" if res["stopped"] else "done"
+            # a note the AI kept about the student (memory.py): taken out of the answer, said under it
+            remembered = self._remember(chat, text) if state == "done" and not quiz else []
+            if "\"remember\"" in text:
+                text = without_tools(text, ("remember",))
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
+                     **({"tools": tools_used} if tools_used else {}),
+                     **({"remembered": remembered} if remembered else {}),
                      **({"read": read} if read else {}),
                      **({"notices": shown, "notices_ai": made_by} if shown else {}),
                      # its buttons' weeks are all the weeks the exam covers (the prompt says so since 5.0), so pressing
@@ -2581,6 +2809,91 @@ class ChatService:
             lim = ai.usage_limits()
             if lim:
                 self.lib.set_meta("claude_limits", json.dumps(lim))
+
+    def _remember(self, chat: dict[str, Any], text: str) -> list[dict[str, Any]]:
+        """The note an answer's "remember" block asks to keep (one, memory.add: off, empty or the same as one kept: not
+        again), as the answer keeps it: [{"id", "text", "kind"}]."""
+        out = []
+        for b in [b for b in _blocks(text) if b.get("action") == "remember"][:1]:
+            try:
+                item = memory.add(self.lib, b.get("text"), str(b.get("kind") or ""),      # (for every course unless
+                                  course_id=(chat.get("course_id") or "") if b.get("course") else "")   # it says)
+            except Exception:  # noqa: BLE001 - the answer is kept all the same
+                log.debug("A memory note was not kept", exc_info=True)
+                item = None
+            if item:
+                out.append({k: item[k] for k in ("id", "text", "kind")})
+        return out
+
+    # ------------------------------------------------------------------ the app's tools (w-chat)
+    def _use_tools(self, chat: dict[str, Any], session: Any, res: dict[str, Any], on_text: Any,
+                   stop: threading.Event, wait: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """An answer that ends with a lookup block (TOOLS: find_video) gets the app's results as its next turn and goes
+        on from there, in the same answer (at most TOOL_ROUNDS rounds). What was looked up comes back too, for the
+        cards under the answer."""
+        used: list[dict[str, Any]] = []
+        for _ in range(TOOL_ROUNDS):
+            calls = tool_blocks(res.get("text") or "")
+            if res.get("stopped") or not calls or stop.is_set():
+                break
+            said = without_tools(res["text"])
+            on_text(said)
+            if wait is not None:
+                wait.stage(label=t("Searching YouTube and checking the videos…"))
+            results = []
+            for b in calls:
+                note, rec = self._run_tool(chat, b, stop)
+                results.append(note)
+                used.append(rec)
+            if wait is not None:
+                wait.stage()
+            follow = [{"type": "text", "text": TOOL_RESULTS_HEAD + "\n\n" + "\n\n".join(results)}]
+            lead = said + "\n\n" if said else ""
+            with aiwait.tracking(stop, wait):
+                more = session.ask(follow, lambda so_far: on_text(lead + so_far), stop)
+            aiuse.note(ai.provider(), more.get("usage"))
+            self._sent(session, follow, more.get("text") or "")
+            res = {**more, "text": lead + (more.get("text") or ""), "usage": _add_usage(res.get("usage"), more.get("usage"))}
+        if used and tool_blocks(res.get("text") or ""):       # (more lookups than rounds: the last block never shows)
+            res = {**res, "text": without_tools(res["text"])}
+        return res, used
+
+    def _run_tool(self, chat: dict[str, Any], block: dict[str, Any], stop: threading.Event) -> tuple[str, dict[str, Any]]:
+        """One lookup: the note for the AI and its record (find_video: YouTube searched and the best videos checked
+        through their captions, as Quick videos does: quickvideos._found)."""
+        from . import quickvideos, videos, ytprefs
+
+        topic = " ".join(str(block.get("topic") or block.get("query") or "").split())[:120]
+        rec: dict[str, Any] = {"action": "find_video", "topic": topic, "videos": []}
+        topics = quickvideos.chat_topics([topic], []) if topic else []
+        if not topics:
+            return "find_video: no topic was given, so nothing was searched.", rec
+        try:
+            got = quickvideos._found(self.lib, self._s.settings, chat.get("course_id") or "", [], topics,
+                                     ytprefs.load().lang, None, stop)
+        except videos.VideoError as exc:
+            rec["error"] = str(exc)
+            return (f"find_video \"{topic}\": YouTube could not be searched now ({exc}). Say so in one sentence and "
+                    f"give this search link instead: {quickvideos._search_url(topic)}"), rec
+        found = (got.get("topics") or [{}])[0]
+        cards = (found.get("cards") or [])[:3]
+        rec.update(videos=[{k: c.get(k) for k in ("video", "title", "channel", "duration_s", "view_count", "url",
+                                                   "start", "line", "line_at")} for c in cards],
+                   inspected=got.get("inspected", 0), search_url=found.get("search_url") or "")
+        if not cards:
+            return (f"find_video \"{topic}\": {got.get('inspected', 0)} videos were checked and none fits (other "
+                    f"languages, or captions that don't talk about it). Say so and give this search link: "
+                    f"{found.get('search_url') or quickvideos._search_url(topic)}"), rec
+        rows = []
+        for i, c in enumerate(cards, start=1):
+            mins = int(round((c.get("duration_s") or 0) / 60))
+            views = c.get("view_count")
+            at = f", starts at {videos.fmt_ts(c['start'])} where it talks about it" if c.get("start") else ""
+            said_line = f"; its captions say: \"{c['line'][:160]}\"" if c.get("line") else ""
+            rows.append(f"{i}. \"{c.get('title')}\" by {c.get('channel')} ({mins} min"
+                        + (f", {views:,} views" if isinstance(views, int) else "") + f"{at}){said_line}. Link: {c.get('url')}")
+        return (f"find_video \"{topic}\": the app searched YouTube and checked {got.get('inspected', 0)} videos through "
+                f"their captions. The best:\n" + "\n".join(rows)), rec
 
     def _course_now(self, chat: dict[str, Any]) -> str:
         """The course's assessments and what was made for it, as they are now ("" for a Teach me this chat, which has

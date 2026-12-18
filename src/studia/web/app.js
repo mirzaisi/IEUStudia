@@ -280,6 +280,7 @@
       loadChats();
     }
     if (!here && e.state === "done" && Studia.chatAnswered) Studia.chatAnswered(e, null);     // (another chat's)
+    if (e.state !== "streaming" && Studia.chatQueueNext) Studia.chatQueueNext(e);   // a message waiting for it (chatqueue.js)
   }
 
   // ------------------------------------------------------------------ start-up screen (markup lives in index.html)
@@ -1618,6 +1619,7 @@
       { id: "sec-tx", icon: "wave", label: t("Lectures"), main: tx, adv: txMore, reset: rb("transcription") },
       { id: "sec-ai", icon: "ai", label: t("AI"), main: `<div id="set-ai">${Studia.settingsAI ? Studia.settingsAI() : ""}${lv("main")}</div>`,
         adv: lv("adv") + (Studia.docLangRow ? Studia.docLangRow() : "") + aiUseHTML(row), reset: rb("ai") },
+      ...(Studia.memorySection ? [Studia.memorySection()] : []),       // (the chat's memory of the student: memory.js)
       { id: "sec-study", icon: "target", label: t("Study"), main: Studia.practiceRows ? Studia.practiceRows() : "", adv: Studia.ytCard ? Studia.ytCard() : "", reset: rb("practice") },
       { id: "sec-notify", icon: "clock", label: t("Reminders"), main: part("notify"), reset: rb("notifications") },
       { id: "sec-files", icon: "folder-open", label: t("Files and storage"), main: files + part("storage"), adv: filesMore, reset: rb("files") },
@@ -1780,7 +1782,7 @@
     }
     return `<header class="chat-head" id="chat-head">${chatHeadHTML()}</header>
       <div class="chat-scroll" id="chat-msgs"><div class="chat-msgs-inner" id="chat-msgs-inner">${chatMsgsHTML()}</div><div class="chat-jump" id="chat-jump"></div></div>
-      <form class="composer" data-form="chat">${Studia.readingLineHTML ? Studia.readingLineHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div id="chat-quote">${chatQuoteHTML()}</div><div class="composer-inner">
+      <form class="composer" data-form="chat">${Studia.readingLineHTML ? Studia.readingLineHTML() : ""}${Studia.chatFilesRowHTML ? Studia.chatFilesRowHTML() : ""}<div id="chat-quote">${chatQuoteHTML()}</div><div id="chat-queue">${Studia.chatQueueHTML ? Studia.chatQueueHTML() : ""}</div><div class="composer-inner">
         ${Studia.chatAttachBtn ? Studia.chatAttachBtn() : ""}<textarea id="chat-input" rows="1" placeholder="${esc(composerPlaceholder())}">${esc(S.chat.input)}</textarea>
         ${Studia.chatModelBtn ? Studia.chatModelBtn() : ""}${Studia.effortChip ? Studia.effortChip() : ""}
         ${Studia.micBtn ? Studia.micBtn() : ""}<span id="composer-btn">${composerBtnHTML()}</span></div>
@@ -1835,9 +1837,13 @@
     return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div>${Studia.chatOfferHTML ? Studia.chatOfferHTML(m) : ""}</div></div>`;
   }
   // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)
-  function composerPlaceholder() { return t("{ask} (type / for more)", { ask: composerAsk() }); }
+  function composerPlaceholder() {
+    const c = S.chat.data, busy = !S.chat.draft && c && c.running && Studia.chatHold;     // (a queued message: chatqueue.js)
+    return busy ? composerAsk() : t("{ask} (type / for more)", { ask: composerAsk() });
+  }
   function composerAsk() {
     const d = S.chat.draft, c = S.chat.data;
+    if (c && !d && c.running && Studia.chatHold) return t("Write your next message: it waits until this answer ends…");   // (chatqueue.js)
     if (c && !d && c.messages.length) return t("Ask a follow-up question…");
     // (it reads the whole course, asked from a lecture with that lecture first: chatauto.js; no course: anything)
     if (!(d || c || {}).course_id) return t("Ask anything…");
@@ -2173,11 +2179,16 @@
       S.chat.input = ""; if (box) { box.value = ""; autosize(box); }
       return;
     }
-    if (!S.chat.draft && S.chat.data && S.chat.data.running) { toast(t("{ai} is still answering. Wait for it, or press Stop.", { ai: aiName() }), "info"); return; }
     // the words picked with "Ask about this" go above the question, as a quote (what the box shows above it). Not with
     // a command ("/quiz 5"): it must start the question to be one (chatquiz.py, chatactions.js), and the quote waits
     const quote = textArg == null && !typed.startsWith("/") ? quoteOf() : "", text = quote ? `${quote}\n\n${typed}` : typed;
     const quoted = quote ? quoteList() : null;
+    // while an answer is written: the message waits above the box until it ends, or Steer sends it now (chatqueue.js)
+    if (!S.chat.draft && S.chat.data && S.chat.data.running && !(opts && opts.steer)) {
+      const cid = S.chat.id;
+      if (!(opts && opts.answer) && Studia.chatHold && Studia.chatHold(text, textArg == null, () => { if (quoted && S.chat.quotes[cid] === quoted) { delete S.chat.quotes[cid]; renderQuote(); } })) return;
+      toast(t("{ai} is still answering. Wait for it, or press Stop.", { ai: aiName() }), "info"); return;
+    }
     // files still being added: they go on this question once they are in (a new chat's, or this chat's: chatfiles.js)
     if (Studia.chatUploading && Studia.chatUploading(S.chat.draft ? null : S.chat.id)) { toast(t("Wait until your files are added, then send."), "info"); return; }
     // "Read everything" on by itself: decided quietly (the line above the box says it, Change turns it off); asked
@@ -2207,7 +2218,7 @@
       if (S.view.name === "chat") S.view = { name: "chat", chatId: id };
     }
     const answer = opts && opts.answer;
-    const r = answer ? await call("chat_send", id, text, answer) : await call("chat_send", id, text);
+    const r = answer ? await call("chat_send", id, text, answer) : opts && opts.steer ? await call("chat_steer", id, text) : await call("chat_send", id, text);
     S.chat.sending = false;
     if (!r.ok) { toast(r.error, "error"); if (chatOn() && S.chat.id === id) { renderChatHead(); renderComposerBtn(); } return; }
     // sent: but keep anything typed meanwhile (in another chat by now: its box, not this one's, is the one shown)
@@ -3794,7 +3805,7 @@
           timers[id] = setInterval(() => {
             i += 28; m.text = reply.slice(0, i);
             const done = i >= reply.length;
-            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}), ...(said ? { all_weeks: true, acts: 2 } : {}) }; }
+            if (done) { clearInterval(timers[id]); m.status = "done"; m.usage = { input_tokens: 9, cache_creation_input_tokens: seq > 2 ? 140 : 24100, cache_read_input_tokens: seq > 2 ? 24100 : 0, output_tokens: 412, ...(read ? { read } : {}), ...(said ? { all_weeks: true, acts: 2 } : {}), ...(Studia.mockUsage ? Studia.mockUsage(text) : {}) }; }
             emit({ type: "chat", chat_id: id, seq, state: m.status, text: m.text, usage: m.usage, limits });
           }, 70);
         };

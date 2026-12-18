@@ -1081,6 +1081,55 @@ class ClaudeSession:
     def busy(self) -> bool:
         return self._turn.locked()
 
+    # ---------------------------------------------------------------- between turns
+    def _control(self, request: dict[str, Any], timeout_s: float) -> Optional[dict[str, Any]]:
+        """One control request between turns (the turn lock held): its answer's payload, None when it was refused,
+        didn't come in time or the process ended."""
+        rid = f"ls-{uuid.uuid4().hex[:10]}"
+        try:
+            self._write({"type": "control_request", "request_id": rid, "request": request})
+        except (OSError, ValueError):
+            return None
+        end = _awake() + timeout_s
+        while _awake() < end:
+            try:
+                ev = self._events.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if ev is None:                         # it ended: the next turn finds out and says so
+                self._events.put(None)
+                return None
+            if isinstance(ev, dict) and ev.get("type") == "control_response":
+                r = ev.get("response") or {}
+                if r.get("request_id") == rid:
+                    return (r.get("response") or {}) if r.get("subtype") == "success" else None
+        return None
+
+    def set_effort(self, effort: str, timeout_s: float = 5.0) -> bool:
+        """The reasoning level of the next questions, changed in this process (w-chat, Dec 2026): Claude Code's
+        ``apply_flag_settings`` with ``effortLevel``, checked with ``get_settings`` (its "applied" effort; Claude Code
+        2.1.332 does it, measured without a model call). The conversation and its prompt cache stay: before, a level
+        changed in the chat's box started a new process that wrote a whole-course chat to the cache again (~350-460k
+        tokens each time, three times in the owner's chat of 18 Dec). False when it can't (Haiku's thinking budget is
+        fixed when the process starts, an older Claude Code, a busy or ended process): the caller starts a new one."""
+        effort = effort or "low"
+        if effort == self.effort:
+            return True
+        if "haiku" in (self.model or "").lower() or not self._turn.acquire(timeout=1.0):
+            return False
+        try:
+            if not self.alive() or self._control({"subtype": "apply_flag_settings",
+                                                  "settings": {"effortLevel": effort}}, timeout_s) is None:
+                return False
+            got = self._control({"subtype": "get_settings"}, timeout_s) or {}
+            if (got.get("applied") or {}).get("effort") != effort:
+                log.info("Claude Code did not take the reasoning level %s in place: a new process", effort)
+                return False
+            self.effort = effort
+            return True
+        finally:
+            self._turn.release()
+
     # ---------------------------------------------------------------- a turn
     def ask(self, content: list[dict[str, Any]], on_text: Optional[Callable[[str], None]] = None,
             stop: Optional[threading.Event] = None, timeout_s: float = 900) -> dict[str, Any]:
@@ -1812,17 +1861,22 @@ class ChatGPTSession:
     KEEP_TURNS, MAX_TURNS = 8, 12     # the conversation sent along: cut back to 8 turns only after 12, so its beginning
                                       # stays the same for four questions in a row and comes from OpenAI's cache
 
-    def __init__(self, system_prompt: str, model: str = "sonnet", effort: str = "", cli: bool = False) -> None:
+    def __init__(self, system_prompt: str, model: str = "sonnet", effort: str = "", cli: bool = False,
+                 cache_key: str = "") -> None:
         if cli:
             codex_cli_info()
         self.request = _codex_one_shot if cli else _chatgpt_one_shot
+        # OpenAI's prompt cache is found by this key and the prompt's beginning: one per chat (``cache_key``: its id)
+        # keeps finding it when the end of the instructions changes (COURSE: something made, an announcement)
         self._extra: dict[str, Any] = {} if cli else {
-            "cache_key": "ieustudia-chat-" + hashlib.sha256(system_prompt.encode("utf-8", "ignore")).hexdigest()[:24]}
+            "cache_key": "ieustudia-chat-" + hashlib.sha256((cache_key or system_prompt).encode("utf-8", "ignore"))
+            .hexdigest()[:24]}
         self.model = model
         self.key: Any = None
         self.system = system_prompt
         self.effort = effort
         self.history: list[tuple[str, str]] = []
+        self.digest = ""                               # turns dropped from history, as short lines (chatcompact)
         self.slides: list[dict[str, Any]] = []         # the slide images with their labels, sent with every turn
         self.last_used = time.monotonic()
         self._turn = threading.Lock()
@@ -1832,6 +1886,12 @@ class ChatGPTSession:
 
     def busy(self) -> bool:
         return self._turn.locked()
+
+    def use_cache_key(self, key: str) -> None:
+        """Find OpenAI's prompt cache by ``key`` (a chat's id) rather than by the whole prompt (the Codex CLI keeps its
+        own)."""
+        if "cache_key" in self._extra and key:
+            self._extra["cache_key"] = "ieustudia-chat-" + hashlib.sha256(key.encode("utf-8", "ignore")).hexdigest()[:24]
 
     def seed(self, history: list[dict[str, Any]]) -> None:
         """The conversation so far, from the library (a new session for an earlier chat)."""
@@ -1855,10 +1915,19 @@ class ChatGPTSession:
             texts = [b.get("text", "") for b in content[last_image + 1:] if b.get("type") == "text"]
             question = texts[-1].strip() if texts else ""
             found = "\n\n".join(x for x in texts[:-1] if x.strip())
+            from .chatcompact import digest_lines, lean, trim_digest
+
             if len(self.history) > self.MAX_TURNS:
+                # the turns dropped stay as a short digest (what was asked, how the answer began): before, the AI
+                # forgot the start of a long chat ("the student knows nothing, explain every symbol")
+                gone = self.history[:-self.KEEP_TURNS]
+                self.digest = trim_digest((self.digest + "\n" if self.digest else "") + digest_lines(gone))
                 self.history = self.history[-self.KEEP_TURNS:]
-            convo = "".join(f"\n\n[Student]\n{q}\n\n[You]\n{a}" for q, a in self.history)
-            text = ((f"=== CONVERSATION SO FAR ==={convo}\n\n" if convo else "") + (f"{found}\n\n" if found else "")
+            # (the two latest answers whole; the older ones without their drawings: an SVG is ~10k characters)
+            turns = [(q, a if i >= len(self.history) - 2 else lean(a)) for i, (q, a) in enumerate(self.history)]
+            convo = "".join(f"\n\n[Student]\n{q}\n\n[You]\n{a}" for q, a in turns)
+            earlier = f"=== EARLIER IN THIS CHAT (shortened) ===\n{self.digest}\n\n" if self.digest else ""
+            text = (earlier + (f"=== CONVERSATION SO FAR ==={convo}\n\n" if convo else "") + (f"{found}\n\n" if found else "")
                     + f"=== NEW QUESTION ===\n{question}")
             try:
                 with _plainly():                       # this PC's errors in plain words (os_failure)
@@ -1881,14 +1950,14 @@ class ChatGPTSession:
         pass
 
 
-def new_session(system_prompt: str, model: str = "sonnet", effort: str = "") -> Any:
+def new_session(system_prompt: str, model: str = "sonnet", effort: str = "", cache_key: str = "") -> Any:
     """A chat with the chosen AI (Claude keeps one process per chat; the others are stateless). ``model``: the chat's
     own model for this AI (own_model: Claude's, a ChatGPT model's slug, an offline model's key; else the one in
     Settings). ``effort``: as for :func:`one_shot`; the ChatGPT and offline sessions take a new one between questions
-    (their ``effort``)."""
+    (their ``effort``). ``cache_key``: what ChatGPT's prompt cache is found by (the chat's id; else the prompt)."""
     p = provider()
     if p in ("chatgpt", "codex"):
-        return ChatGPTSession(system_prompt, model, effort, cli=p == "codex")
+        return ChatGPTSession(system_prompt, model, effort, cli=p == "codex", cache_key=cache_key)
     if p == "local":
         from . import appconfig
         from .local_llm import LocalSession

@@ -96,6 +96,22 @@
   }
   const quizChip = (seq, m, streaming) => { const b = quizBtn(seq, m, streaming); return b ? `<div class="qz-chip-row">${b}</div>` : ""; };
 
+  // ---------------------------------------------------------------- what the app looked up for an answer (w-chat)
+  // The AI asked the app to find a video (chat.py's find_video): the videos it found and checked, under the answer,
+  // each with Watch (opens YouTube where it starts talking about the topic)
+  function toolsHTML(m, streaming) {
+    const list = (((m && m.usage) || {}).tools || []).filter((x) => x && x.action === "find_video");
+    const mem = St.memoryLineHTML ? St.memoryLineHTML(m, streaming) : "";     // a note it kept (memory.js)
+    if (streaming || !list.length) return mem;
+    return mem + list.map((x) => {
+      const vids = (x.videos || []).filter((v) => v && v.url).map((v) => `<div class="act-card"><span class="act-ico">${I("youtube", "sm")}</span><div class="grow"><b>${esc(v.title || "")}</b>
+        <div class="d">${esc([v.channel, v.duration_s ? t("{n} min", { n: Math.max(1, Math.round(v.duration_s / 60)) }) : ""].filter(Boolean).join(" · "))}</div></div>
+        <button class="btn sm" data-act="url" data-url="${esc(v.url)}">${I("play", "sm")} ${esc(t("Watch"))}</button></div>`).join("");
+      const said = x.error ? t("YouTube couldn't be searched just now.") : t.n(x.inspected || 0, "Searched YouTube for “{topic}” and checked {n} video", "Searched YouTube for “{topic}” and checked {n} videos", { topic: x.topic || "" });
+      return `<div class="act-tool dim sm">${I("search", "xs")} ${esc(said)}</div>` + (vids ? `<div class="act-cards">${vids}</div>` : "");
+    }).join("");
+  }
+
   // ---------------------------------------------------------------- AI-suggested actions in answers
   // An answer ends with blocks: a clear request's one block with "now": true, started at once and shown as one line
   // (what it used, its progress, Change, Stop, Open); else up to three suggestions, quiet buttons in one row with
@@ -113,7 +129,7 @@
   St.actionCards = (text, seq, streaming, m) => {
     const asked = text ? quizTurn(seq) : "";
     if (asked) return quizCard(text, m, streaming, asked);
-    if (!text || !text.includes("```ieustudia")) return { text, html: text ? quizChip(seq, m, streaming) : "" };
+    if (!text || !text.includes("```ieustudia")) return { text, html: text ? toolsHTML(m, streaming) + quizChip(seq, m, streaming) : "" };
     const blocks = [];
     const clean = text.replace(/```ieustudia\s*([\s\S]*?)(```|$)/g, (_, body) => {
       if (streaming) return "";
@@ -153,7 +169,7 @@
     // (a question card asked: "Quiz me on this" waits for the answer)
     const ask = asks.length || (line && !chips.length && !cards.length && clean.trim().length < 200) ? "" : quiz;
     const row = chips.length || ask ? `<div class="act-sugs">${chips.join("")}${ask}</div>` : "";
-    const html = asks.join("") + (line ? `<div class="act-cards">${line}</div>` : "") + (cards.length ? `<div class="act-cards">${cards.join("")}</div>` : "") + row;
+    const html = toolsHTML(m, streaming) + asks.join("") + (line ? `<div class="act-cards">${line}</div>` : "") + (cards.length ? `<div class="act-cards">${cards.join("")}</div>` : "") + row;
     return { text: clean.trim(), html };
   };
 
@@ -164,11 +180,18 @@
   // next message, in words. Picks are kept with the answer as that message goes (chat_send's answer, once): an
   // answered card shows them, and a card the chat went past without an answer shows its questions only.
   const ASKED = {};                     // "chat:seq:block" -> { i: the question shown, picks: [[...]], other: [""], sending }
+  // (w-chat: also as an AI writes it otherwise, as chat.py's ask_questions takes it: one question at the top, "question"
+  // or "text" for "q", "choices" for "options", options as {"label"} objects)
+  const REC = /\s*\((?:recommended|önerilen|tavsiye edilen)\)\s*$/i;
   function askOf(b) {
-    return (Array.isArray(b.questions) ? b.questions : []).slice(0, 3).map((q) => ({
-      q: String((q && (q.q || q.question)) || "").trim().slice(0, 200),
-      options: (Array.isArray(q && q.options) ? q.options : []).map((o) => String(o || "").trim().slice(0, 120)).filter(Boolean).slice(0, 4),
-      multi: !!(q && q.multi) })).filter((q) => q.q && q.options.length >= 2);
+    const raw = Array.isArray(b.questions) ? b.questions : ["q", "question", "options", "choices"].some((k) => k in b) ? [b] : [];
+    return raw.slice(0, 3).map((q) => {
+      const opts = q && Array.isArray(q.options) ? q.options : q && Array.isArray(q.choices) ? q.choices : [];
+      const names = opts.map((o) => String((o && typeof o === "object" ? o.label || o.text || o.value : o) || "").trim().slice(0, 120)).filter(Boolean).slice(0, 4);
+      // the option the AI recommends (it puts it first, marked): a badge on it, its words without the mark
+      return { q: String((q && (q.q || q.question || q.text)) || "").trim().slice(0, 200), options: names.map((o) => o.replace(REC, "") || o),
+        rec: names.findIndex((o) => REC.test(o)), multi: !!(q && q.multi) };
+    }).filter((q) => q.q && q.options.length >= 2);
   }
   const askKey = (seq, bi) => `${(S.chat.data || {}).id || ""}:${seq}:${bi}`;
   const askAt = {};                     // "chat:seq:block" -> { chat, seq, bi, qs }
@@ -188,7 +211,7 @@
     const st = askState(key, qs), i = Math.min(st.i, qs.length - 1), q = qs[i], picked = st.picks[i], end = i === qs.length - 1;
     const ready = (k) => answerOf(st, k).length > 0, ok = qs.every((x, k) => ready(k));
     // (one choice: radios; several: checkboxes, for a screen reader)
-    const opt = (v, label, o) => `<button type="button" class="qa-opt${picked.includes(v) ? " on" : ""}" data-act="qa-pick" data-key="${esc(key)}" data-o="${o}" role="${q.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(v)}">${q.multi ? `<span class="qa-box" aria-hidden="true">${picked.includes(v) ? I("check", "xs") : ""}</span>` : ""}<span>${esc(label)}</span></button>`;
+    const opt = (v, label, o) => `<button type="button" class="qa-opt${picked.includes(v) ? " on" : ""}" data-act="qa-pick" data-key="${esc(key)}" data-o="${o}" role="${q.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(v)}">${q.multi ? `<span class="qa-box" aria-hidden="true">${picked.includes(v) ? I("check", "xs") : ""}</span>` : ""}<span>${esc(label)}</span>${o === q.rec ? `<span class="qa-rec" data-label="${esc(t("Recommended"))}"></span>` : ""}</button>`;   // (drawn by CSS: the option's words stay its own)
     const other = picked.includes(OTHER) ? `<input class="input sm qa-other" data-act="qa-other" data-key="${esc(key)}" value="${esc(st.other[i])}" placeholder="${esc(t("Your answer"))}" aria-label="${esc(t("Your answer"))}" maxlength="300">` : "";
     const steps = qs.length > 1 ? `<span class="qa-step">${esc(t("{n} of {total}", { n: i + 1, total: qs.length }))}</span>` : "";
     const back = i > 0 ? `<button type="button" class="btn ghost sm" data-act="qa-back" data-key="${esc(key)}">${I("chevron-left", "sm")} ${esc(t("Back"))}</button>` : "";
@@ -972,13 +995,18 @@
     // (r4-chat) a real choice first: a question card with options; a request that names nothing: the chat's exam
     if (/help me (study|prepare)|hazırlanmama yardım/i.test(q)) {
       return (tr ? "Olur. Önce iki şey:" : "Sure. Two quick things first:")
-        + BLOCK({ action: "ask", questions: [{ q: tr ? "Hangi sınav için?" : "Which exam is it for?", options: ["Quiz 3", tr ? "Ara sınav" : "Midterm"] },
+        + BLOCK({ action: "ask", questions: [{ q: tr ? "Hangi sınav için?" : "Which exam is it for?", options: [tr ? "Quiz 3 (önerilen)" : "Quiz 3 (recommended)", tr ? "Ara sınav" : "Midterm"] },
           { q: tr ? "Ne kadar vaktin var?" : "How much time do you have?", options: [tr ? "Bir akşam" : "One evening", tr ? "Birkaç gün" : "A few days", tr ? "Bir hafta" : "A week"] }] });
     }
     if (/^\s*(make (me )?a cheatsheet|kopya kağıdı hazırla)\s*$/i.test(q)) return (tr ? "Kopya kağıdını başlatıyorum." : "Starting your cheatsheet.") + BLOCK({ action: "make", now: true, kind: "sheet" });
     if (/video\s*(study\s*)?plan|video\s*plan[ıi]|make videos|video hazırla/i.test(q)) {
       return (tr ? "Quiz 3 için video planını başlatıyorum: 3. ve 4. hafta." : "Starting your video plan for Quiz 3: weeks 3 and 4.")
         + BLOCK({ action: "video_plan", now: true, focus: "Quiz 3", weeks: [3, 4], topics: ["Bayes' theorem", "Conditional probability"], hard: "Bayes denominators", minutes: 60 });
+    }
+    // (w-chat) a video asked for: the app looked it up (chat.py's find_video; its cards come with mockUsage)
+    if (/youtube|video for this|video var m/i.test(q)) {
+      return tr ? "YouTube'da bu soruyu adım adım çözen iki video buldum:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): 2:03'ten itibaren kazancı kondansatörlü hesaplıyor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): h_ie'yi baştan anlatıyor."
+        : "I found two videos that solve this kind of question step by step:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): from 2:03 it finds the gain with the bypass capacitor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): explains h_ie from the start.";
     }
     if (/quiz\s*3/i.test(q)) {
       return (tr ? "Hocan Quiz 3 için iki konu söyledi [P1 18:41]:\n\n1. **Bayes teoremi**\n2. **Koşullu olasılık**\n\nTahminim: bir ağaç diyagramı sorusu."
@@ -987,5 +1015,18 @@
         + BLOCK({ action: "make", kind: "sheet", focus: "Quiz 3", weeks: [3, 4] });
     }
     return "";
+  };
+  // (w-chat) what the made-up answer's usage adds: the videos the app found, a note kept in the student's memory
+  St.mockUsage = (q) => {
+    const out = {};
+    if (/youtube|video for this|video var m/i.test(q)) {
+      out.tools = [{ action: "find_video", topic: "common emitter amplifier solved example", inspected: 5, videos: [
+        { video: "abc", title: "Common emitter amplifier: solved example", channel: "ALL ABOUT ELECTRONICS", duration_s: 840, url: "https://www.youtube.com/watch?v=abc&t=120s" },
+        { video: "def", title: "BJT small signal analysis", channel: "Neso Academy", duration_s: 610, url: "https://www.youtube.com/watch?v=def" }] }];
+    }
+    if (/know nothing|explain every|hiçbir şey bilmiyorum/i.test(q)) {
+      out.remembered = [{ id: "a1", kind: "preference", text: t.lang && t.lang() === "tr" ? "Her sembolün sıfırdan, çözülmüş örneklerle anlatılmasını istiyor" : "Wants every symbol explained from zero, with worked examples" }];
+    }
+    return out;
   };
 })();
