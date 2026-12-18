@@ -334,6 +334,41 @@ def test_the_background_job_waits_for_panopto_and_for_transcription(tmp_path, mo
     w.shutdown()
 
 
+def test_the_podcasts_stand_in_is_not_taken_for_a_lecture_without_powerpoint(tmp_path, monkeypatch):
+    """Panopto changed its DeliveryInfo: panopto.podcast_instead's stand-in ("OtherWay", no streams, no PowerPoint)
+    came back. It was taken as Panopto's answer: "no PowerPoint" saved for good, the lecture left the backlog, and
+    its screens were never captured."""
+    other = {"Delivery": {"IsAudioPodcastEncodeComplete": True, "Streams": [], "PodcastStreams": []},
+             "OtherWay": True}
+    stream = {"Tag": "SCREEN", "StreamUrl": "https://p/a.m3u8", "RelativeStart": 0}
+    w, svc, calls, _ = _worker(tmp_path, monkeypatch, other)
+    svc.lib.transcribed_ids = lambda: {"r1"}
+    screens.owe_screens(svc.lib, "r1")                               # (jobs._prepare marks it: no screens captured)
+    w.work("r1")
+    assert store.load_screens("r1") is None and calls == [] and w._offline_until > 0
+    assert w._find_backlog() == ["r1"] and screens.owed_screens(svc.lib) == {"r1"}
+    with pytest.raises(screens.Unreachable, match="details of lectures on Panopto"):
+        w.work("r1", again=True)                                     # the student asked: said as it is
+    # Panopto answers again: the screens are captured now, and the mark goes
+    w._offline_until = 0.0
+    svc.sync.info = {"Delivery": {"Duration": 500, "Timestamps": [], "Streams": [stream]}}
+    w.work("r1")
+    assert calls == [(["SCREEN"], False)] and screens.owed_screens(svc.lib) == set()
+    # a lecture that has a timeline keeps it (PowerPoint's words and its "true") while only the stand-in comes back
+    pics = _pictures(tmp_path, 1)
+    store.save_slides("r1", [Slide(1, 0.0, 500.0, "slides/day/1100-r1-01.jpg", str(pics[0]))])
+    doc = {"v": 1, "made": "2026-11-12T10:20:00", "times": "exact", "powerpoint": True,
+           "screens": {"1": {"title": "One", "text": "a", "from": "powerpoint", "slide": 1, "lang": "en"}}}
+    store.save_screens("r1", doc)
+    screens.build_timeline(svc, "r1", other, read=None)
+    got = store.load_screens("r1")
+    assert got["powerpoint"] is True and got["screens"] == doc["screens"]
+    store.screens_path("r1").unlink()
+    screens.build_timeline(svc, "r1", other, read=None)                # none before: asked again later
+    assert store.load_screens("r1")["powerpoint"] is None and screens.answered({"Delivery": {}})
+    w.shutdown()
+
+
 class _Answer:
     """DeliveryInfo.aspx's answer, read by the real Panopto.delivery_info."""
 

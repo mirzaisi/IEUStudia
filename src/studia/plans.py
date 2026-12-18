@@ -1628,6 +1628,32 @@ def _hit_json(h: Any) -> dict[str, Any]:
     return h.to_json() if hasattr(h, "to_json") else dict(vars(h))
 
 
+OWN_LECTURES_NOTED = "plans_own_lectures"      # meta: older video plans' lecture parts were noted in their scope
+
+
+def keep_own_lectures(lib: Any) -> int:
+    """Video plans made before 5.0.1 had no ``own_lectures`` (their lecturer's parts were always allowed); it now
+    defaults to False, so an Update of such a plan replaced its lecture parts with YouTube videos. A plan of then whose
+    result has parts of the student's own lectures gets ``own_lectures: True`` in its scope (once, at the first start
+    of 5.0.1), and its Update keeps them unless the student turns them off; one without keeps the new default. Returns
+    how many plans were changed."""
+    if lib.get_meta(OWN_LECTURES_NOTED):
+        return 0
+    n = 0
+    for brief in lib.plans():
+        sc = brief.get("scope") or {}
+        if (sc.get("kind") or "videos") != "videos" or "own_lectures" in sc:
+            continue
+        items = ((lib.plan(brief["id"]) or {}).get("result") or {}).get("items") or []
+        if any(isinstance(it, dict) and it.get("kind") == "lecture" for it in items):
+            lib.set_plan_scope(brief["id"], {**sc, "own_lectures": True})
+            n += 1
+    lib.set_meta(OWN_LECTURES_NOTED, "1")
+    if n:
+        log.info("%d video plan(s) from before 5.0.1 keep their lecture parts on Update", n)
+    return n
+
+
 # ------------------------------------------------------------------ the runner
 class PlanRunner:
     """Builds plans one at a time on a background thread; progress goes out as ``{"type": "plan", ...}`` events."""
@@ -1644,6 +1670,10 @@ class PlanRunner:
         self._worker: Optional[Any] = None       # (callpool.Spawned: alive until _work returns)
         if not getattr(services, "beside_app", False):      # (a command line next to the open app: its plans run)
             services.lib.pause_running_plans()
+            try:
+                keep_own_lectures(services.lib)
+            except Exception:  # noqa: BLE001 - only an Update's default for an older plan
+                log.warning("Older plans' lecture parts couldn't be noted", exc_info=True)
 
     # ---- public
     def create(self, course_id: str, scope: dict[str, Any], parent_id: str = "") -> str:

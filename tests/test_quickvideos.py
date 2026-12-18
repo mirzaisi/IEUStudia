@@ -315,6 +315,18 @@ def test_a_part_found_by_its_chapter_s_title_shows_the_chapter(youtube):
     assert card["chapter"] == "Switched RL circuits" and card["line_at"] == 300.0
 
 
+def test_a_part_whose_opening_is_the_video_s_start_keeps_its_end(youtube, monkeypatch):
+    """opening() can give 0.0 (the part's chapter is the video's first): the card's end became 0.0 with it, and the
+    part's range (a long video's few minutes about the topic) was lost."""
+    tp = qv._topic("Switched RL circuits", "Switched RL circuits", "sheet", [7])
+    long = info("long0000003", "Circuits", words="switched RL circuit", minutes=90, at=40)
+    monkeypatch.setattr(qv, "opening", lambda *a, **k: 0.0)
+    card = qv.judge(long, tp, "en", ("en",))
+    assert card["start"] == 0.0 and card["end"] > 40
+    assert qv.judge(info("short000002", "Circuits", words="switched RL circuit", minutes=3), tp, "en",
+                    ("en",))["end"] == 0.0                     # (a short video: watched whole, no part)
+
+
 def test_a_blocked_channel_never_gets_a_card(youtube):
     bad = "UC" + "b" * 22
     ytprefs.set_channel({"id": bad, "name": "Clickbait Tutors"}, "block")

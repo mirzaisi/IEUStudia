@@ -71,3 +71,65 @@ def test_the_setup_recommends_turbo_on_a_mac_whose_gpu_runs_it(mac, monkeypatch)
     ct2(monkeypatch, None)
     a = hardware.assess(facts)
     assert a["recommended_model"] == "small" and a["apple_gpu"] is False
+
+
+def test_a_mac_whose_gpu_fails_transcribes_with_small_and_turbo_is_no_longer_recommended(mac, monkeypatch, tmp_path):
+    """The setup recommended Turbo for the Mac's GPU, the GPU failed to load it, and the processor took over with the
+    same Turbo: hours per lecture. Now Small loads instead (said to the student), and the failure is remembered."""
+    from studia.engine import transcriber
+
+    ct2(monkeypatch, ["float16"])
+    monkeypatch.setattr(hardware.platform, "mac_ver", lambda: ("15.2", ("", "", ""), "arm64"))
+    loaded = []
+
+    class Model:
+        def __init__(self, path, device, compute_type, **kw):
+            if device == "mps":
+                raise RuntimeError("Metal: failed to create the pipeline")
+            loaded.append((path, device))
+            self.model = types.SimpleNamespace(n_mels=128, unload_model=lambda: None)
+            self.supported_languages = ["en", "tr"]
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Model))
+    monkeypatch.setattr(transcriber, "local_model_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(transcriber, "import_onnxruntime", lambda: None)
+    monkeypatch.setattr(transcriber, "setup_cuda_dlls", lambda: None)
+    monkeypatch.setattr(transcriber, "UnitDecoder", lambda wm: None)
+    facts = {"windows": {"x64": True, "build": 99999, "linux": True}, "cpu": {"avx": True, "avx2": True},
+             "gpu": {"present": False}, "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "/Users/x"},
+             "webview2": True}
+    monkeypatch.setattr(hardware, "_summary", lambda *a: [])
+    assert hardware.assess(facts)["recommended_model"] == "large-v3-turbo"
+    e = transcriber.Engine("large-v3-turbo")
+    e.ensure_model(lambda *a: None)
+    assert loaded == [(str(tmp_path / "small"), "cpu")] and e.model_name == "small" and e.gpu_tried == "mps"
+    assert "Small model (Fast & accurate would take hours" in e.device_info["warning"]
+    assert hardware.mac_gpu_failed()["model"] == "large-v3-turbo"
+    a = hardware.assess(facts)
+    assert a["recommended_model"] == "small" and a["apple_gpu"] is False
+    # Small itself: loaded on the processor as it is (and remembered too)
+    loaded.clear()
+    e = transcriber.Engine("small")
+    e.ensure_model(lambda *a: None)
+    assert loaded == [(str(tmp_path / "small"), "cpu")] and "Small model" not in e.device_info["warning"]
+    # macOS updated: the GPU is tried again (recommended again), and one that runs it is no longer remembered
+    monkeypatch.setattr(hardware.platform, "mac_ver", lambda: ("15.3", ("", "", ""), "arm64"))
+    assert hardware.apple_gpu() is True
+    monkeypatch.setattr(hardware.platform, "mac_ver", lambda: ("15.2", ("", "", ""), "arm64"))
+    assert hardware.apple_gpu() is False
+    hardware.forget_mac_gpu_failed()
+    assert hardware.apple_gpu() is True and hardware.mac_gpu_failed() == {}
+
+
+def test_the_lecture_says_what_the_mac_s_processor_used_and_the_engine_stays():
+    """The lecture's note is the engine's own words (Small instead of Turbo), told once as a toast; the engine that
+    fell back is kept (the GPU is tried again at the next start, not before every lecture)."""
+    from studia import jobs
+
+    told = []
+    me = types.SimpleNamespace(emit=told.append, _card_stopped=False)
+    engine = types.SimpleNamespace(gpu_error="Metal failed", gpu_tried="mps", device="cpu", device_pref="auto",
+                                   device_info={"warning": "Small instead"})
+    assert jobs.JobManager._card_note(me, engine, "small") == "Small instead"
+    assert jobs.JobManager._card_note(me, engine, "small") == "Small instead" and len(told) == 1
+    assert jobs.JobManager._let_fallback_go(me, engine) is None and not hasattr(me, "_engine")

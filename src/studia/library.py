@@ -984,6 +984,13 @@ class Library:
             self.db.execute(f"UPDATE plans SET {', '.join(f'{k}=?' for k in cols)} WHERE id=?", [*cols.values(), plan_id])
             self.db.commit()
 
+    def set_plan_scope(self, plan_id: str, scope: dict[str, Any]) -> None:
+        """A plan's settings written as they are read now (an older version's, completed): not an activity, so its
+        updated_at (what was made lately) stays."""
+        with self._lock:
+            self.db.execute("UPDATE plans SET scope=? WHERE id=?", (json.dumps(scope, ensure_ascii=False), plan_id))
+            self.db.commit()
+
     def plan(self, plan_id: str) -> Optional[dict[str, Any]]:
         with self._lock:
             row = self.db.execute("SELECT * FROM plans WHERE id=?", (plan_id,)).fetchone()

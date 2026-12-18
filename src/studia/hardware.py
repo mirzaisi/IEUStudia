@@ -365,6 +365,69 @@ def card_unusable() -> bool:
     return bool(cap and cap < MIN_COMPUTE) or bool(card_failed(gpu))
 
 
+MAC_GPU_FILE = "mac-gpu.json"     # a Mac whose GPU (Metal) failed to run the speech model, with what it ran then
+
+
+def _mac_now() -> dict[str, str]:
+    """What a Mac's GPU failure is remembered with: macOS's and CTranslate2's versions (either updated: tried again)."""
+    try:
+        import ctranslate2
+
+        ct2 = str(getattr(ctranslate2, "__version__", ""))
+    except Exception:  # noqa: BLE001
+        ct2 = ""
+    return {"os": platform.mac_ver()[0] or platform.release(), "ct2": ct2}
+
+
+def _mac_file() -> Path:
+    from .paths import app_dir
+
+    return app_dir() / MAC_GPU_FILE
+
+
+def mac_gpu_failed() -> dict[str, Any]:
+    """What is remembered of this Mac's GPU failing to run the speech model ({}: nothing, or macOS or CTranslate2 was
+    updated since). Then Turbo isn't recommended (assess: apple_gpu is False), and a model that would take hours on
+    the processor is swapped for Small when the GPU fails (engine.transcriber)."""
+    if sys.platform != "darwin":
+        return {}
+    try:
+        seen = json.loads(_mac_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    now = _mac_now()
+    return seen if isinstance(seen, dict) and all(seen.get(k) == v for k, v in now.items()) else {}
+
+
+def remember_mac_gpu_failed(error: str, model: str = "") -> bool:
+    """The Mac's GPU failed to load the speech model (the processor took over). True when it wasn't remembered yet."""
+    if sys.platform != "darwin":
+        return False
+    was = bool(mac_gpu_failed())
+    try:
+        _mac_file().write_text(json.dumps({**_mac_now(), "error": (error or "")[:400], "model": model,
+                                           "at": time.strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False),
+                               encoding="utf-8")
+    except OSError:
+        return False
+    if not was:
+        _card_changed()
+    return not was
+
+
+def forget_mac_gpu_failed() -> None:
+    """The Mac's GPU ran the speech model after all: Turbo is recommended there again."""
+    if sys.platform != "darwin":
+        return
+    try:
+        had = _mac_file().is_file()
+        _mac_file().unlink(missing_ok=True)
+    except OSError:
+        return
+    if had:
+        _card_changed()
+
+
 def _driver_number(driver: str) -> float:
     try:                                         # "566.36" on Windows, "595.99.02" on Linux
         major, _, rest = driver.partition(".")
@@ -399,13 +462,14 @@ def check(data_dir: Optional[Path] = None, output_dir: Optional[Path] = None) ->
 
 
 def apple_gpu() -> bool:
-    """A Mac whose own GPU runs the speech model (Metal); never on Windows or Linux."""
+    """A Mac whose own GPU runs the speech model (Metal); never on Windows or Linux. Not one whose GPU failed to load
+    it (mac_gpu_failed): its processor transcribes, so Turbo isn't recommended there."""
     if sys.platform != "darwin":
         return False
     try:
         from .engine.models import mps_available
 
-        return mps_available()
+        return mps_available() and not mac_gpu_failed()
     except Exception:  # noqa: BLE001
         return False
 

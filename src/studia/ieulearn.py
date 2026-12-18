@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import html
 import logging
 import re
@@ -19,6 +20,13 @@ log = logging.getLogger("studia")
 BASE = "https://learn.ieu.edu.tr"
 PANOPTO_HOST = "panopto.ieu.edu.tr"
 _MOVED = (301, 302, 303, 307, 308)
+
+
+@dataclasses.dataclass
+class ListedProfile(Profile):
+    """dashboard()'s profile when its courses came from the small "My courses" list (the courses page changed): no
+    name or student number, and the courses without their term and progress. The caller keeps what it stored of
+    them (sync.keep_stored); saved, it is an ordinary Profile."""
 
 
 class AuthError(Exception):
@@ -498,7 +506,7 @@ class IEULearn:
                         odd.detail, len(courses))
             health.changed("ieulearn", "dashboard", odd.detail)      # noted for the developer, not raised
             health.ok("ieulearn", "courses")
-            return Profile(name=""), courses
+            return ListedProfile(name=""), courses
 
     def _listed_instead(self) -> Optional[list[Course]]:
         """The courses from the "My courses" list, or None when it can't be read either."""

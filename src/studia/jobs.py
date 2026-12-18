@@ -1205,6 +1205,9 @@ class JobManager:
             screens = p.screen_sources(info)          # every stretch of screen sharing, in time order
             if screens:
                 job.slides = self._slides_pool.submit(self.slides_task, job, screens, self.sync.worker_session())
+            elif info.get("OtherWay"):                # only the podcast's stand-in (Panopto changed its answer): not
+                from .screens import owe_screens      # "no screens", the background job captures them later
+                owe_screens(self.lib, job.id)
         last_exc: Optional[BaseException] = None
         silent: Optional[np.ndarray] = None
         silent_path: Optional[Path] = None
@@ -1581,6 +1584,14 @@ class JobManager:
 
         err = getattr(engine, "gpu_error", "") or ""
         chosen = getattr(engine, "device_pref", "auto") == "cuda"        # "Graphics card" chosen: tried every time
+        if err and getattr(engine, "gpu_tried", "") == "mps":
+            # a Mac's GPU: the engine remembered it (hardware.remember_mac_gpu_failed) and said what took over (Small
+            # instead of a model that takes hours on the processor); said once at once, and in each such lecture
+            note = (getattr(engine, "device_info", None) or {}).get("warning") or ""
+            if note and not getattr(engine, "card_counted", False):
+                engine.card_counted = True
+                self.emit({"type": "toast", "level": "warning", "message": note})
+            return note
         try:
             if getattr(engine, "device", "") == "cuda":
                 hardware.forget_card_failed()
@@ -1624,6 +1635,8 @@ class JobManager:
         next engine would go to the processor at once), and while a study plan still uses it."""
         if not getattr(engine, "gpu_error", "") or getattr(engine, "device", "") == "cuda" or self._card_stopped:
             return                    # (a card that stopped working mid-batch can't work again before a restart)
+        if getattr(engine, "gpu_tried", "") == "mps":   # a Mac's GPU: tried again at the next start, not each lecture
+            return
         from . import hardware
 
         try:

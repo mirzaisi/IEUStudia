@@ -39,6 +39,7 @@ def test_a_steer_with_no_answer_running_is_a_plain_question(env):  # noqa: F811
 
 
 def test_a_note_the_ai_keeps_is_taken_out_and_said_under_the_answer(env):  # noqa: F811
+    assert memory.state(env.lib)["on"] is True                 # (on by default: the owner's decision, 18 Dec 2026)
     chat = env.svc.create("c", [DAY1])
     reply = ("Sure, from zero then.\n```ieustudia\n{\"action\": \"remember\", \"text\": \"Wants every symbol explained "
              "from zero, with worked examples\", \"kind\": \"preference\"}\n```")
