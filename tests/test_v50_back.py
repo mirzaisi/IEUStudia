@@ -20,4 +20,5 @@ def test_the_chat_box_says_slash_opens_more():
 
 def test_the_top_bar_shows_when_it_last_checked():
     js = (WEB / "app.js").read_text(encoding="utf-8")
-    assert '${t("Up to date")} <span class="dim">· ${esc(rel(S.lastSync))}</span>' in js
+    # (5.0.1: the time in its own span, with its dot, so a narrow top bar drops it whole)
+    assert '${t("Up to date")}<span class="dim"> · ${esc(rel(S.lastSync))}</span>' in js

@@ -374,6 +374,6 @@
   // drawn with the whole page: a find from Search waits for the next frame (go() puts the view where it was left first)
   const drawn = () => (F.want ? sync() : draw());
   // typing: the find field has the focus (or is about to), so the question box doesn't take it
-  St.chatNav = { sync, draw: drawn, label, findIn: (id, q) => { F.want = String(q || "").trim().length > 1 ? { id, q: String(q).trim() } : null; },
+  St.chatNav = { sync, draw: drawn, label, pending: () => !!F.want, findIn: (id, q) => { F.want = String(q || "").trim().length > 1 ? { id, q: String(q).trim() } : null; },
     typing: () => !!F.want || !!(document.activeElement && document.activeElement.id === "nv-q"), state: F };
 })();

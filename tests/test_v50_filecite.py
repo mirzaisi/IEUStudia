@@ -64,7 +64,8 @@ def test_a_file_the_student_added_comes_first_and_a_general_chat_has_only_those(
 def test_the_answer_draws_a_chip_for_a_files_page_only_in_a_chat():
     js = (WEB / "app.js").read_text(encoding="utf-8")
     rx = re.search(r"const FILE_CITE = (/.*/i);", js).group(1)
-    assert "opts.files ? fileCites(a, hold, opts.days)" in js
+    # (5.0.1: in notes a file's page is a chip too, one that only says it: opts.files decides whether it opens)
+    assert "fileCites(a, hold, opts.days, opts)" in js and "if (!opts.files) return `<span class=\"cite file static\"" in js
     assert js.count("cites: true, files: true") == 3                 # a question, an answer, a waiting quote
     assert "mdToHtml(shown.md, { cites: true, streaming" in js       # (a lecture's notes: no chip, no chat to open it in)
     assert '"cite-file": (el) =>' in js and "St.chatOpenCite = async (name, page)" in (WEB / "chatfiles.js").read_text(encoding="utf-8")

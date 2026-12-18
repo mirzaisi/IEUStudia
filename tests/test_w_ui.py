@@ -145,7 +145,7 @@ def test_a_long_chat_lays_out_only_what_is_in_sight_and_is_let_go_off_screen():
     # (measured in the preview, 220 messages with formulas: 0.4 s for every streamed word before, 0.03 s after; the
     # whole list stayed in memory behind other pages through followedTo and the size watch)
     css = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert ".chat-scroll .msg { content-visibility: auto; contain-intrinsic-size: auto" in css
+    assert ".chat-scroll .msg:not(:nth-last-child(-n+6)) { content-visibility: auto; contain-intrinsic-size: auto" in css
     app = (WEB / "app.js").read_text(encoding="utf-8")
     assert "else if (!panelOn()) letChatGo();" in app and "followedTo = null;\n    if (sizeWatch) sizeWatch.disconnect();" in app
     assert "cache.size >= 2400" in (WEB / "math.js").read_text(encoding="utf-8")

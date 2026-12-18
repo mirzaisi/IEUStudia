@@ -1881,7 +1881,7 @@
   function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
   function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.readingRender) Studia.readingRender(); if (Studia.chatSideRender) Studia.chatSideRender(); renderPanelBar(); }
   // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
-  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
+  function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); measureChat(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }
   function renderChatMsg(m) {
     const box = $("#chat-msgs"), node = box && box.querySelector(`.msg[data-seq="${m.seq}"]`);
     if (!node) return false;
@@ -2042,6 +2042,19 @@
     if (!sizeWatch) sizeWatch = new ResizeObserver(() => { if (chatOn()) followChat(); });
     sizeWatch.disconnect();
     [$("#chat-msgs"), $("#chat-msgs-inner")].forEach((x) => { if (x && x.nodeType === 1) sizeWatch.observe(x); });
+    measureChat();
+  }
+  // a list drawn anew that will not be shown at its end (a scroll put back, a jump to a found word): every message
+  // laid out once (for a few frames), so each keeps its real size while it is out of sight afterwards (styles.css:
+  // content-visibility); else the place lands where guessed sizes said. At its end (the usual case) the last messages
+  // are always laid out, and the rest only when scrolled to (a long chat opens in 0.4 s rather than 4)
+  function measureChat() {
+    const box = $("#chat-msgs"); if (!box || !box.classList) return;
+    if (S.chat.follow && S.chat.scroll == null && !(Studia.chatNav && Studia.chatNav.pending && Studia.chatNav.pending())) return;
+    box.classList.add("cv-off");
+    const raf = window.requestAnimationFrame || ((f) => setTimeout(f, 16));
+    clearTimeout(measureChat.t);                      // (a few frames, and a moment: the sizes are taken at a frame)
+    raf(() => raf(() => { measureChat.t = setTimeout(() => box.classList.remove("cv-off"), 300); }));
   }
   // the chat is off the screen (another page, no panel): nothing here holds its old list any more (5.0.1, measured: a
   // long chat's whole list, 260 000 nodes, stayed in memory behind the page through these two)
@@ -2053,7 +2066,8 @@
   function saveChatScroll() {
     if (!chatOn()) return;
     const box = $("#chat-msgs");
-    S.chat.scroll = box && !(S.view.name !== "chat" && atBottom(box)) ? box.scrollTop : null;
+    // (at its end, on either: it comes back at its end, which also spares laying out a long chat whole: measureChat)
+    S.chat.scroll = box && !atBottom(box) ? box.scrollTop : null;
   }
   function restoreChatScroll() {
     const box = $("#chat-msgs");
