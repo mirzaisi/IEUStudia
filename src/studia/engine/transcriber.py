@@ -216,6 +216,7 @@ class Engine:
         self._compute = "int8"
         self._warning = ""
         self.gpu_error = ""                  # why the graphics card couldn't load the model ("": it could, or not tried)
+        self.gpu_tried = ""                  # the GPU that failed ("cuda", or "mps": a Mac's)
         self._lock = threading.Lock()
         self._last_dominant = "en"
         self._mine = threading.local()       # per transcribing thread (two lectures may share the model on the card)
@@ -253,18 +254,22 @@ class Engine:
         with self._lock:
             if self._wm is not None:
                 return
-            path = local_model_path(self.model_name)
-            if path is None:
-                size = MODEL_PRESETS[self.model_name]["size_mb"]
+            def fetch(name: str) -> Any:
+                found = local_model_path(name)
+                if found is not None:
+                    return found
+                size = MODEL_PRESETS[name]["size_mb"]
                 progress("model-download", 0.0, t("Downloading the {model} model (~{size} MB, one time)",
-                                                  model=self.model_name, size=size))
+                                                  model=name, size=size))
 
                 def cb(done: int, total: int) -> None:
                     frac = done / total if total else 0.0
                     progress("model-download", frac,
                              t("Downloading model {done} / {total} MB", done=num(done / 1e6), total=num(total / 1e6)))
 
-                path = download_model(self.model_name, cb, cancel)
+                return download_model(name, cb, cancel)
+
+            path = fetch(self.model_name)
             check(cancel)
             progress("model-load", 0.0, t("Loading the speech model"))
             # the speech search's onnxruntime first, then the card's libraries: the two loading at the same time held
@@ -299,7 +304,10 @@ class Engine:
                         raise
                     self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
                     self.gpu_error = str(exc) or exc.__class__.__name__     # (jobs.py remembers a card that can't)
+                    self.gpu_tried = device
                     self._warning = t("The GPU could not be used, so transcription runs on the CPU (slower).")
+                    if device == "mps":
+                        path = self._mac_fallback(path, fetch)
                     device, compute = "cpu", "int8"
                     drive_card(self.card_threads, False)
                     self.card_threads = set()
@@ -310,7 +318,9 @@ class Engine:
                         drop_damaged(self.model_name, path, cpu_exc)
                         raise
             self._wm, self._device, self._compute = wm, device, compute
-            self._oom_batch = 0              # a batch that ran out of GPU memory stays smaller until the model unloads
+            if device == "mps":                  # a Mac's GPU runs it (again): Turbo is recommended there
+                self._mac_ok()
+            self._oom_batch = 0            # a batch that ran out of GPU memory stays smaller until the model unloads
             self._decoder = UnitDecoder(wm)
             supported = set(getattr(wm, "supported_languages", []) or [])
             if supported:
@@ -320,6 +330,38 @@ class Engine:
                           "card)", self.model_name, device, compute, took, t_read, took - t_read,
                           len(self.card_threads))
             progress("model-load", 1.0, t("Model ready (GPU)") if device in GPU_DEVICES else t("Model ready (CPU)"))
+
+    CPU_MODEL = "small"         # the model a Mac's processor transcribes with when its GPU fails (Turbo: hours)
+
+    def _mac_fallback(self, path: Any, fetch: Callable[[str], Any]) -> Any:
+        """A Mac's GPU (Metal) failed to load the model: that is remembered (hardware.remember_mac_gpu_failed: Turbo
+        is no longer recommended there), and a model other than Small loads as Small on the processor instead, the
+        student told: Turbo took 3 h 22 min for a 65-minute lecture on an M3's processor, Small about 8 minutes.
+        Returns the path of the model to load."""
+        try:
+            from ..hardware import remember_mac_gpu_failed
+
+            remember_mac_gpu_failed(self.gpu_error, self.model_name)
+        except Exception:  # noqa: BLE001 - only what is recommended next time
+            self.log.debug("Remembering the Mac's GPU failure failed", exc_info=True)
+        if self.model_name == self.CPU_MODEL:
+            return path
+        self.log.warning("The Mac's GPU couldn't load %s: the processor transcribes with %s instead", self.model_name,
+                         self.CPU_MODEL)
+        self._warning = t("Your Mac's graphics processor couldn't run the speech model, so the processor transcribed "
+                          "this lecture with the Small model ({model} would take hours per lecture on it). Choose "
+                          "Small in Settings → Lectures to keep it so.",
+                          model=t(MODEL_PRESETS[self.model_name].get("label") or self.model_name))
+        self.model_name = self.CPU_MODEL
+        return fetch(self.CPU_MODEL)
+
+    def _mac_ok(self) -> None:
+        try:
+            from ..hardware import forget_mac_gpu_failed
+
+            forget_mac_gpu_failed()
+        except Exception:  # noqa: BLE001
+            self.log.debug("Forgetting the Mac's GPU failure failed", exc_info=True)
 
     def unload(self) -> None:
         """Release the model (and its GPU memory)."""

@@ -28,8 +28,11 @@ class CoursePrefs:
 @dc.dataclass
 class Settings:
     output_dir: str = ""
-    # on a Mac the processor transcribes (no NVIDIA card): Small. Turbo took 3 h 22 min for a 65-minute lecture on an
-    # M3 MacBook Pro, Small about 8 minutes (Mac tester, PR #19, Dec 2026). Windows and Linux keep Turbo.
+    # a Mac starts with Small: on its processor Turbo took 3 h 22 min for a 65-minute lecture on an M3 MacBook Pro, Small
+    # about 8 minutes (Mac tester, PR #19, Dec 2026). Since 5.0.1 an Apple silicon Mac's GPU transcribes (Metal,
+    # engine.models.mps_available), and the setup recommends Turbo there (hardware.assess); if the GPU fails to load
+    # the model, the processor transcribes with Small instead and Turbo is no longer recommended on that Mac
+    # (hardware.remember_mac_gpu_failed). Windows and Linux keep Turbo.
     model: str = dc.field(default_factory=lambda: "small" if sys.platform == "darwin" else "large-v3-turbo")
     device: str = "auto"               # auto | cuda | cpu
     languages: list[str] = dc.field(default_factory=lambda: ["en", "tr"])
