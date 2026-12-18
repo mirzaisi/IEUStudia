@@ -10,6 +10,8 @@ import pytest
 from studia import hardware
 from studia.engine import models
 
+pytestmark = pytest.mark.mac_gpu                       # (fakes the engine itself: conftest.no_real_mac_gpu stays out)
+
 
 @pytest.fixture
 def mac(monkeypatch):
