@@ -1,4 +1,4 @@
-/* IEUStudia: a drawing in a chat answer (chatdraw.js): its bar, its frame (a white sheet), its code, Open larger. */
+/* IEUStudia: a drawing in a chat answer (chatdraw.js): its bar, its frame (a white sheet; dark for a drawing that follows the theme), its code, Open larger. */
 .chat-draw { margin: 8px 0 14px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .cd-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--text) 3%, transparent); }
@@ -18,3 +18,5 @@
 .cd-big-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
 .cd-big-head .spacer { flex: 1; }
 .cd-big-frame { display: block; width: 100%; height: calc(100vh - 150px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+/* a drawing with no colours of its own follows the theme: its frame is the card's colour while it loads (its sheet is too) */
+:root[data-theme="dark"] .cd-frame[data-themed], :root[data-theme="dark"] .cd-big-frame[data-themed] { background: #1c1c1c; }
