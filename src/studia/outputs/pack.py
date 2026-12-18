@@ -8,7 +8,7 @@ from typing import Any, Sequence
 from ..domain import Course, Recording
 from .common import (course_display, day_label, format_duration, format_ts, kind_label, lang_tag, md_escape,
                      time_range)
-from .markdown import UNCLEAR_MD, part_views
+from .markdown import part_views, unclear_md
 
 DayData = tuple[dt.date, str, Sequence[Recording], Any]   # (date, kind, recordings, transcripts)
 
@@ -32,7 +32,8 @@ def render_study_pack(course: Course, days: Sequence[DayData], warnings: Any = N
     lines.append("")
     lines.append("Automatic transcript of the course recordings (may contain recognition errors). Timestamps are "
                  "mm:ss from the start of each part. **[TR]** = passage spoken in Turkish, ⭐ = something the "
-                 "lecturer emphasised (exam, important, homework, schedule), ⚠ = unclear audio.")
+                 "lecturer emphasised (exam, important, homework, schedule), ⚠ = unclear audio, [unclear] = not made out, "
+                 "[unclear, may be wrong: …] = a guess at what was said.")
     lines.append("")
     if not built:
         lines.append("_Nothing transcribed yet._")
@@ -50,7 +51,7 @@ def render_study_pack(course: Course, days: Sequence[DayData], warnings: Any = N
             for para in p.paragraphs:
                 tag = lang_tag(para.lang)
                 marks = (f"[{tag}] " if tag else "") + ("⭐ " if para.star else "") + ("⚠ " if para.uncertain else "")
-                text = md_escape(para.text).replace(r"\[unclear\]", UNCLEAR_MD)
+                text = unclear_md(md_escape(para.text))
                 lines.append(f"[{format_ts(para.start)}] {marks}{text}")
                 lines.append("")
     return "\n".join(lines).rstrip() + "\n"

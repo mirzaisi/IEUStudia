@@ -101,6 +101,7 @@ class Decoded:
     no_speech_prob: float
     compression_ratio: float
     n_tokens: int
+    unsure: bool = False          # a second listen's best guess (Engine._relisten): kept as "[unclear, may be wrong: …]"
 
     @property
     def conf(self) -> float:
@@ -118,6 +119,14 @@ class DecodeOptions:
     best_of: int = 1
     tokens_per_second: float = 14.0      # generous cap; stops runaway repetition early
     batch_size: int = 16
+
+
+@dc.dataclass
+class RelistenOptions(DecodeOptions):
+    """A second listen's decoding (Engine._relisten). ``prompt``: with the "previous text" prompt (PROMPTS); without
+    it, Whisper repeats no prompt on quiet speech. (A class of its own: the main pass's options, a checkpoint's key,
+    stay as they were.)"""
+    prompt: bool = True
 
 
 def compression_ratio(text: str) -> float:
@@ -150,9 +159,9 @@ class UnitDecoder:
                                               task="transcribe", language=lang)
         return self._tok[lang]
 
-    def prompt(self, lang: str) -> list[int]:
+    def prompt(self, lang: str, previous: bool = True) -> list[int]:
         t = self.tokenizer(lang)
-        prev = PROMPTS.get(lang)
+        prev = PROMPTS.get(lang) if previous else None
         head = [t.sot_prev] + t.encode(" " + prev) if prev else []
         return head + [t.sot, t.language, t.transcribe, t.no_timestamps]
 
@@ -165,7 +174,7 @@ class UnitDecoder:
 
     def generate(self, encoder_output, units: Sequence[Unit], langs: Sequence[str],
                  opts: DecodeOptions) -> list[Decoded]:
-        prompts = [self.prompt(lang) for lang in langs]
+        prompts = [self.prompt(lang, getattr(opts, "prompt", True)) for lang in langs]
         longest = max(u.dur for u in units)
         max_new = int(longest * opts.tokens_per_second) + 24
         max_length = min(self.max_length, len(prompts[0]) + max_new)
@@ -340,6 +349,29 @@ def hallucination_score(d: Decoded, unit_dur: float) -> float:
     if d.compression_ratio > 2.4:
         return 0.5
     return 0.0
+
+
+# a guess at speech the model only partly understood (Engine._relisten) is kept, marked, when it is at least this sure
+GUESS_MIN_CONF = 0.25          # (exp of the mean log-probability: -1.39)
+GUESS_MAX_WPS = 6.0            # more words a second than anyone says: made up
+
+
+def guessable(d: Optional[Decoded], unit_dur: float) -> bool:
+    """Whether a decode of a passage that came out unclear is worth keeping as a marked guess ("[unclear, may be
+    wrong: …]"): two words or more, at GUESS_MIN_CONF or better, and none of the signs of words made up over noise
+    (the stock phrases and captions credits, the prompt repeated, another alphabet, a loop, a passage the model
+    itself heard no speech in, more words than the time allows). Short guesses are kept that hallucination_score
+    would drop: the mark says they may be wrong."""
+    if d is None or not d.text or d.conf < GUESS_MIN_CONF:
+        return False
+    text = clean_text(d.text)
+    n = _norm(text)
+    if not n or n in STRONG_HALLUCINATIONS or is_prompt_echo(text, d.lang) or _STRONG_PATTERNS.search(neutral_lower(text)):
+        return False
+    if foreign_script(text) or stock_phrase(text) or d.compression_ratio > 2.4 or d.no_speech_prob > 0.8:
+        return False
+    words = n.split()
+    return len(words) >= 2 and len(words) / max(unit_dur, 0.5) <= GUESS_MAX_WPS
 
 
 # --------------------------------------------------------------------------- made-up stock phrases

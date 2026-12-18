@@ -4,6 +4,7 @@ the weekly digest)."""
 
 from __future__ import annotations
 
+from .. import unsure
 from ..i18n import N_
 
 # How the AI writes: like a good tutor, not like a brochure (kept short: it goes with every request)
@@ -87,7 +88,7 @@ TRANSCRIPT_NOTES = (
     "About the material: an automatic transcript of a university lecture, so names, symbols and numbers may be "
     "misheard. Fix obvious errors from context and the slides; where a reading stays doubtful, say so once, briefly. "
     "Times are [mm:ss] from the start of each part. [TR] marks Turkish speech (translate what you quote), ⭐ what the "
-    "lecturer stressed, ⚠ and [unclear] audio that was hard to hear."
+    "lecturer stressed, ⚠ audio that was hard to hear. " + unsure.AI_NOTE[0].upper() + unsure.AI_NOTE[1:] + "."
 )
 
 TEMPLATES: dict[str, dict[str, str]] = {          # labels in English; t() to show one (the prompts stay English)

@@ -16,6 +16,7 @@ from typing import Any, Callable, Iterator, Optional, Sequence
 
 import numpy as np
 
+from .. import unsure
 from ..cancel import Cancelled, check
 from ..domain import Segment, Transcript
 from ..i18n import num, t, tn
@@ -31,13 +32,19 @@ __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "mo
            "delete_model", "ENGINE_VERSION", "Speech", "find_speech"]
 
 # 2.1: numbers read out are kept whole (2.0's cleanup cut "0, 0, 0" to "0"). 2.2: made-up stock phrases ("Thank you."
-# over chatter, core.made_up_lines) go. What each fix means for transcripts made before it: engine_fixes.FIXES.
-ENGINE_VERSION = "2.2"
+# over chatter, core.made_up_lines) go. 2.3: speech that gave no words is listened to again (Engine._relisten) and what
+# was understood stays, marked "[unclear, may be wrong: …]" (unsure.py); transcribing again is the only way an older
+# transcript gets it, and the app does not offer it (the owner, 18 Dec 2026: the library is not transcribed again).
+# What each fix means for transcripts made before it: engine_fixes.FIXES.
+ENGINE_VERSION = "2.3"
 # What a half-done lecture's checkpoint holds (the decoded passages, before finalize) depends on: up only with a
 # change before finalize (speech units, prompts, decoding), not with one in finalize such as 2.2's. Its value is in
 # the checkpoint's key, so "2.1" keeps the checkpoints of 4.2 (keyed by ENGINE_VERSION "2.1") good after the update.
 DECODE_VERSION = "2.1"
 MIN_CONF = 0.38                     # below this in both languages a passage makes no sense: it becomes [unclear]
+RELISTEN_MIN_S = 1.5                # a passage that gave no words and is this long is listened to again (_relisten)
+RELISTEN_SHARE = 0.15               # at most this share of a lecture's passages (the longest first)
+RELISTEN_SURE = 0.55                # a second listen this sure keeps its words as they are; below, a marked guess
 # Silero VAD's speech threshold: a window is speech above it. A recording where it finds under 8 s of speech is "no
 # speech" (quality.analyze_audio). Measured (Nov 2026): a real lecture made as quiet as the owner's 12 "no speech"
 # recordings (speech at -64 dBFS over their own hiss), or buried in loud noise, is still found at 0.5 wherever the
@@ -376,6 +383,14 @@ class Engine:
         for u, d, top in zip(units, decoded, best_conf):
             if d is None:
                 continue
+            if d.unsure:                    # a second listen's guess (_relisten): kept, and marked so
+                text = clean_text(d.text)
+                if text:
+                    lang = segment_language(d)
+                    segments.append(Segment(start=round(u.start / SR, 2), end=round(u.end / SR, 2),
+                                            text=unsure.mark(text), lang=lang, conf=round(d.conf, 3)))
+                    lang_secs[lang] += u.dur
+                continue
             if hallucination_score(d, u.dur) >= 0.75:
                 if u.dur >= 4.0 and top < 0.45:
                     unclear(u, top)
@@ -603,7 +618,62 @@ class Engine:
         best_conf = [max((d.conf for d in c if hallucination_score(d, units[k].dur) < 0.75), default=0.0)
                      for k, c in enumerate(cands)]
         chosen = self._retry_bad(audio, units, chosen, opts, cancel, progress, best_conf)
+        chosen = self._relisten(audio, units, cands, chosen, best_conf, opts, cancel, progress)
         return chosen, best_conf
+
+    def _relisten(self, audio: np.ndarray, units: list[Unit], cands: list[list[Decoded]],
+                  chosen: list[Optional[Decoded]], best_conf: list[float], opts: DecodeOptions,
+                  cancel: Optional[threading.Event], progress: Progress = lambda *a: None) -> list[Optional[Decoded]]:
+        """A second listen to the speech that would leave no words (the owner, 18 Dec 2026: places he could clearly
+        hear had nothing in the transcript). Measured on his 121 lectures (large-v3): a median 2.3 % of the speech
+        found, and in one lecture of ten over 22 %, ended with no words at all, not even [unclear]: passages under
+        MIN_CONF in both languages, or dropped as made up (hallucination_score), whose words went with them.
+
+        Those of RELISTEN_MIN_S or longer (the longest first, at most RELISTEN_SHARE of the passages: on the
+        processor each one is another encoder pass) are decoded again without the "previous text" prompt (on quiet
+        speech Whisper repeats it, or says "Thank you."), in each language, and on the graphics card sampled at a
+        temperature as well. The best decode of all is then kept: as it is when it is sure (RELISTEN_SURE), else as a
+        marked guess (Decoded.unsure: "[unclear, may be wrong: …]") when core.guessable; else the passage stays as
+        before ([unclear], or nothing for a short one). ``best_conf`` is raised for the passages kept."""
+        from .core import RelistenOptions, guessable
+
+        lost = [k for k, d in enumerate(chosen) if d is not None and units[k].dur >= RELISTEN_MIN_S
+                and (best_conf[k] < MIN_CONF or hallucination_score(d, units[k].dur) >= 0.75)]
+        if not lost:
+            return chosen
+        lost = sorted(lost, key=lambda k: -units[k].dur)[:max(1, int(RELISTEN_SHARE * len(units)))]
+        lost.sort()
+        self.log.info("Listening again to %d passages that gave no words", len(lost))
+        langs = list(self._languages())
+        size = max(1, min(opts.batch_size, self._oom_batch or opts.batch_size))
+        plain = RelistenOptions(beam_size=opts.beam_size, batch_size=size, prompt=False)
+        sampled = RelistenOptions(temperature=0.4, best_of=3, batch_size=size, prompt=False)
+        out = list(chosen)
+        for g in range(0, len(lost), size):
+            check(cancel)
+            idx = lost[g:g + size]
+            frac = 0.95 + 0.02 * g / len(lost)
+            self._make_way_for_ai(frac, progress, cancel)
+            progress("transcribe", frac, tn(len(lost), "Listening again to {n} unclear passage",
+                                            "Listening again to {n} unclear passages"))
+            batch = [units[k] for k in idx]
+            passes = [[lang] * len(batch) for lang in langs]
+            heard = self._encode_generate(audio, batch, passes, plain)
+            if self._device == "cuda":                 # (cheap on the card; on the processor one more encoder pass)
+                heard += self._encode_generate(audio, batch, [[chosen[k].lang for k in idx]], sampled)  # type: ignore[union-attr]
+            for j, k in enumerate(idx):
+                dur = units[k].dur
+                tries = [d for d in [*cands[k], *(res[j] for res in heard)] if d is not None and d.text]
+                sure = [d for d in tries if d.conf >= RELISTEN_SURE and hallucination_score(d, dur) < 0.75]
+                if sure:
+                    out[k] = max(sure, key=lambda d: d.conf)
+                    best_conf[k] = max(best_conf[k], out[k].conf)
+                    continue
+                maybe = [d for d in tries if guessable(d, dur)]
+                if maybe:
+                    best = max(maybe, key=lambda d: d.conf)
+                    out[k] = dc.replace(best, unsure=True)
+        return out
 
     @staticmethod
     def _dominant(cands: list[list[Decoded]], units: list[Unit]) -> str:

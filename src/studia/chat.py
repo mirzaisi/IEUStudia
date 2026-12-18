@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import (ai, aiuse, aiwait, appconfig, chatauto, chatfiles, chatintent, chatlimits, chatread, chatslides, effort,
-               notices, slidepages, store)
+               notices, slidepages, store, unsure)
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
@@ -163,7 +163,7 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
     fmt = ("Format: a line starting with '#' begins a lecture" + (" (L1, L2, … in date order)" if multi else "")
            + ", '## Part N (hh:mm–hh:mm)' begins one recording of it, and every paragraph starts with [mm:ss] "
            "from the start of that part. ⭐ marks moments the lecturer emphasised (exam, quiz, important, homework, "
-           "deadlines); ⚠ and [unclear] mark audio that was hard to understand.")
+           "deadlines); ⚠ marks audio that was hard to understand; " + unsure.AI_NOTE + ".")
     if slides:                                   # (a captured slide's names: outputs/ai_copy.py, slidepages.py)
         at = "L2 P1 05:10" if multi else "P2 14:05"
         fmt += (" Slides captured from the lecture video have no numbers of their own: there is no \"slide N\". A "

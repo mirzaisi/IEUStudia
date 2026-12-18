@@ -147,5 +147,5 @@ def test_the_engine_leaves_out_the_made_up_lines_of_the_decodes_it_chose(monkeyp
                                     (60.0, 61.2, "Thank you.")])
     assert texts(out.segments) == ["Okay, let's start with the second chapter.", UNCLEAR,
                                    "And that gives us the second equation.", "Thank you."]
-    assert out.engine_version == "2.2"
+    assert out.engine_version == "2.3"                     # (2.3, 18 Dec: the second listen, engine.transcriber)
     assert out.language_seconds == {"en": round(6.0 + 5.1 + 1.2, 1)}        # the passages still shown as text

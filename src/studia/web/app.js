@@ -969,9 +969,20 @@
     return m.fixed ? `${esc(t("No match."))} <button class="link" data-act="find-fix" data-q="${esc(m.fixed)}">${t.html("Did you mean {q}?", { q: m.fixed })}</button>`
       : esc(t("No match."));
   }
+  // (18 Dec, the owner: speech the transcription only partly understood is shown, plainly marked, never as if it were
+  // surely said.) The stored text has "[unclear, may be wrong: …]" for a guess and "[unclear]" for nothing made out
+  // (unsure.py): on the page, muted italic words with a "?", and a word in place of the bare mark; the tooltip says
+  // what it is. ``html``: the text already escaped (and marked by Find)
+  const UNSURE = /\[unclear, may be wrong: ([^\]]*)\]/g;
+  function unclearHTML(html) {
+    if (!html || html.indexOf("[unclear") < 0) return html;
+    return html.replace(UNSURE, (all, g) => `<span class="unclear" title="${esc(t("Not clearly heard: a guess at what was said, it may be wrong. Play this moment to check."))}">${g}<span class="unclear-q" aria-hidden="true">?</span></span>`)
+      .replace(/\[unclear\]/g, () => `<span class="unclear bare" title="${esc(t("Something was said here that could not be made out. Play this moment to listen."))}">${esc(t("unclear"))}</span>`);
+  }
+  Studia.unclearHTML = unclearHTML;
   function paraHTML(para, p) {
     const m = dayFinder(), hit = m && m.match(para.text);
-    const text = hit && hit.marks.length ? Match.html(para.text, hit.marks) : esc(para.text);
+    const text = unclearHTML(hit && hit.marks.length ? Match.html(para.text, hit.marks) : esc(para.text));
     const hidden = !!m && !findShows(hit);
     const marks = [para.tag ? `<span class="pill tr">${esc(para.tag)}</span>` : "", para.star ? `<span class="pill processing" title="${esc((para.tags || []).join(", "))}">${I("star")}</span>` : "",
       para.uncertain ? `<span class="pill" title="${t("Unclear audio: check the recording")}">${I("alert")}${t("unclear")}</span>` : ""].join("");
@@ -1049,7 +1060,7 @@
     return `<div class="card hl-card marks-card"><h3>${I("bookmark")} ${t("Your marks")} <span class="count">${m.length}</span><span class="spacer"></span>
         ${ai.available ? `<button class="btn ghost sm" data-act="marks-ask" title="${t("Start a chat about this lecture that asks about these passages")}">${I("chat", "sm")} ${t.html("Ask {ai} about them", { ai: aiName() })}</button>` : ""}</h3>` +
       m.map((x) => `<div class="hl-item mk-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button">
-        ${whenHTML(x)}<span class="para-text">${esc(x.text)}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}</span>
+        ${whenHTML(x)}<span class="para-text">${unclearHTML(esc(x.text))}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}</span>
         <span class="mk-acts"><button class="btn ghost icon sm" data-act="mark-note" data-id="${esc(x.id)}" data-t="${x.t}" title="${x.note ? t("Change the note") : t("Add a note")}">${I("pencil", "sm")}</button>
         <button class="btn ghost icon sm" data-act="mark-del" data-id="${esc(x.id)}" data-t="${x.t}" title="${t("Remove the mark")}">${I("x", "sm")}</button></span></div>`).join("") + `</div>`;
   }
@@ -3630,6 +3641,8 @@
           P(480, "Now look at this screening example. The condition affects 0.4 percent of the population and the test detects it in 99 percent of the cases.", { slide: 2 }),
           P(1121, "And this is exactly the kind of question I will ask in the midterm, so please be careful with the denominator: P of plus is 3384 over 100000.", { star: true, slide: 3 }),
           P(1190, "Minus four zero minus five.", { unc: true }),
+          P(1236, "So we multiply both sides by P of B. [unclear, may be wrong: and the denominator stays the same for every case] Then we just compare the numerators.", { unc: true }),
+          P(1302, "[unclear] Any questions about the screening example?"),
         ] },
         { index: 2, id: "b", title: "Part 2", time_range: "09:33–10:02", viewer_url: "https://panopto.ieu.edu.tr", status: "done", slides: 0, warnings: quiet, paragraphs: [
           P(12, "Okay, welcome back. Let's solve the second problem on the board together."),
