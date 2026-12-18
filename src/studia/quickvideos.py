@@ -384,13 +384,15 @@ def judge(info: videos.VideoInfo, tp: dict[str, Any], lang: str, langs: tuple[st
             line, chapter = {"start": ch.start, "text": ch.title}, ch.title
     # a short video is watched from its start; else where the part can be followed: its chapter's start, or a
     # sentence's start a little before (planpicks.opening; the owner, 18 Dec 2026: no starts in the middle of things)
-    start = found if wins and info.duration_s > SHORT_S else 0.0
+    part = bool(wins) and info.duration_s > SHORT_S         # a part of it is about the topic: watched from there
+    start = found if part else 0.0
     if start:
         start = opening(start, info.duration_s, info.chapters, info.cues)
+    # (its opening may be the video's own start, its first chapter: the part still ends where it did)
     return {"video": info.id, "title": info.title, "channel": info.channel, "channel_id": info.channel_id,
             "duration_s": info.duration_s, "view_count": info.view_count, "like_count": info.like_count,
             "caption_kind": info.caption_kind, "caption_lang": info.caption_lang,
-            "start": round(start, 1), "end": round(end, 1) if start else 0.0,
+            "start": round(start, 1), "end": round(end, 1) if part else 0.0,
             "url": videos.watch_url(info.id, start or None),
             "line": line["text"] if line else "", "line_at": line["start"] if line else None,
             "line_url": videos.watch_url(info.id, max(0.0, line["start"] - 1)) if line else "", "chapter": chapter,
