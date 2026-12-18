@@ -220,7 +220,11 @@ def main(argv: Optional[list[str]] = None) -> None:
         from .splash import main as splash_main
 
         sys.exit(splash_main(args[1:]))
-    left = _unblock_bundle()                     # before anything loads .NET (the window, the self-test)
+    if MAC and getattr(sys, "frozen", False):    # IEUStudia.app from the Finder: the folders Terminal would add too
+        from .macutil import usual_path
+
+        os.environ["PATH"] = usual_path(os.environ.get("PATH", ""))
+    left = _unblock_bundle()                    # before anything loads .NET (the window, the self-test)
     if "--agent" in args or args[:1] == ["--selftest"]:
         from .net import use_windows_certificates
 
@@ -263,6 +267,18 @@ def main(argv: Optional[list[str]] = None) -> None:
         message_box(f"{head}\n\n{exc}\n\n{traceback.format_exc(limit=3)}\n{tail}", APP_NAME, 0x10)
 
 
+def _speech_check() -> dict[str, Any]:
+    """For the self-test: the speech library's own code (CTranslate2's native library, not just its Python part) loads
+    and answers what this processor can run the speech model with (a Mac's app always runs it on the processor)."""
+    try:
+        import ctranslate2
+
+        return {"version": str(getattr(ctranslate2, "__version__", "")),
+                "cpu": sorted(ctranslate2.get_supported_compute_types("cpu"))}
+    except Exception as exc:  # noqa: BLE001
+        return {"why": repr(exc)[:300]}
+
+
 def _selftest(out: str) -> int:
     """Import everything the app needs and check its bundled files; write the result as JSON to ``out``."""
     import importlib
@@ -290,6 +306,11 @@ def _selftest(out: str) -> int:
         p = Path(__file__).parent / rel
         report["files"][rel] = p.is_file()
         report["ok"] = report["ok"] and p.is_file()
+    if MAC and report["frozen"]:                 # IEUStudia.app: it knows it is one (its updates come as a .dmg)
+        from .updates import installed, mac_app
+
+        report["mac_app"] = {"app": mac_app(), "installed": installed(), "executable": sys.executable}
+        report["ok"] = report["ok"] and mac_app() and installed()
     try:
         import faster_whisper
 
@@ -298,6 +319,8 @@ def _selftest(out: str) -> int:
         report["ok"] = report["ok"] and vad.is_file()
     except Exception:  # noqa: BLE001
         report["ok"] = False
+    report["speech"] = _speech_check()
+    report["ok"] = report["ok"] and bool(report["speech"].get("cpu"))
     # NumPy's BLAS as threadpoolctl finds it in the bundle: a batch's features on the graphics card run with one of its
     # threads (engine/transcriber.py _blas_in_this_thread); found, and limited to 1 inside, or that does nothing. A Mac
     # has no graphics card path, and NumPy's arm64 build uses Apple's Accelerate, which threadpoolctl doesn't list:
@@ -946,10 +969,15 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
         from .osutil import release_single_instance
 
         release_single_instance()
+        # (a Mac: this app's background helper is stopped, the new .dmg opens in the Finder, and the student drags the
+        # app over this one: updates.py)
         if not updates.run_installer(api._update_installer):       # blocked by an antivirus, say
             from .osutil import message_box
 
-            message_box(t("IEUStudia couldn't start the update: Windows or your antivirus blocked the installer. "
+            message_box(t("IEUStudia couldn't open the update. The release page has the new version: download the "
+                          ".dmg there and drag IEUStudia onto Applications.")
+                        if Path(api._update_installer).suffix.lower() == ".dmg" else
+                        t("IEUStudia couldn't start the update: Windows or your antivirus blocked the installer. "
                           "The release page has the new version."),
                         APP_NAME, 0x30)
             _relaunch(argv)

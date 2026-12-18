@@ -1,0 +1,185 @@
+name: Mac app
+
+# IEUStudia.app for a Mac with Apple silicon (M1 or newer, macOS 14 or newer), in IEUStudia-<version>-mac.dmg.
+# Not signed by Apple (no Developer ID): the app has only an ad-hoc signature, which Apple silicon needs to run it, so
+# a student's first open is blocked once and allowed in System Settings -> Privacy & Security -> Open Anyway (README).
+# Run it by hand (Actions -> Mac app -> Run workflow) to get the .dmg as this run's download. On a tag like v5.1.0 it
+# also adds the .dmg and its checksum to that tag's release, once release.yml has made it (a draft at first).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: macos-latest
+    timeout-minutes: 50          # 5.0's tests take up to ~25 minutes; one that hangs fails, not after GitHub's 6 hours
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv sync --group dev
+      - name: Tests
+        timeout-minutes: 40
+        # a page test (a real browser) can be late on a busy runner: the ones that failed run once more, and a real
+        # failure fails twice (as in release.yml)
+        run: |
+          uv run pytest -q || { echo "Once more, only the tests that failed"; uv run pytest -q --lf; }
+
+  build:
+    runs-on: macos-latest        # Apple silicon (arm64)
+    timeout-minutes: 60          # a build takes about 10 minutes
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/studia/__init__.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.ref_type }}" = "tag" ] && [ "${{ github.ref_name }}" != "v$version" ]; then
+            echo "::error::Tag ${{ github.ref_name }} does not match version $version"; exit 1
+          fi
+          echo "IEUStudia $version on $(uname -m), macOS $(sw_vers -productVersion)"
+          [ "$(uname -m)" = "arm64" ] || { echo "::error::not an Apple silicon runner"; exit 1; }
+      - name: Install
+        run: uv sync --group build
+      - name: Build the app (PyInstaller)
+        run: uv run pyinstaller packaging/IEUStudia-mac.spec --noconfirm --distpath build/dist --workpath build/work
+      - name: Signature (ad-hoc) and what the app is
+        run: |
+          app=build/dist/IEUStudia.app
+          if ! codesign --verify --deep --strict "$app" 2>/dev/null; then
+            echo "Signing the whole app ad-hoc"
+            codesign --force --deep --sign - "$app"
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -E "Identifier|Format|Signature|TeamIdentifier" || true
+          lipo -archs "$app/Contents/MacOS/IEUStudia"
+          [ "$(lipo -archs "$app/Contents/MacOS/IEUStudia")" = "arm64" ] || { echo "::error::not an arm64 app"; exit 1; }
+          plutil -p "$app/Contents/Info.plist"
+          du -sh "$app"
+      - name: Self-test of the build (imports, bundled files, the speech library, the WebKit window's code)
+        run: |
+          set +e
+          build/dist/IEUStudia.app/Contents/MacOS/IEUStudia --selftest "$PWD/build/selftest.json"
+          code=$?
+          set -e
+          cat build/selftest.json || true
+          [ "$code" = "0" ] || { echo "::error::self-test failed (exit code $code)"; exit 1; }
+      - name: A real start (the window, its page) with a test data folder
+        # GitHub's Mac runners have a screen session: the app opens its window there and the page loads, then it is
+        # closed. Its log and a screenshot go with the run's files. Only a warning if the page didn't load: a runner's
+        # session is not a student's Mac.
+        run: |
+          home="$RUNNER_TEMP/studia-home"
+          mkdir -p "$home"
+          STUDIA_HOME="$home" build/dist/IEUStudia.app/Contents/MacOS/IEUStudia > build/first-start.out 2>&1 &
+          pid=$!
+          loaded=""
+          for i in $(seq 1 90); do
+            if grep -qs "UI loaded" "$home"/logs/*.log 2>/dev/null; then loaded=yes; break; fi
+            sleep 1
+          done
+          sleep 5
+          screencapture -x build/first-start.png || true
+          kill "$pid" 2>/dev/null || true
+          sleep 2
+          kill -9 "$pid" 2>/dev/null || true
+          pkill -f "IEUStudia.app/Contents/MacOS/IEUStudia" || true
+          mkdir -p build/first-start-logs
+          cp -R "$home"/logs/. build/first-start-logs/ 2>/dev/null || true
+          tail -n 40 "$home"/logs/*.log 2>/dev/null || true
+          tail -n 40 build/first-start.out || true
+          if [ -n "$loaded" ]; then echo "The window's page loaded"; else echo "::warning::The page didn't load within 90 s on the runner (see first-start)"; fi
+      - name: Disk image (.dmg) and its checksum
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          name="IEUStudia-$version-mac.dmg"
+          mkdir -p build/dmg build/out
+          ditto build/dist/IEUStudia.app build/dmg/IEUStudia.app
+          ln -s /Applications build/dmg/Applications
+          for i in 1 2 3 4 5; do       # (hdiutil now and then finds its device busy on a runner)
+            hdiutil create -volname "IEUStudia" -srcfolder build/dmg -fs APFS -format ULMO -ov "build/out/$name" && break
+            echo "hdiutil failed, once more in 10 s"; sleep 10
+          done
+          [ -f "build/out/$name" ] || { echo "::error::no disk image"; exit 1; }
+          hdiutil verify "build/out/$name"
+          (cd build/out && shasum -a 256 "$name" > "$name.sha256" && cat "$name.sha256")
+          ls -la build/out
+      - name: Self-test of the app inside the disk image
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "build/out/IEUStudia-$version-mac.dmg"
+          ls -la "$mnt"
+          [ -L "$mnt/Applications" ] || { echo "::error::no Applications link in the disk image"; exit 1; }
+          codesign --verify --deep --strict "$mnt/IEUStudia.app"
+          set +e
+          "$mnt/IEUStudia.app/Contents/MacOS/IEUStudia" --selftest "$PWD/build/selftest-dmg.json"
+          code=$?
+          set -e
+          hdiutil detach "$mnt" || hdiutil detach -force "$mnt"
+          [ "$code" = "0" ] || { cat build/selftest-dmg.json; echo "::error::self-test inside the disk image failed"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IEUStudia-${{ steps.version.outputs.version }}-mac
+          path: |
+            build/out/IEUStudia-*-mac.dmg
+            build/out/IEUStudia-*-mac.dmg.sha256
+          compression-level: 0       # (a .dmg is compressed already)
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-build-checks
+          path: |
+            build/selftest.json
+            build/selftest-dmg.json
+            build/first-start.png
+            build/first-start.out
+            build/first-start-logs
+          if-no-files-found: ignore
+
+  release:
+    # a tag only: the .dmg and its checksum go to the release release.yml makes (a draft until the owner publishes it)
+    if: github.ref_type == 'tag'
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90          # release.yml's Windows build takes about 35 minutes; this waits up to 60 for it
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: IEUStudia-${{ needs.build.outputs.version }}-mac
+          path: out
+      - name: Add the .dmg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # the same .dmg under a name without the version: releases/latest/download/IEUStudia-mac.dmg always gets the
+          # newest one (the README's link); its checksum line goes in the same .sha256 file
+          version="${{ needs.build.outputs.version }}"
+          cp "out/IEUStudia-$version-mac.dmg" out/IEUStudia-mac.dmg
+          (cd out && shasum -a 256 IEUStudia-mac.dmg >> "IEUStudia-$version-mac.dmg.sha256" && cat "IEUStudia-$version-mac.dmg.sha256")
+          ls -la out
+          for i in $(seq 1 60); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then break; fi
+            echo "No release for $TAG yet (release.yml makes it); waiting a minute ($i/60)"
+            sleep 60
+          done
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null || { echo "::error::no release for $TAG after an hour"; exit 1; }
+          gh release upload "$TAG" "out/IEUStudia-$version-mac.dmg" out/IEUStudia-mac.dmg \
+            "out/IEUStudia-$version-mac.dmg.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'

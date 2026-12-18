@@ -251,6 +251,7 @@ def test_the_apps_selftest_reports_windows_text_reading_apart(tmp_path, monkeypa
     vad.parent.mkdir(parents=True)
     vad.write_bytes(b"onnx")
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(__file__=str(vad.parent.parent / "x.py")))
+    monkeypatch.setattr(app, "_speech_check", lambda: {"cpu": ["int8"]})       # (its own test: test_mac_app.py)
     for result, code in (({"ok": True, "status": "skipped", "why": "Windows has no OCR language here"}, 0),
                          ({"ok": False, "status": "failed", "why": "the words didn't come back"}, 0)):
         monkeypatch.setattr(ocr, "self_check", lambda: result)
