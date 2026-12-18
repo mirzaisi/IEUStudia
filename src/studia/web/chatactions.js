@@ -509,7 +509,8 @@
       case "prep_pack": {            // (with what the chat heard: the most video time, what is hard)
         const w = weeks.length || !exam || exam.listed ? weeks : exam.weeks, prep = a.action === "prep_pack";
         if (St.make) return St.make.open({ cid, kind: prep ? "guide" : "videos", len: prep ? "short" : "", ...named, weeks: w, topics: chatTopics(a).join(", "),
-          hard: String(a.hard || "").trim().slice(0, 300), minutes: !prep && +a.minutes > 0 ? +a.minutes : undefined, after });
+          hard: String(a.hard || "").trim().slice(0, 300), minutes: !prep && +a.minutes > 0 ? +a.minutes : undefined,
+          own: !prep && a.own === true ? true : undefined, after });
         return A["plan-new"]({ dataset: { id: cid, kind: prep ? "prep" : "videos", ...named, weeks: w.join(","), topics: chatTopics(a).join(", ") } });
       }
       case "make": {                 // the Make window, filled: one click makes it
