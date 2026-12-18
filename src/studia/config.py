@@ -35,9 +35,11 @@ class Settings:
     output_dir: str = ""
     # a Mac starts with Small: on its processor Turbo took 3 h 22 min for a 65-minute lecture on an M3 MacBook Pro, Small
     # about 8 minutes (Mac tester, PR #19, Dec 2026). Since 5.0.1 an Apple silicon Mac's GPU transcribes (Metal,
-    # engine.models.mps_available), and the setup recommends Turbo there (hardware.assess); if the GPU fails to load
-    # the model, the processor transcribes with Small instead and Turbo is no longer recommended on that Mac
-    # (hardware.remember_mac_gpu_failed). Windows and Linux keep Turbo.
+    # engine.models.mps_available), but the setup still recommends Small there until a real Mac measures Turbo on its
+    # GPU (hardware.assess); if the GPU fails to load the model, the processor transcribes with Small instead
+    # (hardware.remember_mac_gpu_failed), and a lecture that goes slower than its own length with a bigger model is
+    # finished with Small, which then becomes the model here (jobs.JobManager._switch_to_small). Windows and Linux keep
+    # Turbo.
     model: str = dc.field(default_factory=lambda: default_model())
     device: str = "auto"               # auto | cuda | cpu
     languages: list[str] = dc.field(default_factory=lambda: ["en", "tr"])

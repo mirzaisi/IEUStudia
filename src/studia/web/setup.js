@@ -166,15 +166,17 @@
       ${v.blockers.length ? `<div class="callout error su-block">${I("x-circle")}<div><b>${t("IEUStudia cannot run on this PC.")}</b><ul>${v.blockers.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
         <div class="dim">${window.LS_LINUX ? t("Nothing was installed or changed. You can close IEUStudia.") : t("Nothing was installed or changed. You can close IEUStudia and uninstall it from Windows Settings → Apps.")}</div></div></div>` : ""}
       ${v.warnings.length ? `<div class="callout warning">${I("alert")}<div><ul>${v.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div></div>` : ""}
-      ${!v.blockers.length ? `<div class="callout info">${I("check-circle")}<div>${v.gpu ? t("Your NVIDIA graphics card will transcribe lectures quickly.") : t("Everything works; transcription runs on the processor, so it is slower.")}</div></div>` : ""}`;
+      ${!v.blockers.length ? `<div class="callout info">${I("check-circle")}<div>${v.gpu ? t("Your NVIDIA graphics card will transcribe lectures quickly.") : v.apple_gpu ? t("Everything works. Your Mac's graphics processor helps transcribe, and {model} takes minutes per lecture.", { model: ((U.st.catalog.speech || []).find((m) => m.id === "small") || { label: "Small" }).label }) : t("Everything works; transcription runs on the processor, so it is slower.")}</div></div>` : ""}`;
   }
   function stepSpeech() {
     const v = U.st.verdict, gpu = v.gpu;
     const cards = U.st.catalog.speech.map((m) => {
-      const ok = (v.models[m.id] || {}).ok !== false;
+      const ok = (v.models[m.id] || {}).ok !== false, note = (v.models[m.id] || {}).note;
+      // a Mac: Small's time as an M3 measured it (about 8 min for a 65-minute lecture); the others say they may be slow
+      const hint = note ? `${I("alert", "xs")} ${esc(note)}` : `${I("clock", "xs")} ${v.mac && m.id === "small" ? t("about {m} min per lecture hour", { m: 8 }) : speedHint(m.id, gpu)}`;
       return `<button class="preset su-pick ${U.ch.speech === m.id ? "on" : ""}" data-act="su-speech" data-id="${m.id}" ${ok ? "" : "disabled"}>
         <div class="n">${esc(m.label)} ${m.id === v.recommended_model ? `<span class="pill now">${t("Recommended")}</span>` : ""}<span class="sz">${gb(m.size_mb)}${m.ready ? ` · ${t("on this PC")}` : ""}</span></div>
-        <div class="d">${esc(m.description)}</div><div class="d su-speed">${ok ? `${I("clock", "xs")} ${speedHint(m.id, gpu)}` : esc(v.models[m.id].why)}</div></button>`;
+        <div class="d">${esc(m.description)}</div><div class="d su-speed${note ? " warn-txt" : ""}">${ok ? hint : esc(v.models[m.id].why)}</div></button>`;
     }).join("");
     return `${head("speech", t("Transcription"), t("Lectures become text on this PC. Recommended suits it best."))}
       <div class="presets su-presets">${cards}</div>

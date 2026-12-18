@@ -61,14 +61,22 @@ To update, click *Update* in the app: it downloads the new version and opens it 
 IEUStudia onto Applications again and choose *Replace*. A version updated this way should open without the step
 above.
 
-On a Mac, lectures are transcribed on the processor, which is slower than a Windows PC with an NVIDIA graphics card.
-That's why a Mac uses the Small speech model. Measured on an M3 MacBook Pro with a 65-minute lecture: Small took about
-8 minutes, Turbo 3 hours 22 minutes with the fan running the whole time. Small makes more mistakes than Turbo, so check
-names and formulas against the slides.
+IEUStudia uses the Mac's graphics processor to transcribe when it can, and the processor when it can't. A Mac uses
+the Small speech model. What to expect:
+
+- **Small**: minutes per lecture. On an M3 MacBook Pro's processor a 65-minute lecture took about 8 minutes. Small
+  makes more mistakes than Turbo, so check names and formulas against the slides.
+- **Turbo** (*Fast & accurate*): may be slow. On the same M3's processor it took 3 hours 22 minutes, with the fan
+  running the whole time. It hasn't been measured on a Mac's graphics processor yet.
+
+To switch, go to *Settings → Lectures* and pick another speech model; the next lecture uses it. If a lecture goes
+much slower than its own length with Turbo, IEUStudia stops it, transcribes it with Small instead and says so in the
+lecture. Small is then the model in Settings, and you can pick Turbo again there. While a lecture is transcribed, the
+queue shows what it runs on and how fast it goes.
 
 On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
-warms up, and a long transcription uses a lot of battery: keep it plugged in. Turbo is still in *Settings → Lectures*,
-but on an Air it isn't a real option. The microphone in the chat isn't there yet.
+warms up, and a long transcription uses a lot of battery: keep it plugged in. The microphone in the chat isn't there
+yet.
 
 ## What it does
 

@@ -53,6 +53,7 @@ RELISTEN_SURE = 0.55                # a second listen this sure keeps its words 
 # in every window. Those 12 were microphone-off recordings (quality.NEAR_SILENT_DBFS).
 VAD_THRESHOLD = 0.5
 Progress = Callable[[str, float, str], None]
+Pace = Callable[[float, float], None]     # (share of this run's work done, seconds it took): see Engine.transcribe
 
 
 def _work(u: Unit) -> float:
@@ -318,7 +319,7 @@ class Engine:
                         drop_damaged(self.model_name, path, cpu_exc)
                         raise
             self._wm, self._device, self._compute = wm, device, compute
-            if device == "mps":                  # a Mac's GPU runs it (again): Turbo is recommended there
+            if device == "mps":                  # a Mac's GPU runs it (again): its failure is forgotten
                 self._mac_ok()
             self._oom_batch = 0            # a batch that ran out of GPU memory stays smaller until the model unloads
             self._decoder = UnitDecoder(wm)
@@ -381,16 +382,19 @@ class Engine:
     # ------------------------------------------------------------------ transcription
     def transcribe(self, audio: np.ndarray, progress: Progress, cancel: Optional[threading.Event],
                    meta: Optional[dict[str, Any]] = None, speech: Optional[Speech] = None,
-                   languages: Optional[Sequence[str]] = None) -> Transcript:
+                   languages: Optional[Sequence[str]] = None, pace: Optional[Pace] = None) -> Transcript:
         """``speech``: find_speech's result for this audio, when a download thread found it already. ``languages``:
         the languages to decode this recording in (of those the model knows), instead of the engine's own - e.g. one
-        for a YouTube video spoken in it (a study plan listening to it): each one more costs a decoding pass."""
+        for a YouTube video spoken in it (a study plan listening to it): each one more costs a decoding pass.
+        ``pace``: told after each batch how far this run is (its share of the passages' work) and the seconds it took
+        (waits for the offline AI left out); what it raises stops the lecture (jobs.TooSlow: slower than real time)."""
         if self._wm is None or self._decoder is None:
             self.ensure_model(progress, cancel)
         assert self._wm is not None and self._decoder is not None
         langs = tuple(dict.fromkeys(x for x in (languages or ()) if x in self.languages
                                     or x in (getattr(self._wm, "supported_languages", None) or ())))
         self._mine.languages = langs or self.languages
+        self._mine.pace = pace
         meta = dict(meta or {})
         timings: dict[str, float] = {}
         duration = len(audio) / SR
@@ -408,6 +412,10 @@ class Engine:
         resume = self._checkpoint(str(meta.get("delivery_id") or ""), audio, units, speech.gain)
         decoded, best_conf = self._decode_units(audio, units, progress, cancel, resume)
         timings["decode"] = time.monotonic() - t0
+        # the speed per model and device, in every log (a Mac tester's too: what the GPU or processor really did)
+        self.log.info("Decoded %.0f s of audio (%.0f s of speech) in %.1f s with %s on %s/%s: %.2f s of audio a "
+                      "second", duration, speech_s, timings["decode"], self.model_name, self._device, self._compute,
+                      duration / max(0.01, timings["decode"]))
 
         t0 = time.monotonic()
         progress("finalize", 0.97, t("Cleaning up"))
@@ -644,6 +652,9 @@ class Engine:
                 elapsed = time.monotonic() - started
                 ran = (work_done - work_before) / max(1e-9, work_total - work_before)
                 eta = elapsed / ran * (1 - ran) if ran > 0.05 else None
+                pace = getattr(self._mine, "pace", None)
+                if pace is not None:          # (jobs.JobManager._pace: the speed shown, and the Mac's speed guard)
+                    pace(ran, elapsed)
                 # the time left is an untranslated marker that jobs.py takes off (the page says it in its language)
                 progress("transcribe", 0.05 + 0.88 * frac, t("Transcribing passage {done} of {n}", done=done, n=n)
                          + (f" · ~{int(eta)}s left" if eta else ""))

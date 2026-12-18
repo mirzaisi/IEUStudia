@@ -1,0 +1,12 @@
+{
+  "_unit": "r3-mac: a Mac is recommended Small, a lecture too slow there goes on with Small, its speed is shown",
+  "On this Mac, {model} transcribed slower than the lecture itself, so IEUStudia uses {small}.": "Bu Mac'te {model} dersi kendi süresinden daha yavaş yazıya döktü, o yüzden IEUStudia {small} modelini kullanıyor.",
+  "Too slow on this Mac when tried, so {small} is used.": "Bu Mac'te denendiğinde çok yavaştı, o yüzden {small} kullanılıyor.",
+  "May be slow on a Mac (not measured there yet). {small} takes minutes.": "Mac'te yavaş olabilir (orada henüz ölçülmedi). {small} birkaç dakika sürer.",
+  "{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped it and transcribed this lecture with {small} instead. {small} is now the speech model in Settings → Lectures; you can choose {model} there again.": "{model} bu Mac'te dersin kendi süresinden daha yavaş ilerliyordu (gerçek sürenin {x} katı hızla), o yüzden IEUStudia onu durdurdu ve bu dersi {small} ile yazıya döktü. Ayarlar → Dersler bölümünde konuşma modeli artık {small}; istersen orada yeniden {model} seçebilirsin.",
+  "{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped it and transcribed this lecture with {small} instead.": "{model} bu Mac'te dersin kendi süresinden daha yavaş ilerliyordu (gerçek sürenin {x} katı hızla), o yüzden IEUStudia onu durdurdu ve bu dersi {small} ile yazıya döktü.",
+  "Too slow on this Mac when tried: {model} is the one for it.": "Bu Mac'te denendiğinde çok yavaştı: bu Mac'e uygun model {model}.",
+  "May be slow on a Mac: {model} takes minutes per lecture.": "Mac'te yavaş olabilir: {model} ders başına birkaç dakika sürer.",
+  "on the Mac's graphics processor": "Mac'inin grafik işlemcisinde",
+  "Everything works. Your Mac's graphics processor helps transcribe, and {model} takes minutes per lecture.": "Her şey çalışıyor. Mac'inin grafik işlemcisi yazıya dökmeye yardım ediyor ve {model} ders başına birkaç dakika sürüyor."
+}

@@ -387,8 +387,8 @@ def _mac_file() -> Path:
 
 def mac_gpu_failed() -> dict[str, Any]:
     """What is remembered of this Mac's GPU failing to run the speech model ({}: nothing, or macOS or CTranslate2 was
-    updated since). Then Turbo isn't recommended (assess: apple_gpu is False), and a model that would take hours on
-    the processor is swapped for Small when the GPU fails (engine.transcriber)."""
+    updated since). Then the setup says the processor transcribes (assess: apple_gpu is False), and a model that
+    would take hours on the processor is swapped for Small when the GPU fails (engine.transcriber)."""
     if sys.platform != "darwin":
         return {}
     try:
@@ -416,7 +416,7 @@ def remember_mac_gpu_failed(error: str, model: str = "") -> bool:
 
 
 def forget_mac_gpu_failed() -> None:
-    """The Mac's GPU ran the speech model after all: Turbo is recommended there again."""
+    """The Mac's GPU ran the speech model after all: it counts as the Mac's again (assess: apple_gpu)."""
     if sys.platform != "darwin":
         return
     try:
@@ -426,6 +426,43 @@ def forget_mac_gpu_failed() -> None:
         return
     if had:
         _card_changed()
+
+
+MAC_SLOW_FILE = "mac-slow.json"   # the models that ran slower than the lecture itself on this Mac (jobs.TooSlow)
+
+
+def _slow_file() -> Path:
+    from .paths import app_dir
+
+    return app_dir() / MAC_SLOW_FILE
+
+
+def mac_too_slow() -> dict[str, dict[str, Any]]:
+    """The models remembered as too slow on this Mac: {model: {"device", "speed" (seconds of audio a second), "at"}}.
+    {} elsewhere, and after a macOS or CTranslate2 update (either may make it faster: the guard measures again)."""
+    if sys.platform != "darwin":
+        return {}
+    try:
+        seen = json.loads(_slow_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(seen, dict) or any(seen.get(k) != v for k, v in _mac_now().items()):
+        return {}
+    slow = seen.get("slow")
+    return {k: v for k, v in slow.items() if isinstance(v, dict)} if isinstance(slow, dict) else {}
+
+
+def remember_mac_too_slow(model: str, device: str, speed: float) -> None:
+    """A lecture went slower than its own length with ``model`` on this Mac (jobs.JobManager._switch_to_small): Small
+    is recommended there, and the setup and Settings say why."""
+    if sys.platform != "darwin" or not model:
+        return
+    slow = {**mac_too_slow(), model: {"device": device, "speed": round(float(speed), 3),
+                                      "at": time.strftime("%Y-%m-%d %H:%M")}}
+    try:
+        _slow_file().write_text(json.dumps({**_mac_now(), "slow": slow}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        log.debug("Remembering that %s is too slow on this Mac failed", model, exc_info=True)
 
 
 def _driver_number(driver: str) -> float:
@@ -463,7 +500,7 @@ def check(data_dir: Optional[Path] = None, output_dir: Optional[Path] = None) ->
 
 def apple_gpu() -> bool:
     """A Mac whose own GPU runs the speech model (Metal); never on Windows or Linux. Not one whose GPU failed to load
-    it (mac_gpu_failed): its processor transcribes, so Turbo isn't recommended there."""
+    it (mac_gpu_failed): its processor transcribes. (Either way a Mac is recommended Small: see assess.)"""
     if sys.platform != "darwin":
         return False
     try:
@@ -536,7 +573,19 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     vram = int(gpu.get("vram_mb") or 0)
     # On the processor only the small model is practical: measured on a recent laptop CPU, small took 15-30 min
     # per hour of speech, medium more than 4 hours (every passage is decoded in English and in Turkish).
-    model = "large-v3-turbo" if cuda or apple else "small"
+    # A Mac gets Small too, also when its GPU runs the model: on an M3's processor Turbo took 3 h 22 min for a
+    # 65-minute lecture and Small about 8 minutes (Mac tester, PR #19), and the only GPU measurement (GitHub's virtual
+    # Mac, Small) was 1.65x its processor. Turbo stays selectable there (its card says it may be slow); a lecture that
+    # goes slower than its own length with it is finished with Small (jobs.JobManager._switch_to_small). Until a real
+    # Mac measures Turbo on its GPU, Small is the one to recommend.
+    model = "large-v3-turbo" if cuda else "small"
+    mac = sys.platform == "darwin"
+    slow = mac_too_slow() if mac else {}
+    small = t(MODEL_PRESETS["small"]["label"])
+    for key in slow:
+        label = t(MODEL_PRESETS[key].get("label") or key) if key in MODEL_PRESETS else key
+        warnings.append(t("On this Mac, {model} transcribed slower than the lecture itself, so IEUStudia uses {small}.",
+                          model=label, small=small))
     llm = ""
     if cuda and vram >= 7000:                    # the 4B model needs the GPU; on a processor it is far too slow
         llm = "qwen3-4b"
@@ -549,7 +598,12 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
         if ok and key == "medium" and not eight:
             ok, why = False, t("needs 8 GB of memory")
         models[key] = {"ok": ok, "why": why}
-    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "gpu": cuda, "apple_gpu": apple,
+        if ok and mac and key != "small":      # (the setup shows it instead of a time per lecture hour)
+            models[key]["note"] = (t("Too slow on this Mac when tried, so {small} is used.", small=small)
+                                   if key in slow else
+                                   t("May be slow on a Mac (not measured there yet). {small} takes minutes.",
+                                     small=small))
+    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "gpu": cuda, "apple_gpu": apple, "mac": mac,
             "recommended_model": model, "recommended_llm": llm, "models": models,
             "summary": _summary(facts, cuda)}
 
