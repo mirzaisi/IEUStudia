@@ -24,8 +24,8 @@ from ..quality import NoSpeech, analyze_audio, analyze_transcript
 from .core import (SR, UNCLEAR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_writing, choose, clean_text,
                    hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai,
                    without_made_up_lines)
-from .models import (MODEL_PRESETS, delete_model, detect_gpu, download_model, drop_damaged, local_model_path,
-                     model_is_downloaded, resolve_device, setup_cuda_dlls)
+from .models import (GPU_DEVICES, MODEL_PRESETS, delete_model, detect_gpu, download_model, drop_damaged,
+                     local_model_path, model_is_downloaded, resolve_device, setup_cuda_dlls)
 
 __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "model_is_downloaded",
            "delete_model", "ENGINE_VERSION", "Speech", "find_speech"]
@@ -278,7 +278,7 @@ class Engine:
                     wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=threads,
                                       num_workers=CARD_REPLICAS if device == "cuda" else 1)
                     t_read = time.monotonic() - t0
-                    if device == "cuda":  # surface missing cuBLAS/cuDNN now rather than mid-job
+                    if device in GPU_DEVICES:  # surface missing cuBLAS/cuDNN (or Metal's failure) now, not mid-job
                         wm.encode(np.zeros((1, wm.model.n_mels, 3000), dtype=np.float32))
                         if before:
                             # CTranslate2's worker (and the driver's threads), started by this load: Python's own
@@ -287,7 +287,7 @@ class Engine:
                                                  - {t.native_id for t in threading.enumerate()})
                             drive_card(self.card_threads)
                 except Exception as exc:  # noqa: BLE001
-                    if device != "cuda":
+                    if device not in GPU_DEVICES:
                         drop_damaged(self.model_name, path, exc)        # its files damaged: downloaded afresh next
                         raise
                     self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
@@ -312,7 +312,7 @@ class Engine:
             self.log.info("Model %s loaded on %s/%s in %.1fs (read %.1f s, first pass %.1f s; %d threads drive the "
                           "card)", self.model_name, device, compute, took, t_read, took - t_read,
                           len(self.card_threads))
-            progress("model-load", 1.0, t("Model ready (GPU)") if device == "cuda" else t("Model ready (CPU)"))
+            progress("model-load", 1.0, t("Model ready (GPU)") if device in GPU_DEVICES else t("Model ready (CPU)"))
 
     def unload(self) -> None:
         """Release the model (and its GPU memory)."""
@@ -510,7 +510,7 @@ class Engine:
         if n == 0:
             return [], []
         langs = list(self._languages())
-        opts = DecodeOptions(batch_size=self._batch_size(), beam_size=5 if self._device == "cuda" else 2)
+        opts = DecodeOptions(batch_size=self._batch_size(), beam_size=5 if self._device in GPU_DEVICES else 2)
         cands: list[list[Decoded]] = [[] for _ in range(n)]
         # large-v3-turbo's language-ID head, read off the encoder pass it already made (~0.3 s per 15 minutes on the
         # graphics card), helps choose the language: on 4 real lecture windows, English passages tagged Turkish fell
