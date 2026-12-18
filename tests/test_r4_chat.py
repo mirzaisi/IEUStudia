@@ -125,7 +125,9 @@ def test_the_line_lists_exactly_what_it_reads_and_the_sent_line_names_the_lectur
 def test_the_prompt_asks_with_options_only_when_a_real_choice_blocks_an_answer():
     for text in (chat_mod.system_prompt(3, "course", False), chat_mod.system_prompt(0, "course", False, material="course"),
                  chat_mod.system_prompt(0, "course", False, material="plain")):
-        assert '{"action": "ask", "questions": [{"q": "Which quiz is it for?", "options": ["Quiz 3", "Midterm"]}]}' in text
+        # (w-chat, Dec 2026: the option it recommends first and marked, as Claude Code's own question tool does)
+        assert ('{"action": "ask", "questions": [{"q": "Which quiz is it for?", "options": ["Quiz 3 (recommended)", '
+                '"Midterm"]}]}') in text
         assert "1 to 3 questions, each with 2 to 4 short options" in text and "Other" in text
         assert "never in every reply" in text and 'never with "now"' in text
     lectures = chat_mod.system_prompt(3, "course", False)

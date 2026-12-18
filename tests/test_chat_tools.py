@@ -94,3 +94,25 @@ def test_a_lookup_is_asked_at_most_twice_and_other_blocks_stay(env):  # noqa: F8
     e = run(env, chat["id"], "Find a video", fake)
     assert len(fake.got) == 3 and "none fits" in fake.got[1][0]["text"]
     assert "find_video" not in e["text"] and '"action": "make"' in e["text"]
+
+
+def test_a_question_card_is_read_as_an_ai_writes_it_otherwise():
+    ask = chat_mod.ask_questions
+    want = [{"q": "Which quiz?", "options": ["Quiz 4 (recommended)", "Midterm"], "multi": False}]
+    assert ask({"action": "ask", "questions": [{"q": "Which quiz?", "options": ["Quiz 4 (recommended)", "Midterm"]}]}) == want
+    assert ask({"action": "ask", "question": "Which quiz?", "choices": [{"label": "Quiz 4 (recommended)"}, {"text": "Midterm"}]}) == want
+    assert ask({"action": "ask", "questions": [{"text": "Which quiz?", "options": ["Only one"]}]}) == []   # (one option)
+    p = chat_mod.system_prompt(1, "full", False)
+    assert "recommend first" in p.replace("you recommend first", "recommend first") and "Ask BEFORE" in p
+
+
+def test_picks_on_a_card_written_the_other_way_are_kept(env):  # noqa: F811
+    chat = env.svc.create("c", [DAY])
+    card = block({"action": "ask", "question": "What do you mean by these?",
+                  "choices": [{"label": "The currents I_B, I_C (recommended)"}, {"label": "The notes list"}]})
+    e = run(env, chat["id"], "Bunlar tam olarak ne?", Turns(["Two readings:" + card]))
+    fake = Turns(["The currents are..."])
+    env.mp.setattr(env.svc, "_session", lambda chat: (fake, None))
+    got = env.svc.send(chat["id"], "The currents I_B, I_C", {"seq": e["seq"], "i": 0, "picks": [["The currents I_B, I_C"]]})
+    assert got["answered"]["answered"] == {"0": [["The currents I_B, I_C"]]}
+    assert wait_for(lambda: chat["id"] not in env.svc._running)

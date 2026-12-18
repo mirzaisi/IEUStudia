@@ -111,12 +111,40 @@ def may_draw(local: bool) -> bool:
 # the question card (r4-chat, 5.0): a real choice is asked with options the student picks (web/chatactions.js); their
 # picks come back as their next message, in words
 ASK_LINE = ("- When a real choice blocks a good answer and the conversation{course} does not settle it (which quiz or exam, "
-            "which weeks, what level, what kind of help), ask instead of guessing: one short sentence, then ONE "
+            "which weeks, what level, what kind of help, or a message like \"what are these?\" that could point to "
+            "several things), ask instead of guessing: one short sentence, then ONE "
             "```ieustudia block holding {{\"action\": \"ask\", \"questions\": [{{\"q\": \"Which quiz is it for?\", "
-            "\"options\": [\"Quiz 3\", \"Midterm\"]}}]}}: 1 to 3 questions, each with 2 to 4 short options (the app adds "
-            "Other for their own words; add \"multi\": true when several may be picked). Their picks come back as "
-            "their next message. Ask only when the choice really matters: never in every reply, never with \"now\", "
-            "and never about what they already said.")
+            "\"options\": [\"Quiz 3 (recommended)\", \"Midterm\"]}}]}}: 1 to 3 questions, each with 2 to 4 short options; "
+            "put the option you recommend first and mark it so in the student's language, e.g. \"(recommended)\", "
+            "\"(önerilen)\" (the app adds Other for their own words; add \"multi\": true when several may be picked). "
+            "The app shows it as a card with buttons and their picks come back as their next message. Ask BEFORE "
+            "writing a long answer that a wrong guess would waste, never after it in prose. Don't ask when one reading "
+            "is clearly meant (a short question about a term or a figure just shown is answered), never in every "
+            "reply, never with \"now\", and never about what they already said.")
+
+
+def ask_questions(block: dict[str, Any]) -> list[dict[str, Any]]:
+    """A question card's questions as the page draws them (web/chatactions.js askOf, the same rules): 1 to 3, each with
+    its words and 2 to 4 options. Also taken as an AI writes it otherwise: one question at the top
+    ({"question", "options"}), "question"/"text" for "q", "choices" for "options", options as {"label"} objects."""
+    raw = block.get("questions")
+    if not isinstance(raw, list):
+        raw = [block] if any(k in block for k in ("q", "question", "options", "choices")) else []
+    out = []
+    for q in raw[:3]:
+        if not isinstance(q, dict):
+            continue
+        words = str(q.get("q") or q.get("question") or q.get("text") or "").strip()[:200]
+        opts = q.get("options") if isinstance(q.get("options"), list) else q.get("choices")
+        names = []
+        for o in opts if isinstance(opts, list) else []:
+            o = (o.get("label") or o.get("text") or o.get("value") or "") if isinstance(o, dict) else o
+            o = str(o or "").strip()[:120]
+            if o:
+                names.append(o)
+        if words and len(names[:4]) >= 2:
+            out.append({"q": words, "options": names[:4], "multi": bool(q.get("multi"))})
+    return out
 
 
 def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, material: str = "lectures",
@@ -345,7 +373,7 @@ def _now_block(text: str, i: int) -> bool:
 def _ask_block(text: str, i: int) -> bool:
     """Whether an answer's block ``i`` is a question card (``{"action": "ask", "questions": [...]}``)."""
     blocks = _blocks(text)
-    return 0 <= i < len(blocks) and blocks[i].get("action") == "ask" and isinstance(blocks[i].get("questions"), list)
+    return 0 <= i < len(blocks) and blocks[i].get("action") == "ask" and bool(ask_questions(blocks[i]))
 
 
 def _short_record(record: dict[str, Any], most: int = 4000) -> dict[str, Any]:

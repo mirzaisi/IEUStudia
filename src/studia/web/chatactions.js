@@ -179,11 +179,18 @@
   // next message, in words. Picks are kept with the answer as that message goes (chat_send's answer, once): an
   // answered card shows them, and a card the chat went past without an answer shows its questions only.
   const ASKED = {};                     // "chat:seq:block" -> { i: the question shown, picks: [[...]], other: [""], sending }
+  // (w-chat: also as an AI writes it otherwise, as chat.py's ask_questions takes it: one question at the top, "question"
+  // or "text" for "q", "choices" for "options", options as {"label"} objects)
+  const REC = /\s*\((?:recommended|önerilen|tavsiye edilen)\)\s*$/i;
   function askOf(b) {
-    return (Array.isArray(b.questions) ? b.questions : []).slice(0, 3).map((q) => ({
-      q: String((q && (q.q || q.question)) || "").trim().slice(0, 200),
-      options: (Array.isArray(q && q.options) ? q.options : []).map((o) => String(o || "").trim().slice(0, 120)).filter(Boolean).slice(0, 4),
-      multi: !!(q && q.multi) })).filter((q) => q.q && q.options.length >= 2);
+    const raw = Array.isArray(b.questions) ? b.questions : ["q", "question", "options", "choices"].some((k) => k in b) ? [b] : [];
+    return raw.slice(0, 3).map((q) => {
+      const opts = q && Array.isArray(q.options) ? q.options : q && Array.isArray(q.choices) ? q.choices : [];
+      const names = opts.map((o) => String((o && typeof o === "object" ? o.label || o.text || o.value : o) || "").trim().slice(0, 120)).filter(Boolean).slice(0, 4);
+      // the option the AI recommends (it puts it first, marked): a badge on it, its words without the mark
+      return { q: String((q && (q.q || q.question || q.text)) || "").trim().slice(0, 200), options: names.map((o) => o.replace(REC, "") || o),
+        rec: names.findIndex((o) => REC.test(o)), multi: !!(q && q.multi) };
+    }).filter((q) => q.q && q.options.length >= 2);
   }
   const askKey = (seq, bi) => `${(S.chat.data || {}).id || ""}:${seq}:${bi}`;
   const askAt = {};                     // "chat:seq:block" -> { chat, seq, bi, qs }
@@ -203,7 +210,7 @@
     const st = askState(key, qs), i = Math.min(st.i, qs.length - 1), q = qs[i], picked = st.picks[i], end = i === qs.length - 1;
     const ready = (k) => answerOf(st, k).length > 0, ok = qs.every((x, k) => ready(k));
     // (one choice: radios; several: checkboxes, for a screen reader)
-    const opt = (v, label, o) => `<button type="button" class="qa-opt${picked.includes(v) ? " on" : ""}" data-act="qa-pick" data-key="${esc(key)}" data-o="${o}" role="${q.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(v)}">${q.multi ? `<span class="qa-box" aria-hidden="true">${picked.includes(v) ? I("check", "xs") : ""}</span>` : ""}<span>${esc(label)}</span></button>`;
+    const opt = (v, label, o) => `<button type="button" class="qa-opt${picked.includes(v) ? " on" : ""}" data-act="qa-pick" data-key="${esc(key)}" data-o="${o}" role="${q.multi ? "checkbox" : "radio"}" aria-checked="${picked.includes(v)}">${q.multi ? `<span class="qa-box" aria-hidden="true">${picked.includes(v) ? I("check", "xs") : ""}</span>` : ""}<span>${esc(label)}</span>${o === q.rec ? `<span class="qa-rec">${esc(t("Recommended"))}</span>` : ""}</button>`;
     const other = picked.includes(OTHER) ? `<input class="input sm qa-other" data-act="qa-other" data-key="${esc(key)}" value="${esc(st.other[i])}" placeholder="${esc(t("Your answer"))}" aria-label="${esc(t("Your answer"))}" maxlength="300">` : "";
     const steps = qs.length > 1 ? `<span class="qa-step">${esc(t("{n} of {total}", { n: i + 1, total: qs.length }))}</span>` : "";
     const back = i > 0 ? `<button type="button" class="btn ghost sm" data-act="qa-back" data-key="${esc(key)}">${I("chevron-left", "sm")} ${esc(t("Back"))}</button>` : "";
