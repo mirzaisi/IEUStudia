@@ -116,3 +116,36 @@ def test_another_lectures_label_several_pages_and_a_part_without_a_time_become_c
     assert out["part"] == ["1", "0", "4"]
     assert r["not"] == []
     assert out["opened"][0], out["opened"]
+
+
+# ------------------------------------------------------------------ 3. a close on the chat's notices and on toasts
+@browser
+def test_a_chat_notice_closes_in_its_answer_only_and_a_toast_closes_at_once(tmp_path):
+    out = run(tmp_path, """
+    try { localStorage.removeItem("studia-closed-notes"); } catch (e) {}
+    St.go({ name: "home" }); await tick(100);
+    S.chat.data = { id: "cA", messages: [] };
+    const note = { code: "not_transcribed", n: 2, dates: [] };
+    const ms = [{ seq: 2, status: "done", usage: { notices: [note] } }, { seq: 4, status: "done", usage: { notices: [note, { code: "files_cut" }] } },
+      { seq: 6, status: "error", usage: { error: "network error", notices: [note] } }];
+    const draw = () => ms.map((m, i) => { const n = St.chatNotices(m, i === 2); return `<div class="msg ai" data-seq="${m.seq}">${n.before || ""}${n.error || ""}</div>`; }).join("");
+    const host = document.createElement("div"); $("#view").prepend(host);
+    host.innerHTML = draw(); await tick(80);
+    const state = () => [...host.querySelectorAll(".msg")].map((x) => [...x.querySelectorAll(".ntc")].map((b) => (b.classList.contains("x-hidden") ? "hidden" : b.querySelector(".note-x") ? "x" : "-")));
+    out.first = state();
+    host.querySelector('.msg[data-seq="2"] .note-x').click(); await tick(30);
+    out.closed = state();
+    host.innerHTML = draw(); await tick(80);                      // drawn again (a new answer, the chat opened again)
+    out.again = state();
+    out.list = host.querySelector('.msg[data-seq="2"] .ntc-list').classList.contains("x-hidden");
+    const n0 = $$("#toasts .toast").length;
+    St.toast("Saved to your study", "success"); await tick(30);
+    const box = $$("#toasts .toast").pop();
+    out.toast = [$$("#toasts .toast").length - n0, !!box.querySelector(".toast-x"), box.querySelector(".toast-x").getAttribute("aria-label")];
+    box.querySelector(".toast-x").click(); await tick(30);
+    out.gone = !box.isConnected;
+""")
+    assert out["first"] == [["x"], ["x", "x"], ["x", "-"]]       # (an error with its Try again keeps no close)
+    assert out["closed"] == [["hidden"], ["x", "x"], ["x", "-"]]       # that answer's only, not the same words elsewhere
+    assert out["again"] == out["closed"] and out["list"] is True
+    assert out["toast"] == [1, True, "Close"] and out["gone"] is True

@@ -60,3 +60,8 @@
 .x-hidden { display: none !important; }
 .note-x { flex: none; align-self: flex-start; width: 26px; height: 26px; min-height: 0; margin: -4px -6px -4px auto; padding: 0; color: var(--text-2); background: none; opacity: .7; }
 .note-x:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, currentColor 10%, transparent); }
+/* a toast's close (app.js toast): it goes at once */
+.toast .toast-x { flex: none; align-self: center; display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -8px -4px 0; padding: 0;
+  border: 0; border-radius: 7px; background: none; color: inherit; opacity: .65; cursor: pointer; }
+.toast .toast-x:hover, .toast .toast-x:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.toast button.toast-x .i { margin: 0; color: inherit; opacity: 1; }
