@@ -38,7 +38,8 @@
     const was = m.at[`${k.cid}|${k.kind}`] || {};
     const mine = { ...was, model: k.modelPicked ? k.model : was.model || "" };
     if (k.kind === "guide") mine.len = k.len;
-    if (k.kind === "videos") Object.assign(mine, { minutes: k.minutes, own: !!k.own });
+    // (own lectures: a chat's "from my lectures" is that request's, not the student's default, unless the switch was touched)
+    if (k.kind === "videos") Object.assign(mine, { minutes: k.minutes, own: k.ownPicked || typeof k.from.own !== "boolean" ? !!k.own : !!was.own });
     if (k.kind === "quiz") Object.assign(mine, { count: k.count, qtypes: k.qtypes });
     try { localStorage.setItem(MEM, JSON.stringify({ kind: k.kind, last: { ...m.last, [k.cid]: k.kind }, at: { ...m.at, [`${k.cid}|${k.kind}`]: mine } })); } catch (e) { /* private mode: not kept */ }
   }
@@ -759,7 +760,7 @@
       k.preset = v === "weak" ? { mode: "weak" } : v.startsWith("day:") ? { mode: "lecture", day: v.slice(4) } : k.from.preset && k.from.preset.mode === "stressed" ? k.from.preset : null;
       k.target = v ? "preset" : k.target === "preset" ? "weeks" : k.target;
     } else if (f === "minutes") k.minutes = +el.value || 180;
-    else if (["practice", "extras", "own"].includes(f)) k[f] = el.checked;
+    else if (["practice", "extras", "own"].includes(f)) { k[f] = el.checked; if (f === "own") k.ownPicked = true; }
     else if (["effort", "verify_effort"].includes(f)) { /* effort.js keeps the pick (St.effortPick) */ }
     else { k[f] = el.value; if (f === "model") k.modelPicked = true; }
     fill(k);
