@@ -121,7 +121,10 @@ def no_real_mac_gpu(request, monkeypatch):
     from studia import config
     from studia.engine import models
 
-    monkeypatch.setattr(models, "mps_available", lambda: False)
+    def no_gpu() -> bool:
+        return False
+    no_gpu.cache_clear = lambda: None          # (as the real one: tests clear its cache between cases)
+    monkeypatch.setattr(models, "mps_available", no_gpu)
     # (and the Mac's own default speech model, Small: the tests written for Windows expect Turbo)
     monkeypatch.setattr(config, "default_model", lambda: "large-v3-turbo")
 
