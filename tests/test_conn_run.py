@@ -676,6 +676,7 @@ def test_a_card_that_couldnt_run_the_model_is_remembered_until_its_driver_change
     from studia.engine import models
     from test_setup import _facts
 
+    monkeypatch.setattr(models.sys, "platform", "win32")       # (an NVIDIA card: a Mac runner chooses Apple's GPU path)
     _smi(monkeypatch, {"name,memory.total,driver_version,compute_cap": "NVIDIA GeForce RTX 3050, 4096, 566.36, 8.6"})
     monkeypatch.setattr(models, "cublas_available", lambda: True)
     monkeypatch.setattr(models, "detect_gpu", lambda quick=False: {"available": True, "name": "RTX 3050", "vram_mb": 4096})

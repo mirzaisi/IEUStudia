@@ -6,8 +6,17 @@ from __future__ import annotations
 import json
 import sys
 import time
+import wave
 
+import numpy as np
 from faster_whisper import WhisperModel
+
+
+def samples(wav: str) -> np.ndarray:
+    """16 kHz mono float32, read here as the app does (it decodes audio itself; faster-whisper's own decoder is not used)."""
+    with wave.open(wav, "rb") as w:
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    return (data.astype(np.float32) / 32768.0)
 
 
 def run(device: str, compute: str, wav: str) -> dict:
@@ -16,7 +25,7 @@ def run(device: str, compute: str, wav: str) -> dict:
         model = WhisperModel("small", device=device, compute_type=compute, cpu_threads=4)
         loaded = time.monotonic() - t0
         t1 = time.monotonic()
-        segments, _ = model.transcribe(wav, language="en", beam_size=5)
+        segments, _ = model.transcribe(samples(wav), language="en", beam_size=5)
         text = " ".join(s.text.strip() for s in segments)
         return {"device": device, "load_s": round(loaded, 1), "transcribe_s": round(time.monotonic() - t1, 1),
                 "text": text}
