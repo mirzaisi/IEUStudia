@@ -746,6 +746,28 @@ def test_the_lecturer_s_parts_only_when_the_student_asks_for_them():
     assert cs[6]["lecture"]["start"] == 1850            # (the passage stays saved, for an Update that asks for it)
 
 
+def test_a_plan_from_before_5_0_1_with_lecture_parts_keeps_them_on_update(tmp_path):
+    """own_lectures defaults to False, and a plan made before 5.0.1 has none in its scope: its Update replaced its
+    lecture parts with YouTube. Such a plan with lecture parts gets own_lectures True, once, its date untouched."""
+    from studia.library import Library
+
+    lib = Library(tmp_path / "lib.db")
+    lib.create_plan("old1", "c", {"kind": "videos", "weeks": [6]})
+    lib.update_plan("old1", status="done", result={"items": [{"kind": "lecture", "day_key": "k"}, {"video": "v1"}]})
+    lib.create_plan("old2", "c", {"kind": "videos", "weeks": [7]})
+    lib.update_plan("old2", status="done", result={"items": [{"video": "v2"}]})
+    lib.create_plan("new1", "c", {**Scope(weeks=[8]).to_json()})            # (5.0.1: own_lectures False, said)
+    lib.update_plan("new1", status="done", result={"items": [{"kind": "lecture"}]})
+    lib.create_plan("sheet", "c", {"kind": "prep", "weeks": [6]})
+    stamp = lib.plan("old1")["updated_at"]
+    assert plans.keep_own_lectures(lib) == 1
+    assert Scope.from_json(lib.plan("old1")["scope"]).own_lectures is True and lib.plan("old1")["updated_at"] == stamp
+    assert "own_lectures" not in lib.plan("old2")["scope"] and lib.plan("new1")["scope"]["own_lectures"] is False
+    assert "own_lectures" not in lib.plan("sheet")["scope"]
+    lib.set_plan_scope("old2", {"kind": "videos", "weeks": [7]})
+    assert plans.keep_own_lectures(lib) == 0                                # (once)
+
+
 def test_a_part_starts_where_it_can_be_followed():
     """The owner (18 Dec 2026): parts started mid-video, hard to follow without what came before."""
     chapters = [{"start": 0, "end": 600, "title": "Intro"}, {"start": 600, "end": 1800, "title": "Linear probing"}]
