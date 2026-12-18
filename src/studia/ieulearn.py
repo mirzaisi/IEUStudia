@@ -57,6 +57,15 @@ class PageChanged(SiteChanged, health.ServiceChanged):
         health.ServiceChanged.__init__(self, service, part, message)
 
 
+class _Odd(Exception):
+    """A page that isn't what IEUStudia reads from it, before it is said as a change: a second way may still work.
+    ``detail``: what didn't match (for the developer); ``message``: the student's words, when the place has its own."""
+
+    def __init__(self, detail: str, message: str = "") -> None:
+        super().__init__(detail)
+        self.detail, self.message = detail, message
+
+
 def changed(part: str, detail: str, message: str = "", where: str = "") -> PageChanged:
     """``part`` of IEULearn ("signin", "courses", "course_page", "unit_plan", "announcements") changed: noted, and
     the error to raise (``message``: the student's words, when the place has better ones than health.said; ``where``:
@@ -150,9 +159,32 @@ def _moved_to(r: requests.Response) -> Optional[str]:
     return urlparse(urljoin(BASE + "/", r.headers.get("Location") or "")).path or "/"
 
 
+def _cls(name: str) -> str:
+    """A pattern for an element's class attribute that has ``name`` among its classes: class="dash-course", and as
+    IEULearn may write it after a small change, class="dash-course is-fav" (not "dash-course-cover")."""
+    return rf'class="(?:[^"]*\s)?{re.escape(name)}(?:\s[^"]*)?"'
+
+
+# a course card, its attributes in any order and with other classes beside its own
+_CARD = re.compile(rf'<article\b(?=[^>]*{_cls("dash-course")})[^>]*>(.*?)</article>', re.S)
+_CARD_OPEN = re.compile(rf'<article\b(?=[^>]*{_cls("dash-course")})[^>]*>')
+_COURSE_LINK = re.compile(r"/student/courses/(\d+)(?!\d)")
+
+
+def _card_id(tag: str, body: str) -> str:
+    """A course card's IEULearn number: its data-course-id, or else the number in the card's links to the course
+    (a second place it is written, should the attribute be renamed; only when they all name the same course)."""
+    cid = _attr(tag, "data-course-id")
+    if cid:
+        return cid
+    links = set(_COURSE_LINK.findall(f"{tag} {body or ''}"))
+    return links.pop() if len(links) == 1 else ""
+
+
 def is_courses_page(page: str) -> bool:
     """The student's own page (their name, their course cards): what /student shows when signed in."""
-    return any(mark in (page or "") for mark in ('class="ov-user-name"', 'class="dash-course"', 'id="coursesRoot"'))
+    return bool('id="coursesRoot"' in (page or "")
+                or re.search(_cls("ov-user-name") + "|" + _CARD_OPEN.pattern, page or ""))
 
 
 def _passwords(f: Form) -> list[str]:
@@ -219,20 +251,23 @@ def _attr(tag: str, name: str) -> str:
 
 
 def parse_dashboard(page: str) -> tuple[Profile, list[Course]]:
-    name = re.search(r'class="ov-user-name"[^>]*>(.*?)<', page, re.S)
-    number = re.search(r'class="ov-user-role"[^>]*>(.*?)<', page, re.S)
+    name = re.search(_cls("ov-user-name") + r"[^>]*>(.*?)<", page, re.S)
+    number = re.search(_cls("ov-user-role") + r"[^>]*>(.*?)<", page, re.S)
     profile = Profile(name=html.unescape(name.group(1)).strip() if name else "",
                       student_number=html.unescape(number.group(1)).strip() if number else "")
     courses: list[Course] = []
     seen: set[str] = set()
-    for pos, m in enumerate(re.finditer(r'<article class="dash-course"[^>]*>(.*?)</article>', page, re.S)):
+    for pos, m in enumerate(_CARD.finditer(page)):
         tag = m.group(0)[: m.group(0).find(">") + 1]
         body = m.group(1)
-        cid = _attr(tag, "data-course-id")
+        cid = _card_id(tag, body)
         if not cid or cid in seen:
             continue
         seen.add(cid)
         title = _attr(tag, "data-course-title")
+        if not title:                  # (the attribute renamed: the title the card shows, when it has one)
+            shown = re.search(_cls("dash-course-title") + r"[^>]*>(.*?)</", body, re.S)
+            title = re.sub(r"<[^>]+>|\s+", " ", html.unescape(shown.group(1))).strip() if shown else ""
         code, cname, section = split_course_title(title)
         inst = re.search(r'class="dash-course-school"[^>]*title="([^"]*)"', body)
         term = re.search(r'class="dash-course-class"[^>]*>(.*?)<', body, re.S)
@@ -253,8 +288,7 @@ def dashboard_problem(page: str, courses: list[Course]) -> str:
     """What doesn't add up on the courses page ("" when its course cards read as IEUStudia knows them): a card
     without its number, cards without their titles, course numbers on the page but no card read, or no course grid
     at all. An empty course grid is no courses on the dashboard: not a page that changed."""
-    blank = sum(1 for m in re.finditer(r'<article class="dash-course"[^>]*>', page) if not _attr(m.group(0),
-                                                                                             "data-course-id"))
+    blank = sum(1 for m in _CARD.finditer(page) if not _card_id(m.group(0)[: m.group(0).find(">") + 1], m.group(1)))
     if blank:
         return f"{blank} course cards without their number"
     if courses and all(not c.title for c in courses):
@@ -280,13 +314,13 @@ def parse_course_list(page: str) -> Optional[list[Course]]:
         return None
     by_id = {c.id: c for c in courses}
     past = page.find('id="tab-past"')
-    for m in re.finditer(r'<article class="dash-course"[^>]*>(.*?)</article>', page, re.S):
+    for m in _CARD.finditer(page):
         tag = m.group(0)[: m.group(0).find(">") + 1]
-        c = by_id.pop(_attr(tag, "data-course-id"), None)
+        c = by_id.pop(_card_id(tag, m.group(1)), None)
         if c is None:
             continue
         c.status = _attr(tag, "data-course-status") or ("past" if 0 <= past < m.start() else "ongoing")
-        inst = re.search(r'class="dash-course-school"[^>]*>(.*?)<', m.group(1), re.S)
+        inst = re.search(_cls("dash-course-school") + r"[^>]*>(.*?)<", m.group(1), re.S)
         c.instructor = c.instructor or (html.unescape(inst.group(1)).strip() if inst else "")
     return courses
 
@@ -294,7 +328,8 @@ def parse_course_list(page: str) -> Optional[list[Course]]:
 def extract_folder_id(urls: list[str]) -> Optional[str]:
     for u in urls:
         d = unquote(unquote(u or ""))
-        m = re.search(r"folderID=\"?([0-9a-fA-F-]{36})", d)
+        # (folderID="…" as Panopto writes it now; folderId=… or folder_id=… should it write it another way)
+        m = re.search(r"(?i)\bfolder_?id=\"?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", d)
         if m:
             return m.group(1).lower()
     return None
@@ -341,6 +376,11 @@ class IEULearn:
 
     def is_logged_in(self) -> bool:
         r = self.s.get(f"{BASE}/student", allow_redirects=False)
+        where = _moved_to(r)
+        if where is not None and where.startswith("/student") and where != "/student":
+            # IEULearn moved the page within its own (/student/, /student/dashboard): followed, as dashboard() does,
+            # or every check would take a working session for an expired one and sign in again each time
+            r = self.s.get(f"{BASE}{where}", allow_redirects=False)
         _not_down(r)
         return r.status_code == 200 and _sign_in_form(r.text) is None
 
@@ -441,7 +481,34 @@ class IEULearn:
     def dashboard(self) -> tuple[Profile, list[Course]]:
         """Your name and courses from /student. A redirect to the sign-in page is an expired session (NeedLogin); one
         to anywhere else is IEULearn wanting something first (AccountAction). A page that isn't your courses page is
-        never taken for "no courses": maintenance, or a site that changed, is said (SiteChanged)."""
+        never taken for "no courses": maintenance, or a site that changed, is said (SiteChanged).
+
+        A courses page that changed (it isn't there, isn't one IEUStudia knows, or its cards can't be read) is not the
+        end of it: the courses are read the second way IEULearn offers them, its small "My courses" list. When that
+        list reads whole, its courses are returned (without the name and student number, which the sync keeps as
+        they were) and the change is noted as the "dashboard" part: what is missing is the progress and the term.
+        Only when both fail is the course list said to have changed."""
+        try:
+            return self._dashboard()
+        except _Odd as odd:
+            courses = self._listed_instead()
+            if not courses:
+                raise changed("courses", odd.detail, odd.message) from None
+            log.warning("IEULearn's courses page changed (%s); its course list was read instead (%d courses)",
+                        odd.detail, len(courses))
+            health.changed("ieulearn", "dashboard", odd.detail)      # noted for the developer, not raised
+            health.ok("ieulearn", "courses")
+            return Profile(name=""), courses
+
+    def _listed_instead(self) -> Optional[list[Course]]:
+        """The courses from the "My courses" list, or None when it can't be read either."""
+        try:
+            return self.course_list()
+        except Exception as exc:  # noqa: BLE001 - the change of the courses page is said instead
+            log.info("IEULearn's course list couldn't be read either: %s", exc)
+            return None
+
+    def _dashboard(self) -> tuple[Profile, list[Course]]:
         r = self.s.get(f"{BASE}/student", allow_redirects=False)
         where = _moved_to(r)
         if where is not None and where.startswith("/student") and where != "/student":
@@ -457,10 +524,10 @@ class IEULearn:
             raise Busy(t("IEULearn is busy right now (too many requests). Try again in a few minutes."))
         if r.status_code in (404, 410):          # (its raw "404 Client Error: … for url" reached the student)
             log.warning("IEULearn's /student answered %d", r.status_code)
-            raise changed("courses", f"/student answered HTTP {r.status_code}",
-                          t("IEULearn's page with your courses isn't where it was (error {code}): its pages may "
-                            "have changed. Your courses on this PC stay as they are. Check for an IEUStudia "
-                            "update in Settings → About.", code=r.status_code))
+            raise _Odd(f"/student answered HTTP {r.status_code}",
+                       t("IEULearn's page with your courses isn't where it was (error {code}): its pages may "
+                         "have changed. Your courses on this PC stay as they are. Check for an IEUStudia "
+                         "update in Settings → About.", code=r.status_code))
         if r.status_code in (401, 403):
             log.warning("IEULearn's /student answered %d", r.status_code)
             raise Busy(t("IEULearn refused to show your courses (error {code}). Your password was not rejected. If "
@@ -479,16 +546,17 @@ class IEULearn:
             if under_maintenance(r.text):
                 raise Busy(t("IEULearn isn't showing your courses right now (it may be under maintenance). Your "
                              "password was not rejected: try again later."))
-            raise changed("courses", f"/student is not the courses page ({page_shape(r.text)})",
-                          t("IEULearn showed a page IEUStudia doesn't recognise instead of your courses: it may be "
-                            "under maintenance, or its pages changed. Your courses on this PC stay as they are. If "
-                            "it's still like this tomorrow, check for an IEUStudia update in Settings → About."))
+            raise _Odd(f"/student is not the courses page ({page_shape(r.text)})",
+                       t("IEULearn showed a page IEUStudia doesn't recognise instead of your courses: it may be "
+                         "under maintenance, or its pages changed. Your courses on this PC stay as they are. If "
+                         "it's still like this tomorrow, check for an IEUStudia update in Settings → About."))
         profile, courses = parse_dashboard(r.text)
         problem = dashboard_problem(r.text, courses)
         if problem:                              # cards IEUStudia can't read: never taken for "no courses"
             log.warning("IEULearn's courses page: %s", problem)
-            raise changed("courses", problem)
+            raise _Odd(problem)
         health.ok("ieulearn", "courses")
+        health.ok("ieulearn", "dashboard")       # (read the first way again: a change noted there is over)
         return profile, courses
 
     def course_list(self) -> Optional[list[Course]]:

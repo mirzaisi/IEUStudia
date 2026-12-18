@@ -46,6 +46,9 @@ NAMES = dict(SERVICES)
 WHAT = {
     "ieulearn.signin": N_("IEUStudia can't sign you in to IEULearn right now."),
     "ieulearn.courses": N_("IEUStudia can't read your course list from IEULearn right now."),
+    # (a second way works meanwhile: the courses come from IEULearn's short course list)
+    "ieulearn.dashboard": N_("IEUStudia reads your courses from IEULearn's short course list for now, so their "
+                             "progress and term may not be up to date."),
     "ieulearn.course_page": N_("IEUStudia can't read the courses' learning outcomes and weekly topics right now."),
     "ieulearn.unit_plan": N_("IEUStudia can't read new course files from IEULearn right now."),
     "ieulearn.announcements": N_("IEUStudia can't read new announcements from IEULearn right now."),
@@ -56,6 +59,9 @@ WHAT = {
                          "or downloaded."),
     "panopto.sessions": N_("IEUStudia can't look for new recordings on Panopto right now."),
     "panopto.delivery": N_("IEUStudia can't download lectures from Panopto right now."),
+    # (a second way works meanwhile: the lecture's podcast, at the address Panopto has always given it)
+    "panopto.details": N_("IEUStudia can't read the details of lectures on Panopto right now. It downloads their "
+                          "sound another way meanwhile, without the slides."),
     "panopto.stream": N_("IEUStudia can't download the sound or the slides of lectures from Panopto right now."),
     "openai.signin": N_("IEUStudia can't sign you in to ChatGPT right now."),
     "openai.models": N_("IEUStudia can't list your ChatGPT models right now."),

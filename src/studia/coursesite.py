@@ -20,7 +20,7 @@ from typing import Any, Iterator, Optional
 import requests
 
 from .i18n import t
-from .ieulearn import BASE, NeedLogin
+from .ieulearn import BASE, NeedLogin, _cls
 
 log = logging.getLogger("studia")
 
@@ -256,12 +256,18 @@ def term_year(course_title: str) -> tuple[int, int]:
     return (today.year if today.month >= 8 else today.year - 1), (1 if today.month >= 8 or today.month == 1 else 2)
 
 
+# a unit of the weekly plan, and an announcement's card: their attributes in any order, with other classes beside
+# their own (a small change of IEULearn's markup is read as before, not said as a change)
+_UNIT_OPEN = re.compile(rf'(?=<article\b(?=[^>]*{_cls("curriculum-item")}))')
+_ANN_CARD = re.compile(rf'<article\b(?=[^>]*{_cls("ov-ann-card")})[^>]*>(.*?)</article>', re.S)
+
+
 def parse_unit_plan(page: str, course_title: str = "") -> list[Unit]:
     year, sem = term_year(course_title)
     units: list[Unit] = []
-    blocks = re.split(r'(?=<article class="curriculum-item)', page)
+    blocks = _UNIT_OPEN.split(page)
     for block in blocks:
-        head = re.match(r'<article class="curriculum-item[^"]*"[^>]*data-item-id="(\d+)"', block)
+        head = re.match(r'<article\b[^>]*?\bdata-item-id="(\d+)"', block)
         if not head:
             continue
         title = re.search(r'class="ovup-title-text"[^>]*title="([^"]*)"', block)
@@ -451,7 +457,7 @@ def _attachments(fragment: str) -> list[Resource]:
 
 def parse_announcements(page: str) -> list[Announcement]:
     out: list[Announcement] = []
-    for card in re.findall(r'<article class="ov-ann-card[^"]*"[^>]*>(.*?)</article>', page, re.S):
+    for card in _ANN_CARD.findall(page):
         title = re.search(r'class="ov-ann-card-title"[^>]*>(.*?)</h4>', card, re.S)
         title_text = _text(re.sub(r'<span class="ov-badge-new".*?</span>', "", title.group(1), flags=re.S)) if title else ""
         meta = re.search(r'class="ov-ann-card-meta"[^>]*>(.*?)</div>', card, re.S)
@@ -491,7 +497,7 @@ def unit_plan_problem(page: str, units: list[Unit]) -> str:
     files IEUStudia can't read. An empty plan IEULearn says is empty is fine, and so is one that holds only
     assignments or folders so far (a lab or project course before its first slides): its items are counted as files
     by IEULearn's own mark for them, data-syl-kind="resource" (every item on a page without that mark)."""
-    items = _count(page, r'<article class="curriculum-item')
+    items = len(_UNIT_OPEN.findall(page or ""))
     files = (_count(page, r'data-syl-kind="resource"') if "data-syl-kind=" in (page or "")
              else _count(page, r'class="ovup-syl-item"'))
     payloads, read = _count(page, r"data-rv-payload="), sum(len(u.resources) for u in units)
@@ -524,6 +530,27 @@ def announcements_problem(page: str, items: list[Announcement]) -> str:
     return ""
 
 
+# the words a panel's address may have, after "unit-plan", "announcements" and "assignments" as it is now (English
+# and Turkish: IEULearn names its pages in English, and may not always)
+_PANEL_WORDS = {"unit-plan": ("unit-plan", "unitplan", "unit_plan", "curriculum", "syllabus", "ders-plani", "plan"),
+                "announcements": ("announcement", "duyuru", "news"),
+                "assignments": ("assignment", "odev", "homework")}
+_LINKED = re.compile(r"""["'](?:https?://learn\.ieu\.edu\.tr)?(/student/[^"'\s<>]+)["']""")
+_moved_panels: dict[str, str] = {}      # a panel read from another address: that address ({id}: the course's number)
+
+
+def panel_link(page: str, course_id: str, panel: str) -> Optional[str]:
+    """Where a course page says one of its panels is (a link, or the address it loads it from: data-url, hx-get,
+    src…): the first address of that course whose words name the panel. None when there is none."""
+    links = [html.unescape(m.group(1)) for m in _LINKED.finditer(page or "")]
+    mine = [u for u in dict.fromkeys(links) if re.search(rf"/{re.escape(course_id)}(?!\d)", u)]
+    for word in _PANEL_WORDS.get(panel, (panel,)):
+        for u in mine:
+            if word in _fold(u.split("?")[0].split("#")[0]):
+                return u.split("#")[0]
+    return None
+
+
 class CourseClosed(RuntimeError):
     """IEULearn sent a course's page elsewhere (to the course list): the course isn't open to students yet, or you
     no longer have access to it. That course only: signing in again wouldn't change it."""
@@ -552,6 +579,38 @@ class CourseSite:
         r.raise_for_status()
         return r.text
 
+    def _panel(self, course_id: str, panel: str, part: str) -> str:
+        """One of the panels the course page loads (``panel``: "unit-plan", "announcements", "assignments"). When
+        its address answers 404 or 410, the course page itself is asked where the panel is now (a link to it, as the
+        page loads it): found, the panel is read from there (and that address is used for the other courses too);
+        not found while the course page opens, the panel's address changed (said as a change of ``part``, for that
+        course). A course page that doesn't open either is the course gone: its own error, as before."""
+        path = _moved_panels.get(panel, "/student/courses/{id}/overview/" + panel).format(id=course_id)
+        try:
+            return self._get(path)
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", 0)
+            if status not in (404, 410):
+                raise
+            try:
+                course_page = self._get(f"/student/courses/{course_id}")
+            except Exception:  # noqa: BLE001 - the course itself is gone: the panel's own error says it
+                raise exc from None
+            other = panel_link(course_page, course_id, panel)
+            if other is None or other == path:
+                if overview_problem(course_page, parse_overview(course_page)):
+                    raise exc from None             # (not a course page IEUStudia knows: nothing more to say)
+                from .ieulearn import changed, page_shape
+
+                raise changed(part, f"the {panel} panel answered HTTP {status} and the course page doesn't link it "
+                                    f"({page_shape(course_page)})", where=course_id) from None
+            log.warning("IEULearn's %s panel answered %d; reading it from %s instead", panel, status,
+                        other.replace(course_id, "<id>"))
+            page = self._get(other)
+            if "{" not in other and "}" not in other:
+                _moved_panels[panel] = other.replace(f"/{course_id}", "/{id}", 1)
+            return page
+
     # Each part is checked against what its page should hold: one that doesn't add up raises ieulearn.PageChanged
     # (noted in health), so the course keeps what it had instead of an empty plan, no announcements or no outcomes.
     def overview(self, course_id: str) -> Overview:
@@ -560,18 +619,18 @@ class CourseSite:
         return self._checked("course_page", page, overview_problem(page, ov), ov, course_id)
 
     def unit_plan(self, course_id: str, course_title: str = "") -> list[Unit]:
-        page = self._get(f"/student/courses/{course_id}/overview/unit-plan")
+        page = self._panel(course_id, "unit-plan", "unit_plan")
         units = parse_unit_plan(page, course_title)
         return self._checked("unit_plan", page, unit_plan_problem(page, units), units, course_id)
 
     def announcements(self, course_id: str) -> list[Announcement]:
-        page = self._get(f"/student/courses/{course_id}/overview/announcements")
+        page = self._panel(course_id, "announcements", "announcements")
         items = parse_announcements(page)
         return self._checked("announcements", page, announcements_problem(page, items), items, course_id)
 
     def assignments(self, course_id: str, course_title: str = "") -> list[Assignment]:
         """The course's assignments with the day and time each is due (a small panel, about 10 KB)."""
-        page = self._get(f"/student/courses/{course_id}/overview/assignments")
+        page = self._panel(course_id, "assignments", "assignments")
         items = parse_assignments(page, course_title)
         return self._checked("assignments", page, assignments_problem(page, items), items, course_id)
 
