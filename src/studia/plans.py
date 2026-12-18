@@ -47,6 +47,7 @@ from typing import Any, Callable, Iterable, Optional
 from . import planpicks as picks, store, ytprefs
 from .cancel import Cancelled
 from .i18n import N_, language, t, tn
+from .memory import in_prompt, make_block
 from .notices import ALERTS_JSON, ALERTS_MD
 from .outputs.prompts import STYLE, written_in
 from .callpool import spawn
@@ -501,7 +502,8 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Scope) -> dict[str, A
             "course": {"id": course_id, "code": d["code"], "name": d["display_name"]},
             "weeks": [{"no": w["no"], "start": w["start"], "end": w["end"], "topic": w["topic_en"] or w["topic_tr"]}
                       for w in weeks],
-            "los_en": d["outcomes_en"], "los_tr": d["outcomes_tr"], "assessments": plan}
+            "los_en": d["outcomes_en"], "los_tr": d["outcomes_tr"], "assessments": plan,
+            "student": make_block(lib, course_id)}            # the student's memory (Settings → Chat memory)
 
 
 def exam_day(lib: Any, settings: Any, course_id: str, scope: Scope, today: Optional[dt.date] = None) -> str:
@@ -614,7 +616,7 @@ Rules:
 - gaps: what the scope needs but the material does not show, in one sentence ("" if nothing).
 Return JSON: {{"concepts": [{{"id": "c1", "name": "", "summary": "", "weeks": [], "los": [], "kind": "", "importance": "", "in_scope": true, "focus": false, "needs": [], "skills": [], "cues": [], "terms": [], "queries": [], "lecture": null}}], "likely": [{{"type": "", "concepts": ["c1"], "quote": "", "where": ""}}], "practice": [{{"concept": "c1", "question": "", "answer": "", "source": ""}}], "gaps": ""}}
 
-{_scope_text(scope, facts)}
+{_scope_text(scope, facts)}{in_prompt(facts)}
 
 === COURSE MATERIAL ===
 {facts['pack']}"""
@@ -983,7 +985,7 @@ def assemble_prompt(scope: Scope, facts: dict[str, Any], concepts: list[dict], i
 - Say each thing once. Write as a tutor to the student. Never say how the plan was made: no word about captions, excerpts, transcripts, checking, skills, supplements or the AI. No filler, no hype, no em dashes. {written_in(facts.get('language', ''), facts.get('taught_in', ''))}
 Return JSON: {{"title": "", "summary": "", "items": [{{"n": 1, "line": ""}}], "notes": [{{"concept": "c1", "text": ""}}], "checklist": [{{"concept": "c1", "explain": "", "recognize": [""]}}]}}
 
-{_scope_text(scope, facts)}. Course: {facts['course']['code']}, {facts['course']['name']}.
+{_scope_text(scope, facts)}. Course: {facts['course']['code']}, {facts['course']['name']}.{in_prompt(facts)}
 ITEMS:
 {chr(10).join(lines) or '(none)'}
 
@@ -1481,7 +1483,7 @@ Rules:
 - After a fact that is worth looking up, its place in brackets: file and page, or lecture date.
 {written_in(facts.get('language', ''), facts.get('taught_in', ''))}
 
-{_scope_text(scope, facts)}
+{_scope_text(scope, facts)}{in_prompt(facts)}
 
 === COURSE MATERIAL ===
 {facts['pack']}"""

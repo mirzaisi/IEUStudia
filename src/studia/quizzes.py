@@ -533,7 +533,9 @@ def write_prompt(scope: Any, facts: dict[str, Any], n: int, kinds: dict[str, int
               "slide was shown.") if facts.get("one_lecture") and (not near or facts.get("near_slides")) else ""
     lectures = " (cite the [mm:ss] time written before the passage)" if facts["lectures"] else ""
     check = "\n" + CHECK_RULE if kinds["short"] or kinds["problem"] else ""
-    return f"""TASK: Write a practice quiz of exactly {n} exam-style questions: {want}. {quiz_languages(facts['language'], facts.get('taught_in', ''))}{extra}
+    from .memory import in_prompt
+
+    return f"""TASK: Write a practice quiz of exactly {n} exam-style questions: {want}. {quiz_languages(facts['language'], facts.get('taught_in', ''))}{extra}{in_prompt(facts)}
 Priorities, in this order:
 {chr(10).join(prio)}
 Answer with one JSON object:

@@ -50,7 +50,7 @@
     const add = `<div class="mem-add"><input class="input" id="mem-new" maxlength="400" placeholder="${esc(t("Tell the chat something to remember, in your own words…"))}" aria-label="${esc(t("Add a note"))}" ${on ? "" : "disabled"}>
       <button class="btn sm" data-act="mem-add" ${on && !M.adding ? "" : "disabled"}>${M.adding ? (St.SPIN ? St.SPIN() : "") : I("plus", "sm")} ${esc(t("Add"))}</button></div>`;
     return { id: "sec-memory", icon: "bookmark", label: t("Chat memory"),
-      main: `<div id="set-memory">${row(esc(t("Remember things about me")), esc(t("Short notes about how you like to learn, your goals and what you find hard, read by every chat. They stay on this PC and go only inside your own AI requests.")), sw)}
+      main: `<div id="set-memory">${row(esc(t("Remember things about me")), esc(t("Short notes about how you like to learn, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.")), sw)}
         ${on ? list + add : ""}</div>` };
   };
 

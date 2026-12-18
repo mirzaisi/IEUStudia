@@ -99,11 +99,29 @@
   // ---------------------------------------------------------------- what the app looked up for an answer (w-chat)
   // The AI asked the app to find a video (chat.py's find_video): the videos it found and checked, under the answer,
   // each with Watch (opens YouTube where it starts talking about the topic)
+  // (v501-more) the course's lookups (chat.py's lookups.py): one quiet line each, what was looked up and how much was
+  // found; a page it read, a chip that opens it there
+  const LOOKED = { search: "search", files: "folder-open", read_page: "file-text", exam: "calendar", mistakes: "list-checks", taught: "presentation" };
+  function lookedHTML(x) {
+    const n = x.found || 0, q = x.query || "", wk = x.week;
+    let said;
+    if (x.error) said = t("Couldn't look it up just now.");
+    else if (x.action === "search") said = n ? t.n(n, "Searched the course for “{q}”: {n} passage", "Searched the course for “{q}”: {n} passages", { q }) : t("Searched the course for “{q}”: nothing found", { q });
+    else if (x.action === "files") said = wk ? t("Listed the files of week {week}", { week: wk }) : t("Listed the course's files");
+    else if (x.action === "read_page") said = n ? t("Read from the course files:") : t("Looked for “{name}” in the course files", { name: x.file || "" });
+    else if (x.action === "exam") said = n ? t("Looked up {name}: when it is, what it covers, what was said about it", { name: x.name || "" }) : t("Looked up the quizzes and exams");
+    else if (x.action === "mistakes") said = n ? t.n(n, "Looked at your practice quizzes: {n} question still missed", "Looked at your practice quizzes: {n} questions still missed") : t("Looked at your practice quizzes");
+    else if (x.action === "taught") said = t("Looked up what week {week} taught", { week: wk || "?" });
+    else return "";
+    const page = x.action === "read_page" && n && x.file ? ` <button class="cite file" data-act="cite-file" data-name="${esc(x.file)}" data-page="${+x.page || 1}" title="${esc(t("Open {name} at page {page}", { name: x.file, page: +x.page || 1 }))}">${I("file-text", "xs")}${esc(x.file)} · ${x.to && x.to > x.page ? `pp.${+x.page}–${+x.to}` : `p.${+x.page || 1}`}</button>` : "";
+    return `<div class="act-tool dim sm">${I(LOOKED[x.action] || "search", "xs")} ${esc(said)}${page}</div>`;
+  }
   function toolsHTML(m, streaming) {
-    const list = (((m && m.usage) || {}).tools || []).filter((x) => x && x.action === "find_video");
+    const all = (((m && m.usage) || {}).tools || []).filter((x) => x && x.action);
+    const list = all.filter((x) => x.action === "find_video");
     const mem = St.memoryLineHTML ? St.memoryLineHTML(m, streaming) : "";     // a note it kept (memory.js)
-    if (streaming || !list.length) return mem;
-    return mem + list.map((x) => {
+    if (streaming || !all.length) return mem;
+    return mem + all.filter((x) => x.action !== "find_video").map(lookedHTML).join("") + list.map((x) => {
       const vids = (x.videos || []).filter((v) => v && v.url).map((v) => `<div class="act-card"><span class="act-ico">${I("youtube", "sm")}</span><div class="grow"><b>${esc(v.title || "")}</b>
         <div class="d">${esc([v.channel, v.duration_s ? t("{n} min", { n: Math.max(1, Math.round(v.duration_s / 60)) }) : ""].filter(Boolean).join(" · "))}</div></div>
         <button class="btn sm" data-act="url" data-url="${esc(v.url)}">${I("play", "sm")} ${esc(t("Watch"))}</button></div>`).join("");
@@ -1008,6 +1026,12 @@
       return tr ? "YouTube'da bu soruyu adım adım çözen iki video buldum:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): 2:03'ten itibaren kazancı kondansatörlü hesaplıyor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): h_ie'yi baştan anlatıyor."
         : "I found two videos that solve this kind of question step by step:\n\n1. [Common emitter amplifier: solved example](https://www.youtube.com/watch?v=abc) (ALL ABOUT ELECTRONICS): from 2:03 it finds the gain with the bypass capacitor.\n2. [BJT small signal analysis](https://www.youtube.com/watch?v=def) (Neso Academy): explains h_ie from the start.";
     }
+    // (v501-more) the course's lookups: what a week taught, a page, the exam, the student's mistakes (made-up results
+    // with mockUsage)
+    if (/what did we (do|cover)|week 3 cover|3\. haftada ne|neler işlendi/i.test(q)) {
+      return tr ? "3. haftada **koşullu olasılık** ve **Bayes teoremi** işlendi [Week03_Student.pdf p.4]. Quiz 3 bu haftayı kapsıyor ve 12 gün sonra.\n\nPratik testlerinde en çok **Bayes paydası**nda hata yapmışsın: önce toplam olasılığı bir ağaçla bul, sonra böl."
+        : "Week 3 covered **conditional probability** and **Bayes' theorem** [Week03_Student.pdf p.4]. Quiz 3 covers this week and is in 12 days.\n\nIn your practice quizzes you missed the **Bayes denominator** most: find the total probability with a tree first, then divide.";
+    }
     if (/quiz\s*3/i.test(q)) {
       return (tr ? "Hocan Quiz 3 için iki konu söyledi [P1 18:41]:\n\n1. **Bayes teoremi**\n2. **Koşullu olasılık**\n\nTahminim: bir ağaç diyagramı sorusu."
         : "Your lecturer named two topics for Quiz 3 [P1 18:41]:\n\n1. **Bayes' theorem**\n2. **Conditional probability**\n\nMy prediction: one tree-diagram question.")
@@ -1023,6 +1047,11 @@
       out.tools = [{ action: "find_video", topic: "common emitter amplifier solved example", inspected: 5, videos: [
         { video: "abc", title: "Common emitter amplifier: solved example", channel: "ALL ABOUT ELECTRONICS", duration_s: 840, url: "https://www.youtube.com/watch?v=abc&t=120s" },
         { video: "def", title: "BJT small signal analysis", channel: "Neso Academy", duration_s: 610, url: "https://www.youtube.com/watch?v=def" }] }];
+    }
+    if (/what did we (do|cover)|week 3 cover|3\. haftada ne|neler işlendi/i.test(q)) {
+      out.tools = [{ action: "taught", week: 3, found: 2 }, { action: "read_page", file: "Week03_Student.pdf", page: 4, to: 5, found: 2 },
+        { action: "exam", name: "Quiz 3", found: 1 }, { action: "mistakes", focus: "Quiz 3", found: 3 },
+        { action: "search", query: "Bayes denominator", found: 4 }, { action: "files", week: 3, found: 2 }];
     }
     if (/know nothing|explain every|hiçbir şey bilmiyorum/i.test(q)) {
       out.remembered = [{ id: "a1", kind: "preference", text: t.lang && t.lang() === "tr" ? "Her sembolün sıfırdan, çözülmüş örneklerle anlatılmasını istiyor" : "Wants every symbol explained from zero, with worked examples" }];
