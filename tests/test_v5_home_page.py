@@ -9,6 +9,9 @@ from edge_page import browser, run
 from studia import i18n
 
 TR = json.dumps(i18n.table("tr"), ensure_ascii=False)
+# (the preview's made-up term is relative to today: from Thursday on, its Quiz 3, four days ahead, falls after the
+# midterm's Monday and the midterm is the next exam. The tests that look at the next exam run on a Monday morning)
+MONDAY = "2026-12-14T10:00:00"
 WORDS = """
   const words = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let s = "";
     while (w.nextNode()) { const p = w.currentNode.parentElement; if (p && p.checkVisibility({ checkVisibilityCSS: true })) s += " " + w.currentNode.data; }
@@ -51,7 +54,8 @@ def test_the_top_bar_has_one_status_and_two_buttons(tmp_path):
     out = run(tmp_path, """
     const st = () => { const s = $("#top-status"); return [s.textContent.trim(), s.className]; };
     // (5.0.1, the owner found the bar too dense: Check for new is an icon with its name in aria-label, Get lectures
-    // ready is in the status's menu and in More, the notes are a dot on the status and in its menu)
+    // ready too (the owner, 18 Dec: back in the bar), and in the status's menu and in More; the notes are a dot on the
+    // status and in its menu)
     const btns = () => $$("#top .btn[data-act=sync], #top .btn[data-act=full-sync]").map((b) => b.getAttribute("aria-label") || b.textContent.trim());
     S.queue = []; S.batch = {}; St.renderTop(); out.calm = [st(), btns()];
     const job = (id) => ({ id, stage: "transcribing", title: "MATH 240", progress: 0.2 });
@@ -67,7 +71,7 @@ def test_the_top_bar_has_one_status_and_two_buttons(tmp_path):
     out.gpuProblem = $("#top .tb-dot") && $("#top .tb-dot").getAttribute("aria-label");
     out.status = [$("#top .tb-status").dataset.act, $("#top .tb-status").title];
 """)
-    assert out["calm"][0][0].startswith("Up to date · ") and out["calm"][1] == ["Check for new"]
+    assert out["calm"][0][0].startswith("Up to date · ") and out["calm"][1] == ["Check for new", "Get lectures ready"]
     assert out["status"][0] == "status-menu" and "Get lectures ready" in out["status"][1]
     assert out["busy"][0] == "Transcribing 2 of 5" and "busy" in out["busy"][1]
     assert out["after"][0].startswith("Up to date")      # (and when it looked: "· 2 min ago", as in 4.3)
@@ -97,7 +101,7 @@ def test_home_has_the_previews_blocks_within_their_limits_and_few_words(tmp_path
     out.facts = $("#view .h5-hero .h5-facts").textContent;
     out.tiles = $$("#view .h5-coming .h5-text b").map((b) => b.textContent);
     out.main = $$("#view .btn.primary").map((b) => b.dataset.act);
-""" % TR)
+""" % TR, today=MONDAY)
     # (the week's classes beside the page on a wide window: "This week" or "Next week", from the Calendar's classes)
     assert [h for h in out["en"]["heads"] if h not in ("This week", "Next week")] == ["Carry on", "Coming up", "New this week", "Courses"]
     assert out["en"]["courses"] >= 5
@@ -135,7 +139,7 @@ def test_the_next_exam_shows_each_part_with_its_own_count(tmp_path):
     St.go({ name: "home" }); await until(() => S.home.room && $("#view .h5-meter b") && $$("#view .h5-meter b")[0].textContent === "3 / 3"); await tick(100);
     out.after = meters(); out.stepAfter = $("#view .h5-step small") ? $("#view .h5-step small").textContent : "";
     out.text = $("#view").textContent;
-""")
+""", today=MONDAY)
     assert out["before"][0] == ["Lectures", "2 / 3", "67%"]
     assert [m[1] for m in out["before"][1:]] == ["not made", "not made", "not made"]
     assert out["step"] == "Next: transcribe 1 lecture" and out["count"].endswith("days left")
@@ -309,7 +313,7 @@ def test_ctrl_k_finds_pages_and_settings_by_their_old_names(tmp_path):
     out.soon = St.soonExams().map((x) => `${x.c.code} ${x.e.name}`);
     out.next = $$("#view .h5-hero h2").map((b) => b.textContent);
     out.room = find("exam room");
-""" % TR)
+""" % TR, today=MONDAY)
     # the pages before 5.0 are found by their names, and shown by the new one
     assert "My study" in out["en"][2] and "My study" in out["en"][3]
     assert "Çalışmalarım" in out["tr"][2] and "Çalışmalarım" in out["tr"][3]
