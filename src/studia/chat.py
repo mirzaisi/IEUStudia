@@ -119,10 +119,11 @@ ASK_LINE = ("- When a real choice blocks a good answer and the conversation{cour
             "and never about what they already said.")
 
 
-def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, material: str = "lectures") -> str:
+def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, material: str = "lectures",
+                  tools: bool = True) -> str:
     """The chat's instructions. ``material``: "lectures" (a course chat with transcribed lectures), "course" (a course
     none of whose lectures is transcribed yet: its information and files only) or "plain" (no course: a general
-    chat)."""
+    chat). ``tools``: the app's lookups (find_video) are offered (not to the offline model)."""
     if material == "plain":
         return "\n".join([
             "You are a friendly, precise study assistant for a university engineering student. This chat is not about "
@@ -137,6 +138,7 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
             "- " + notices.ALERTS_MD,
             "",
             "You are inside the IEUStudia app. " + ASK_LINE.format(course="")[2:],
+            *([PLAIN_CAN_LINE, FIND_LINE] if tools else []),
         ])
     if material == "course":
         return "\n".join([
@@ -158,7 +160,7 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
             "clearly labelled as a prediction.",
             "- Reply in the language the student writes in.",
             "- " + notices.ALERTS_MD,
-            *app_lines(),
+            *app_lines(tools),
         ])
     multi = n_days > 1
     cite = "[L2 P1 05:10] (lecture, part, time)" if multi else "[P2 14:05] (part, time)"
@@ -210,14 +212,15 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
         "- Reply in the language the student writes in.",
         "- " + notices.ALERTS_MD,
     ]
-    return "\n".join(lines + app_lines())
+    return "\n".join(lines + app_lines(tools))
 
 
-def app_lines() -> list[str]:
+def app_lines(tools: bool = True) -> list[str]:
     """What a course chat's AI is told about the app's actions: the ```ieustudia blocks (web/chatactions.js), the
-    question card among them."""
+    question card among them, and the lookups (``tools``: find_video)."""
     return [
         "",
+        *([CAN_LINE, FIND_LINE] if tools else []),
         "You are inside the IEUStudia app, which can do things for the student. You tell it with a block like this at "
         "the end of your answer:",
         "```ieustudia",
@@ -265,6 +268,59 @@ NOW_ACTIONS = ("video_plan", "prep_pack", "make")
 
 
 MADE_KEEP = 30                                # what was made from a chat, listed in it (note_made): the latest this many
+
+# The app's lookups the AI may ask for in an answer (w-chat): the answer stops at the block, the app looks it up and
+# sends the results as the next turn, and the answer goes on (ChatService._use_tools). The owner's chat of 18 Dec: "is
+# there a good YouTube video for this question?" got "I can't look at YouTube myself" and channel names from memory,
+# while the app searches YouTube and checks videos through their captions (video plans, Quick videos).
+TOOLS = ("find_video",)
+TOOL_ROUNDS = 2
+TOOL_RESULTS_HEAD = ("(From the app, not the student: the results of what you asked it to look up. Go on with your "
+                     "answer from here, in the student's language: recommend the best one or two as Markdown links, "
+                     "say in a line why each fits and where to start. Don't repeat what you already wrote, and never "
+                     "name a video or channel that isn't in these results.)")
+
+# What the app does, so the AI never says it can't (w-chat): a compact list, the actions' details follow in app_lines
+CAN_LINE = ("- The app does these things for the student, so never say you can't do them or that you have no access: "
+            "find and check YouTube videos (find_video, below), make video study plans, study guides, cheatsheets, "
+            "practice quizzes and flashcards, open a lecture at a moment, transcribe lectures, download the course's "
+            "files, sync the course with IEULearn, and put quizzes and exams in the calendar. What you can't do is "
+            "browse other websites: say so only for that.")
+PLAIN_CAN_LINE = ("- The app can find and check YouTube videos for the student (find_video, below), so never say you "
+                  "can't look at YouTube. Video study plans, study guides, quizzes and the lectures are made in a chat "
+                  "of one of the student's courses: say so when they ask for one here.")
+FIND_LINE = ("- To find a YouTube video yourself (the student asks for one, even a single one, or one would clearly "
+             "help), write one block ```ieustudia {\"action\": \"find_video\", \"topic\": \"common emitter amplifier "
+             "small signal analysis solved example\"}``` (topic: a short search in English, as one would type it on "
+             "YouTube, or in Turkish for Turkish videos) and end your message right after it. The app searches YouTube, "
+             "checks the best videos through their captions and gives you the results; you then go on with your "
+             "answer. Never make up a video, a channel or a link.")
+
+
+def tool_blocks(text: str) -> list[dict[str, Any]]:
+    """The lookups an answer asks for (TOOLS), at most two."""
+    return [b for b in _blocks(text) if b.get("action") in TOOLS][:2]
+
+
+def without_tools(text: str) -> str:
+    """An answer without its lookup blocks (the rest of its blocks stay)."""
+    def keep(m: "re.Match[str]") -> str:
+        try:
+            a = json.loads(m.group(1).strip())
+        except ValueError:
+            return m.group(0)
+        return "" if isinstance(a, dict) and a.get("action") in TOOLS else m.group(0)
+    return _BLOCK.sub(keep, text or "").rstrip()
+
+
+def _add_usage(a: Any, b: Any) -> dict[str, Any]:
+    """Two requests' usage as one answer's (the token counts added)."""
+    a, b = dict(a or {}), dict(b or {})
+    out = {**a, **b}
+    for k in ai.USAGE_KEYS:
+        if isinstance(a.get(k), (int, float)) or isinstance(b.get(k), (int, float)):
+            out[k] = (a.get(k) or 0) + (b.get(k) or 0)
+    return out
 
 
 def _blocks(text: str) -> list[dict[str, Any]]:
@@ -926,7 +982,8 @@ class ChatService:
             # student's own files (added any time), then COURSE (what was made, announcements: changes most). Before,
             # COURSE came before the lectures, and a plan made in the app made the next new process write all of a
             # whole-course chat (~620k tokens) to the cache again (the owner's chat of 18 Dec, measured).
-            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local), material=material) + (f"\n\n{note}" if note else "")
+            prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local), material=material,
+                                    tools=not local) + (f"\n\n{note}" if note else "")
                       + (f"\n\n{manifest}" if manifest and not local else "")
                       + (f"\n\n{told}" if told and not local else "")
                       + (f"\n\n=== COURSE SLIDES ===\n\n{files['text']}" if files and files["text"] else "")
@@ -1407,6 +1464,9 @@ class ChatService:
                 "highlights": sum(1 for d in days if d.get("as") == "highlights"),
                 "in_parts": sum(1 for d in days if d.get("as") == "notes"),
                 "files": len(files), "uploads": len(ups), "pages": int(read.get("pages") or 0) if read.get("on") else 0,
+                # of those, the ones not read yet (the rest have their notes kept: the line says "notes of 109 pages",
+                # not "109 pages read first" with every question, w-chat)
+                "pages_new": max(0, int(read.get("pages") or 0) - int(read.get("cached") or 0)) if read.get("on") else 0,
                 # chosen but not on this PC: the same number as the "files_missing" notice (both from the summary), so
                 # the line says "5 of 14 slide files" where it said "5 slide files" beside "9 aren't on this PC"
                 "files_missing": int((ctx.get("files") or {}).get("missing") or 0),
@@ -2429,6 +2489,7 @@ class ChatService:
         cid = chat["id"]
         user_seq = seq - 1 if user_seq is None else user_seq
         went: dict[str, Any] = {}          # what went with the question, for the line under it (once it went)
+        tools_used: list[dict[str, Any]] = []      # what the app looked up for it (find_video), shown with the answer
         text = ""
         quiz = _quiz_command(question)                 # "/quiz": the AI gets the quiz's instruction (chatquiz.py)
         last_emit, last_save = [0.0], [time.monotonic()]
@@ -2612,9 +2673,12 @@ class ChatService:
                 commit()
                 if res.get("model_refused"):                  # Codex turned the chosen model down: said once
                     shown += notices.fresh([notices.notice("codex_model", "info", model=res["model_refused"])], history)
+                if not quiz:              # it asked the app to look something up (find_video): the results, then the rest
+                    res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
             text = res["text"] or text
             state = "stopped" if res["stopped"] else "done"
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
+                     **({"tools": tools_used} if tools_used else {}),
                      **({"read": read} if read else {}),
                      **({"notices": shown, "notices_ai": made_by} if shown else {}),
                      # its buttons' weeks are all the weeks the exam covers (the prompt says so since 5.0), so pressing
@@ -2663,6 +2727,76 @@ class ChatService:
             lim = ai.usage_limits()
             if lim:
                 self.lib.set_meta("claude_limits", json.dumps(lim))
+
+    # ------------------------------------------------------------------ the app's tools (w-chat)
+    def _use_tools(self, chat: dict[str, Any], session: Any, res: dict[str, Any], on_text: Any,
+                   stop: threading.Event, wait: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """An answer that ends with a lookup block (TOOLS: find_video) gets the app's results as its next turn and goes
+        on from there, in the same answer (at most TOOL_ROUNDS rounds). What was looked up comes back too, for the
+        cards under the answer."""
+        used: list[dict[str, Any]] = []
+        for _ in range(TOOL_ROUNDS):
+            calls = tool_blocks(res.get("text") or "")
+            if res.get("stopped") or not calls or stop.is_set():
+                break
+            said = without_tools(res["text"])
+            on_text(said)
+            if wait is not None:
+                wait.stage(label=t("Searching YouTube and checking the videos…"))
+            results = []
+            for b in calls:
+                note, rec = self._run_tool(chat, b, stop)
+                results.append(note)
+                used.append(rec)
+            if wait is not None:
+                wait.stage()
+            follow = [{"type": "text", "text": TOOL_RESULTS_HEAD + "\n\n" + "\n\n".join(results)}]
+            lead = said + "\n\n" if said else ""
+            with aiwait.tracking(stop, wait):
+                more = session.ask(follow, lambda so_far: on_text(lead + so_far), stop)
+            aiuse.note(ai.provider(), more.get("usage"))
+            self._sent(session, follow, more.get("text") or "")
+            res = {**more, "text": lead + (more.get("text") or ""), "usage": _add_usage(res.get("usage"), more.get("usage"))}
+        if used and tool_blocks(res.get("text") or ""):       # (more lookups than rounds: the last block never shows)
+            res = {**res, "text": without_tools(res["text"])}
+        return res, used
+
+    def _run_tool(self, chat: dict[str, Any], block: dict[str, Any], stop: threading.Event) -> tuple[str, dict[str, Any]]:
+        """One lookup: the note for the AI and its record (find_video: YouTube searched and the best videos checked
+        through their captions, as Quick videos does: quickvideos._found)."""
+        from . import quickvideos, videos, ytprefs
+
+        topic = " ".join(str(block.get("topic") or block.get("query") or "").split())[:120]
+        rec: dict[str, Any] = {"action": "find_video", "topic": topic, "videos": []}
+        topics = quickvideos.chat_topics([topic], []) if topic else []
+        if not topics:
+            return "find_video: no topic was given, so nothing was searched.", rec
+        try:
+            got = quickvideos._found(self.lib, self._s.settings, chat.get("course_id") or "", [], topics,
+                                     ytprefs.load().lang, None, stop)
+        except videos.VideoError as exc:
+            rec["error"] = str(exc)
+            return (f"find_video \"{topic}\": YouTube could not be searched now ({exc}). Say so in one sentence and "
+                    f"give this search link instead: {quickvideos._search_url(topic)}"), rec
+        found = (got.get("topics") or [{}])[0]
+        cards = (found.get("cards") or [])[:3]
+        rec.update(videos=[{k: c.get(k) for k in ("video", "title", "channel", "duration_s", "view_count", "url",
+                                                   "start", "line", "line_at")} for c in cards],
+                   inspected=got.get("inspected", 0), search_url=found.get("search_url") or "")
+        if not cards:
+            return (f"find_video \"{topic}\": {got.get('inspected', 0)} videos were checked and none fits (other "
+                    f"languages, or captions that don't talk about it). Say so and give this search link: "
+                    f"{found.get('search_url') or quickvideos._search_url(topic)}"), rec
+        rows = []
+        for i, c in enumerate(cards, start=1):
+            mins = int(round((c.get("duration_s") or 0) / 60))
+            views = c.get("view_count")
+            at = f", starts at {videos.fmt_ts(c['start'])} where it talks about it" if c.get("start") else ""
+            said_line = f"; its captions say: \"{c['line'][:160]}\"" if c.get("line") else ""
+            rows.append(f"{i}. \"{c.get('title')}\" by {c.get('channel')} ({mins} min"
+                        + (f", {views:,} views" if isinstance(views, int) else "") + f"{at}){said_line}. Link: {c.get('url')}")
+        return (f"find_video \"{topic}\": the app searched YouTube and checked {got.get('inspected', 0)} videos through "
+                f"their captions. The best:\n" + "\n".join(rows)), rec
 
     def _course_now(self, chat: dict[str, Any]) -> str:
         """The course's assessments and what was made for it, as they are now ("" for a Teach me this chat, which has

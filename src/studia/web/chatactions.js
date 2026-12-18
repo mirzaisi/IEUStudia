@@ -96,6 +96,21 @@
   }
   const quizChip = (seq, m, streaming) => { const b = quizBtn(seq, m, streaming); return b ? `<div class="qz-chip-row">${b}</div>` : ""; };
 
+  // ---------------------------------------------------------------- what the app looked up for an answer (w-chat)
+  // The AI asked the app to find a video (chat.py's find_video): the videos it found and checked, under the answer,
+  // each with Watch (opens YouTube where it starts talking about the topic)
+  function toolsHTML(m, streaming) {
+    const list = (((m && m.usage) || {}).tools || []).filter((x) => x && x.action === "find_video");
+    if (streaming || !list.length) return "";
+    return list.map((x) => {
+      const vids = (x.videos || []).filter((v) => v && v.url).map((v) => `<div class="act-card"><span class="act-ico">${I("youtube", "sm")}</span><div class="grow"><b>${esc(v.title || "")}</b>
+        <div class="d">${esc([v.channel, v.duration_s ? t("{n} min", { n: Math.max(1, Math.round(v.duration_s / 60)) }) : ""].filter(Boolean).join(" · "))}</div></div>
+        <button class="btn sm" data-act="url" data-url="${esc(v.url)}">${I("play", "sm")} ${esc(t("Watch"))}</button></div>`).join("");
+      const said = x.error ? t("YouTube couldn't be searched just now.") : t.n(x.inspected || 0, "Searched YouTube for “{topic}” and checked {n} video", "Searched YouTube for “{topic}” and checked {n} videos", { topic: x.topic || "" });
+      return `<div class="act-tool dim sm">${I("search", "xs")} ${esc(said)}</div>` + (vids ? `<div class="act-cards">${vids}</div>` : "");
+    }).join("");
+  }
+
   // ---------------------------------------------------------------- AI-suggested actions in answers
   // An answer ends with blocks: a clear request's one block with "now": true, started at once and shown as one line
   // (what it used, its progress, Change, Stop, Open); else up to three suggestions, quiet buttons in one row with
@@ -113,7 +128,7 @@
   St.actionCards = (text, seq, streaming, m) => {
     const asked = text ? quizTurn(seq) : "";
     if (asked) return quizCard(text, m, streaming, asked);
-    if (!text || !text.includes("```ieustudia")) return { text, html: text ? quizChip(seq, m, streaming) : "" };
+    if (!text || !text.includes("```ieustudia")) return { text, html: text ? toolsHTML(m, streaming) + quizChip(seq, m, streaming) : "" };
     const blocks = [];
     const clean = text.replace(/```ieustudia\s*([\s\S]*?)(```|$)/g, (_, body) => {
       if (streaming) return "";
@@ -153,7 +168,7 @@
     // (a question card asked: "Quiz me on this" waits for the answer)
     const ask = asks.length || (line && !chips.length && !cards.length && clean.trim().length < 200) ? "" : quiz;
     const row = chips.length || ask ? `<div class="act-sugs">${chips.join("")}${ask}</div>` : "";
-    const html = asks.join("") + (line ? `<div class="act-cards">${line}</div>` : "") + (cards.length ? `<div class="act-cards">${cards.join("")}</div>` : "") + row;
+    const html = toolsHTML(m, streaming) + asks.join("") + (line ? `<div class="act-cards">${line}</div>` : "") + (cards.length ? `<div class="act-cards">${cards.join("")}</div>` : "") + row;
     return { text: clean.trim(), html };
   };
 
