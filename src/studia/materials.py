@@ -552,9 +552,31 @@ class MaterialStore:
             dest = self.target_path(m)
             dest.parent.mkdir(parents=True, exist_ok=True)
             part = dest.with_name(dest.name + ".part")
-            url = m.get("download_url") or m.get("url")
-            with session.get(urljoin(f"https://{LEARN_HOST}/", url), stream=True, timeout=60) as r:
-                check_answer(r)
+            # IEULearn gives a file two addresses: its download link and its own (the one it opens in the browser).
+            # When the download link no longer gives the file (gone, refused, a page instead), the other is tried
+            # before the first one's reason is said; a sign-in that ran out or IEULearn being down is said at once
+            links = list(dict.fromkeys(u for u in (m.get("download_url"), m.get("url")) if u))
+            if not links:
+                raise RuntimeError(t("This material is no longer listed on IEULearn."))
+            first: Optional[RuntimeError] = None
+            for n, url in enumerate(links):
+                r = session.get(urljoin(f"https://{LEARN_HOST}/", url), stream=True, timeout=60)
+                try:
+                    check_answer(r)
+                except RuntimeError as exc:
+                    getattr(r, "close", lambda: None)()        # (the answer's connection goes back)
+                    first = first or exc
+                    if n + 1 < len(links):
+                        log.info("A course file's download link didn't give the file (%s); trying its other link", exc)
+                        continue
+                    raise first from None
+                except BaseException:
+                    getattr(r, "close", lambda: None)()        # (the answer's connection goes back)
+                    raise
+                if n:
+                    log.info("A course file came from its other link")
+                break
+            with r:
                 total = int(r.headers.get("content-length") or 0)
                 done = 0
                 try:

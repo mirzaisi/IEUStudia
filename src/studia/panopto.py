@@ -42,6 +42,18 @@ class Refused(RuntimeError):
     valid). Panopto itself answered, so the other recordings can still be asked about."""
 
 
+class _Odd(Exception):
+    """An answer not in the form IEUStudia knows (what didn't match, for the developer), before it is said as a
+    change: a second way may still work."""
+
+
+# a lecture's podcasts, at the addresses Panopto gives them (its "Download podcast" link, and the sound-only stream
+# IEUStudia downloads first): what is downloaded when DeliveryInfo can't be read
+PODCAST_AUDIO = "{base}/Panopto/Podcast/Stream/{id}.mp4?mediaTargetType=audioPodcast"
+PODCAST_VIDEO = "{base}/Panopto/Podcast/Download/{id}.mp4?mediaTargetType=videoPodcast"
+PODCAST_MIN_BYTES = 64 * 1024     # (a smaller answer is no lecture: an error, or an empty file)
+
+
 class Listing(list):
     """A course's recordings as Panopto listed them. ``complete`` False: fewer rows came than Panopto counted, or some
     couldn't be read, so one missing from it may still be there (nothing is marked gone)."""
@@ -373,22 +385,43 @@ class Panopto:
 
     # ------------------------------------------------------------------ details
     def delivery_info(self, delivery_id: str) -> dict[str, Any]:
+        """A recording's DeliveryInfo (its streams, podcasts, slides' events). When the answer isn't in the form
+        IEUStudia knows (Panopto changed it), the lecture's podcasts are looked for at the addresses Panopto has
+        always given them (podcast_instead): found, their stand-in DeliveryInfo is returned ("OtherWay": the sound,
+        maybe the video, no screen streams or slides) and the change is noted as the "details" part; not found, it
+        is said as the "delivery" part (lectures can't be downloaded)."""
+        try:
+            data = self._delivery_info(delivery_id)
+        except _Odd as odd:
+            other = self.podcast_instead(delivery_id)
+            if other is None:
+                raise health.changed("panopto", "delivery", str(odd)) from None
+            log.warning("Panopto's DeliveryInfo changed (%s); the podcast of %s is downloaded instead", odd,
+                        delivery_id)
+            health.changed("panopto", "details", str(odd))            # noted for the developer, not raised
+            health.ok("panopto", "delivery")
+            return other
+        health.ok("panopto", "delivery")
+        health.ok("panopto", "details")
+        return data
+
+    def _delivery_info(self, delivery_id: str) -> dict[str, Any]:
         r = self.s.post(f"{BASE}/Panopto/Pages/Viewer/DeliveryInfo.aspx", data={
             "deliveryId": delivery_id, "isLiveNotes": "false", "refreshAuthCookie": "true",
             "isActiveBroadcast": "false", "isEditing": "false", "isKollectiveAgentInstalled": "false",
             "isEmbed": "false", "responseType": "json"}, headers=self._headers())
         status = getattr(r, "status_code", 200)
         if status in (404, 410):
-            raise health.changed("panopto", "delivery", f"DeliveryInfo answered HTTP {status}")
+            raise _Odd(f"DeliveryInfo answered HTTP {status}")
         r.raise_for_status()
         try:
             data = r.json()
         except ValueError:
             if _sign_in_page(r):
                 raise NeedPanoptoAuth(t("Panopto session expired.")) from None
-            raise health.changed("panopto", "delivery", f"DeliveryInfo answered {_type(r)} instead of JSON") from None
+            raise _Odd(f"DeliveryInfo answered {_type(r)} instead of JSON") from None
         if not isinstance(data, dict):
-            raise health.changed("panopto", "delivery", f"DeliveryInfo answered a {type(data).__name__}")
+            raise _Odd(f"DeliveryInfo answered a {type(data).__name__}")
         if "Delivery" not in data:
             if data.get("ErrorCode") == 2 or data.get("LoginRedirect"):
                 raise NeedPanoptoAuth(t("Panopto session expired."))
@@ -396,13 +429,35 @@ class Panopto:
                 said = str(data.get("ErrorMessage") or "")          # "See other videos" link left out)
                 said = " ".join(re.sub(r"<a\b.*?</a>|<[^>]+>", " ", said, flags=re.S | re.I).split())
                 raise Refused(said or t("Panopto refused the request."))
-            raise health.changed("panopto", "delivery", f"DeliveryInfo answered without Delivery ({_keys(data)})")
+            raise _Odd(f"DeliveryInfo answered without Delivery ({_keys(data)})")
         d = data["Delivery"]
         if not isinstance(d, dict) or not any(k in d for k in ("Streams", "PodcastStreams", "IsAudioPodcastEncodeComplete")) \
                 or not isinstance(d.get("Streams") or [], list) or not isinstance(d.get("PodcastStreams") or [], list):
-            raise health.changed("panopto", "delivery", f"Delivery without its streams ({_keys(d)})")
-        health.ok("panopto", "delivery")
+            raise _Odd(f"Delivery without its streams ({_keys(d)})")
         return data
+
+    def podcast_instead(self, delivery_id: str) -> Optional[dict[str, Any]]:
+        """A stand-in DeliveryInfo from the lecture's podcasts, at the addresses Panopto gives them without being
+        asked (the sound-only one IEUStudia downloads first, and the "Download podcast" video): each is asked for its
+        first byte, and kept when a media file answers (not a page: Panopto's sign-in, or its error). None when
+        neither does."""
+        found: dict[str, str] = {}
+        for kind, url in (("audio", PODCAST_AUDIO.format(base=BASE, id=delivery_id)),
+                          ("video", PODCAST_VIDEO.format(base=BASE, id=delivery_id))):
+            try:
+                look = httpdl._look(self.s, url, attempts=1)
+            except Exception as exc:  # noqa: BLE001 - not there: the other one may be
+                log.info("Panopto's %s podcast of %s didn't answer: %s", kind, delivery_id, exc)
+                continue
+            if look.html or look.total < PODCAST_MIN_BYTES or _sign_in_page(look):
+                log.info("Panopto's %s podcast of %s isn't a media file", kind, delivery_id)
+                continue
+            found[kind] = url
+        if not found:
+            return None
+        return {"Delivery": {"IsAudioPodcastEncodeComplete": "audio" in found, "Streams": [],
+                             "PodcastStreams": [{"StreamUrl": found["video"]}] if "video" in found else []},
+                "OtherWay": True}
 
     def media_sources(self, delivery_id: str, info: Optional[dict[str, Any]] = None) -> list[MediaSource]:
         """Best-first list of sources that contain the lecture audio."""
@@ -410,8 +465,7 @@ class Panopto:
         d = info["Delivery"]
         out: list[MediaSource] = []
         if d.get("IsAudioPodcastEncodeComplete"):
-            out.append(MediaSource("audio_podcast",
-                                   f"{BASE}/Panopto/Podcast/Stream/{delivery_id}.mp4?mediaTargetType=audioPodcast"))
+            out.append(MediaSource("audio_podcast", PODCAST_AUDIO.format(base=BASE, id=delivery_id)))
         for ps in d.get("PodcastStreams") or []:
             if isinstance(ps, dict) and isinstance(ps.get("StreamUrl"), str) and ps["StreamUrl"]:
                 out.append(MediaSource("video_podcast", ps["StreamUrl"]))

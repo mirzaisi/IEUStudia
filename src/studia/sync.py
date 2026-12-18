@@ -238,30 +238,46 @@ class SyncService:
             if course_id is None and Panopto(self._session).is_authenticated():
                 return
             self.ensure_login()
-            cid = course_id or next((c.id for c in self.lib.courses() if c.has_panopto), None)
-            if cid is None:
+            # Without a course, any course's way in signs in to Panopto: one whose way in fails (its Panopto tool
+            # taken away, the course closed) is followed by another, up to OTHER_LAUNCHES of them. With a course, that
+            # course's own folder is what needs opening: only it is tried.
+            cids = [course_id] if course_id else [c.id for c in self.lib.courses() if c.has_panopto][
+                :1 + self.OTHER_LAUNCHES]
+            if not cids:
                 raise RuntimeError(t("None of your courses has Panopto."))
-            known = self.lib.get_course(cid)
-            try:
-                with self._asking("Panopto", known.code if known else ""):
-                    folder = IEULearn(self._session).launch_panopto(cid)
-            except ServiceChanged:             # the way into Panopto changed: said as that, not as "try again"
-                raise
-            except RuntimeError as exc:        # (its own words name the course by IEULearn's number: by its code here)
-                self.log.warning("%s", exc)
-                raise RuntimeError(t("Panopto didn't open {course} through IEULearn, so the lecture couldn't be "
-                                     "downloaded. Try again in a few minutes; if it keeps happening, open the course's "
-                                     "Panopto page on learn.ieu.edu.tr in your browser once.",
-                                     course=(known.code or known.name) if known else cid)) from exc
-            if not Panopto(self._session).is_authenticated():
-                raise RuntimeError(t("Panopto didn't open through IEULearn, so the lecture couldn't be downloaded. Try "
-                                     "again in a few minutes; if it keeps happening, open a course's Panopto page on "
-                                     "learn.ieu.edu.tr in your browser once."))
-            if folder and known is not None and folder != known.folder_id:     # the course moved to another folder
-                self.lib.set_course_folder(cid, folder, True)
-            if folder:
-                self._launched(cid)
-            self._save_cookies()
+            first: Optional[Exception] = None           # what the first course's try said: raised if none opens
+            for cid in cids:
+                known = self.lib.get_course(cid)
+                try:
+                    with self._asking("Panopto", known.code if known else ""):
+                        folder = IEULearn(self._session).launch_panopto(cid)
+                except ServiceChanged as exc:      # the way into Panopto changed: said as that, not as "try again"
+                    first = first or exc
+                    continue
+                except RuntimeError as exc:        # (its own words name the course by IEULearn's number: by its code)
+                    self.log.warning("%s", exc)
+                    err = RuntimeError(t("Panopto didn't open {course} through IEULearn, so the lecture couldn't be "
+                                         "downloaded. Try again in a few minutes; if it keeps happening, open the "
+                                         "course's Panopto page on learn.ieu.edu.tr in your browser once.",
+                                         course=(known.code or known.name) if known else cid))
+                    err.__cause__ = exc
+                    first = first or err
+                    continue
+                if not Panopto(self._session).is_authenticated():
+                    first = first or RuntimeError(t(
+                        "Panopto didn't open through IEULearn, so the lecture couldn't be downloaded. Try again in a "
+                        "few minutes; if it keeps happening, open a course's Panopto page on learn.ieu.edu.tr in your "
+                        "browser once."))
+                    continue
+                if cid != cids[0]:
+                    self.log.info("Panopto opened through %s instead", who(known) if known else cid)
+                if folder and known is not None and folder != known.folder_id:     # the course moved to another folder
+                    self.lib.set_course_folder(cid, folder, True)
+                if folder:
+                    self._launched(cid)
+                self._save_cookies()
+                return
+            raise first if first is not None else RuntimeError(t("None of your courses has Panopto."))
 
     # ------------------------------------------------------------------ sync
     def _dashboard(self) -> tuple[Profile, list[Course]]:
@@ -282,6 +298,27 @@ class SyncService:
         except RuntimeError as exc:  # transient: try again on the next sync, keep has_panopto
             self.log.warning("%s", exc)
             return course_id, "", s
+
+    OTHER_LAUNCHES = 2      # Panopto didn't open through a course: tried through at most this many others
+
+    def _open_another_way(self, tried: list[str]) -> bool:
+        """Panopto didn't open through the courses ``tried``: opened through up to OTHER_LAUNCHES of the others with a
+        Panopto folder, one at a time until one works (one course's way in can fail while the others' work: its
+        Panopto tool taken away, the course closed). True when Panopto is open now."""
+        others = [c for c in self.lib.courses() if c.folder_id and c.id not in tried][:self.OTHER_LAUNCHES]
+        for c in others:
+            _, folder, s = self._launch(c.id, clone_session(self._session))
+            merge_cookies(self._session, s)
+            if not folder:
+                continue
+            self._launched(c.id)
+            if folder != c.folder_id:                   # the course moved to another folder
+                self.lib.set_course_folder(c.id, folder, True)
+            if self._panopto_open():
+                self.log.info("Panopto opened through %s after %s didn't open it", who(c), ", ".join(tried))
+                self._save_cookies()
+                return True
+        return False
 
     def _panopto_open(self) -> bool:
         try:
@@ -545,7 +582,7 @@ class SyncService:
                             unopened.append(cid)
                 self._save_cookies()
                 some = any(c.folder_id for c in self.lib.courses())
-                if some and not self._panopto_open():
+                if some and not self._panopto_open() and not self._open_another_way(launch_ids):
                     panopto_down = True
                     if "panopto" not in self._changed:     # (a way into Panopto that changed: health says what)
                         errors.append(t("Panopto didn't open through IEULearn: new recordings are checked again next "
