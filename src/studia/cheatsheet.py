@@ -77,10 +77,11 @@ def entry_target(facts: dict[str, Any]) -> int:
 
 
 def topics_prompt(facts: dict[str, Any]) -> str:
+    from .memory import in_prompt
     from .stressed import pack_block
     from .studypack import _terms
 
-    return f"""TASK: List everything that belongs on a cheatsheet for the course material below ({facts['span']}): a compact reference a student uses to revise and to solve the course's problems.
+    return f"""TASK: List everything that belongs on a cheatsheet for the course material below ({facts['span']}): a compact reference a student uses to revise and to solve the course's problems.{in_prompt(facts)}
 Answer with one JSON object:
 {{"title": "a short title naming the topics (not the course code)",
  "topics": [{{"id": "t1", "title": "…", "items": ["Ohm's law", "voltage divider", "…"],

@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import quote
 
-from . import aiwait, numcheck, store
+from . import aiwait, memory, numcheck, store
 from .cancel import Cancelled
 from .doclang import (WORDS_TR, code, date_text, day_text, first_upper, language_of, span_title, word, writing,
                       writing_in)
@@ -317,7 +317,8 @@ def gather(lib: Any, settings: Any, course_id: str, scope: Any) -> dict[str, Any
             "course": {"id": course_id, "code": d["code"], "name": d["display_name"]},
             "weeks": [{"no": w["no"], "topic": w["topic_en"] or w["topic_tr"]} for w in weeks],
             "span": _week_span([w["no"] for w in weeks]),
-            "stressed": for_pack(lib, course_id, d["weeks"], [w["no"] for w in weeks], lectures)}   # (priorities)
+            "stressed": for_pack(lib, course_id, d["weeks"], [w["no"] for w in weeks], lectures),   # (priorities)
+            "student": memory.make_block(lib, course_id)}      # the student's memory (Settings → Chat memory)
 
 
 # ------------------------------------------------------------------ outline (AI)
@@ -330,7 +331,7 @@ def _terms(facts: dict[str, Any]) -> str:
 def outline_prompt(scope: Any, facts: dict[str, Any]) -> str:
     hard = f"\nThe student finds these hard (explain them with extra care): {scope.difficulties.strip()}" \
         if (scope.difficulties or "").strip() else ""
-    return f"""TASK: Plan a study pack: one complete teaching document that teaches a student everything in the course material below ({facts['span']}): the textbook chapter these weeks never had.{hard}
+    return f"""TASK: Plan a study pack: one complete teaching document that teaches a student everything in the course material below ({facts['span']}): the textbook chapter these weeks never had.{hard}{memory.in_prompt(facts)}
 Answer with one JSON object:
 {{"title": "a short title naming the topics (not the course code)",
  "intro": "2–3 plain sentences for the student: what the pack covers and how to use it",
@@ -562,7 +563,7 @@ def picture_blocks(pictures: list[tuple[str, Path]]) -> list[dict[str, Any]]:
 
 
 def section_prompt(outline: dict[str, Any], ch: dict[str, Any], material: str, scope: Any,
-                   pictures: Optional[list[str]] = None) -> str:
+                   pictures: Optional[list[str]] = None, facts: Optional[dict[str, Any]] = None) -> str:
     chapters = outline["chapters"]
     n = chapters.index(ch) + 1
     toc = "\n".join(f"{i}. {c['title']}: {', '.join(c['teaches']) or c['summary']}"
@@ -574,7 +575,7 @@ def section_prompt(outline: dict[str, Any], ch: dict[str, Any], material: str, s
 The whole pack (teach only this chapter's concepts; refer to the others by their chapter number):
 {toc}
 
-This chapter teaches: {', '.join(ch['teaches']) or ch['summary']}.{hard}
+This chapter teaches: {', '.join(ch['teaches']) or ch['summary']}.{hard}{memory.in_prompt(facts)}
 Teach it as a good textbook chapter for a student meeting these ideas for the first time:
 - Start with what the idea is for and the intuition, then the definitions, then the results and methods, each step explained.
 - Every method gets at least one fully worked example (every step, the numbers checked), the material's own examples and notation where it has them.
@@ -1396,8 +1397,8 @@ def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usa
         def write(ch: dict[str, Any]) -> tuple[str, str, dict]:
             material = chapter_material(s.lib, plan["course_id"], facts, ch) + chapter_block(facts, ch)
             pictures = picture_blocks(chapter_pictures(facts, ch))   # the pages it explains: figures text can't carry
-            res = ask_text(section_prompt(outline, ch, material, scope, [b["text"] for b in pictures if "text" in b]),
-                           pictures)
+            res = ask_text(section_prompt(outline, ch, material, scope, [b["text"] for b in pictures if "text" in b],
+                                          facts), pictures)
             md = clean_section(res.get("text") or "", ch)
             if len(md) < 300:
                 raise RuntimeError(t("The AI returned an empty chapter. Try again."))

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import (ai, aiuse, aiwait, appconfig, chatauto, chatfiles, chatintent, chatlimits, chatread, chatslides, effort,
-               memory, notices, slidepages, store, unsure)
+               lookups, memory, notices, slidepages, store, unsure)
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
@@ -156,7 +156,8 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
                   tools: bool = True) -> str:
     """The chat's instructions. ``material``: "lectures" (a course chat with transcribed lectures), "course" (a course
     none of whose lectures is transcribed yet: its information and files only) or "plain" (no course: a general
-    chat). ``tools``: the app's lookups (find_video) are offered (not to the offline model)."""
+    chat). ``tools``: the app's lookups are offered (a course chat: all of lookups.NAMES; the plain chat: find_video;
+    not to the offline model)."""
     if material == "plain":
         return "\n".join([
             "You are a friendly, precise study assistant for a university engineering student. This chat is not about "
@@ -250,10 +251,10 @@ def system_prompt(n_days: int, focus: str, slides: bool, draw: bool = False, mat
 
 def app_lines(tools: bool = True) -> list[str]:
     """What a course chat's AI is told about the app's actions: the ```ieustudia blocks (web/chatactions.js), the
-    question card among them, and the lookups (``tools``: find_video)."""
+    question card among them, and the lookups (``tools``: lookups.NAMES)."""
     return [
         "",
-        *([CAN_LINE, FIND_LINE] if tools else []),
+        *([CAN_LINE, LOOKUP_LINE] if tools else []),
         "You are inside the IEUStudia app, which can do things for the student. You tell it with a block like this at "
         "the end of your answer:",
         "```ieustudia",
@@ -307,17 +308,25 @@ MADE_KEEP = 30                                # what was made from a chat, liste
 # sends the results as the next turn, and the answer goes on (ChatService._use_tools). The owner's chat of 18 Dec: "is
 # there a good YouTube video for this question?" got "I can't look at YouTube myself" and channel names from memory,
 # while the app searches YouTube and checks videos through their captions (video plans, Quick videos).
-TOOLS = ("find_video",)
+# (v501-more, the owner's list, item 16: "the tools should be generalized and usable in every kind of thing") the
+# course's lookups beside it, read-only and without AI: its transcripts and files, a file's pages, a quiz or exam, the
+# student's practice mistakes, what a week taught (lookups.py). The plain chat and the offline model: find_video only,
+# and none (system_prompt's ``tools``).
+TOOLS = lookups.NAMES
 TOOL_ROUNDS = 2
+TOOL_PER_ROUND = 3            # the lookups one message may ask for at once...
+TOOL_MOST = 4                 # ...and in one answer (each result stays in the conversation: kept small, lookups.py)
 LOOKUP_STOP_S = 30.0          # a lookup stopped (Stop, Steer) ends after the YouTube request it is in (20 s at most)
 TOOL_RESULTS_HEAD = ("(From the app, not the student: the results of what you asked it to look up. Go on with your "
-                     "answer from here, in the student's language: recommend the best one or two as Markdown links, "
-                     "say in a line why each fits and where to start. Don't repeat what you already wrote, and never "
-                     "name a video or channel that isn't in these results.)")
+                     "answer from here, in the student's language, without repeating what you already wrote; cite "
+                     "pages and moments as labelled. For videos: recommend the best one or two as Markdown links, say "
+                     "in a line why each fits and where to start. Never name a video, channel, page or result that "
+                     "isn't in these results.)")
 
 # What the app does, so the AI never says it can't (w-chat): a compact list, the actions' details follow in app_lines
 CAN_LINE = ("- The app does these things for the student, so never say you can't do them or that you have no access: "
-            "find and check YouTube videos (find_video, below), make video study plans, study guides, cheatsheets, "
+            "look things up (below: YouTube videos, the course's lectures, files and exams, the student's practice "
+            "mistakes), make video study plans, study guides, cheatsheets, "
             "practice quizzes and flashcards, open a lecture at a moment, transcribe lectures, download the course's "
             "files, sync the course with IEULearn, and put quizzes and exams in the calendar. What you can't do is "
             "browse other websites: say so only for that.")
@@ -330,11 +339,24 @@ FIND_LINE = ("- To find a YouTube video yourself (the student asks for one, even
              "YouTube, or in Turkish for Turkish videos) and end your message right after it. The app searches YouTube, "
              "checks the best videos through their captions and gives you the results; you then go on with your "
              "answer. Never make up a video, a channel or a link.")
+# a course chat's: every lookup (lookups.py), one line each
+LOOKUP_LINE = ("- To look something up, end your message with one block per lookup (at most 3), e.g. ```ieustudia "
+               "{\"action\": \"find_video\", \"topic\": \"common emitter amplifier solved example\"}```: the app gives you "
+               "the results and you go on. Use one when the student asks (even for a single video) or it clearly helps, "
+               "not for what is given above. Never make up a video, link, page or result. Lookups:\n"
+               "  find_video (topic: a short YouTube search, English or Turkish; the best videos are checked through "
+               "their captions)\n"
+               "  search (query: words in the course's lecture transcripts and files)\n"
+               "  files (week, or none: the course's files and their pages)\n"
+               "  read_page (file, page, to: up to 2 pages more)\n"
+               "  exam (name: a quiz or exam's day, weeks, topics, grade share, what the lecturer said of it)\n"
+               "  mistakes (focus, optional: the student's missed practice questions, weak topics)\n"
+               "  taught (week: what its classes covered: file pages shown, what was stressed)")
 
 
 def tool_blocks(text: str) -> list[dict[str, Any]]:
-    """The lookups an answer asks for (TOOLS), at most two."""
-    return [b for b in _blocks(text) if b.get("action") in TOOLS][:2]
+    """The lookups an answer asks for (TOOLS), at most TOOL_PER_ROUND."""
+    return [b for b in _blocks(text) if b.get("action") in TOOLS][:TOOL_PER_ROUND]
 
 
 def without_tools(text: str, actions: tuple[str, ...] = TOOLS) -> str:
@@ -2846,13 +2868,13 @@ class ChatService:
     # ------------------------------------------------------------------ the app's tools (w-chat)
     def _use_tools(self, chat: dict[str, Any], session: Any, res: dict[str, Any], on_text: Any,
                    stop: threading.Event, wait: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-        """An answer that ends with a lookup block (TOOLS: find_video) gets the app's results as its next turn and goes
-        on from there, in the same answer (at most TOOL_ROUNDS rounds). What was looked up comes back too, for the
-        cards under the answer."""
+        """An answer that ends with lookup blocks (TOOLS) gets the app's results as its next turn and goes on from
+        there, in the same answer (at most TOOL_ROUNDS rounds, TOOL_PER_ROUND lookups in one and TOOL_MOST in all).
+        What was looked up comes back too, for the lines and cards under the answer."""
         used: list[dict[str, Any]] = []
         cid = chat["id"]
         for _ in range(TOOL_ROUNDS):
-            calls = tool_blocks(res.get("text") or "")
+            calls = tool_blocks(res.get("text") or "")[:max(0, TOOL_MOST - len(used))]
             if res.get("stopped") or not calls:
                 break
             said = without_tools(res["text"])
@@ -2861,7 +2883,8 @@ class ChatService:
                 res = {**res, "text": said, "stopped": True}
                 break
             if wait is not None:
-                wait.stage(label=t("Searching YouTube and checking the videos…"))
+                wait.stage(label=t("Searching YouTube and checking the videos…")
+                           if any(b.get("action") == "find_video" for b in calls) else t("Looking it up in the course…"))
             results = []
             with self._lock:
                 self._looking.add(cid)              # (steer waits for the lookup to stop)
@@ -2878,8 +2901,8 @@ class ChatService:
             if wait is not None:
                 wait.stage()
             if stop.is_set():                       # Stop or Steer during the lookup: the AI is never asked again;
-                used = [u for u in used if u.get("videos")]     # what it said stays, as a stopped answer
-                res = {**res, "text": said, "stopped": True}
+                used = [u for u in used if u.get("videos")]     # what it said stays, as a stopped answer (the videos
+                res = {**res, "text": said, "stopped": True}    # found stay under it; the rest it never read)
                 break
             follow = [{"type": "text", "text": TOOL_RESULTS_HEAD + "\n\n" + "\n\n".join(results)}]
             lead = said + "\n\n" if said else ""
@@ -2894,9 +2917,11 @@ class ChatService:
 
     def _run_tool(self, chat: dict[str, Any], block: dict[str, Any], stop: threading.Event) -> tuple[str, dict[str, Any]]:
         """One lookup: the note for the AI and its record (find_video: YouTube searched and the best videos checked
-        through their captions, as Quick videos does: quickvideos._found)."""
+        through their captions, as Quick videos does: quickvideos._found; the course's: lookups.run)."""
         from . import quickvideos, videos, ytprefs
 
+        if block.get("action") != "find_video":
+            return lookups.run(self.lib, self._s.settings, chat, block)
         topic = " ".join(str(block.get("topic") or block.get("query") or "").split())[:120]
         rec: dict[str, Any] = {"action": "find_video", "topic": topic, "videos": []}
         topics = quickvideos.chat_topics([topic], []) if topic else []

@@ -157,6 +157,54 @@ def prompt_block(lib: Any, course_id: str = "") -> str:
     return "\n".join([REMEMBER_LINE, "", head, *(lines or ["- (nothing yet)"])])
 
 
+# What Make's AI tasks get of the notes (v501-more, the owner's list, item 18): a study guide, a cheatsheet, a quiz,
+# flashcards and a video plan are made for this student too ("explain everything from zero", the topics they struggle
+# with get more care). The notes go into the task's gathered facts (studypack.gather, plans.gather: kept with the job,
+# so a job picked up again asks with the same ones) and each prompt says them in one short block. The struggles
+# first: they change what is made most.
+MAKE_CHARS = 900             # the notes in a Make request at most (~260 tokens)
+LOCAL_MAKE_CHARS = 300       # ... the offline model's (a small window: only a few short notes, or none)
+MAKE_HEAD = ("THE STUDENT (notes their study assistant keeps about them: fit what you make to them quietly and never "
+             "mention the notes; give what they struggle with extra care, within this task's rules and format):")
+_MAKE_ORDER = {"struggle": 0, "preference": 1, "habit": 2, "goal": 3}
+
+
+def make_block(lib: Any, course_id: str = "", local: Optional[bool] = None) -> str:
+    """The notes for one of Make's tasks: those for every course or this one, the struggles first, then how the student
+    wants to be taught, their habits and goals (newest first in each), within MAKE_CHARS (``local``, the offline model:
+    LOCAL_MAKE_CHARS; None: as the AI chosen now). "" with memory off or nothing kept."""
+    try:
+        data = state(lib)
+    except Exception:  # noqa: BLE001 - what is made works without it
+        return ""
+    if not data["on"]:
+        return ""
+    if local is None:
+        try:
+            from .ai import provider
+
+            local = provider() == "local"
+        except Exception:  # noqa: BLE001
+            local = False
+    most = LOCAL_MAKE_CHARS if local else MAKE_CHARS
+    items = [x for x in data["items"] if not (x.get("course_id") and course_id and x["course_id"] != course_id)]
+    items.sort(key=lambda x: _MAKE_ORDER.get(str(x.get("kind") or ""), 4))      # (stable: newest first in each kind)
+    lines, used = [], 0
+    for x in items:
+        line = f"- ({x.get('kind') or 'preference'}) {x['text']}"
+        if used + len(line) + 1 > most:
+            continue                                  # (a shorter one may still fit)
+        lines.append(line)
+        used += len(line) + 1
+    return "\n".join([MAKE_HEAD, *lines]) if lines else ""
+
+
+def in_prompt(facts: Any) -> str:
+    """A Make prompt's line for the notes its facts hold: "\\n" and the block, or "" (none, or facts gathered before)."""
+    s = str((facts or {}).get("student") or "").strip() if isinstance(facts, dict) else ""
+    return f"\n{s}" if s else ""
+
+
 TIDY_SYSTEM = ("You turn what a student typed into one short memory note for their study assistant. Reply with JSON "
                "only: {\"text\": \"...\", \"kind\": \"preference|goal|struggle|habit\"}. The text: one clear sentence about "
                "the student, at most 25 words, in the language they wrote in, without names, numbers or private "

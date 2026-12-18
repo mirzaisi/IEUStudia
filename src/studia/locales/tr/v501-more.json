@@ -1,0 +1,17 @@
+{
+  "_unit": "v501-more: the chat's lookups in the course (lookups.py, chatactions.js): what it looked up, under the answer; the student's memory in Make (memory.js)",
+  "Short notes about how you like to learn, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.": "Nasıl öğrenmeyi sevdiğin, hedeflerin ve zorlandığın şeyler hakkında kısa notlar; sohbetler ve Hazırla bunları kullanır. Bu bilgisayarda kalırlar ve yalnızca kendi yapay zeka isteklerinin içinde gönderilirler.",
+  "Looking it up in the course…": "Derste aranıyor…",
+  "Couldn't look it up just now.": "Şu an bakılamadı.",
+  "Searched the course for “{q}”: {n} passage": "Derste “{q}” arandı: {n} bölüm bulundu",
+  "Searched the course for “{q}”: nothing found": "Derste “{q}” arandı: bir şey bulunamadı",
+  "Listed the files of week {week}": "{week}. haftanın dosyaları listelendi",
+  "Listed the course's files": "Dersin dosyaları listelendi",
+  "Read from the course files:": "Ders dosyalarından okundu:",
+  "Looked for “{name}” in the course files": "Ders dosyalarında “{name}” arandı",
+  "Looked up {name}: when it is, what it covers, what was said about it": "{name} için bakıldı: ne zaman, neyi kapsıyor, hakkında ne söylendi",
+  "Looked up the quizzes and exams": "Quizlere ve sınavlara bakıldı",
+  "Looked at your practice quizzes: {n} question still missed": "Çözdüğün quizlere bakıldı: hâlâ yanlış yaptığın {n} soru var",
+  "Looked at your practice quizzes": "Çözdüğün quizlere bakıldı",
+  "Looked up what week {week} taught": "{week}. haftada neler işlendiğine bakıldı"
+}
