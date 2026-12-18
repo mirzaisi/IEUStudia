@@ -164,7 +164,8 @@ def test_a_tall_formula_in_a_drawing_gets_a_box_its_size_at_its_baseline_and_the
 """)
     top, sum_, matrix, root, title = out["labels"]
     assert all(x["inside"] for x in out["labels"]), out["labels"]
-    assert top["tall"] > 30 and abs(top["base"]) <= 1 and top["left"] >= 0          # its baseline where the label's was
+    # (taller than a line: 30 px with Linux's fonts, a line is about 19) and its baseline where the label's was
+    assert top["tall"] >= 26 and abs(top["base"]) <= 1 and top["left"] >= 0
     assert sum_["tall"] > 40 and abs(sum_["base"]) <= 1 and abs(sum_["left"] + sum_["right"]) <= 2      # centred on x
     assert abs(matrix["mid"]) <= 2 and -1 <= matrix["right"] <= 1                   # centred on y, ending at x
     assert -1 <= root["top"] <= 3                                                    # hanging from y

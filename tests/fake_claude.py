@@ -42,6 +42,9 @@ def control_ok(msg):
 
 
 def main():
+    # the app writes UTF-8, as Claude Code reads it; without this the fake read Windows' code page (a GitHub runner
+    # has no PYTHONIOENCODING), so "…" came in as three characters and notes looked longer than they were sent
+    sys.stdin.reconfigure(encoding="utf-8")
     with open(sys.argv[1], encoding="utf-8") as f:
         system = f.read()
     lines = queue.Queue()
