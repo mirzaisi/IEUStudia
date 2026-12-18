@@ -3100,6 +3100,62 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def chat_made(self, chat_id: str, record: Any) -> dict[str, Any]:
         return {"ok": True, "made": self._s.chat.note_made(str(chat_id or ""), record)}
 
+    # a message sent with "Steer" while an answer is written: that answer stops (what it wrote stays) and this one
+    # redirects it (w-chat; a queued message is the page's own until the answer ends)
+    @safe
+    def chat_steer(self, chat_id: str, text: str) -> dict[str, Any]:     # (waits up to ~15 s for the answer to stop)
+        out = {"ok": True, **self._s.chat.steer(str(chat_id or ""), str(text or ""))}
+        usage.used("ask")
+        return out
+
+    # the student's memory (memory.py; w-chat): kept in the library on this PC, read by every chat
+    @safe
+    def memory_get(self) -> dict[str, Any]:
+        from . import memory
+
+        return {"ok": True, **memory.state(self._s.lib)}
+
+    @safe
+    def memory_add(self, text: str) -> dict[str, Any]:
+        """A note in the student's words, rewritten into a short one by their AI (one small request) when one is set
+        up, else kept as typed."""
+        from . import memory
+        from .ai import ask_json, claude_info, provider
+
+        ask = None
+        if claude_info()["available"] and provider() != "local":
+            model = getattr(self._s.settings, "ai_model_light", "") or "haiku"
+            ask = lambda system, words: ask_json(system, words, model=model, effort="low", timeout_s=90)[0]  # noqa: E731
+        note, kind = memory.tidy(str(text or ""), ask)
+        if not note:
+            return {"ok": False, "error": t("Type what the chat should remember first.")}
+        memory.add(self._s.lib, note, kind, source="student")
+        return {"ok": True, **memory.state(self._s.lib)}
+
+    @safe
+    def memory_update(self, item_id: str, text: str) -> dict[str, Any]:
+        from . import memory
+
+        try:
+            memory.update(self._s.lib, str(item_id or ""), str(text or ""))
+        except ValueError:
+            return {"ok": False, "error": t("Type what the chat should remember first.")}
+        return {"ok": True, **memory.state(self._s.lib)}
+
+    @safe
+    def memory_delete(self, item_id: str) -> dict[str, Any]:
+        from . import memory
+
+        memory.remove(self._s.lib, str(item_id or ""))
+        return {"ok": True, **memory.state(self._s.lib)}
+
+    @safe
+    def memory_on(self, on: bool) -> dict[str, Any]:
+        from . import memory
+
+        memory.set_on(self._s.lib, bool(on))
+        return {"ok": True, **memory.state(self._s.lib)}
+
     # Teach me this (teach.py): ``spec``: the words picked, {"text", "chat_id"} or {"text", "plan_id", "topic"}
     @safe
     def teach_preview(self, spec: Any, model: str = "") -> dict[str, Any]:

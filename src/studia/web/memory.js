@@ -1,0 +1,101 @@
+/* IEUStudia — the student's memory (w-chat; memory.py): Settings → Memory lists the short notes the chat keeps about
+ * them (how they like to learn, goals, what they find hard, exam habits), each editable and deletable, with an Add box
+ * (their words, written into a short note by their AI) and a switch that turns it off; an answer that kept a note says
+ * so under it, with Undo. Notes stay on this PC and go only inside the student's own AI requests. Plugs into app.js
+ * and chatactions.js through window.Studia. */
+(function () {
+  "use strict";
+  const St = window.Studia;
+  const { S, A, I, esc, call, toast } = St;
+  const M = S.memory5 = { data: null, loading: false, editing: "", adding: false };
+  const KIND = () => ({ preference: t("How you learn"), goal: t("Goal"), struggle: t("Finds hard"), habit: t("Exam habit") });
+
+  function load() {
+    if (M.loading || M.data) return;
+    M.loading = true;
+    call("memory_get").then((r) => { M.loading = false; if (r.ok) { M.data = r; redraw(); } });
+  }
+  const redraw = () => { if (S.view.name === "settings") St.renderView(); };
+  const take = (r) => { if (!r.ok) { toast(r.error, "error"); return false; } M.data = r; redraw(); return true; };
+
+  function itemHTML(x) {
+    if (M.editing === x.id) {
+      return `<div class="mem-item"><input class="input sm grow" id="mem-edit" value="${esc(x.text)}" maxlength="220" aria-label="${esc(t("Edit"))}">
+        <button class="btn sm primary" data-act="mem-save" data-id="${esc(x.id)}">${esc(t("Save"))}</button>
+        <button class="btn sm ghost" data-act="mem-cancel">${esc(t("Cancel"))}</button></div>`;
+    }
+    return `<div class="mem-item"><span class="grow">${esc(x.text)}</span><span class="mem-kind">${esc(KIND()[x.kind] || "")}</span>
+      <button class="btn ghost icon sm" data-act="mem-edit" data-id="${esc(x.id)}" title="${esc(t("Edit"))}" aria-label="${esc(t("Edit"))}">${I("pencil", "sm")}</button>
+      <button class="btn ghost icon sm" data-act="mem-del" data-id="${esc(x.id)}" title="${esc(t("Delete"))}" aria-label="${esc(t("Delete"))}">${I("x-circle", "sm")}</button></div>`;
+  }
+  // Settings → Memory (app.js's settingsSections)
+  St.memorySection = () => {
+    load();
+    const d = M.data, on = !d || d.on !== false, items = (d && d.items) || [];
+    const row = (title, sub, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${sub}</div></div>${ctl}</div>`;
+    const sw = `<input type="checkbox" class="switch" data-act="mem-on" ${on ? "checked" : ""} aria-label="${esc(t("Remember things about me"))}">`;
+    const list = !d ? `<div class="dim sm">${St.SPIN ? St.SPIN() : ""}</div>`
+      : items.length ? `<div class="mem-list">${items.map(itemHTML).join("")}</div>`
+      : `<div class="dim sm">${esc(t("Nothing yet. The chat adds a note when you tell it how you like to learn, a goal, or what you find hard, or when you say “remember…”."))}</div>`;
+    const add = `<div class="mem-add"><input class="input" id="mem-new" maxlength="400" placeholder="${esc(t("Tell the chat something to remember, in your own words…"))}" aria-label="${esc(t("Add a note"))}" ${on ? "" : "disabled"}>
+      <button class="btn sm" data-act="mem-add" ${on && !M.adding ? "" : "disabled"}>${M.adding ? (St.SPIN ? St.SPIN() : "") : I("plus", "sm")} ${esc(t("Add"))}</button></div>`;
+    return { id: "sec-memory", icon: "bookmark", label: t("Chat memory"),
+      main: `<div id="set-memory">${row(esc(t("Remember things about me")), esc(t("Short notes about how you like to learn, your goals and what you find hard, read by every chat. They stay on this PC and go only inside your own AI requests.")), sw)}
+        ${on ? list + add : ""}</div>` };
+  };
+
+  // under an answer that kept a note (chat.py's _remember): what it kept, Undo, and where they all are
+  St.memoryLineHTML = (m, streaming) => {
+    const got = (((m && m.usage) || {}).remembered || []).filter((x) => x && x.text);
+    if (streaming || !got.length) return "";
+    return got.map((x) => `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span>
+      <button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("");
+  };
+
+  Object.assign(A, {
+    "mem-on": async (el) => { take(await call("memory_on", !!el.checked)); },
+    "mem-add": async () => {
+      const box = document.getElementById("mem-new"), text = box ? box.value.trim() : "";
+      if (!text || M.adding) return;
+      M.adding = true; redraw();
+      const r = await call("memory_add", text);
+      M.adding = false;
+      if (take(r)) toast(t("Saved to memory."), "success"); else redraw();
+    },
+    "mem-edit": (el) => { M.editing = el.dataset.id; redraw(); const i = document.getElementById("mem-edit"); if (i) i.focus(); },
+    "mem-cancel": () => { M.editing = ""; redraw(); },
+    "mem-save": async (el) => {
+      const i = document.getElementById("mem-edit");
+      const r = await call("memory_update", el.dataset.id, i ? i.value : "");
+      if (r.ok) M.editing = "";
+      take(r);
+    },
+    "mem-del": async (el) => { take(await call("memory_delete", el.dataset.id)); },
+    "mem-undo": async (el) => {
+      const r = await call("memory_delete", el.dataset.id);
+      if (!take(r)) return;
+      const line = document.querySelector(`[data-mem="${CSS.escape(el.dataset.id)}"]`);
+      if (line) line.innerHTML = `${I("check", "xs")}<span>${esc(t("Not kept."))}</span>`;
+    },
+    "mem-settings": () => { if (St.settingsGo) St.settingsGo("sec-memory"); },
+  });
+  document.addEventListener("keydown", (e) => {        // Enter in the boxes: Add, or Save
+    if (e.key !== "Enter" || e.isComposing || !e.target) return;
+    const b = e.target.id === "mem-new" ? document.querySelector("[data-act='mem-add']") : e.target.id === "mem-edit" ? document.querySelector("[data-act='mem-save']") : null;
+    if (b) { e.preventDefault(); b.click(); }
+  }, true);
+
+  // ---- the browser preview: made-up notes, kept while the page is open (the app keeps them in its library)
+  const mock = { on: true, items: [
+    { id: "a1", text: "Wants every symbol explained from zero, with worked examples", kind: "preference", source: "chat", at: 3 },
+    { id: "a2", text: "Finds small-signal AC analysis of BJT amplifiers hard", kind: "struggle", source: "chat", at: 2 },
+    { id: "a3", text: "Studies the night before quizzes; likes a one-page formula list", kind: "habit", source: "student", at: 1 }] };
+  const now = () => ({ ok: true, on: mock.on, items: mock.items.slice().sort((a, b) => b.at - a.at) });
+  Object.assign(St.mocks, {
+    memory_get: now,
+    memory_on: (on) => { mock.on = !!on; return now(); },
+    memory_add: (text) => { mock.items.push({ id: "m" + Date.now(), text: String(text).trim().replace(/^./, (c) => c.toUpperCase()), kind: "preference", source: "student", at: Date.now() }); return now(); },
+    memory_update: (id, text) => { const x = mock.items.find((i) => i.id === id); if (x) x.text = String(text).trim(); return now(); },
+    memory_delete: (id) => { mock.items = mock.items.filter((i) => i.id !== id); return now(); },
+  });
+})();

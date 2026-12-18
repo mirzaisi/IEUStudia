@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import (ai, aiuse, aiwait, appconfig, chatauto, chatfiles, chatintent, chatlimits, chatread, chatslides, effort,
-               notices, slidepages, store)
+               memory, notices, slidepages, store)
 from .cancel import Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
@@ -330,15 +330,29 @@ def tool_blocks(text: str) -> list[dict[str, Any]]:
     return [b for b in _blocks(text) if b.get("action") in TOOLS][:2]
 
 
-def without_tools(text: str) -> str:
-    """An answer without its lookup blocks (the rest of its blocks stay)."""
+def without_tools(text: str, actions: tuple[str, ...] = TOOLS) -> str:
+    """An answer without its lookup blocks (``actions``; the rest of its blocks stay)."""
     def keep(m: "re.Match[str]") -> str:
         try:
             a = json.loads(m.group(1).strip())
         except ValueError:
             return m.group(0)
-        return "" if isinstance(a, dict) and a.get("action") in TOOLS else m.group(0)
+        return "" if isinstance(a, dict) and a.get("action") in actions else m.group(0)
     return _BLOCK.sub(keep, text or "").rstrip()
+
+
+STEER_TAIL = 1500             # the end of the stopped answer, said again with a steering message
+
+
+def steer_text(partial: str, question: str) -> str:
+    """A steering message as the AI gets it: the answer it was writing was stopped for it (its end said again: a
+    stopped turn may not be in its conversation, and ChatGPT's never is), and it goes on from there, redirected."""
+    said = without_tools(partial or "").strip()
+    tail = said[-STEER_TAIL:]
+    return ("(I stopped your answer while you were writing it, to redirect it. "
+            + (f"It ended here:\n\"…{tail}\"\n" if tail else "You had not written anything yet. ")
+            + "Don't start over and don't repeat what you wrote: take my message below into account and go on from "
+              "where it fits.)\n\n" + question)
 
 
 def _add_usage(a: Any, b: Any) -> dict[str, Any]:
@@ -769,7 +783,9 @@ class ChatService:
         key = json.dumps([course_id, list(day_keys), focus, bool(slides), send_n, uploads, model, read_all],
                          sort_keys=True, default=str)
         brief = course_brief(self.lib, self._s.settings, course_id)
-        stamp = self._stamp(course_id, day_keys, send_n, uploads, model, brief)
+        # the student's memory (memory.py): the very end of the instructions, so a new note keeps the cached beginning
+        memo = memory.prompt_block(self.lib, course_id) if ai.provider() != "local" else ""
+        stamp = self._stamp(course_id, day_keys, send_n, uploads, model, brief + memo)
         with self._gates[hash(key) % len(self._gates)]:
             with self._built_lock:
                 hit = self._built.get(key) or self._previews.get(key)
@@ -783,7 +799,7 @@ class ChatService:
                 return None
             else:
                 ctx, (leftover, dirs, now) = self._build(course_id, day_keys, focus, slides, send, uploads, model,
-                                                         read_all, brief)
+                                                         read_all, brief, memo)
             with self._built_lock:
                 kept = (stamp, ctx, (leftover, dirs, now))
                 if keep == "chat" or key in self._built:
@@ -848,7 +864,7 @@ class ChatService:
         return tuple(out)
 
     def _build(self, course_id: str, day_keys: list[str], focus: str, slides: bool, send: Any, uploads: str,
-               model: str, read_all: Optional[bool], brief: str) -> tuple[dict[str, Any], tuple[Any, ...]]:
+               model: str, read_all: Optional[bool], brief: str, memo: str = "") -> tuple[dict[str, Any], tuple[Any, ...]]:
         """The chat's material (context), and the pages that don't go whole (read in batches when "Read everything" is
         on) with the folders their notes are kept in and those folders' times when what is read of them was counted."""
         multi = len(day_keys) > 1
@@ -1017,7 +1033,8 @@ class ChatService:
                       + (f"\n\n=== COURSE SLIDES ===\n\n{files['text']}" if files and files["text"] else "")
                       + ("\n\n=== LECTURES ===\n\n" + "\n\n".join(texts) if material == "lectures" else "")
                       + (f"\n\n=== STUDENT'S FILES ===\n\n{mine}" if mine else "")
-                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else ""))
+                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")
+                      + (f"\n\n{memo}" if memo else ""))
             mine_pics = up["picture_tokens"] if up else 0     # the student's pictures: by their size (pages are tall)
             course_pics = files["summary"]["image_tokens"] - len(video) * ai.IMAGE_TOKENS if files else 0
             notes_tokens = chatread.notes_cost(leftover, per) if read_on else 0
@@ -2133,8 +2150,34 @@ class ChatService:
             if self._running.get(chat_id) is held:
                 del self._running[chat_id]
 
+    def steer(self, chat_id: str, text: str) -> dict[str, Any]:
+        """A message that redirects the answer being written (w-chat; Claude Code's steering): that answer is stopped
+        (what it wrote stays, as a stopped answer), then ``text`` goes as the next question, told to the AI as a
+        redirection of what it was writing (send's ``steer``). With no answer being written it is an ordinary
+        question."""
+        text = (text or "").strip()
+        if not text:
+            raise ValueError(t("Type a question first."))
+        with self._lock:
+            ev = self._running.get(chat_id)
+        if ev is not None:
+            ev.set()
+            end = time.monotonic() + ai.ClaudeSession.STOP_GRACE_S + 5
+            while True:
+                with self._lock:
+                    if chat_id not in self._running:
+                        break
+                if time.monotonic() >= end:
+                    raise RuntimeError(t("{ai} is still answering the previous question.", ai=ai.ai_name()))
+                time.sleep(0.05)
+        msgs = self.lib.chat_messages(chat_id)
+        last = msgs[-1] if msgs else None
+        partial = (last.get("text") or "") if ev is not None and last and last.get("role") == "assistant" \
+            and last.get("status") == "stopped" else None
+        return self.send(chat_id, text, steer=partial)
+
     def send(self, chat_id: str, text: str, answer: Any = None, *, held: Optional[threading.Event] = None,
-             files: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+             files: Optional[list[dict[str, Any]]] = None, steer: Optional[str] = None) -> dict[str, Any]:
         """Ask ``text``. ``answer``: the picks on the last answer's question card that ``text`` says in words; they
         are kept with that answer together with the question (only when it goes: a send that fails leaves the card
         to answer again), once. ``held``: the chat as _reserve held it for the caller (edit, retry); ``files``: the
@@ -2159,7 +2202,8 @@ class ChatService:
             files = [{k: m.get(k) for k in ("id", "name", "kind", "ext")} for m in pending]
             # a later question about a week the chat doesn't have whole: "Add week 7" under its answer
             offer = self._offer(chat, text) if any(m.get("role") == "user" for m in history) else None
-            usage = {**({"files": files} if files else {}), **({"offer": offer} if offer else {})}
+            usage = {**({"files": files} if files else {}), **({"offer": offer} if offer else {}),
+                     **({"steer": True} if steer is not None else {})}    # (it redirected the answer before it)
             claimed = None
             with _ACTS:                         # (a question card's picks: kept with the question that says them)
                 if answer is not None:
@@ -2175,8 +2219,10 @@ class ChatService:
                 self._running.pop(chat_id, None)
             raise
         # (callpool.spawn: the send returns at once, never waiting for a library being loaded)
-        spawn(self._answer, "chat", args=(chat, history, text, seq, stop), kwargs={"user_seq": user_seq})
+        spawn(self._answer, "chat", args=(chat, history, text, seq, stop),
+              kwargs={"user_seq": user_seq, **({"steer": steer} if steer is not None else {})})
         return {"user_seq": user_seq, "seq": seq, "files": files, **({"offer": offer} if offer else {}),
+                **({"steer": True} if steer is not None else {}),
                 **({"answered": {"seq": claimed[0], "answered": claimed[1]}} if claimed else {})}
 
     @staticmethod
@@ -2513,7 +2559,7 @@ class ChatService:
         return session, ctx["images"]
 
     def _answer(self, chat: dict[str, Any], history: list[dict[str, Any]], question: str, seq: int,
-                stop: threading.Event, user_seq: Optional[int] = None) -> None:
+                stop: threading.Event, user_seq: Optional[int] = None, steer: Optional[str] = None) -> None:
         cid = chat["id"]
         user_seq = seq - 1 if user_seq is None else user_seq
         went: dict[str, Any] = {}          # what went with the question, for the line under it (once it went)
@@ -2665,6 +2711,8 @@ class ChatService:
             turn, made_from = question, None
             if quiz:                                        # the quiz's instruction, and what its sources are found in
                 turn, made_from = self._quiz_turn(chat, quiz, history)
+            elif steer is not None:                         # it redirects the answer the student just stopped
+                turn = steer_text(steer, question)
             # the offline model: the passages of the student's files that match the question (and the one before it),
             # first, so that its small window keeps them before the other passages
             asked = " ".join([question] + [m.get("text") or "" for m in history[-2:] if m.get("role") == "user"])
@@ -2705,8 +2753,13 @@ class ChatService:
                     res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
             text = res["text"] or text
             state = "stopped" if res["stopped"] else "done"
+            # a note the AI kept about the student (memory.py): taken out of the answer, said under it
+            remembered = self._remember(chat, text) if state == "done" and not quiz else []
+            if "\"remember\"" in text:
+                text = without_tools(text, ("remember",))
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
                      **({"tools": tools_used} if tools_used else {}),
+                     **({"remembered": remembered} if remembered else {}),
                      **({"read": read} if read else {}),
                      **({"notices": shown, "notices_ai": made_by} if shown else {}),
                      # its buttons' weeks are all the weeks the exam covers (the prompt says so since 5.0), so pressing
@@ -2755,6 +2808,21 @@ class ChatService:
             lim = ai.usage_limits()
             if lim:
                 self.lib.set_meta("claude_limits", json.dumps(lim))
+
+    def _remember(self, chat: dict[str, Any], text: str) -> list[dict[str, Any]]:
+        """The note an answer's "remember" block asks to keep (one, memory.add: off, empty or the same as one kept: not
+        again), as the answer keeps it: [{"id", "text", "kind"}]."""
+        out = []
+        for b in [b for b in _blocks(text) if b.get("action") == "remember"][:1]:
+            try:
+                item = memory.add(self.lib, b.get("text"), str(b.get("kind") or ""),      # (for every course unless
+                                  course_id=(chat.get("course_id") or "") if b.get("course") else "")   # it says)
+            except Exception:  # noqa: BLE001 - the answer is kept all the same
+                log.debug("A memory note was not kept", exc_info=True)
+                item = None
+            if item:
+                out.append({k: item[k] for k in ("id", "text", "kind")})
+        return out
 
     # ------------------------------------------------------------------ the app's tools (w-chat)
     def _use_tools(self, chat: dict[str, Any], session: Any, res: dict[str, Any], on_text: Any,

@@ -101,8 +101,9 @@
   // each with Watch (opens YouTube where it starts talking about the topic)
   function toolsHTML(m, streaming) {
     const list = (((m && m.usage) || {}).tools || []).filter((x) => x && x.action === "find_video");
-    if (streaming || !list.length) return "";
-    return list.map((x) => {
+    const mem = St.memoryLineHTML ? St.memoryLineHTML(m, streaming) : "";     // a note it kept (memory.js)
+    if (streaming || !list.length) return mem;
+    return mem + list.map((x) => {
       const vids = (x.videos || []).filter((v) => v && v.url).map((v) => `<div class="act-card"><span class="act-ico">${I("youtube", "sm")}</span><div class="grow"><b>${esc(v.title || "")}</b>
         <div class="d">${esc([v.channel, v.duration_s ? t("{n} min", { n: Math.max(1, Math.round(v.duration_s / 60)) }) : ""].filter(Boolean).join(" · "))}</div></div>
         <button class="btn sm" data-act="url" data-url="${esc(v.url)}">${I("play", "sm")} ${esc(t("Watch"))}</button></div>`).join("");

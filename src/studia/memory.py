@@ -1,0 +1,179 @@
+"""The student's memory: short notes the chat keeps about them across chats (w-chat, Dec 2026).
+
+How the big assistants do it, and what was taken: ChatGPT keeps "saved memories" that the model writes itself while
+it answers (a "Memory updated" line, no extra request) or when the user says "remember that ...", lists them in
+Settings where each can be deleted, and has a switch to turn memory off; Claude keeps a memory summary per project that
+the user can see and edit, and is told about it in its instructions. Here:
+
+- the chat's AI writes a note in the answer itself, as one ```ieustudia {"action": "remember", ...}``` block (no
+  extra request: the cheapest way, and the AI knows best what the student just said); the app takes the block out and
+  keeps the note (chat.ChatService._remember);
+- the student adds one in Settings → Memory in their own words; the app rewrites it into a short note with one small
+  request to their AI (``tidy``), or keeps it as typed when no AI is set up;
+- every chat gets the notes at the end of its instructions (``prompt_block``), after the course and the lectures, so a
+  changed note never makes the long beginning be read again;
+- the notes are kept in the library on this PC (library.db's meta table), nothing goes anywhere but inside the
+  student's own AI requests; Settings → Memory shows, edits and deletes them, and turns memory off.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+import uuid
+from typing import Any, Optional
+
+KEY = "memory"
+KINDS = ("preference", "goal", "struggle", "habit")
+MOST = 40                    # notes kept (the oldest go first; the student's own last)
+TEXT_CHARS = 220             # a note's length at most
+PROMPT_CHARS = 2400          # the notes in a chat's instructions at most (~700 tokens)
+_lock = threading.Lock()
+
+REMEMBER_LINE = (
+    "- The app keeps a short memory about the student across chats (below). When the student tells you something "
+    "lasting (how they want to be taught, a goal, an exam habit), or clearly struggles with a topic, or says "
+    "\"remember ...\", add ONE block at the very end of your answer: ```ieustudia {\"action\": \"remember\", \"text\": "
+    "\"Wants every symbol explained from zero, with worked examples\", \"kind\": \"preference\"}``` (kind: preference, "
+    "goal, struggle or habit; one short sentence about the student in the language they write in; never names, "
+    "numbers, grades, health or other private details). Not for what the memory below already says, not for one "
+    "question's passing need, and never more than one in an answer. The app keeps it and tells the student.")
+
+
+def _load(lib: Any) -> dict[str, Any]:
+    try:
+        data = json.loads(lib.get_meta(KEY) or "{}")
+    except ValueError:
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    items = [x for x in data.get("items") or [] if isinstance(x, dict) and str(x.get("text") or "").strip()]
+    return {"on": data.get("on") is not False, "items": items}
+
+
+def _save(lib: Any, data: dict[str, Any]) -> None:
+    lib.set_meta(KEY, json.dumps(data, ensure_ascii=False))
+
+
+def state(lib: Any) -> dict[str, Any]:
+    """{"on": bool, "items": [{"id", "text", "kind", "course_id", "source", "at"}]} newest first."""
+    data = _load(lib)
+    return {"on": data["on"], "items": sorted(data["items"], key=lambda x: -float(x.get("at") or 0))}
+
+
+def clean(text: Any) -> str:
+    """A note as kept: one line, no Markdown marks around it, at most TEXT_CHARS."""
+    s = " ".join(str(text or "").split()).strip(" -*•\"'")
+    s = re.sub(r"^(?:remember(?: that)?|hatırla(?:,)?|unutma(?:,)?)[:,]?\s+", "", s, flags=re.I)
+    if len(s) > TEXT_CHARS:
+        s = s[:TEXT_CHARS].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return s[:1].upper() + s[1:]
+
+
+def _same(a: str, b: str) -> bool:
+    wa, wb = set(re.findall(r"\w{3,}", a.casefold())), set(re.findall(r"\w{3,}", b.casefold()))
+    return bool(wa and wb) and len(wa & wb) / max(1, min(len(wa), len(wb))) >= 0.8
+
+
+def add(lib: Any, text: Any, kind: str = "", course_id: str = "", source: str = "chat") -> Optional[dict[str, Any]]:
+    """Keep a note (None when it is empty or memory is off). One that says nearly the same as a kept one replaces it."""
+    words = clean(text)
+    if not words:
+        return None
+    with _lock:
+        data = _load(lib)
+        if not data["on"] and source == "chat":
+            return None
+        item = {"id": uuid.uuid4().hex[:10], "text": words, "kind": kind if kind in KINDS else "preference",
+                "course_id": str(course_id or ""), "source": "student" if source == "student" else "chat",
+                "at": time.time()}
+        items = [x for x in data["items"] if not _same(x["text"], words)]
+        items.append(item)
+        if len(items) > MOST:                     # the oldest of the chat's go first, then the oldest of the student's
+            items.sort(key=lambda x: (x.get("source") == "student", float(x.get("at") or 0)))
+            items = items[len(items) - MOST:]
+        data["items"] = items
+        _save(lib, data)
+    return item
+
+
+def update(lib: Any, item_id: str, text: Any = None, kind: str = "") -> Optional[dict[str, Any]]:
+    with _lock:
+        data = _load(lib)
+        for x in data["items"]:
+            if x.get("id") == item_id:
+                if text is not None:
+                    words = clean(text)
+                    if not words:
+                        raise ValueError("empty")
+                    x["text"] = words
+                if kind in KINDS:
+                    x["kind"] = kind
+                x["source"] = "student"           # (edited: theirs now)
+                _save(lib, data)
+                return x
+    return None
+
+
+def remove(lib: Any, item_id: str) -> bool:
+    with _lock:
+        data = _load(lib)
+        left = [x for x in data["items"] if x.get("id") != item_id]
+        if len(left) == len(data["items"]):
+            return False
+        data["items"] = left
+        _save(lib, data)
+        return True
+
+
+def set_on(lib: Any, on: bool) -> None:
+    with _lock:
+        data = _load(lib)
+        data["on"] = bool(on)
+        _save(lib, data)
+
+
+def prompt_block(lib: Any, course_id: str = "") -> str:
+    """What a chat's instructions end with: the notes that are for every course or this one (newest first, within
+    PROMPT_CHARS) and how to add one. "" with memory off."""
+    try:
+        data = state(lib)
+    except Exception:  # noqa: BLE001 - a chat works without it
+        return ""
+    if not data["on"]:
+        return ""
+    lines, used = [], 0
+    for x in data["items"]:
+        if x.get("course_id") and course_id and x["course_id"] != course_id:
+            continue
+        line = f"- ({x.get('kind') or 'preference'}) {x['text']}"
+        if used + len(line) > PROMPT_CHARS:
+            break
+        lines.append(line)
+        used += len(line) + 1
+    head = ("=== STUDENT MEMORY ===\n(What the app remembers about this student from earlier chats and what they told "
+            "it. Use it quietly to fit your answers; don't list it back to them.)")
+    return "\n".join([REMEMBER_LINE, "", head, *(lines or ["- (nothing yet)"])])
+
+
+TIDY_SYSTEM = ("You turn what a student typed into one short memory note for their study assistant. Reply with JSON "
+               "only: {\"text\": \"...\", \"kind\": \"preference|goal|struggle|habit\"}. The text: one clear sentence about "
+               "the student, at most 25 words, in the language they wrote in, without names, numbers or private "
+               "details.")
+
+
+def tidy(text: str, ask: Any = None) -> tuple[str, str]:
+    """What a student typed in Settings → Memory as a clean note and its kind: one small request to their AI
+    (``ask``: ai.ask_json's shape), else their words tidied. Never raises."""
+    words = clean(text)
+    if not words or ask is None:
+        return words, "preference"
+    try:
+        got = ask(TIDY_SYSTEM, words)
+        got = got if isinstance(got, dict) else {}
+        note = clean(got.get("text") or "")
+        kind = got.get("kind") if got.get("kind") in KINDS else "preference"
+        return (note or words), kind
+    except Exception:  # noqa: BLE001 - kept as typed
+        return words, "preference"
