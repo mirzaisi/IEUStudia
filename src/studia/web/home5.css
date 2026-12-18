@@ -174,26 +174,47 @@ button.h5-coming { cursor: pointer; }
 .topbar .crumbs:has(> .h5-hello) { flex-wrap: wrap; align-content: flex-start; height: 28px; row-gap: 0; }
 .topbar .crumbs .h5-hello + .dim { flex: none; line-height: 28px; }
 
-/* ---------- sizes */
+/* ---------- sizes. New this week and the week's classes go in a column on the right from a 1232 px main area, and
+   from 1440 px with Ask open beside the page (the owner's list, item 19: at 1920 px with Ask the 1244 px main area left
+   the exam 478 px and Carry on 259 px wide; now Home lays out there as a window of that width without Ask does). The
+   same rules twice: a container query can't ask whether Ask is open. (The column follows the page down past the
+   courses, so it is never an empty strip: home.js sets --side-top for one taller than the window.) */
 @container main (min-width: 912px) and (max-width: 1231px) {
   .home5 .h-week .h-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
 }
+@container main (min-width: 1232px) and (max-width: 1439px) {
+  body.cp-on .home5 { max-width: 1680px; }
+  body.cp-on .home5 .h-week .h-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
+}
 @container main (min-width: 1232px) {
-  .home5 { max-width: 1680px; }
-  .h5-grid { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto auto 1fr; column-gap: 24px; }
-  .h5-grid > * { grid-column: 1; }
-  .h5-grid > .h5-side { grid-column: 2; grid-row: 1 / span 4; align-content: start; gap: 18px; }
-  /* (it follows the page down past the courses, so the column is never an empty strip: home.js sets --side-top for
-     one taller than the window) */
-  .h5-grid > .h5-side { position: sticky; top: var(--side-top, 0px); align-self: start; }
-  .h5-side > .h-week, .h5-side > .h5-days { padding: 14px 16px 12px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
-  .h5-side > .h5-days { display: block; padding-bottom: 16px; }
-  .h5-days-btn { display: none; }
-  .h5-side > * .h-head { margin-bottom: 8px; }
-  .h5-side > * .h-head h2 { font-size: 16px; }
-  .home5 .h5-side > .h-week .h-rows { padding: 0; margin: 0 -8px; background: none; box-shadow: none; border-radius: 0; }
-  .h5-side > .h-week .h-sum { box-shadow: none; background: var(--soft); }
-  .h5-side > .h-week .h-more { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
+  body:not(.cp-on) .home5 { max-width: 1680px; }
+  body:not(.cp-on) .h5-grid { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto auto 1fr; column-gap: 24px; }
+  body:not(.cp-on) .h5-grid > * { grid-column: 1; }
+  body:not(.cp-on) .h5-grid > .h5-side { grid-column: 2; grid-row: 1 / span 4; align-content: start; gap: 18px; }
+  body:not(.cp-on) .h5-grid > .h5-side { position: sticky; top: var(--side-top, 0px); align-self: start; }
+  body:not(.cp-on) .h5-side > .h-week, body:not(.cp-on) .h5-side > .h5-days { padding: 14px 16px 12px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+  body:not(.cp-on) .h5-side > .h5-days { display: block; padding-bottom: 16px; }
+  body:not(.cp-on) .h5-days-btn { display: none; }
+  body:not(.cp-on) .h5-side > * .h-head { margin-bottom: 8px; }
+  body:not(.cp-on) .h5-side > * .h-head h2 { font-size: 16px; }
+  body:not(.cp-on) .home5 .h5-side > .h-week .h-rows { padding: 0; margin: 0 -8px; background: none; box-shadow: none; border-radius: 0; }
+  body:not(.cp-on) .h5-side > .h-week .h-sum { box-shadow: none; background: var(--soft); }
+  body:not(.cp-on) .h5-side > .h-week .h-more { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
+}
+@container main (min-width: 1440px) {
+  body.cp-on .home5 { max-width: 1680px; }
+  body.cp-on .h5-grid { grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto auto auto 1fr; column-gap: 24px; }
+  body.cp-on .h5-grid > * { grid-column: 1; }
+  body.cp-on .h5-grid > .h5-side { grid-column: 2; grid-row: 1 / span 4; align-content: start; gap: 18px; }
+  body.cp-on .h5-grid > .h5-side { position: sticky; top: var(--side-top, 0px); align-self: start; }
+  body.cp-on .h5-side > .h-week, body.cp-on .h5-side > .h5-days { padding: 14px 16px 12px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+  body.cp-on .h5-side > .h5-days { display: block; padding-bottom: 16px; }
+  body.cp-on .h5-days-btn { display: none; }
+  body.cp-on .h5-side > * .h-head { margin-bottom: 8px; }
+  body.cp-on .h5-side > * .h-head h2 { font-size: 16px; }
+  body.cp-on .home5 .h5-side > .h-week .h-rows { padding: 0; margin: 0 -8px; background: none; box-shadow: none; border-radius: 0; }
+  body.cp-on .h5-side > .h-week .h-sum { box-shadow: none; background: var(--soft); }
+  body.cp-on .h5-side > .h-week .h-more { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; }
 }
 @container main (max-width: 832px) {
   .h5-top { grid-template-columns: minmax(0, 1fr); }

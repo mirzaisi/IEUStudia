@@ -20,7 +20,8 @@
       return `<button type="button" class="btn ${a.primary ? "primary" : ""} sm" ${attrs}>${a.icon ? I(a.icon, "sm") + " " : ""}${esc(a.label)}</button>`;
     };
     const buttons = (n.actions || []).filter(Boolean);
-    return `<div class="ntc ntc-${kind}${n.cls ? " " + n.cls : ""}" role="${kind === "error" ? "alert" : "note"}">${I(ICON[kind])}<div class="ntc-body">
+    // (``key``: what its close remembers it by, dismiss.js: a chat's notice, by its chat, answer and code)
+    return `<div class="ntc ntc-${kind}${n.cls ? " " + n.cls : ""}"${n.key ? ` data-note-key="${esc(n.key)}"` : ""} role="${kind === "error" ? "alert" : "note"}">${I(ICON[kind])}<div class="ntc-body">
       ${n.title ? `<div class="ntc-title">${n.title}</div>` : ""}${n.text ? `<div class="ntc-text">${n.text}</div>` : ""}
       ${n.detail ? `<div class="ntc-detail">${esc(n.detail)}</div>` : ""}
       ${buttons.length ? `<div class="ntc-acts">${buttons.map(btn).join("")}</div>` : ""}</div></div>`;
@@ -126,7 +127,9 @@
   // { before: the material notices, error: the error notice } of an answer
   St.chatNotices = (m, isLast) => {
     const u = m.usage || {}, answered = answeredBy(u);
-    const before = listHTML((u.notices || []).map((n, i) => chatNotice(n, m.seq, i, answered)).filter(Boolean));
+    // (each with a close that hides it in this answer only: never another answer's, never an error with its Try again)
+    const chat = ((S.chat && S.chat.data) || {}).id || "";
+    const before = listHTML((u.notices || []).map((n, i) => { const x = chatNotice(n, m.seq, i, answered); return x && { ...x, key: `chat:${chat}:${m.seq}:${n.code || i}` }; }).filter(Boolean));
     if (m.status !== "error") return { before };
     // (with the AI off it can't work, and pressing it replaced the answer's own reason with "AI isn't set up")
     const again = isLast && ((S.system || {}).ai || {}).available !== false ? { label: t("Try again"), icon: "retry", primary: true, act: "chat-retry", data: { seq: m.seq } } : null;

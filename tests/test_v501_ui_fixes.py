@@ -140,7 +140,7 @@ def test_find_in_a_transcript_skips_the_unclear_marks_own_words(tmp_path):
     out.wrong = [$("#find-count") ? $("#find-count").textContent.trim() : "", para().style.display];
     await find("");
 """)
-    assert out["shown"] and out["unclear"] == ["the denominator stays the same?", True, "denominator"]
+    assert out["shown"] and out["unclear"] == ["the denominator stays the same", True, "denominator"]
     assert out["raw"] is False and out["bare"] is True
     assert out["wrong"][0].startswith("No match") and out["wrong"][1] == "none", out["wrong"]
 

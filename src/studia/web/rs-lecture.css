@@ -68,11 +68,13 @@
 .hl-item .hl-play:hover { background: var(--soft-2); color: var(--text); }
 .hl-item .hl-play:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .para .ts-pano { transition: none; } }
-/* 18 Dec, the owner: what the transcription only partly understood shows, plainly marked: its guess in muted italic
-   with a dotted line and a "?", and a bare "unclear" where nothing was made out (the tooltip says which) */
-.unclear { font-style: italic; color: var(--text-2); text-decoration: underline dotted color-mix(in srgb, var(--orange-text) 70%, transparent);
-  text-underline-offset: 3px; cursor: help; }
-.unclear-q { display: inline-block; margin-left: 2px; font-weight: 600; font-size: .78em; font-style: normal; color: var(--orange-text);
-  vertical-align: .35em; text-decoration: none; }
-.unclear.bare { font-size: .88em; padding: 0 5px; border-radius: 5px; background: var(--soft); text-decoration: none; }
+/* 18 Dec, the owner: what the transcription only partly understood shows, plainly marked "in brackets with a warning":
+   "[unclear: its guess]", the guess in muted italic with a dotted line, the brackets and the word in orange (drawn here
+   from data-tag, so they are never found, copied or read as words), and "[unclear]" where nothing was made out (the
+   tooltip says which) */
+.unclear { font-style: italic; color: var(--text-2); cursor: help; }
+.unclear-g { text-decoration: underline dotted color-mix(in srgb, var(--orange-text) 70%, transparent); text-underline-offset: 3px; }
+.unclear:not(.bare)::before { content: "[" attr(data-tag) ": "; }
+.unclear:not(.bare)::after { content: "]"; }
+.unclear:not(.bare)::before, .unclear:not(.bare)::after, .unclear.bare { font-style: normal; font-weight: 600; font-size: .85em; color: var(--orange-text); }
 .unclear.bare::before { content: "["; } .unclear.bare::after { content: "]"; }

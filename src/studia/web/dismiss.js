@@ -28,9 +28,10 @@
   }
   // left without a ×: boxes in dialogs, boxes inside a chat message (a failed answer's error is about that one answer:
   // closing it by its words would hide every later one with the same words, and its Try again with it), boxes with an
-  // action of their own (Try again) and boxes that already close themselves (Hide, Got it)
+  // action of their own (Try again) and boxes that already close themselves (Hide, Got it). The chat's own notices
+  // with an answer have a key of their own (notices.js: its chat, answer and code), so they close in that answer only
   const OWN = "[data-act=svc-hide], [data-act=eff-raised-ok], [data-act=chat-retry]";
-  const skip = (el) => el.closest(".modal, .menu, #overlay, .backdrop, .msg") || el.hasAttribute("data-keep")
+  const skip = (el) => el.closest(".modal, .menu, #overlay, .backdrop") || (el.closest(".msg") && !el.hasAttribute("data-note-key")) || el.hasAttribute("data-keep")
     || el.querySelector(OWN) || el.closest(".ntc, .callout") !== el;
 
   // each box drawn since the last look: hidden when closed before, else given its × (only in what was added since:
