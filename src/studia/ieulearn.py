@@ -172,12 +172,12 @@ _COURSE_LINK = re.compile(r"/student/courses/(\d+)(?!\d)")
 
 
 def _card_id(tag: str, body: str) -> str:
-    """A course card's IEULearn number: its data-course-id, or else the number in the card's link to the course
-    (a second place it is written, should the attribute be renamed)."""
+    """A course card's IEULearn number: its data-course-id, or else the number in the card's links to the course
+    (a second place it is written, should the attribute be renamed; only when they all name the same course)."""
     cid = _attr(tag, "data-course-id")
     if cid:
         return cid
-    links = set(_COURSE_LINK.findall(body or ""))
+    links = set(_COURSE_LINK.findall(f"{tag} {body or ''}"))
     return links.pop() if len(links) == 1 else ""
 
 
@@ -498,7 +498,7 @@ class IEULearn:
                         odd.detail, len(courses))
             health.changed("ieulearn", "dashboard", odd.detail)      # noted for the developer, not raised
             health.ok("ieulearn", "courses")
-            return Profile(), courses
+            return Profile(name=""), courses
 
     def _listed_instead(self) -> Optional[list[Course]]:
         """The courses from the "My courses" list, or None when it can't be read either."""
