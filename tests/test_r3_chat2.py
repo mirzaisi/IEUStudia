@@ -170,3 +170,20 @@ def test_an_unclear_guess_shows_in_brackets_with_its_word_on_the_page_and_in_the
     assert out["page"] == ['"[unclear: "', '"]"', "the denominator stays the same", "italic", True], out["page"]
     assert out["bare"][:3] == ['"["', '"]"', "unclear"] and out["copied"] is True       # (the bare one's word is its text)
     assert out["player"] == out["page"]
+
+
+# ------------------------------------------------------------------ 6. Home with Ask open beside it
+@browser
+def test_home_with_ask_open_at_1920_keeps_one_column_and_as_before_when_closed(tmp_path):
+    out = run(tmp_path, """
+    St.go({ name: "home" }); await until(() => $("#view .h5-hero")); await tick(200);
+    const look = () => [getComputedStyle($("#view .h5-grid")).gridTemplateColumns.split(" ").length, Math.round($("#view .h5-hero").getBoundingClientRect().width)];
+    out.closed = look();
+    document.body.classList.add("cp-on"); document.querySelector(".app").style.gridTemplateColumns = "260px minmax(0, 1fr) 400px"; await tick(150);
+    out.panel = look();
+    document.querySelector(".app").style.gridTemplateColumns = "260px minmax(0, 1fr) 320px"; document.body.classList.remove("cp-on"); await tick(150);
+    out.closedNarrow = look();      // (the same main area without Ask: the column on the right, as before)
+""", size="1920,1000")
+    assert out["closed"][0] == 2 and out["panel"][0] == 1
+    assert out["panel"][1] > 700                   # (the exam was 478 px wide beside the column)
+    assert out["closedNarrow"][0] == 2
