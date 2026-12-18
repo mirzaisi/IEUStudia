@@ -6,6 +6,7 @@ import dataclasses as dc
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -27,7 +28,9 @@ class CoursePrefs:
 @dc.dataclass
 class Settings:
     output_dir: str = ""
-    model: str = "large-v3-turbo"
+    # on a Mac the processor transcribes (no NVIDIA card): Small. Turbo took 3 h 22 min for a 65-minute lecture on an
+    # M3 MacBook Pro, Small about 8 minutes (Mac tester, PR #19, Dec 2026). Windows and Linux keep Turbo.
+    model: str = dc.field(default_factory=lambda: "small" if sys.platform == "darwin" else "large-v3-turbo")
     device: str = "auto"               # auto | cuda | cpu
     languages: list[str] = dc.field(default_factory=lambda: ["en", "tr"])
     keep_audio: bool = False

@@ -351,7 +351,8 @@ def test_a_lecture_passage_is_borne_out_by_its_transcript():
         return picks.passage({**say, **more}, days, lambda key: DAY, match_quote)
 
     got = at()
-    assert (got["part"], got["start"], got["end"], got["t"]) == (1, 580, 1230, 660) and got["day_key"] == "k"     # 20 s early
+    # 45 s early, at the start of the lecturer's paragraph (18 Dec: 20 s early came in mid-sentence, hard to follow)
+    assert (got["part"], got["start"], got["end"], got["t"]) == (1, 540, 1230, 660) and got["day_key"] == "k"
     assert at(part=2)["part"] == 1                                       # the quote is in part 1, whatever the AI said
     assert at(quote="we look at step 35 of linear probing") is None      # said, but not in those minutes
     assert at(quote="a red black tree keeps its height") is None and at(ref="L9") is None and at(to="09:00") is None
@@ -553,7 +554,8 @@ def _lectured(lecture_min, likely=(), practice=False, n=6):
 
 def _made(case, minutes, practice=False):
     cs, videos, verdicts, rows = case
-    scope = Scope(minutes=minutes, extra_practice=practice)
+    # (these weigh the lecturer's parts against videos: since 18 Dec only a plan that asks for the parts has them)
+    scope = Scope(minutes=minutes, extra_practice=practice, own_lectures=True)
     items, notes = plans.choose_items(scope, cs, rows)
     return items, notes, plans.finalize({}, cs, videos, [], "", items=items, verdicts=verdicts, notes=notes, scope=scope)
 
@@ -726,3 +728,33 @@ def test_plan_quality_reads_old_and_new_plans_and_writes_nothing(tmp_path, capsy
     after = new["items"][0]["minutes"]                  # (the hash table video c7 needs comes first)
     assert "under 1000 views: 5" in out and f"announced: Insert keys with linear probing: item 2, after {after} min" in out
     assert db.read_bytes() == before and "import studia" not in Path(plan_quality.__file__).read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ YouTube first, and parts that can be followed
+def test_the_lecturer_s_parts_only_when_the_student_asks_for_them():
+    """The owner (18 Dec 2026): most of a plan came from the student's own Panopto recordings; YouTube is the default
+    and the lectures only when asked for (Make's switch, or "from my lectures" in the chat). Old scopes read as off."""
+    assert Scope.from_json({"weeks": [1]}).own_lectures is False
+    assert Scope.from_json({"weeks": [1], "own_lectures": True}).own_lectures is True
+    assert Scope.from_json({"weeks": [1], "own_lectures": "true"}).own_lectures is True
+    asked = plan_cases.new_plan()                       # (own_lectures=True)
+    assert any(it.get("kind") == "lecture" for it in asked["items"])
+    cs, videos, verdicts, rows = plan_cases.case()
+    cs[6]["lecture"] = {"day_key": "k", "date": "2026-11-04", "part": 1, "start": 1850, "end": 2600, "t": 1870, "quote": "q"}
+    items, _ = plans.choose_items(Scope(weeks=[6, 7, 8]), cs, rows)
+    assert not any(it.get("lecture") for it in items) and any("c7" in it["concepts"] for it in items if it.get("video"))
+    assert cs[6]["lecture"]["start"] == 1850            # (the passage stays saved, for an Update that asks for it)
+
+
+def test_a_part_starts_where_it_can_be_followed():
+    """The owner (18 Dec 2026): parts started mid-video, hard to follow without what came before."""
+    chapters = [{"start": 0, "end": 600, "title": "Intro"}, {"start": 600, "end": 1800, "title": "Linear probing"}]
+    assert picks.opening(300, 600) == 0.0                                # a short video: from 0:00
+    assert picks.opening(200, 3600) == 0.0                               # near the beginning: from 0:00
+    assert picks.opening(900, 3600, chapters) == 600.0                   # its chapter's start
+    assert picks.opening(1500, 3600, chapters) == 1500 - picks.VIDEO_LEAD_S      # the chapter began long before
+    cues = [{"start": s, "end": s + 4, "text": "and so on" if s != 1452 else "that is the idea."} for s in range(1400, 1500, 4)]
+    assert picks.opening(1500, 3600, cues=cues) == 1456.0                # after a sentence's end
+    cues = [{"start": s, "end": s + 4, "text": "words"} for s in range(1400, 1500, 4)]
+    assert picks.opening(1500, 3600, cues=cues) == 1452.0                # never inside a caption line
+    assert picks.openings([[300, 400], [500, 560]], 600) == [[0.0, 560]]

@@ -45,8 +45,10 @@ def test_a_passage_that_ends_up_unclear_is_not_decoded_again():
     units = [Unit(k * SR, k * SR + 5 * SR) for k in range(3)]
     chosen, best = e._decode_units(np.zeros(10 * SR, dtype=np.float32), units, lambda *a: None, None)
     again = e._decoder.encoded[1:]                              # encoder passes after the first batch: the retries
-    assert again and all(1 * SR not in r for r in again)       # the hopeless passage is never encoded again
-    assert any(2 * SR in r for r in again)                      # the loop is
+    # the hopeless passage is not retried at two temperatures: since 18 Dec it is listened to again once (without the
+    # prompt, _relisten), and what was understood stays as a marked guess
+    assert again and sum(1 * SR in r for r in again) == 1 and chosen[1].unsure
+    assert sum(2 * SR in r for r in again) == 2                 # the loop is retried at both temperatures
     assert best[1] < tr.MIN_CONF and chosen[0].text == "So the pivot is here."
 
 

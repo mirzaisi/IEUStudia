@@ -20,7 +20,7 @@ import re
 import threading
 from typing import Any, Iterable, Optional
 
-from . import __version__, store
+from . import __version__, store, unsure
 from .outputs.common import format_ts
 from .outputs.highlights import _tr_lower
 
@@ -300,7 +300,7 @@ def find(recs: list[Any], done: set[str]) -> list[dict[str, Any]]:
             last: dict[str, float] = {}
             paras = p.paragraphs
             for i, para in enumerate(paras):
-                words = para.text.replace("[unclear]", " ").split()
+                words = unsure.without(para.text).split()
                 if len(words) < 3 or (para.uncertain and len(words) < 8):
                     continue
                 c = cue(para.text, para.lang)

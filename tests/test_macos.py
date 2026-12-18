@@ -345,3 +345,16 @@ def test_the_self_test_reports_a_mac_s_blas_without_failing_on_it(tmp_path, monk
     assert json.loads(out.read_text(encoding="utf-8"))["blas"]["libraries"] == []
     monkeypatch.setattr(app, "MAC", False)
     assert app._selftest(str(out)) == 1
+
+
+def test_a_mac_transcribes_with_small_and_windows_keeps_turbo(monkeypatch):
+    """The Mac tester (PR #19): Turbo on an M3's processor took 3 h 22 min for a 65-minute lecture, Small ~8 min."""
+    import sys
+
+    from studia.config import Settings
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert Settings().model == "small"
+    assert Settings(model="large-v3-turbo").model == "large-v3-turbo"          # (one picked in Settings stays)
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert Settings().model == "large-v3-turbo"

@@ -24,6 +24,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from . import unsure
 from .cancel import Cancelled
 from .paths import app_dir
 
@@ -239,7 +240,7 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
                 continue
             took = time.monotonic() - t0
             cues = [videos.Cue(s.start, s.end, " ".join(s.text.split())) for s in tr.segments
-                    if s.text and s.text != "[unclear]"]
+                    if s.text and s.text != "[unclear]" and not unsure.has_guess(s.text)]   # (a guess proves nothing)
             if sum(len(c.text.split()) for c in cues) < 20:
                 out[vid] = {"skipped": "no_speech"}
                 continue

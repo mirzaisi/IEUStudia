@@ -20,7 +20,7 @@ ALERTS_MD = (
     "When something needs the student's attention, say it plainly in a GitHub alert block on lines of their own, "
     "for example:\n> [!WARNING]\n> The slides of week 5 were not given to me, so this part is from general knowledge.\n"
     "Use [!WARNING] when material is missing, cut or unreadable (a lecture not transcribed, slides or a file you did "
-    "not get, audio marked [unclear]) or when your answer is a guess; [!CAUTION] for something that would cost marks "
+    "not get, audio marked [unclear] or [unclear, may be wrong: …]) or when your answer is a guess; [!CAUTION] for something that would cost marks "
     "if wrong (the lecturer and the slides disagree, a formula you could not check); [!NOTE] for what you cannot do "
     "(open links, see files you were not given, start the app's actions yourself) or where the material ends and "
     "general knowledge begins; [!IMPORTANT] for an exam fact the lecturer stressed; [!TIP] for a useful next step. "

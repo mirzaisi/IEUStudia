@@ -38,7 +38,7 @@
     const was = m.at[`${k.cid}|${k.kind}`] || {};
     const mine = { ...was, model: k.modelPicked ? k.model : was.model || "" };
     if (k.kind === "guide") mine.len = k.len;
-    if (k.kind === "videos") mine.minutes = k.minutes;
+    if (k.kind === "videos") Object.assign(mine, { minutes: k.minutes, own: !!k.own });
     if (k.kind === "quiz") Object.assign(mine, { count: k.count, qtypes: k.qtypes });
     try { localStorage.setItem(MEM, JSON.stringify({ kind: k.kind, last: { ...m.last, [k.cid]: k.kind }, at: { ...m.at, [`${k.cid}|${k.kind}`]: mine } })); } catch (e) { /* private mode: not kept */ }
   }
@@ -48,6 +48,8 @@
     if (k.kind === "guide" && !k.from.len && ["short", "full"].includes(r.len)) k.len = r.len;
     if (k.kind === "videos" && +k.from.minutes > 0) k.minutes = Math.min(720, Math.max(15, Math.round(+k.from.minutes)));   // (the chat's: a ceiling)
     else if (k.kind === "videos" && MINUTES.includes(+r.minutes)) k.minutes = +r.minutes;
+    // parts of the student's own lectures: off unless asked for (the chat's "from my lectures", else the last choice)
+    if (k.kind === "videos") k.own = typeof k.from.own === "boolean" ? k.from.own : !!r.own;
     if (k.kind === "quiz") {
       if (!COUNTS.includes(+k.from.count) && COUNTS.includes(+r.count)) k.count = +r.count;
       if (r.qtypes) k.qtypes = r.qtypes;
@@ -149,7 +151,7 @@
         // when it is today, its week's end); only a typed one sends the day it was given, while it is still ahead
         deadline: typedDay(k), files: rd.files, topics: k.topics, difficulties: k.hard,
         ...(kind === "videos" ? { minutes: k.minutes, video_lang: k.lang || (St.yt ? St.yt.lang() : "en"), extras: !!(a && k.extras),
-          extra_practice: !!k.practice, verify_effort: pick("mkv", k.verify) } : {}) };
+          extra_practice: !!k.practice, own_lectures: !!k.own, verify_effort: pick("mkv", k.verify) } : {}) };
     }
     if (kind === "pack" || kind === "sheet") return { ...base, kind, weeks, files: rd.files, days: rd.days, picked: true, whole_weeks: true, difficulties: kind === "pack" ? k.hard : "" };
     if (kind === "cards") return { ...base, kind, weeks, files: rd.files, days: [], picked: true };
@@ -356,6 +358,7 @@
       const mins = MINUTES.includes(k.minutes) ? MINUTES : [...MINUTES, k.minutes].sort((x, y) => x - y);     // (an older plan's own)
       out.push(row(t("At most"), select("minutes", mins.map((m) => [m, timeText(m)]), k.minutes)));
       out.push(row(t("Language of the videos"), select("lang", (St.yt ? St.yt.langOptions() : [["en", "English"]]), k.lang || (St.yt ? St.yt.lang() : "en"))));
+      out.push(sw("own", k.own, esc(t("Also parts of my own lectures (Panopto recordings)"))));
       out.push(sw("practice", k.practice, esc(t("Extra practice: more worked examples of a topic"))));
       if (a) out.push(sw("extras", k.extras, t.html("Also topics {focus} doesn't ask for", { focus: a.name })));
     }
@@ -467,7 +470,7 @@
     const kind = p ? "quiz" : KIDS.includes(o.kind) ? o.kind : KIDS.includes(m.last[cid]) ? m.last[cid] : KIDS.includes(m.kind) ? m.kind : "quiz";
     const k = { n: ++seq, cid, kind, len: o.len || "short", opts: null, target: "weeks", typed: null, preset: p, los: [], loTopics: "",
       weeks: new Set(), files: new Set(), days: new Set(), fetching: new Set(), hard: o.hard || "", topics: o.topics || "",
-      minutes: 180, lang: "", practice: false, extras: false,
+      minutes: 180, lang: "", practice: false, extras: false, own: false,
       count: COUNTS.includes(+o.count) ? +o.count : COUNTS.includes(+(S.settings || {}).quiz_questions) ? +S.settings.quiz_questions : 10,
       qtypes: "mixed", model: "", modelPicked: false, est: null, starting: false, wait: false, more: false, from: o,
       parent: o.update || null, effort: "", verify: "", free: !!o.free };
@@ -547,7 +550,7 @@
     const sc = k.parent.scope || {};
     if (+sc.minutes > 0) k.minutes = +sc.minutes;
     k.lang = ["en", "tr", "both"].includes(sc.video_lang) ? sc.video_lang : sc.allow_tr ? "both" : k.lang;
-    k.extras = !!sc.extras; k.practice = !!sc.extra_practice;
+    k.extras = !!sc.extras; k.practice = !!sc.extra_practice; k.own = !!sc.own_lectures;
     k.topics = sc.topics || ""; k.hard = sc.difficulties || "";
     if (MODELS.includes(sc.model)) k.model = sc.model;
     // a ChatGPT plan from before reasoning levels: its Quick / Standard / Thorough, as plans.levels() reads it
@@ -588,7 +591,7 @@
     const guess = !!(a && a.weeks_from === "guessed" && guessed(k, a)) || (!a && !nums(k.from.weeks).length);
     return { cid: k.cid, kind: k.kind, len: k.kind === "guide" ? k.len : "", real: kind, focus: a ? a.name : "", key: a ? a.key || "" : "",
       day: a && a.on ? a.on.date || "" : "", weeks, guessed: guess, topics: k.topics || "", hard: k.hard || "",
-      ...(kind === "videos" ? { minutes: k.minutes } : {}), ...(kind === "quiz" ? { count: k.count } : {}) };
+      ...(kind === "videos" ? { minutes: k.minutes, own: !!k.own } : {}), ...(kind === "quiz" ? { count: k.count } : {}) };
   }
   // the chat's clear request (chatactions.js): made at once from o, as the window would make it with those values and
   // the student's saved choices, with no window. { ok, plan, values } or { ok: false, need: "ai" | "big", error }
@@ -756,11 +759,11 @@
       k.preset = v === "weak" ? { mode: "weak" } : v.startsWith("day:") ? { mode: "lecture", day: v.slice(4) } : k.from.preset && k.from.preset.mode === "stressed" ? k.from.preset : null;
       k.target = v ? "preset" : k.target === "preset" ? "weeks" : k.target;
     } else if (f === "minutes") k.minutes = +el.value || 180;
-    else if (["practice", "extras"].includes(f)) k[f] = el.checked;
+    else if (["practice", "extras", "own"].includes(f)) k[f] = el.checked;
     else if (["effort", "verify_effort"].includes(f)) { /* effort.js keeps the pick (St.effortPick) */ }
     else { k[f] = el.value; if (f === "model") k.modelPicked = true; }
     fill(k);
-    if (!["practice", "extras", "lang", "minutes"].includes(f)) estimate(k);
+    if (!["practice", "extras", "own", "lang", "minutes"].includes(f)) estimate(k);
   };
   document.addEventListener("input", onInput);
   document.addEventListener("change", onInput);

@@ -284,7 +284,8 @@ def test_two_cards_per_topic_in_the_language_with_usable_captions_opening_at_the
     assert switched["title"] == "Switched RL circuits"
     assert {c["video"] for c in switched["cards"]} == {"goodlong001", "goodshort01"}
     long = next(c for c in switched["cards"] if c["video"] == "goodlong001")
-    assert long["url"].endswith("&t=597s") and long["line_at"] == 600.0       # a 30-minute video: opens at the part
+    # a 30-minute video: opens a little before the part (18 Dec: 3 s before it started mid-sentence, without context)
+    assert long["url"].endswith("&t=555s") and long["line_at"] == 600.0
     assert "switched RL circuit" in long["line"]
     short = next(c for c in switched["cards"] if c["video"] == "goodshort01")
     assert "&t=" not in short["url"] and short["line_url"].endswith("&t=119s")   # 8 minutes: from its start
@@ -300,7 +301,7 @@ def test_a_long_lecture_needs_a_part_about_the_topic(youtube):
     tp = qv._topic("Switched RL circuits", "Switched RL circuits", "sheet", [7])
     talks = info("long0000001", "Circuits", words="switched RL circuit", minutes=90, at=1800)
     silent = info("long0000002", "Circuits", minutes=90)
-    assert qv.judge(talks, tp, "en", ("en",))["url"].endswith("&t=1797s")
+    assert qv.judge(talks, tp, "en", ("en",))["url"].endswith("&t=1755s")          # (planpicks.VIDEO_LEAD_S before)
     assert qv.judge(silent, tp, "en", ("en",)) is None
     assert qv.judge(info("short000001", "Circuits", minutes=8), tp, "en", ("en",))["line"] == ""
 
@@ -310,7 +311,7 @@ def test_a_part_found_by_its_chapter_s_title_shows_the_chapter(youtube):
     v = info("chapter0001", "Circuits", minutes=20)                       # the captions never say the words
     v.chapters = [videos.Chapter(0.0, 300.0, "Intro"), videos.Chapter(300.0, 900.0, "Switched RL circuits")]
     card = qv.judge(v, tp, "en", ("en",))
-    assert card["start"] == 300.0 and card["url"].endswith("&t=297s")
+    assert card["start"] == 300.0 and card["url"].endswith("&t=300s")             # (at the chapter's own start)
     assert card["chapter"] == "Switched RL circuits" and card["line_at"] == 300.0
 
 

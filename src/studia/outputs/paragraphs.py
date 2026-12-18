@@ -6,6 +6,7 @@ import dataclasses as dc
 import re
 from typing import Iterable, Optional
 
+from .. import unsure
 from ..domain import Segment
 from .highlights import detect
 
@@ -50,7 +51,7 @@ def build_paragraphs(segments: Iterable[Segment], max_gap: float = 2.5, max_len_
                    key=lambda l: sum(s.end - s.start for s in real if s.lang == l))
         dur = sum(max(0.01, s.end - s.start) for s in real) or 1.0
         conf = sum(s.conf * max(0.01, s.end - s.start) for s in real) / dur if real else 0.0
-        tags = detect(text, lang)
+        tags = detect(unsure.without(text), lang)       # (a guess never makes a paragraph stressed)
         paras.append(Paragraph(start=cur[0].start, end=cur[-1].end, text=text, lang=lang, star=bool(tags),
                                tags=tags, uncertain=bool(real) and conf < 0.5))
         cur.clear()

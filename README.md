@@ -62,7 +62,13 @@ IEUStudia onto Applications again and choose *Replace*. A version updated this w
 above.
 
 On a Mac, lectures are transcribed on the processor, which is slower than a Windows PC with an NVIDIA graphics card.
-The microphone in the chat isn't there yet.
+That's why a Mac uses the Small speech model. Measured on an M3 MacBook Pro with a 65-minute lecture: Small took about
+8 minutes, Turbo 3 hours 22 minutes with the fan running the whole time. Small makes more mistakes than Turbo, so check
+names and formulas against the slides.
+
+On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
+warms up, and a long transcription uses a lot of battery: keep it plugged in. Turbo is still in *Settings → Lectures*,
+but on an Air it isn't a real option. The microphone in the chat isn't there yet.
 
 ## What it does
 

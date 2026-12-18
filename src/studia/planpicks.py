@@ -19,8 +19,16 @@ from typing import Any, Callable, Iterable, Optional
 LOW_VIEWS = 1_000             # under this a video stays only when no better watched one teaches half of the same
 LINE_WORDS = 15               # an item's line: what the student can do after it
 SUMMARY_WORDS = 30
-LEAD_S = 20                   # a lecture passage starts this much before what it is about
+LEAD_S = 45                   # a lecture passage starts this much before what it is about, at its paragraph's start
+PARAGRAPH_BACK_S = 180        # (a paragraph that began longer ago than this: at LEAD_S itself)
 PASSAGE_MAX_S = 45 * 60       # a longer one is a whole lecture, not an explanation
+# where a part of a video starts (opening). The owner (18 Dec 2026): parts started mid-video and were hard to follow
+# without what came before; start at the beginning, or at least where the context can be understood
+SHORT_VIDEO_S = 12 * 60       # a video this short is watched from 0:00
+TOP_S = 4 * 60                # a part that starts this near the beginning starts at 0:00
+CHAPTER_BACK_S = 8 * 60       # a part starts where its chapter does, when that is at most this much earlier
+VIDEO_LEAD_S = 45             # else this much earlier, where a sentence starts
+SENTENCE_PAUSE_S = 1.0        # a gap this long between two caption lines is a sentence's end too
 DAY_MINUTES = 60              # a study day's videos, when there are days enough
 NEAR_S = 180                  # a quote this near the part to watch stretches it; a farther one gets a part of its own
 LECTURE_EDGE = 1.3            # the lecturer's own part wins up to this many times a video's minutes per its share of skills
@@ -168,7 +176,10 @@ def passage(raw: Any, lectures: list[dict[str, Any]], text_of: Callable[[str], s
                   and a - 30 <= (_seconds(m.group(1)) or 0) <= end]
         if end - a < 60 or sum(len(x.split()) for x in inside) < 40:
             return None
-        return {"day_key": lec["day_key"], "date": lec["date"], "part": no, "start": round(max(0.0, min(a, hit[0]) - LEAD_S)),
+        want = max(0.0, min(a, hit[0]) - LEAD_S)        # a little before, where the lecturer's paragraph begins
+        para = max((s for s, _ in stamps if s <= want), default=0.0)
+        start = para if want - para <= PARAGRAPH_BACK_S else want
+        return {"day_key": lec["day_key"], "date": lec["date"], "part": no, "start": round(start),
                 "end": round(end), "t": round(hit[0]), "quote": hit[1][:240]}
     return None
 
@@ -644,6 +655,49 @@ def with_proofs(segs: list[list[float]], times: Iterable[float], dur: float) -> 
         out.sort()
     merged: list[list[float]] = []
     for a, b in sorted(out):
+        if merged and a <= merged[-1][1] + 30:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
+def _get(x: Any, key: str, default: Any = None) -> Any:
+    return x.get(key, default) if isinstance(x, dict) else getattr(x, key, default)
+
+
+def opening(at: float, dur: float = 0.0, chapters: Iterable[Any] = (), cues: Iterable[Any] = ()) -> float:
+    """Where to start watching a part of a video that is about something from ``at`` on, so the student hears what it
+    needs first: 0:00 for a short video (SHORT_VIDEO_S) or a part near the beginning (TOP_S); else the start of the
+    chapter it is in, when that begins at most CHAPTER_BACK_S earlier; else about VIDEO_LEAD_S earlier, where a
+    sentence starts (``cues``: the captions' lines, {"start", "end", "text"}; a line after one ending in . ? ! or after
+    a pause), never in the middle of a caption line. ``chapters`` and ``cues``: dicts or videos.py's objects."""
+    at = max(0.0, float(at or 0))
+    if at <= TOP_S or (dur and dur <= SHORT_VIDEO_S):
+        return 0.0
+    ch = max((c for c in chapters if float(_get(c, "start", 0) or 0) <= at + 1), default=None,
+             key=lambda c: float(_get(c, "start", 0) or 0))
+    if ch is not None and at - float(_get(ch, "start", 0) or 0) <= CHAPTER_BACK_S:
+        return max(0.0, float(_get(ch, "start", 0) or 0))
+    want = max(0.0, at - VIDEO_LEAD_S)
+    lines = sorted(((float(_get(c, "start", 0) or 0), float(_get(c, "end", 0) or 0), str(_get(c, "text", "") or ""))
+                    for c in cues), key=lambda c: c[0])
+    if not lines:
+        return want
+    starts = [i for i in range(1, len(lines)) if at - 2 * VIDEO_LEAD_S <= lines[i][0] <= at - 15
+              and (re.search(r"[.?!][\"')\]]*\s*$", lines[i - 1][2]) or lines[i][0] - lines[i - 1][1] >= SENTENCE_PAUSE_S)]
+    if starts:                                    # the sentence start nearest to the lead-in
+        return lines[min(starts, key=lambda i: abs(lines[i][0] - want))][0]
+    return max((s for s, _, _ in lines if s <= want), default=want)      # at least a caption line's start
+
+
+def openings(segs: list[list[float]], dur: float = 0.0, chapters: Iterable[Any] = (),
+             cues: Iterable[Any] = ()) -> list[list[float]]:
+    """The parts to watch, each starting where it can be followed (opening), parts that then meet joined."""
+    chapters, cues = list(chapters), list(cues)
+    out = sorted([opening(a, dur, chapters, cues), b] for a, b in segs)
+    merged: list[list[float]] = []
+    for a, b in out:
         if merged and a <= merged[-1][1] + 30:
             merged[-1][1] = max(merged[-1][1], b)
         else:

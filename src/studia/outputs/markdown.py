@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses as dc
+import re
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from ..domain import Course, Recording, Transcript
@@ -13,6 +14,12 @@ from .highlights import LABELS, excerpt
 from .paragraphs import Paragraph, build_paragraphs
 
 UNCLEAR_MD = "*[unclear]*"
+_GUESS_MD = re.compile(r"\\\[unclear, may be wrong: (.*?)\\\]")      # (escaped by md_escape: unsure.mark)
+
+
+def unclear_md(escaped: str) -> str:
+    """Escaped transcript text with its unclear marks in italics: "*[unclear]*", "*[unclear, may be wrong: …]*"."""
+    return _GUESS_MD.sub(r"*[unclear, may be wrong: \1]*", escaped.replace(r"\[unclear\]", UNCLEAR_MD))
 
 
 @dc.dataclass
@@ -86,7 +93,7 @@ def screen_caption(s: Any, screen: Optional[dict[str, Any]]) -> str:
 
 
 def paragraph_text_md(p: Paragraph) -> str:
-    text = md_escape(p.text).replace(r"\[unclear\]", UNCLEAR_MD)
+    text = unclear_md(md_escape(p.text))
     tag = lang_tag(p.lang)
     marks = []
     if tag:

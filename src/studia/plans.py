@@ -1,6 +1,7 @@
 """Video study plans. For a course and a scope (weeks, an upcoming quiz, extra topics, what the student finds hard),
 find YouTube videos that really teach what the course material asks for, look into what they say (not their titles), and
-build the list to watch, in order: the lecturer's own explanations, the fewest good videos that teach everything, a
+build the list to watch, in order: the lecturer's own explanations (only when the student asks for them), the fewest
+good videos that teach everything, a
 short note for what no video teaches, a checklist and practice drawn from the course material.
 
 Stages (each one's output is saved, so an interrupted plan resumes where it stopped):
@@ -116,6 +117,9 @@ class Scope:
     verify_effort: str = ""      # reasoning level for checking the videos ("" = Settings')
     extras: bool = False         # with a focus: also videos for the topics of these weeks the focus does not ask for
     extra_practice: bool = False  # also a video with more worked examples of each topic (planpicks.choose)
+    # parts of the student's own lectures (Panopto) may teach a topic too. Off by default: the owner asked on 18 Dec 2026
+    # for YouTube videos unless the student asks for their lectures (Make's switch, or "from my lectures" in the chat)
+    own_lectures: bool = False
     video_lang: str = ""         # the videos' language: "en", "tr" or "both" (ytprefs.LANGS)
     files: list[str] = dc.field(default_factory=list)   # a study pack: the files picked (empty: all of the weeks)
     days: list[str] = dc.field(default_factory=list)    # and the lectures (day keys)
@@ -147,6 +151,7 @@ class Scope:
         s.days = [str(x) for x in s.days or []]
         s.weak = bool(s.weak)
         s.extra_practice = s.extra_practice is True or str(s.extra_practice).lower() in ("1", "true")
+        s.own_lectures = s.own_lectures is True or str(s.own_lectures).lower() in ("1", "true")
         s.avoid = [str(x)[:600] for x in s.avoid or [] if str(x).strip()][:60]
         s.stressed_ids = [str(x) for x in s.stressed_ids or []][:40]
         return s
@@ -920,8 +925,12 @@ def choose_items(scope: Scope, concepts: list[dict], rows: dict[str, list[dict]]
                  previous: Iterable[str] = ()) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
     """The plan's items in the order to study (planpicks.choose: each concept once, by the lecturer's own part or a
     good video, whichever is worth its time, one copy of each, in the student's time) and what they leave for a note
-    ({concept: its skills no chosen item teaches})."""
+    ({concept: its skills no chosen item teaches}). The lecturer's parts only when the student asked for them
+    (``scope.own_lectures``); else every concept is taught by YouTube videos (the passages stay saved with the concepts,
+    for an Update that asks for them)."""
     previous = list(previous)
+    if not scope.own_lectures:
+        concepts = [{k: v for k, v in c.items() if k != "lecture"} for c in concepts]
     order = picks.study_order(concepts)
     rows = picks.drop_unwatched(picks.drop_copies(rows, concepts, previous), concepts)
     by = {(r["video"], cid): r for cid, rs in rows.items() for r in rs}
@@ -935,8 +944,9 @@ def choose_items(scope: Scope, concepts: list[dict], rows: dict[str, list[dict]]
         if it.get("lecture"):
             return max(1, round((it["lecture"]["end"] - it["lecture"]["start"]) / 60))
         seen = {cid: by[(it["video"], cid)] for cid in it["concepts"]}
-        dur = float(next(iter(seen.values()), {}).get("duration_s") or 0)
-        return _minutes(_parts(parts(it), dur, seen, skills), dur)
+        head = next(iter(seen.values()), {})
+        dur = float(head.get("duration_s") or 0)
+        return _minutes(_parts(parts(it), dur, seen, skills, head.get("chapters") or ()), dur)
 
     items = picks.choose(concepts, rows, order, scope.minutes, previous, scope.extra_practice, cost)
     items = [parts(it) if it.get("video") else it for it in items]
@@ -1055,9 +1065,16 @@ def _overlaps(segs: list[list[float]], start: float, end: float) -> bool:
     return any(a < end and start < b for a, b in segs)
 
 
-def _parts(it: dict[str, Any], dur: float, seen: dict[str, dict], skills: dict[str, list[str]]) -> list[list[float]]:
+def _parts(it: dict[str, Any], dur: float, seen: dict[str, dict], skills: dict[str, list[str]],
+           chapters: Iterable[Any] = (), cues: Iterable[Any] = ()) -> list[list[float]]:
     """An item's parts to watch as the plan shows them: its own (_segments), the part teaching each of its concepts
-    (``seen``: their verdicts) added when outside them, stretched over every moment a skill was seen being taught."""
+    (``seen``: their verdicts) added when outside them, stretched over every moment a skill was seen being taught,
+    each starting where it can be followed (planpicks.openings: 0:00 in a short video, else its chapter's or a
+    sentence's start)."""
+    return picks.openings(_taught_parts(it, dur, seen, skills), dur, chapters, cues)
+
+
+def _taught_parts(it: dict[str, Any], dur: float, seen: dict[str, dict], skills: dict[str, list[str]]) -> list[list[float]]:
     segs = _segments(it, dur)
     for c, vd in seen.items():
         if vd.get("coverage") not in ("full", "partial"):
@@ -1072,6 +1089,19 @@ def _parts(it: dict[str, Any], dur: float, seen: dict[str, dict], skills: dict[s
 def _minutes(segs: list[list[float]], dur: float) -> int:
     secs = sum(b - a for a, b in segs)
     return max(1, round(secs / 60)) if secs > 0 else max(1, round(dur / 60))
+
+
+def caption_lines(vid: str, langs: tuple[str, ...]) -> list[Any]:
+    """A video's caption lines (or what the app heard of it), from the inspection cached on this PC; [] when there is
+    none: where a part starts then goes by its chapters and a fixed lead-in alone."""
+    from . import videos
+
+    try:
+        info = videos._cached_info(vid, langs)
+        return list(videos.with_heard(info, langs).cues) if info is not None else []
+    except Exception as exc:  # noqa: BLE001 - only where a part starts depends on it
+        log.debug("Caption lines of %s: %s", vid, exc)
+        return []
 
 
 def _listed(value: Any) -> list[Any]:
@@ -1097,13 +1127,15 @@ def finalize(raw: Any, concepts: list[dict], videos: dict[str, dict], practice: 
              notes: Optional[dict[str, list[str]]] = None, scope: Optional[Scope] = None, goal: str = "", goal_en: str = "",
              blocked: Optional[Callable[[str, str], bool]] = None, likely: Optional[list[dict]] = None,
              lectures: Optional[list[dict]] = None, today: Optional[dt.date] = None, exam_day: str = "",
-             previous: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+             previous: Optional[dict[str, Any]] = None,
+             cues_of: Optional[Callable[[str], Iterable[Any]]] = None) -> dict[str, Any]:
     """The plan as it is saved and shown: the chosen ``items`` (choose_items; without them the AI's own list) with
     exact titles, channels, views, links and parts from the real data, what each teaches from the ``verdicts``, the
     AI's words (``raw``) kept short and free of how the app works inside, the days up to the one before the
     ``exam_day`` (the scope's own deadline, of plans from before 5.0, no longer counts), the real total of minutes and
     what changed since the ``previous`` version. Every moment a skill
-    was seen being taught is inside the part to watch: the part is stretched, or one more added."""
+    was seen being taught is inside the part to watch: the part is stretched, or one more added. A part starts where
+    it can be followed (_parts; ``cues_of``: a video's caption lines, when they are at hand, for a sentence's start)."""
     from .videos import watch_url
 
     raw = raw if isinstance(raw, dict) else {}
@@ -1137,7 +1169,8 @@ def finalize(raw: Any, concepts: list[dict], videos: dict[str, dict], practice: 
         concepts_of = [c for c in listed if (seen.get(c) or {}).get("coverage") != "none"]
         if listed and not concepts_of:
             continue                                  # looked into: it teaches none of them
-        segs = _parts(it, dur, {c: seen[c] for c in concepts_of if c in seen}, {c: by_id[c].get("skills") or [] for c in concepts_of})
+        segs = _parts(it, dur, {c: seen[c] for c in concepts_of if c in seen}, {c: by_id[c].get("skills") or [] for c in concepts_of},
+                      v.get("chapters") or (), cues_of(vid) if cues_of else ())
         teaches = []
         for c in concepts_of:
             vd, skills = seen.get(c), by_id[c].get("skills") or []
@@ -1993,7 +2026,7 @@ class PlanRunner:
                 base = {"video": vid, "title": v.get("title") or h.get("title", ""), "channel": v.get("channel") or h.get("channel", ""),
                         "duration_s": v.get("duration_s") or h.get("duration_s") or 0, "views": views, "likes": likes,
                         "preferred": prefs.is_allowed(v.get("channel_id") or h.get("channel_id", ""), v.get("channel") or h.get("channel", "")),
-                        "received": videos.reception(views, likes)}
+                        "received": videos.reception(views, likes), "chapters": v.get("chapters") or []}
                 if vd:
                     rows.append({**base, "state": "verified", **vd, "minutes": max(1, round((vd["end"] - vd["start"]) / 60))})
                 elif not v.get("has_captions"):
@@ -2012,7 +2045,8 @@ class PlanRunner:
                           goal=target(scope, [w["no"] for w in facts["weeks"]], shown=True),
                           goal_en=target(scope, [w["no"] for w in facts["weeks"]]), blocked=prefs.is_blocked,
                           likely=data["concepts"].get("likely"), lectures=facts["days_used"], previous=previous,
-                          exam_day=exam_day(self._s.lib, self._s.settings, plan["course_id"], scope))
+                          exam_day=exam_day(self._s.lib, self._s.settings, plan["course_id"], scope),
+                          cues_of=lambda vid: caption_lines(vid, langs))
         try:                                     # the channels' pictures for the plan's cards (cached for a month)
             pics = videos.channels([it["channel_id"] for it in result["items"] if it.get("channel_id")], cancel=cancel)
         except Exception as exc:  # noqa: BLE001 - a missing picture never fails a plan

@@ -335,7 +335,7 @@
         const s = p.screens[k++];
         h += `<button class="lp-shot" data-act="lp-jump" data-t="${s.t0}" title="${esc(t("Play from the start of this slide"))}">${I("presentation", "xs")}<span>${esc(screenCaption(s))}${s.title ? ` · ${esc(s.title)}` : ""}</span></button>`;
       }
-      h += `<div class="lp-para ${para.tag ? "tr" : ""}" data-act="lp-jump" data-t="${para.t}" data-i="${para.i}" role="button" tabindex="0" title="${esc(t("Play from this moment"))}"><span class="lp-ts">${esc(para.ts || clock(para.t))}</span><span class="lp-words">${esc(para.text)}</span></div>`;
+      h += `<div class="lp-para ${para.tag ? "tr" : ""}" data-act="lp-jump" data-t="${para.t}" data-i="${para.i}" role="button" tabindex="0" title="${esc(t("Play from this moment"))}"><span class="lp-ts">${esc(para.ts || clock(para.t))}</span><span class="lp-words">${St.unclearHTML ? St.unclearHTML(esc(para.text)) : esc(para.text)}</span></div>`;
     }
     return h;
   }

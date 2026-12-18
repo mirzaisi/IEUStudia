@@ -253,7 +253,23 @@ def test_a_few_unsure_words_with_numbers_stay_in_the_transcript(monkeypatch):
 
     said = ["Three plus three.", "Good afternoon, everyone.", "You must be zero.", "So the answer is six."]
     lps = [math.log(0.405), math.log(0.40), math.log(0.433), -0.1]
-    assert _transcribed(monkeypatch, said, lps) == ["Three plus three.", "You must be zero.", "So the answer is six."]
+    # (18 Dec: words the model was unsure of no longer vanish: a second listen keeps them as a marked guess)
+    assert _transcribed(monkeypatch, said, lps) == ["Three plus three.", "[unclear, may be wrong: Good afternoon, everyone.]",
+                                                    "You must be zero.", "So the answer is six."]
+
+
+def test_speech_that_gave_no_words_is_kept_as_a_marked_guess(monkeypatch):
+    """The owner (18 Dec 2026): where he could hear the lecturer, the transcript had nothing. A passage below MIN_CONF
+    in every language is listened to again and its best guess kept, marked; noise words and stock phrases are not."""
+    import math
+
+    said = ["So the answer is six.", "we take the derivative of both sides here", "Thank you.", "Altyazı M.K.",
+            "So we are done."]
+    lps = [-0.1, math.log(0.30), math.log(0.30), math.log(0.30), -0.1]
+    assert _transcribed(monkeypatch, said, lps) == [
+        "So the answer is six.", "[unclear, may be wrong: we take the derivative of both sides here]", "So we are done."]
+    lps[1] = math.log(0.2)                                     # less sure than GUESS_MIN_CONF: [unclear], as before
+    assert _transcribed(monkeypatch, said, lps)[1] == "[unclear]"
 
 
 def test_find_speech_checks_the_audio(monkeypatch):
