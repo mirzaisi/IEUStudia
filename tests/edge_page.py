@@ -41,10 +41,20 @@ window.addEventListener("load", async () => {
 
 browser = pytest.mark.skipif(not find_browser(), reason="no Edge or Chrome here")
 
+# ``today``: the page's clock set to that local time (and running on from it) before any of its scripts, for what the
+# preview's made-up term puts relative to today (this week is week 7, the quiz four days ahead, the midterm next week:
+# from Thursday on the quiz falls after the midterm's Monday)
+CLOCK = """<script>(() => {
+  const Real = Date, shift = Real.parse(%(at)s) - Real.now();
+  class Clock extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); } static now() { return Real.now() + shift; } }
+  window.Date = Clock;
+})();</script>"""
 
-def run(tmp_path, body, size="1280,800", budget=40000):
+
+def run(tmp_path, body, size="1280,800", budget=40000, today=None):
     page = (WEB / "index.html").read_text(encoding="utf-8")
-    page = page.replace("<head>", f'<head>\n<base href="{WEB.as_uri()}/">', 1)
+    clock = CLOCK % {"at": json.dumps(today)} if today else ""
+    page = page.replace("<head>", f'<head>\n<base href="{WEB.as_uri()}/">{clock}', 1)
     page = page.replace("</body>", SCRIPT % {"rules": json.dumps(search.rules()), "body": body} + "</body>", 1)
     file = tmp_path / "page.html"
     file.write_text(page, encoding="utf-8")

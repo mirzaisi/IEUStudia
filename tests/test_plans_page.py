@@ -109,7 +109,9 @@ def test_the_steps_while_a_plan_is_made(page):
 def test_an_item_is_its_title_channel_minutes_part_and_one_line(page):
     h = closed(page["new"])
     item = text(h[h.index("Hash tables: chaining and probing") - 40:h.index("Heaps and heap sort in full")])
-    assert "Hash tables: chaining and probing Algo Lectures · 12 min · 0:00–6:20 7:30–13:40" in item
+    # (18 Dec, parts start where they can be followed: planpicks.openings starts the part at 7:30 45 s earlier, 6:45,
+    # which leaves 25 s after the part ending at 6:20, less than the 30 s that keeps two parts apart: one part, 14 min)
+    assert "Hash tables: chaining and probing Algo Lectures · 14 min · 0:00–13:40" in item
     assert "Map a key to a slot, compute a load factor" in item                         # (the AI's line was about captions)
     assert "Your lecture of Wed 4 Nov, part 1 Likely in the exam 12 min" in item       # the announced topic: the lecturer's part
     assert "Trace linear probing on a small example, step by step." in item
