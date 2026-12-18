@@ -3641,8 +3641,7 @@
           P(480, "Now look at this screening example. The condition affects 0.4 percent of the population and the test detects it in 99 percent of the cases.", { slide: 2 }),
           P(1121, "And this is exactly the kind of question I will ask in the midterm, so please be careful with the denominator: P of plus is 3384 over 100000.", { star: true, slide: 3 }),
           P(1190, "Minus four zero minus five.", { unc: true }),
-          P(1236, "So we multiply both sides by P of B. [unclear, may be wrong: and the denominator stays the same for every case] Then we just compare the numerators.", { unc: true }),
-          P(1302, "[unclear] Any questions about the screening example?"),
+          P(1236, "[unclear] So we multiply by P of B. [unclear, may be wrong: the denominator stays the same] Then compare.", { unc: true }),
         ] },
         { index: 2, id: "b", title: "Part 2", time_range: "09:33–10:02", viewer_url: "https://panopto.ieu.edu.tr", status: "done", slides: 0, warnings: quiet, paragraphs: [
           P(12, "Okay, welcome back. Let's solve the second problem on the board together."),

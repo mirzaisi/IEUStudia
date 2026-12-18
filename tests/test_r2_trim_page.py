@@ -34,11 +34,12 @@ def test_the_lecture_page_has_one_black_button_and_a_menu_with_the_rest(tmp_path
     out.export = !!$("#menu.xp-menu");
     key("Escape"); await tick(30);
 """)
-    assert [r[0] for r in out["row"]] == ["ask-day", "menu-copy", "menu-day"]
+    # (18 Dec, the owner: Play first in the head, plain to see; it left the menu. Still one black button)
+    assert [r[0] for r in out["row"]] == ["lp-play", "ask-day", "menu-copy", "menu-day"]
     blacks = [r[0] for r in out["row"] if " primary" in " " + r[1]]
     assert blacks == ["ask-day"]
-    assert out["row"][1][2] == "Copy for AI" and "ChatGPT or Claude" in out["copyTitle"]
-    assert out["menu"][:4] == ["play", "quiz", "notes", "export"] and out["menu"][-1] == "folder" and "md" in out["menu"]
+    assert out["row"][2][2] == "Copy for AI" and "ChatGPT or Claude" in out["copyTitle"]
+    assert out["menu"][:3] == ["quiz", "notes", "export"] and out["menu"][-1] == "folder" and "md" in out["menu"]
     assert out["export"]
     assert not out["bar"] and re.fullmatch(r"English \d+% · Turkish \d+% · \d+ parts", out["langs"]), out["langs"]
     assert out["h1"] not in out["top"] and "Back" in out["top"]
