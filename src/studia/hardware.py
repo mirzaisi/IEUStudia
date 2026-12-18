@@ -398,6 +398,18 @@ def check(data_dir: Optional[Path] = None, output_dir: Optional[Path] = None) ->
     return facts
 
 
+def apple_gpu() -> bool:
+    """A Mac whose own GPU runs the speech model (Metal); never on Windows or Linux."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        from .engine.models import mps_available
+
+        return mps_available()
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     """Blockers, warnings and recommendations from :func:`check`'s facts. ``need_gb``: what the chosen downloads need."""
     from .engine.models import MODEL_PRESETS
@@ -446,7 +458,9 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
         else:
             warnings.append(t("The {name} has too little memory for the speech model; the processor is used.",
                               name=gpu["name"]))
-    if not cuda:
+    # an Apple silicon Mac: its own GPU transcribes through Metal (engine.models.mps_available), as a card would
+    apple = apple_gpu()
+    if not cuda and not apple:
         warnings.append(t("Without a suitable NVIDIA graphics card, the processor transcribes: with the small model an "
                           "hour of lecture takes roughly 20 minutes to an hour, depending on the processor."))
     if not cpu.get("avx2") and cpu.get("avx"):
@@ -458,7 +472,7 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     vram = int(gpu.get("vram_mb") or 0)
     # On the processor only the small model is practical: measured on a recent laptop CPU, small took 15-30 min
     # per hour of speech, medium more than 4 hours (every passage is decoded in English and in Turkish).
-    model = "large-v3-turbo" if cuda else "small"
+    model = "large-v3-turbo" if cuda or apple else "small"
     llm = ""
     if cuda and vram >= 7000:                    # the 4B model needs the GPU; on a processor it is far too slow
         llm = "qwen3-4b"
@@ -466,12 +480,12 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
         llm = "qwen3-1.7b"
     models = {}
     for key in MODEL_PRESETS:
-        ok = cuda or key in ("small", "medium")
+        ok = cuda or apple or key in ("small", "medium")
         why = "" if ok else t("needs an NVIDIA graphics card (on the processor it would take hours per lecture)")
         if ok and key == "medium" and not eight:
             ok, why = False, t("needs 8 GB of memory")
         models[key] = {"ok": ok, "why": why}
-    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "gpu": cuda,
+    return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "gpu": cuda, "apple_gpu": apple,
             "recommended_model": model, "recommended_llm": llm, "models": models,
             "summary": _summary(facts, cuda)}
 

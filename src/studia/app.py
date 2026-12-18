@@ -269,12 +269,19 @@ def main(argv: Optional[list[str]] = None) -> None:
 
 def _speech_check() -> dict[str, Any]:
     """For the self-test: the speech library's own code (CTranslate2's native library, not just its Python part) loads
-    and answers what this processor can run the speech model with (a Mac's app always runs it on the processor)."""
+    and answers what this processor can run the speech model with. On a Mac also what its GPU (Metal, "mps") can: a
+    build machine without a GPU says none, which is fine; the engine must still know the device (4.9.1+)."""
     try:
         import ctranslate2
 
-        return {"version": str(getattr(ctranslate2, "__version__", "")),
-                "cpu": sorted(ctranslate2.get_supported_compute_types("cpu"))}
+        out = {"version": str(getattr(ctranslate2, "__version__", "")),
+               "cpu": sorted(ctranslate2.get_supported_compute_types("cpu"))}
+        if sys.platform == "darwin":
+            try:
+                out["mps"] = sorted(ctranslate2.get_supported_compute_types("mps"))
+            except Exception as exc:  # noqa: BLE001
+                out["mps"], out["mps_why"] = [], repr(exc)[:200]
+        return out
     except Exception as exc:  # noqa: BLE001
         return {"why": repr(exc)[:300]}
 

@@ -9,6 +9,7 @@ import functools
 import json
 import logging
 import queue
+import sys
 import threading
 import time
 from pathlib import Path
@@ -644,8 +645,15 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             # a card the setup would set up: enough graphics memory and a recent driver (as hardware.assess)
             fits = (bool(gpu.get("available")) and int(gpu.get("vram_mb") or 0) >= 3500
                     and _driver_number(nv.get("driver", "")) >= MIN_CUDA_DRIVER and not old)
-            info = {"gpu": {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old,
-                            "failed": failed}, "presets": presets,
+            gpu_info = {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old, "failed": failed}
+            if sys.platform == "darwin":
+                from .engine.models import mps_available
+
+                if mps_available():          # an Apple silicon Mac: its own GPU transcribes (Metal), no NVIDIA card
+                    gpu_info = {"available": True, "name": "Apple GPU", "vram_mb": 0, "libraries": True,
+                                "used": self._s.settings.device != "cpu", "fits": True, "old": False, "failed": False,
+                                "apple": True}
+            info = {"gpu": gpu_info, "presets": presets,
                     "ai": claude_info(),
                     "engine": {"model": self._s.settings.model, "loaded": self._s.jobs.engine_loaded()}}
             self._s.lib.set_meta("system_info", json.dumps(info))

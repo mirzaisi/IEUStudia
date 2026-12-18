@@ -110,6 +110,24 @@ def _forget_guard_key() -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_real_mac_gpu(request, monkeypatch):
+    """On a real Apple silicon Mac (GitHub's Mac runner too) the speech engine finds Apple's GPU, and the tests written
+    for an NVIDIA card or the processor saw "mps" and Turbo. They see no Mac GPU unless they ask for the real check
+    (tests/test_mac_gpu.py: @pytest.mark.mac_gpu, which fakes the engine itself)."""
+    import sys
+
+    if sys.platform != "darwin" or request.node.get_closest_marker("mac_gpu"):
+        return
+    from studia.engine import models
+
+    monkeypatch.setattr(models, "mps_available", lambda: False)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "mac_gpu: the test fakes the Mac GPU check itself (no_real_mac_gpu stays out)")
+
+
+@pytest.fixture(autouse=True)
 def cards_clock_away_from_four(monkeypatch):
     """A study day starts at 04:00 (cards.DAY_STARTS), so a card learnt at 03:51 comes back at 04:01, in the next
     one: a test that grades cards and then reads today's run failed on GitHub's runner at 03:51. From 02:00 to 06:00

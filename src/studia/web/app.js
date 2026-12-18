@@ -1576,6 +1576,7 @@
     const tx = `<div id="set-tx"><div class="set-lead">${t("Speech model: faster or more accurate.")}</div>
         <div class="presets">${presets || `<div class="skel" style="height:70px"></div>`}</div>
         ${row(t("Transcribe with"), !g ? t("Checking…") : s.device === "cpu" && g.available ? t.html("Processor only, as chosen here: your {name} is not used.", { name: g.name || t("NVIDIA graphics card") })
+            : gpuUsed(g) && g.apple ? t("Your Mac's graphics processor (Apple silicon)")
             : gpuUsed(g) ? t.html("Your NVIDIA graphics card: {name} ({mb} MB)", { name: g.name, mb: g.vram_mb })
             : g.available && g.old ? t.html("Your {name} is too old a graphics card for the speech recognition (it needs a GeForce GTX 10 series or newer): the processor transcribes, slower.", { name: g.name || t("NVIDIA graphics card") })
             : g.available && g.failed ? t.html("Your {name} couldn't run the speech model when IEUStudia tried it, so the processor transcribes, slower. After an NVIDIA driver update the card is tried again; to try it now, choose Graphics card here.", { name: g.name || t("NVIDIA graphics card") })
@@ -2338,7 +2339,7 @@
     if (s === "transcribe" && j.progress) return [t("{pct} done", { pct: pctText(j.progress) }), jobDetail(j)].filter(Boolean).join(" · ");
     return jobDetail(j);
   }
-  const deviceText = (d) => (d === "cuda" ? t("on the graphics card") : d === "cpu" ? t("on the processor") : "");
+  const deviceText = (d) => (d === "cuda" || d === "mps" ? t("on the graphics card") : d === "cpu" ? t("on the processor") : "");
   const qpAge = (j) => t("{time} so far", { time: mmss(ageNow(j)) });
   // (the model by the name Settings gives it: "Fast & accurate", as the student picked it)
   const modelName = (id) => ((S.system.presets || []).find((x) => x.id === id) || { label: id }).label;

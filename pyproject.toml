@@ -17,6 +17,10 @@ dependencies = [
     "pywebview[qt]>=5.3; sys_platform == 'linux'",
     "secretstorage>=3.3; sys_platform == 'linux'",
     "cryptography>=42; sys_platform != 'win32'",     # (a Mac's key is in its Keychain: mac_secrets)
+    # The speech engine: on a Mac the version with Apple's GPU (Metal, device "mps", 4.9.1+: a lecture on the processor
+    # took hours); elsewhere the version the NVIDIA builds were measured with
+    "ctranslate2>=4.9.1; sys_platform == 'darwin'",
+    "ctranslate2==4.8.3; sys_platform != 'darwin'",
 ]
 
 [project.urls]

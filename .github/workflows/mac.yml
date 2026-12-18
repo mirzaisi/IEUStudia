@@ -76,6 +76,16 @@ jobs:
           set -e
           cat build/selftest.json || true
           [ "$code" = "0" ] || { echo "::error::self-test failed (exit code $code)"; exit 1; }
+          # the bundled engine must know Apple's GPU ("mps", CTranslate2 4.9.1+); a runner without a GPU may list none
+          python3 -c "import json,sys; s=json.load(open('build/selftest.json')).get('speech',{}); print('speech engine', s.get('version'), 'mps:', s.get('mps'), s.get('mps_why','')); v=tuple(int(x) for x in (s.get('version') or '0').split('.')[:3]); sys.exit(0 if v >= (4,9,1) else 1)" \
+            || { echo "::error::the bundled speech engine is older than 4.9.1: no Mac GPU"; exit 1; }
+      - name: Speech on Apple's GPU (a short clip, GPU and processor; only a warning if the GPU fails here)
+        continue-on-error: true
+        run: |
+          say -v Samantha -o build/clip.aiff "Today we look at the voltage divider. Two resistors in series share the input voltage in proportion to their resistance. The output is taken across the second resistor."
+          afconvert -f WAVE -d LEI16@16000 -c 1 build/clip.aiff build/clip.wav
+          uv run python packaging/mac_speech_check.py build/clip.wav \
+            || echo "::warning::the speech model did not run on this runner's GPU (see the log above)"
       - name: A real start (the window, its page) with a test data folder
         # GitHub's Mac runners have a screen session: the app opens its window there and the page loads, then it is
         # closed. Its log and a screenshot go with the run's files. Only a warning if the page didn't load: a runner's
