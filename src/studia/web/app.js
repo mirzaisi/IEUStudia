@@ -2748,7 +2748,7 @@
     box.className = `toast ${level}`;
     // (a close too, 5.0.1: it goes at once instead of after its seconds)
     box.innerHTML = `${I(icon)}<div>${esc(msg)}</div>${action ? `<button class="btn sm" data-act="${esc(action.act)}" ${attrs}>${esc(action.label)}</button>` : ""}<button type="button" class="toast-x" title="${esc(t("Close"))}" aria-label="${esc(t("Close"))}">${I("x", "sm")}</button>`;
-    for (const b of box.querySelectorAll("button")) b.addEventListener("click", () => box.remove());
+    for (const b of box.querySelectorAll ? box.querySelectorAll("button") : []) b.addEventListener("click", () => box.remove());
     $("#toasts").appendChild(box);
     setTimeout(() => { box.style.transition = "opacity .3s"; box.style.opacity = "0"; setTimeout(() => box.remove(), 320); }, action ? 12000 : level === "error" ? 7000 : 4200);
   }
