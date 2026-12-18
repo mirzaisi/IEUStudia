@@ -68,7 +68,8 @@ def test_ask_opens_an_empty_chat_in_the_course_you_came_from(tmp_path):
     assert "What&#39;s in Quiz 3?" in out["empty"] and "weeks 3, 4" in out["empty"] and "What do you need?" in out["empty"]
     assert "Make videos for Quiz 3 Starts right away" in out["empty"]          # (rs-chat: asked for in words)
     assert out["line"].startswith("Reading the whole course") and "2 lectures" in out["line"]
-    assert "15 pages read first Change" in out["line"]       # (walkthrough 7: said in words, with Change beside it)
+    # (walkthrough 7: said in words, with Change beside it; 5.0.1: what "read first" meant, said plainly)
+    assert "15 long pages read before answering Change" in out["line"]
 
 
 def test_ask_from_a_lecture_is_about_that_lecture(tmp_path):

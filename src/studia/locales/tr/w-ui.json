@@ -5,5 +5,10 @@
   "Check for new: lectures, files and announcements (F5)": "Yenilere bak: dersler, dosyalar ve duyurular (F5)",
   "Page {page} of {name}": "{name}, sayfa {page}",
   "slide {n}": "slayt {n}",
-  "A slide from the lecture video": "Ders videosundan bir slayt"
+  "A slide from the lecture video": "Ders videosundan bir slayt",
+  "{n} long page read before answering": "Cevaptan önce {n} uzun sayfa okunuyor",
+  "Read before answering": "Cevaptan önce okunan",
+  "{n} long page": "{n} uzun sayfa",
+  "in batches, notes kept": "parça parça, notları saklanıyor",
+  "{n} page doesn't fit in one request to {ai}, so {ai} reads it in batches before its first answer and keeps notes of it. The first answer takes longer and uses more of your plan, once: later questions reuse the notes. Change → Read long files in parts turns it off.": "{n} sayfa tek bir isteğe sığmıyor. Bu yüzden {ai} ilk cevabından önce bunları parça parça okuyup notlarını saklıyor. İlk cevap daha uzun sürer ve planından bir kez daha fazla harcar; sonraki sorular bu notları kullanır. Değiştir → Uzun dosyaları bölüm bölüm oku ile kapatabilirsin."
 }
