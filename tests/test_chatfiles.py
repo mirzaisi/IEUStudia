@@ -487,8 +487,9 @@ def test_pictures_of_the_student_s_files_are_counted_by_their_size(env, image_bl
     # (3000 -> 3300, 15 Dec: the question card's line and "the exam the conversation is about", r4-chat; 3300 -> 3450,
     # 15 Dec: answers sized to the question, chat.SIZE_LINE, r5-chat; 3450 -> 4200, 18 Dec, the owner's requests: what the
     # app does and find_video, asking before a long guess, the student's memory and how to add to it, w-chat. They sit
-    # in the cached part of the instructions)
-    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4200
+    # in the cached part of the instructions; 4200 -> 4300, 18 Dec, 5.0.1's merge: the transcript's unsure-word mark
+    # (unsure.AI_NOTE, w-lecture), the drawings' look (DRAW_LINE, w-ui) and a video plan's "own" lectures: ~4240)
+    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4300
 
 
 def test_a_big_photo_is_made_small_before_anything_else(tmp_path):

@@ -94,6 +94,50 @@ def ask_done(env, chat_id, seq):
     return final(env.events, chat_id, seq)
 
 
+def test_pictures_added_to_a_live_claude_count_toward_what_its_conversation_may_hold(env, image_blocks):
+    """The live process took added pictures without counting them: past the AI's pictures in a conversation
+    (chatlimits.Limits.pictures) the API refuses the request. Now they are counted, and over the limit a new process
+    starts (it sends what fits, as at a chat's start)."""
+    chat = env.svc.create("c", [DAY1])
+    spec = {"chat_id": chat["id"]}
+    ask(env, chat["id"], "First")
+    live = env.svc._live[chat["id"]]
+    lim = live.reading["lim"]
+    before = live.pictures_sent
+    send(env, spec, "board.png", png())
+    assert ask(env, chat["id"], "What is on the board?")["text"].startswith("Answer 2 (images 1, replay False")
+    assert env.svc._live[chat["id"]] is live and live.pictures_sent == before + 1
+    live.pictures_sent = lim.pictures                              # (its conversation is full of pictures)
+    send(env, spec, "board2.png", png())
+    assert ask(env, chat["id"], "And this one?")["text"].startswith("Answer 1 (")       # a new process
+    assert env.svc._live[chat["id"]] is not live
+
+
+def test_stop_before_the_question_went_keeps_the_live_process_and_the_files_added(env, image_blocks):
+    """Stop pressed before the first send of a question that carried only files added: the live process was dropped
+    (the next question read the whole chat again). Now the files wait for the next question in the same process."""
+    log = env.tmp / "claude.log"
+    env.mp.setenv("FAKE_CLAUDE_LOG", str(log))
+    chat = env.svc.create("c", [DAY1])
+    spec = {"chat_id": chat["id"]}
+    ask(env, chat["id"], "First")
+    live = env.svc._live[chat["id"]]
+    send(env, spec, "my notes.txt", b"Marker 5512: the lab is on Friday.")
+    real = env.svc._read
+
+    def read_then_stop(session, cid, seq, *a, **k):               # Stop pressed while the question was put together
+        got = real(session, cid, seq, *a, **k)
+        env.svc.stop(cid)
+        return got
+    env.mp.setattr(env.svc, "_read", read_then_stop)
+    assert ask(env, chat["id"], "When is the lab?")["state"] == "stopped"
+    assert env.svc._live[chat["id"]] is live and live.added_blocks
+    env.mp.setattr(env.svc, "_read", real)
+    assert ask(env, chat["id"], "When is the lab, then?")["text"].startswith("Answer 2 (images 0, replay False")
+    texts = " ".join(b.get("text", "") for b in json.loads(log.read_text(encoding="utf-8").splitlines()[-1]))
+    assert "Marker 5512" in texts and env.svc._live[chat["id"]] is live
+
+
 def test_a_new_chat_s_files_go_on_its_first_question(env, image_blocks):
     draft = {"course_id": "c", "days": [DAY1], "focus": "full", "slides": False, "uploads": "0123456789abcdef"}
     send(env, draft, "summary.md", b"# Summary\nBayes.")

@@ -309,6 +309,7 @@ MADE_KEEP = 30                                # what was made from a chat, liste
 # while the app searches YouTube and checks videos through their captions (video plans, Quick videos).
 TOOLS = ("find_video",)
 TOOL_ROUNDS = 2
+LOOKUP_STOP_S = 30.0          # a lookup stopped (Stop, Steer) ends after the YouTube request it is in (20 s at most)
 TOOL_RESULTS_HEAD = ("(From the app, not the student: the results of what you asked it to look up. Go on with your "
                      "answer from here, in the student's language: recommend the best one or two as Markdown links, "
                      "say in a line why each fits and where to start. Don't repeat what you already wrote, and never "
@@ -711,6 +712,7 @@ class ChatService:
         self._live: dict[str, ai.ClaudeSession] = {}
         self._running: dict[str, threading.Event] = {}      # chat id -> stop event of the answer being written
         self._reading: dict[str, dict[str, Any]] = {}      # chat id -> how far "Read everything" got for that answer
+        self._looking: set[str] = set()                    # chats whose answer waits for a lookup (find_video)
         self._closing: list[threading.Thread] = []
         # each chat's material as built (context), with what it was built from (_stamp) and the pages it reads first
         self._built: "OrderedDict[str, tuple[tuple[Any, ...], dict[str, Any], list[Any]]]" = OrderedDict()
@@ -2169,10 +2171,13 @@ class ChatService:
         if ev is not None:
             ev.set()
             end = time.monotonic() + ai.ClaudeSession.STOP_GRACE_S + 5
+            looked = False
             while True:
                 with self._lock:
                     if chat_id not in self._running:
                         break
+                    if chat_id in self._looking and not looked:   # a YouTube lookup (find_video) stops after the
+                        looked, end = True, end + LOOKUP_STOP_S       # request it is in: waited for too
                 if time.monotonic() >= end:
                     raise RuntimeError(t("{ai} is still answering the previous question.", ai=ai.ai_name()))
                 time.sleep(0.05)
@@ -2491,6 +2496,11 @@ class ChatService:
         if up["text_tokens"] >= ADDED_TEXT_TOKENS or len(up["images"]) > ADDED_PICTURES \
                 or any(isinstance(pic, chatslides.PdfFile) for _, pic in up["images"]):
             return False
+        # the pictures its conversation may hold in all (chatlimits: the API refuses a request with more): over that,
+        # a new process (it sends the pictures that fit, and says which went as text)
+        pictures = sum(getattr(pic, "pages", 1) for _, pic in up["images"])
+        if pictures and (lim is None or getattr(live, "pictures_sent", 0) + pictures > lim.pictures):
+            return False
         blocks: list[dict[str, Any]] = [{"type": "text", "text": (
             "(The student just added these files to the chat. Treat them like the ones under STUDENT'S FILES and cite "
             "them by their labels.)" + (f"\n\n=== STUDENT'S FILES (added) ===\n\n{up['text']}" if up["text"] else ""))}]
@@ -2505,6 +2515,7 @@ class ChatService:
                                                          for it in up["items"] if it.get("sent") != "none"]
         live.outgoing = went
         live.extra_tokens = getattr(live, "extra_tokens", 0) + up["text_tokens"] + up["picture_tokens"]
+        live.pictures_sent = getattr(live, "pictures_sent", 0) + pictures
         log.info("Chat %s: %d added file(s) go with the next question (no new process)", chat["id"], len(added))
         return True
 
@@ -2735,8 +2746,10 @@ class ChatService:
             content.append({"type": "text", "text": turn})
             if stop.is_set():
                 res = {"text": "", "usage": {}, "stopped": True}
-                if images is not None or added:   # it never got its first message (or the files added): afresh next time
+                if images is not None:              # it never got its first message: afresh next time
                     self._drop(cid)
+                elif added:                         # the files added go with the next question instead (its process,
+                    session.added_blocks = added    # and what it holds, stay)
             else:
                 wait.expect(weight + sum(chatlimits.block_bytes(b) for b in content[asked_from:]),
                             0 if hasattr(session, "seed") else getattr(session, "pictures_sent", 0))
@@ -2837,21 +2850,37 @@ class ChatService:
         on from there, in the same answer (at most TOOL_ROUNDS rounds). What was looked up comes back too, for the
         cards under the answer."""
         used: list[dict[str, Any]] = []
+        cid = chat["id"]
         for _ in range(TOOL_ROUNDS):
             calls = tool_blocks(res.get("text") or "")
-            if res.get("stopped") or not calls or stop.is_set():
+            if res.get("stopped") or not calls:
                 break
             said = without_tools(res["text"])
             on_text(said)
+            if stop.is_set():                       # stopped as the answer ended: what it said, nothing looked up
+                res = {**res, "text": said, "stopped": True}
+                break
             if wait is not None:
                 wait.stage(label=t("Searching YouTube and checking the videos…"))
             results = []
-            for b in calls:
-                note, rec = self._run_tool(chat, b, stop)
-                results.append(note)
-                used.append(rec)
+            with self._lock:
+                self._looking.add(cid)              # (steer waits for the lookup to stop)
+            try:
+                for b in calls:
+                    if stop.is_set():
+                        break
+                    note, rec = self._run_tool(chat, b, stop)
+                    results.append(note)
+                    used.append(rec)
+            finally:
+                with self._lock:
+                    self._looking.discard(cid)
             if wait is not None:
                 wait.stage()
+            if stop.is_set():                       # Stop or Steer during the lookup: the AI is never asked again;
+                used = [u for u in used if u.get("videos")]     # what it said stays, as a stopped answer
+                res = {**res, "text": said, "stopped": True}
+                break
             follow = [{"type": "text", "text": TOOL_RESULTS_HEAD + "\n\n" + "\n\n".join(results)}]
             lead = said + "\n\n" if said else ""
             with aiwait.tracking(stop, wait):

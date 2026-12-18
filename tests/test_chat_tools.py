@@ -96,6 +96,45 @@ def test_a_lookup_is_asked_at_most_twice_and_other_blocks_stay(env):  # noqa: F8
     assert "find_video" not in e["text"] and '"action": "make"' in e["text"]
 
 
+def test_stop_or_steer_during_a_lookup_never_asks_the_ai_again(env):  # noqa: F811
+    """Stop (or Steer) pressed while YouTube was searched: the results still went to the AI as the next turn, so the
+    answer went on (and Steer's question waited behind it). Now the answer ends there, stopped, with what it said."""
+    import threading
+
+    chat = env.svc.create("c", [DAY])
+    for how in ("stop", "steer"):
+        inside, release = threading.Event(), threading.Event()
+
+        def found(lib, settings, course_id, weeks, topics, lang, progress, cancel):
+            inside.set()
+            assert release.wait(10)
+            return {"topics": [{"cards": [CARD], "search_url": "u"}], "inspected": 2}
+        env.mp.setattr(quickvideos, "_found", found)
+        fake = Turns(["Let me look." + block({"action": "find_video", "topic": "Bayes"}), "Never sent."])
+        env.mp.setattr(env.svc, "_session", lambda chat: (fake, None))
+        seq = env.svc.send(chat["id"], "A video on Bayes?")["seq"]
+        assert inside.wait(10) and chat["id"] in env.svc._looking
+        if how == "stop":
+            env.svc.stop(chat["id"])
+            release.set()
+        else:
+            after = Turns(["Here is the short version."])
+            steered = {}
+            t = threading.Thread(target=lambda: steered.update(env.svc.steer(chat["id"], "Just explain it")))
+            t.start()
+            assert wait_for(lambda: env.svc._running[chat["id"]].is_set())
+            env.mp.setattr(env.svc, "_session", lambda chat: (after, None))
+            release.set()
+            t.join(10)
+            assert steered.get("seq") and wait_for(lambda: chat["id"] not in env.svc._running)
+            assert "It ended here:" in json.dumps(after.got) and "Just explain it" in json.dumps(after.got)
+        assert wait_for(lambda: chat["id"] not in env.svc._running)
+        assert len(fake.got) == 1                                   # the results never went as a next turn
+        msg = next(m for m in env.lib.chat_messages(chat["id"]) if m["seq"] == seq)
+        assert msg["status"] == "stopped" and msg["text"] == "Let me look." and "find_video" not in msg["text"]
+        assert chat["id"] not in env.svc._looking
+
+
 def test_a_question_card_is_read_as_an_ai_writes_it_otherwise():
     ask = chat_mod.ask_questions
     want = [{"q": "Which quiz?", "options": ["Quiz 4 (recommended)", "Midterm"], "multi": False}]
