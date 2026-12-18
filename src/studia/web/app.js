@@ -998,10 +998,12 @@
   }
   // (18 Dec, the owner: speech the transcription only partly understood is shown, plainly marked, never as if it were
   // surely said.) The stored text has "[unclear, may be wrong: …]" for a guess and "[unclear]" for nothing made out
-  // (unsure.py): on the page, muted italic words with a "?", and a word in place of the bare mark; the tooltip says
+  // (unsure.py): on the page, muted italic words in brackets after "unclear:", and "[unclear]" for the bare mark; the tooltip says
   // what it is. ``html``: the text already escaped (Find's marks: foundHTML, below)
   const UNSURE = /\[unclear, may be wrong: ([^\]]*)\]/g;
-  const guessHTML = (g) => `<span class="unclear" title="${esc(t("Not clearly heard: a guess at what was said, it may be wrong. Play this moment to check."))}">${g}<span class="unclear-q" aria-hidden="true">?</span></span>`;
+  // (5.0.1, "in brackets with a warning": the guess reads "[unclear: …]", the brackets and the word drawn by the CSS
+  // from data-tag, so Find, copying and the words themselves stay as they were)
+  const guessHTML = (g) => `<span class="unclear" data-tag="${esc(t("unclear"))}" title="${esc(t("Not clearly heard: a guess at what was said, it may be wrong. Play this moment to check."))}"><span class="unclear-g">${g}</span></span>`;
   const bareHTML = () => `<span class="unclear bare" title="${esc(t("Something was said here that could not be made out. Play this moment to listen."))}">${esc(t("unclear"))}</span>`;
   function unclearHTML(html) {
     if (!html || html.indexOf("[unclear") < 0) return html;

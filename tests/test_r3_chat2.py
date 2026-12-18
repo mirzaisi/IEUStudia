@@ -149,3 +149,24 @@ def test_a_chat_notice_closes_in_its_answer_only_and_a_toast_closes_at_once(tmp_
     assert out["closed"] == [["hidden"], ["x", "x"], ["x", "-"]]       # that answer's only, not the same words elsewhere
     assert out["again"] == out["closed"] and out["list"] is True
     assert out["toast"] == [1, True, "Close"] and out["gone"] is True
+
+
+# ------------------------------------------------------------------ 4. an unclear guess reads as a warning
+@browser
+def test_an_unclear_guess_shows_in_brackets_with_its_word_on_the_page_and_in_the_player(tmp_path):
+    out = run(tmp_path, """
+    const key = S.courses.find((c) => c.id === "17933").days[0].day_key;
+    act("open-day", { day: key });
+    await until(() => S.day && $("#view .para")); await tick(100);
+    const look = (u) => u && [getComputedStyle(u, "::before").content, getComputedStyle(u, "::after").content, u.textContent.trim(),
+      getComputedStyle(u).fontStyle, !!u.title];
+    const para = $$("#view .para").find((p) => p.dataset.t === "1236");
+    out.page = look(para.querySelector(".unclear:not(.bare)"));
+    out.bare = look(para.querySelector(".unclear.bare"));
+    out.copied = para.querySelector(".para-text").textContent.includes("unclear");
+    St.player.open(key, 1, 1236); await until(() => $(".lp-words .unclear"), 8000).catch(() => {}); await tick(100);
+    out.player = look($(".lp-words .unclear:not(.bare)"));
+""")
+    assert out["page"] == ['"[unclear: "', '"]"', "the denominator stays the same", "italic", True], out["page"]
+    assert out["bare"][:3] == ['"["', '"]"', "unclear"] and out["copied"] is True       # (the bare one's word is its text)
+    assert out["player"] == out["page"]
