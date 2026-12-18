@@ -104,7 +104,8 @@ def test_files_are_copied_in_read_and_sent_to_claude_with_the_first_message(env,
     assert "=== STUDENT'S FILES ===" in ctx["system"] and "Under STUDENT'S FILES" in ctx["system"]
     assert "[notes.txt]\nBayes: P(A|B)" in ctx["system"] and "[hw.pdf p.2] (no text: see the picture)" in ctx["system"]
     assert "[lab.docx p.1]\nLab report" in ctx["system"]
-    assert ctx["system"].index("=== STUDENT'S FILES ===") < ctx["system"].index("=== LECTURES ===")
+    # (w-chat, Dec 2026: after the lectures, which change less often, so a file added keeps their cached beginning)
+    assert ctx["system"].index("=== LECTURES ===") < ctx["system"].index("=== STUDENT'S FILES ===")
     # the photo, then the PDF's pages (the page without text first in the budget, both fit)
     assert [label for label, _ in ctx["images"]] == ["[My homework photo.png]", "[hw.pdf p.1]", "[hw.pdf p.2]"]
     e = ask(env, chat["id"], "Check my homework")

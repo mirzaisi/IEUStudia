@@ -48,13 +48,14 @@ def test_a_file_added_right_before_a_question_is_in_that_question_s_request(env,
     assert len(chatinputs.inputs(env.svc, spec)["pending"]) == 2 == len(env.svc.view(chat["id"])["pending"])
     r = env.svc.send(chat["id"], "Where is the midterm?")
     assert names(r["files"]) == ["my notes.txt", "board.png"]          # the page puts them on the question
-    assert ask_done(env, chat["id"], r["seq"])["text"].startswith("Answer 1 (images 1, replay True")
-    # the request: a new process (a file was added) whose instructions hold the notes, and whose first message has
-    # the photo with its label, then the earlier conversation, then the question
-    assert "Marker 4471: the midterm is in room B12." in prompts[-1]
+    # the request (w-chat, Dec 2026): the live process takes the files with the question, their text and the photo
+    # with its label, then the question; before, a new process read the whole chat again for them (a whole-course
+    # chat: ~620k tokens written to the cache again)
+    assert ask_done(env, chat["id"], r["seq"])["text"].startswith("Answer 2 (images 1, replay False")
+    assert len(prompts) == 1 and "Marker 4471" not in prompts[-1]
     blocks = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
     texts = [b.get("text") for b in blocks if b["type"] == "text"]
-    assert "Pictures of the files the student added, in order:" in texts and "[board.png]" in texts
+    assert any("Marker 4471: the midterm is in room B12." in x for x in texts) and "[board.png]" in texts
     assert sum(b["type"] == "image" for b in blocks) == 1 and texts[-1].endswith("Where is the midterm?")
     q = questions(env, chat["id"])[-1]
     assert names(q["usage"]["files"]) == ["my notes.txt", "board.png"]
@@ -65,7 +66,7 @@ def test_a_file_added_right_before_a_question_is_in_that_question_s_request(env,
     said = [e["asked"] for e in env.events if e.get("type") == "chat" and e.get("asked")]
     assert said and said[-1] == {"seq": q["seq"], "sent": went}
     # a follow-up in the same process: the files were not sent again, Claude still has them
-    assert ask(env, chat["id"], "And the time?")["text"].startswith("Answer 2 (images 0")
+    assert ask(env, chat["id"], "And the time?")["text"].startswith("Answer 3 (images 0")
     q = questions(env, chat["id"])[-1]
     assert "files" not in q["usage"] and q["usage"]["sent"]["how"] == "kept"
     assert names(q["usage"]["sent"]["files"]) == ["my notes.txt", "board.png"]

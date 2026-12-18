@@ -61,6 +61,8 @@ FOCUS = ("full", "highlights", "course")      # course: every lecture's full tra
 EMIT_EVERY_S = 0.08
 SAVE_EVERY_S = 3.0
 READING_SAVE_S = 5.0              # how far "Read everything" got, kept with the answer (said after a restart)
+ADDED_TEXT_TOKENS = 30_000        # files added to a chat with a live Claude process go with the next question up to
+ADDED_PICTURES = 20               # this much text and this many pictures (more: a new process, which budgets them)
 BUILT_KEEP = 6                    # chats' material kept once built (context): a whole course's is a few MB of text
 PREVIEWS_KEEP = 3                 # and a new chat's, built for its line while the question is typed (kept apart)
 
@@ -310,16 +312,23 @@ def _short_record(record: dict[str, Any], most: int = 4000) -> dict[str, Any]:
 
 
 def replay_text(history: list[dict[str, Any]]) -> str:
-    """The earlier conversation, for a new Claude process (after an idle close, a model switch or a crash)."""
-    lines = ["(We already talked about these lectures. The conversation so far, oldest first:)", ""]
-    for m in history:
-        text = (m.get("text") or "").strip()
-        if not text:
-            continue
+    """The earlier conversation, for a new Claude process (after an idle close, a model switch or a crash): the latest
+    questions and answers whole, the older answers shortened (chatcompact: a long chat's replay was ~80k tokens)."""
+    from .chatcompact import FULL_TURNS, QUESTION_CHARS, OLD_ANSWER_CHARS, lean, short
+
+    said = [m for m in history if (m.get("text") or "").strip()]
+    asked = [i for i, m in enumerate(said) if m["role"] == "user"]
+    whole_from = asked[-FULL_TURNS] if len(asked) > FULL_TURNS else 0
+    lines = ["(We already talked about these lectures. The conversation so far, oldest first"
+             + ("; the older answers are shortened" if whole_from else "") + ":)", ""]
+    for i, m in enumerate(said):
+        text = m["text"].strip()
+        old = i < whole_from
         if m["role"] == "user":
-            lines.append(f"Student: {text}")
+            lines.append(f"Student: {short(text, QUESTION_CHARS) if old else text}")
         else:
-            lines.append(f"You: {text}" + (" (answer was stopped early)" if m.get("status") == "stopped" else ""))
+            lines.append(f"You: {short(lean(text), OLD_ANSWER_CHARS) if old else text}"
+                         + (" (answer was stopped early)" if m.get("status") == "stopped" else ""))
         lines.append("")
     lines.append("(End of the earlier conversation. My new question:)")
     return "\n".join(lines)
@@ -912,13 +921,18 @@ class ChatService:
                                            chatread.prompt_note(read_on and bool(leftover),
                                                                 lectures=bool(lecture_pages))) if x)
             mine = up["text"] if up and not up["local"] else ""   # the offline model gets them with each question
+            # (w-chat, Dec 2026) what changes least goes first, so a new process or a stateless AI reads the long
+            # beginning from the prompt cache: the course's slides and the lectures (a new transcript a week), then the
+            # student's own files (added any time), then COURSE (what was made, announcements: changes most). Before,
+            # COURSE came before the lectures, and a plan made in the app made the next new process write all of a
+            # whole-course chat (~620k tokens) to the cache again (the owner's chat of 18 Dec, measured).
             prompt = (system_prompt(len(day_keys), focus, bool(attached), draw=may_draw(local), material=material) + (f"\n\n{note}" if note else "")
                       + (f"\n\n{manifest}" if manifest and not local else "")
                       + (f"\n\n{told}" if told and not local else "")
-                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else "")
                       + (f"\n\n=== COURSE SLIDES ===\n\n{files['text']}" if files and files["text"] else "")
+                      + ("\n\n=== LECTURES ===\n\n" + "\n\n".join(texts) if material == "lectures" else "")
                       + (f"\n\n=== STUDENT'S FILES ===\n\n{mine}" if mine else "")
-                      + ("\n\n=== LECTURES ===\n\n" + "\n\n".join(texts) if material == "lectures" else ""))
+                      + (f"\n\n=== COURSE ===\n\n{brief}" if brief else ""))
             mine_pics = up["picture_tokens"] if up else 0     # the student's pictures: by their size (pages are tall)
             course_pics = files["summary"]["image_tokens"] - len(video) * ai.IMAGE_TOKENS if files else 0
             notes_tokens = chatread.notes_cost(leftover, per) if read_on else 0
@@ -2271,9 +2285,11 @@ class ChatService:
         # (what was made from it is only listed in it: not the AI's material)
         material = {k: v for k, v in (chat.get("scope") or {}).items() if k not in ("effort", "made", "models")}
         material["uploads"] = chatfiles.ids(chat["id"])     # a file added or removed: it all goes again
-        # Claude's process keeps the level it was started with; the others take a new one with the next question.
-        # Another model: a new process (Claude) or session, which gets the conversation so far
-        return p, self._model_of(chat), json.dumps(material, sort_keys=True), level if p == "claude" else ""
+        # Claude's process is told a new level in place (ClaudeSession.set_effort; _session starts a new one when it
+        # can't), except Haiku's, whose thinking budget is set when it starts; the others take a new one with the next
+        # question. Another model: a new process (Claude) or session, which gets the conversation so far
+        fixed = p == "claude" and "haiku" in (self._model_of(chat) or "sonnet").lower()
+        return p, self._model_of(chat), json.dumps(material, sort_keys=True), level if fixed else ""
 
     def upcoming(self, chat: Optional[dict[str, Any]], ctx: dict[str, Any]) -> Optional[dict[str, Any]]:
         """What the next question of a chat (None: a new chat) has besides the lectures, for the line above the box:
@@ -2295,6 +2311,63 @@ class ChatService:
                 return {**had, "how": "kept"} if had else None
         return {**went, "how": "sent"}
 
+    @staticmethod
+    def _take_level(live: Any, level: str) -> bool:
+        """The chat's level for its next question, in its live session: the stateless ones take any; Claude's process
+        is told it in place (set_effort). False: it can't, and a new process is started."""
+        if hasattr(live, "seed") or ai.provider() != "claude":
+            _set_level(live, level)
+            return True
+        if getattr(live, "effort", level) == level:
+            return True
+        return bool(getattr(live, "set_effort", None) and live.set_effort(level))
+
+    def _take_files(self, live: Any, chat: dict[str, Any], key: tuple[Any, ...], level: str) -> bool:
+        """Files the student added to a chat whose Claude process is live: their text and pictures go with the next
+        question instead of a new process that reads the whole chat again (the owner's screenshot in a whole-course
+        chat cost a ~637k-token cache write, 18 Dec). Only when nothing else changed, none was removed, and they are
+        small (ADDED_TEXT_TOKENS, ADDED_PICTURES); else False (a new process, as before)."""
+        if hasattr(live, "seed") or not isinstance(getattr(live, "key", None), tuple) or len(live.key) != 4:
+            return False
+        if live.key[:2] != key[:2] or live.key[3] != key[3] or getattr(live, "effort", level) != level:
+            return False
+        try:
+            old, new = json.loads(live.key[2]), json.loads(key[2])
+        except (TypeError, ValueError):
+            return False
+        had, now = list(old.pop("uploads", []) or []), list(new.pop("uploads", []) or [])
+        added = [u for u in now if u not in had]
+        if old != new or not added or any(u not in now for u in had) or new.get("focus") == "teach":
+            return False
+        lim = (getattr(live, "reading", None) or {}).get("lim")
+        try:
+            col = chatfiles.collect(chat["id"], can_images=bool(lim is not None and lim.pictures > 0))
+            files = [f for f in col["files"] if f[0].get("id") in added]
+            up = chatfiles.assemble({**col, "files": files, "pages": [p for _, _, ps in files for p in ps]},
+                                    max_text_tokens=ADDED_TEXT_TOKENS)
+        except Exception:  # noqa: BLE001 - a new process reads them as before
+            log.debug("The added files couldn't go with the question", exc_info=True)
+            return False
+        if up["text_tokens"] >= ADDED_TEXT_TOKENS or len(up["images"]) > ADDED_PICTURES \
+                or any(isinstance(pic, chatslides.PdfFile) for _, pic in up["images"]):
+            return False
+        blocks: list[dict[str, Any]] = [{"type": "text", "text": (
+            "(The student just added these files to the chat. Treat them like the ones under STUDENT'S FILES and cite "
+            "them by their labels.)" + (f"\n\n=== STUDENT'S FILES (added) ===\n\n{up['text']}" if up["text"] else ""))}]
+        for label, pic in up["images"]:
+            path = pic.path() if hasattr(pic, "path") and callable(pic.path) else pic
+            if path:
+                blocks += [{"type": "text", "text": label}, ai.image_block(Path(path))]
+        live.added_blocks = blocks
+        live.key = key
+        went = dict(getattr(live, "outgoing", None) or {"video": [], "slides": [], "files": []})
+        went["files"] = list(went.get("files") or []) + [{"id": it["id"], "name": it["name"], "kind": it["kind"]}
+                                                         for it in up["items"] if it.get("sent") != "none"]
+        live.outgoing = went
+        live.extra_tokens = getattr(live, "extra_tokens", 0) + up["text_tokens"] + up["picture_tokens"]
+        log.info("Chat %s: %d added file(s) go with the next question (no new process)", chat["id"], len(added))
+        return True
+
     def _session(self, chat: dict[str, Any]) -> tuple[ai.ClaudeSession, Optional[list[tuple[str, Path]]]]:
         """The chat's live Claude process, or a new one when there is none for this model and material; for a
         new one the slide images to attach to its first message are returned too (else None)."""
@@ -2303,9 +2376,12 @@ class ChatService:
         key = self._key(chat)
         with self._lock:
             live = self._live.get(cid)
-            if live is not None and live.alive() and live.key == key:
-                _set_level(live, level)
+        if live is not None and live.alive():
+            # the same material: kept (Claude told a new level in place); files added to it: they go with this
+            # question (Claude keeps them). Either way the conversation and its prompt cache stay (w-chat)
+            if (live.key == key and self._take_level(live, level)) or self._take_files(live, chat, key, level):
                 return live, None
+        with self._lock:
             old = self._live.pop(cid, None)
         if old is not None:
             self._close_later(old)
@@ -2319,6 +2395,8 @@ class ChatService:
         if too_big:
             raise RuntimeError(too_big)
         session = ai.new_session(ctx["system"], model=self._model_of(chat) or "sonnet", effort=level)
+        if hasattr(session, "use_cache_key"):           # ChatGPT's prompt cache, found by the chat (not its prompt)
+            session.use_cache_key(cid)
         session.key = key
         session.notices = ctx["notices"]                # shown with the answer it starts with (not sent to the AI)
         session.upload_passages = ctx["upload_passages"]   # the offline model: the student's files, matched per question
@@ -2464,6 +2542,11 @@ class ChatService:
                 content.append({"type": "text", "text": app_turns_text(session.app_turns)})
                 weight += chatlimits.text_bytes(content[-1]["text"])
                 session.app_turns = []
+            added = getattr(session, "added_blocks", None) if images is None else None
+            if added:                                   # files added since its last question (_take_files)
+                session.added_blocks = None
+                content.extend(added)
+                weight += sum(chatlimits.block_bytes(b) for b in added)
             if hasattr(session, "seed"):                # the conversation goes with every question too
                 weight += sum(chatlimits.text_bytes(q) + chatlimits.text_bytes(a)
                               for q, a in (getattr(session, "history", None) or [])[-ai.ChatGPTSession.MAX_TURNS:])
@@ -2509,12 +2592,12 @@ class ChatService:
             content.append({"type": "text", "text": turn})
             if stop.is_set():
                 res = {"text": "", "usage": {}, "stopped": True}
-                if images is not None:      # it never got its first message: start afresh next time
+                if images is not None or added:   # it never got its first message (or the files added): afresh next time
                     self._drop(cid)
             else:
                 wait.expect(weight + sum(chatlimits.block_bytes(b) for b in content[asked_from:]),
                             0 if hasattr(session, "seed") else getattr(session, "pictures_sent", 0))
-                went = self._went(session, images is not None, made_by, read)
+                went = self._went(session, images is not None or bool(added), made_by, read)
                 if went:                                    # kept with the question, and said under it now
                     self.lib.merge_chat_message_usage(cid, user_seq, {"sent": went})
                     self._emit(cid, seq, "streaming", text, wait=wait.snapshot(),

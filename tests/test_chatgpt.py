@@ -771,7 +771,12 @@ def test_a_chatgpt_chat_cuts_its_conversation_back_in_steps_and_keeps_one_cache_
         s.ask([{"type": "text", "text": f"Q{i}"}])
     convo = [t.split("=== NEW QUESTION ===")[0] for t, _ in sent]
     assert [c.count("[Student]") for c in convo[11:17]] == [11, 12, 8, 9, 10, 11]   # 12 turns at most, then the last 8
-    assert all(c.startswith("=== CONVERSATION SO FAR ===\n\n[Student]\nQ6\n") for c in convo[13:17])  # same beginning
+    # same beginning: since w-chat (Dec 2026) the turns dropped stay as a short digest before it (the AI no longer
+    # forgets the start of a long chat), and that digest changes only when turns are dropped again
+    head = "=== EARLIER IN THIS CHAT (shortened) ===\n- Student: Q1\n"
+    assert all(c.startswith(head) and c.split("=== CONVERSATION SO FAR ===")[1].startswith("\n\n[Student]\nQ6\n")
+               for c in convo[13:17])
+    assert len({c.split("=== CONVERSATION SO FAR ===")[0] for c in convo[13:17]}) == 1
     keys = {k["cache_key"] for _, k in sent}
     assert len(keys) == 1 and keys.pop().startswith("ieustudia-chat-")
 

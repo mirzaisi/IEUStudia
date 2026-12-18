@@ -21,9 +21,24 @@ def out(obj):
     sys.stdout.flush()
 
 
+STATE = {"effort": None}
+
+
 def control_ok(msg):
+    # (w-chat) a reasoning level changed in place, as Claude Code 2.1.332 does it: apply_flag_settings, then
+    # get_settings says the level "applied"; FAKE_CLAUDE_NO_EFFORT plays an older Claude Code that refuses it
+    req = msg.get("request") or {}
+    payload = {}
+    if req.get("subtype") == "apply_flag_settings" and os.environ.get("FAKE_CLAUDE_NO_EFFORT"):
+        out({"type": "control_response", "response": {"subtype": "error", "request_id": msg.get("request_id"),
+                                                      "error": "Unsupported control request subtype"}})
+        return
+    if req.get("subtype") == "apply_flag_settings":
+        STATE["effort"] = (req.get("settings") or {}).get("effortLevel") or STATE["effort"]
+    if req.get("subtype") == "get_settings":
+        payload = {"applied": {"effort": STATE["effort"]}}
     out({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"),
-                                                  "response": {}}})
+                                                  "response": payload}})
 
 
 def main():
