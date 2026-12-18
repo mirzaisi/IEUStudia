@@ -444,6 +444,10 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   border-radius: 6px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text);
   font: 600 12px var(--mono); vertical-align: 1px; white-space: nowrap; cursor: pointer; transition: background .12s, color .12s; }
 .cite:hover { background: var(--blue); color: var(--on-color); box-shadow: none; }
+/* a reference with nothing to open (a captured slide by its number, a file's page in notes beside a lecture): the
+   same chip, quieter, not a button */
+.cite.static { cursor: default; color: var(--text-2); background: var(--soft); box-shadow: none; }
+.cite.static:hover { background: var(--soft); color: var(--text-2); }
 
 /* ------------------------------------------------------------------ chat with Claude */
 .view.chat-mode { padding: 0; overflow: hidden; display: flex; scroll-behavior: auto; }

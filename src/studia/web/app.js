@@ -1105,8 +1105,9 @@
   // A bracket becomes buttons only if it holds nothing but lecture/part/time tokens ("[Screen at P2 14:05]" too: a
   // captured slide that shows no course page, as the chat's material names it).
   const TSP = "\\d{1,2}:\\d{2}(?::\\d{2})?";
-  const CITE_TOKEN = new RegExp(`L(\\d+)|P(?:art)?\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
-  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|ve|&amp;)*$/;
+  // (the kits and the ranked moments write "L2 part 1 14:05", a Turkish answer may say "Bölüm 2")
+  const CITE_TOKEN = new RegExp(`L(\\d+)|(?:P(?:art)?|part|[Bb]ölüm|[Kk]ısım)\\s*(\\d+)|(${TSP})(?:\\s*[–-]\\s*(${TSP}))?`, "g");
+  const CITE_FILLER = /^(?:[\s,;·–-]|and|at|on|[Ss]creen|[Ee]kran(?:da)?|ve|&amp;)*$/;
   // a chat's lecture by its number (L2: the chat's second class day, in date order): its date, for the chip. ``keys``:
   // the lectures as they were numbered for that answer (usage.days, chat.py): Add week may have numbered them anew
   // (a chat's message drawn beside another page counts too: drawingMsg, chatMsgHTML; a lecture's own notes there don't)
@@ -1143,16 +1144,42 @@
   // chat's file viewer, chatfiles.js); the moment in brackets stays a play chip. The text is escaped already.
   const FILE_CITE = /^(.{1,120}?\.(?:pdf|pptx?|docx?|txt|md))(?:\s*,?\s*(?:pp?\.|pages?|s\.|sayfa|slides?|slayt)\s*(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?)?(?:\s*\(([^()]{1,80})\))?$/i;
   const unescText = (s) => String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
-  function fileCites(content, hold, keys) {
+  // The other forms the app's prompts and AIs use (chat.py, teach.py, kit.py, chatread.py, review sheets), which
+  // stayed plain text before 5.0.1: a file by a shorter label and its page ("[Week 6 p.14]", "[W1, pp.2–4]", "[F3
+  // p.12]", "[Hafta 6 s.3]", "[Week06_Student p.14]"), with a moment after it ("[Week 6 p.14, P2 14:05]"); a page of
+  // the file named last ("[p.5]", "[s.14]", "[sayfa 3]"); a captured slide by its number ("[slide 5]", "[L2 Part 1,
+  // slide 3]", "[slayt 5]"), which has no page or moment to open: a chip that only says it.
+  const PAGE_AT = "(?:pp?\\.|pages?|s\\.|sayfa|slides?|slayt)\\s*(\\d{1,4})(?:\\s*[–-]\\s*(\\d{1,4}))?";
+  const LABEL_CITE = new RegExp(`^([^\\d\\s,;()\\[\\]\\u0000][^,;()\\[\\]\\u0000]{0,58}?)\\s*,?\\s*${PAGE_AT}(?:\\s*\\(([^()]{1,80})\\)|\\s*,\\s*([^()]{1,80}))?$`, "i");
+  const BARE_PAGE = new RegExp(`^${PAGE_AT}$`, "i");
+  const SLIDE_CITE = /^(?:L(\d+)\s*,?\s*)?(?:(?:P(?:art)?|part|[Bb]ölüm)\s*(\d+)\s*,?\s*)?(?:slide|slayt)\s*(\d{1,4})$/i;
+  function fileChip(name, from, to, opts) {
+    const page = +(from || 1), pages = to ? `${from}–${to}` : from || "";
+    const label = `${I("file-text", "xs")}${name}${pages ? ` · ${to ? "pp." : "p."}${pages}` : ""}`;
+    // (a chat opens it in its file viewer; notes beside a lecture have no viewer: the chip only says it)
+    if (!opts.files) return `<span class="cite file static" title="${esc(t("Page {page} of {name}", { name: unescText(name), page }))}">${label}</span>`;
+    return `<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${esc(t("Open {name} at page {page}", { name: unescText(name), page }))}">${label}</button>`;
+  }
+  function fileCites(content, hold, keys, opts = { files: true }) {
     const out = [];
-    for (const piece of content.split(/\s*;\s*/)) {
-      const m = FILE_CITE.exec(piece.trim());
-      if (!m) return null;
-      const name = m[1].trim(), page = +(m[2] || 1), pages = m[3] ? `${m[2]}–${m[3]}` : m[2] || "";
-      const tip = esc(t("Open {name} at page {page}", { name: unescText(name), page }));
-      out.push(hold(`<button class="cite file" data-act="cite-file" data-name="${name}" data-page="${page}" title="${tip}">${I("file-text", "xs")}${name}${pages ? ` · ${m[3] ? "pp." : "p."}${pages}` : ""}</button>`));
-      const at = m[4] ? citeGroup(m[4], hold, keys) : null;            // "(on screen at P2 14:05)": its moment too
-      if (at) out.push(at);
+    for (const raw of content.split(/\s*;\s*/)) {
+      const piece = raw.trim();
+      let m = FILE_CITE.exec(piece), name, from, to, at = "";
+      if (m) { name = m[1].trim(); from = m[2]; to = m[3]; at = m[4] || ""; }
+      else if ((m = SLIDE_CITE.exec(piece))) {
+        const what = [m[1] ? t("Lecture {n}", { n: m[1] }) : "", m[2] ? t("Part {n}", { n: m[2] }) : "", t("slide {n}", { n: m[3] })].filter(Boolean).join(" · ");
+        out.push(hold(`<span class="cite static" title="${esc(t("A slide from the lecture video"))}">${I("presentation", "xs")}${what}</span>`)); continue;
+      } else if ((m = BARE_PAGE.exec(piece))) {
+        if (!opts._file) return null;                                 // (a page of no file named before: left as written)
+        name = opts._file; from = m[1]; to = m[2];
+      } else if ((m = LABEL_CITE.exec(piece)) && m[1].trim().split(/\s+/).length <= 4) {
+        name = m[1].trim(); from = m[2]; to = m[3]; at = m[4] || m[5] || "";
+      } else return null;
+      const moment = at ? citeGroup(at, hold, keys) : null;           // "(on screen at P2 14:05)", ", P2 14:05": its moment too
+      if (at && !moment) return null;
+      opts._file = name;
+      out.push(hold(fileChip(name, from, to, opts)));
+      if (moment) out.push(moment);
     }
     return out.length ? out.join(" ") : null;
   }
@@ -1171,7 +1198,7 @@
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>");
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, url) => hold(`<a class="ext" role="link" tabindex="0" data-act="url" data-url="${url}" title="${url}">${emph(txt)}</a>`));
     if (opts.cites) out = out.replace(/\[([^[\]\n]{1,240})\]|\(([^()\n]{1,160})\)/g, (m, a, b) => citeGroup(a != null ? a : b, hold, opts.days)
-      ?? (a != null && opts.files ? fileCites(a, hold, opts.days) : null) ?? m);
+      ?? (a != null ? fileCites(a, hold, opts.days, opts) : null) ?? m);
     out = emph(out);
     for (let k = 0; k < 4 && out.includes("\u0000"); k++) out = out.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[+n]);   // held parts may hold others
     return out;
