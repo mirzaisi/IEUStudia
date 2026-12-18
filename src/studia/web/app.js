@@ -445,8 +445,9 @@
     const s = topStatusHTML(); if (el.outerHTML !== s) el.outerHTML = s;
   }
   // The top bar, calm (5.0.1, the owner found it too dense): the page's title, then one quiet status (a dot on it when
-  // there is a note to read; pressed, a menu with Check for new, Get lectures ready and the notes), Check for new as
-  // an icon, Ask, and More. Every action of the old bar is in the status's menu or in More.
+  // there is a note to read; pressed, a menu with Check for new, Get lectures ready and the notes), Check for new and
+  // Get lectures ready as icons (the owner, 18 Dec: back in the bar, also kept in the menu, More and Ctrl+K), Ask, and
+  // More. Every action of the old bar is in the status's menu or in More.
   function renderTop() {
     const top = $("#top"); if (!top) return;
     // waiting for the connection (for the recordings, or the files and announcements after them): the status says it
@@ -465,6 +466,7 @@
       ${up.available ? `<button class="btn sm update-btn" data-act="update-open" title="${t.html("IEUStudia {version} is available: see what's new and update", { version: up.version })}">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>` : ""}
       <button class="tb-status ${notes.length ? "noted" : ""}" data-act="status-menu" aria-haspopup="menu" title="${esc(tip)}">${topStatusHTML()}${notes.length ? `<span class="tb-dot" aria-label="${esc(notes.map((n) => n.label).join(", "))}"></span>` : ""}${I("chevron-down", "sm")}</button>${stopWaiting}
       <button class="btn ghost icon sm ${problems && !S.sync.running ? "warn" : ""}" data-act="sync" ${S.sync.running || waiting ? "disabled" : ""} aria-label="${t("Check for new")}" title="${problems && !S.sync.running ? t.html("{error} Click to try again.", { error: problems }) : t("Check for new: lectures, files and announcements (F5)")}">${S.sync.running ? SPIN() : I("refresh", "sm")}</button>
+      <button class="btn ghost icon sm" data-act="full-sync" id="tb-ready" aria-label="${t("Get lectures ready")}" title="${S.catchup && S.catchup.running ? t("Get lectures ready: running now") : t("Get lectures ready: transcribe every lecture not done yet and download the files (asks first)")}">${I("zap", "sm")}</button>
       ${Studia.chatPanel && S.view.name !== "chat" ? Studia.chatPanel.topBtn() : ""}
       <button class="btn ghost icon sm" data-act="menu-more" title="${t("More")}">${I("more")}</button>
       </div>`;
@@ -979,7 +981,7 @@
     const q = S.dayFind.trim(), d = S.day;
     if (q.length < 2 || !d) return null;
     if (!S.finder || S.finder.q !== q || S.finder.day !== d || S.finder.asked !== !!S.dayFindSome) {
-      const texts = d.parts.flatMap((p) => p.paragraphs.map((x) => x.text)), m = Match.query(q, texts);
+      const texts = d.parts.flatMap((p) => p.paragraphs.map((x) => findText(x.text))), m = Match.query(q, texts);
       S.finder = { q, day: d, m, asked: !!S.dayFindSome, some: !!S.dayFindSome || !texts.some((x) => m.match(x).every) };
     }
     return S.finder.m;
@@ -988,7 +990,7 @@
   function findCountHTML() {
     const m = dayFinder();
     if (!m) return "";
-    const n = S.day.parts.reduce((k, p) => k + p.paragraphs.filter((x) => findShows(m.match(x.text))).length, 0);
+    const n = S.day.parts.reduce((k, p) => k + p.paragraphs.filter((x) => findShows(m.match(findText(x.text)))).length, 0);
     if (n && S.finder.some) return esc(t.n(n, "{n} passage with some of the words", "{n} passages with some of the words"));
     if (n) return esc(t.n(n, "{n} passage", "{n} passages"));
     return m.fixed ? `${esc(t("No match."))} <button class="link" data-act="find-fix" data-q="${esc(m.fixed)}">${t.html("Did you mean {q}?", { q: m.fixed })}</button>`
@@ -997,17 +999,35 @@
   // (18 Dec, the owner: speech the transcription only partly understood is shown, plainly marked, never as if it were
   // surely said.) The stored text has "[unclear, may be wrong: …]" for a guess and "[unclear]" for nothing made out
   // (unsure.py): on the page, muted italic words with a "?", and a word in place of the bare mark; the tooltip says
-  // what it is. ``html``: the text already escaped (and marked by Find)
+  // what it is. ``html``: the text already escaped (Find's marks: foundHTML, below)
   const UNSURE = /\[unclear, may be wrong: ([^\]]*)\]/g;
+  const guessHTML = (g) => `<span class="unclear" title="${esc(t("Not clearly heard: a guess at what was said, it may be wrong. Play this moment to check."))}">${g}<span class="unclear-q" aria-hidden="true">?</span></span>`;
+  const bareHTML = () => `<span class="unclear bare" title="${esc(t("Something was said here that could not be made out. Play this moment to listen."))}">${esc(t("unclear"))}</span>`;
   function unclearHTML(html) {
     if (!html || html.indexOf("[unclear") < 0) return html;
-    return html.replace(UNSURE, (all, g) => `<span class="unclear" title="${esc(t("Not clearly heard: a guess at what was said, it may be wrong. Play this moment to check."))}">${g}<span class="unclear-q" aria-hidden="true">?</span></span>`)
-      .replace(/\[unclear\]/g, () => `<span class="unclear bare" title="${esc(t("Something was said here that could not be made out. Play this moment to listen."))}">${esc(t("unclear"))}</span>`);
+    return html.replace(UNSURE, (all, g) => guessHTML(g)).replace(/\[unclear\]/g, bareHTML);
   }
   Studia.unclearHTML = unclearHTML;
+  // Find reads a paragraph as it is shown: the marks' own words ("unclear, may be wrong") are not in it (they were
+  // found, counted and their <mark> broke the mark's look). Each mark is a private-use sign, no word: U+E000 … U+E001
+  // around a guess, U+E002 for a bare one; a found phrase is cut where one stands, so its <mark>s nest in the span
+  const findText = (s) => (!s || s.indexOf("[unclear") < 0 ? s : s.replace(UNSURE, "$1").replace(/\[unclear\]/g, ""));
+  const SIGN = /[-]/;
+  function foundHTML(text, hit) {
+    const f = findText(text);
+    if (!hit || !hit.marks.length) return unclearHTML(esc(text));
+    const marks = hit.marks.flatMap(([s, e]) => {
+      const out = []; let a = s;
+      for (let i = s; i < e; i++) if (SIGN.test(f[i])) { if (i > a) out.push([a, i]); a = i + 1; }
+      if (e > a) out.push([a, e]);
+      return out;
+    });
+    const html = Match.html(f, marks);
+    return f === text ? html : html.replace(/([^]*)/g, (all, g) => guessHTML(g)).replace(//g, bareHTML);
+  }
   function paraHTML(para, p) {
-    const m = dayFinder(), hit = m && m.match(para.text);
-    const text = unclearHTML(hit && hit.marks.length ? Match.html(para.text, hit.marks) : esc(para.text));
+    const m = dayFinder(), hit = m && m.match(findText(para.text));
+    const text = foundHTML(para.text, hit);
     const hidden = !!m && !findShows(hit);
     const marks = [para.tag ? `<span class="pill tr">${esc(para.tag)}</span>` : "", para.star ? `<span class="pill processing" title="${esc((para.tags || []).join(", "))}">${I("star")}</span>` : "",
       para.uncertain ? `<span class="pill" title="${t("Unclear audio: check the recording")}">${I("alert")}${t("unclear")}</span>` : ""].join("");

@@ -26,7 +26,8 @@ def test_the_top_bar_is_calm_and_its_status_opens_the_checks(tmp_path):
     $("#top [data-act=menu-more]").click(); await tick(50);
     out.more = $$("#menu [data-menu]").map((b) => b.dataset.menu);
 """)
-    assert out["buttons"] == ["status-menu", "sync", "cp-toggle", "menu-more"]
+    # (Get lectures ready back as an icon beside Check for new: the owner, 18 Dec)
+    assert out["buttons"] == ["status-menu", "sync", "full-sync", "cp-toggle", "menu-more"]
     assert out["dot"] == "Background checks off"
     assert out["menu"] == ["sync", "ready", "bg"] and out["went"] == "settings"
     assert out["more"][0] == "ready"                     # every action of the old bar is still one press away
