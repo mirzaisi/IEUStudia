@@ -70,6 +70,7 @@
 @media print { .qa-card:not(.done), .cm-strip { display: none !important; } }
 
 /* w-chat: the option the AI recommends on a question card, what the app looked up for an answer (find_video) */
+.qa-rec::after { content: attr(data-label); }
 .qa-rec { margin-left: auto; flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--accent-text); background: var(--accent-soft); }
 .act-tool { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 

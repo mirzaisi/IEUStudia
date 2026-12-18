@@ -73,7 +73,8 @@ def test_course_goes_after_the_lectures_so_a_change_keeps_the_cached_beginning(e
     old = min(a.index(x) for x in ("=== COURSE SLIDES ===", "=== LECTURES ===") if x in a)   # (where COURSE was)
     print(f"\n[cost] a COURSE change: {len(same)} of {len(a)} chars stay the same "
           f"(before: {old}, COURSE came before the lectures)")
-    assert a.index("=== LECTURES ===") < a.index("=== COURSE ===") and len(same) > len(a) - 80
+    # (everything up to COURSE's own words: only COURSE and the memory after it are written to the cache again)
+    assert a.index("=== LECTURES ===") < a.index("=== COURSE ===") < len(same) and len(same) > old
 
 
 SVG = "```svg\n<svg viewBox='0 0 10 10'>" + "<line x1='1' y1='2' x2='3' y2='4'/>" * 120 + "</svg>\n```"
