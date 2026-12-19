@@ -103,7 +103,38 @@ def page_shape(page: str) -> str:
 
 
 class NeedLogin(Exception):
-    """The session expired and there are no stored credentials to sign in again."""
+    """The session expired and there are no stored credentials to sign in again. ``reason``: why, for the log
+    (see sign_in_reason)."""
+
+    reason = "session_expired"
+
+
+def sign_in_reason(exc: BaseException) -> str:
+    """Why a sign-in stopped, as a short code for the log ("refused", "server_error", "account_action:password_change",
+    "no_saved_password", ...): never the message, which can hold IEULearn's words about the username."""
+    if isinstance(exc, AccountAction):
+        return f"account_action:{exc.why}"
+    if isinstance(exc, AuthError):
+        return "server_error" if exc.server_error else "refused"
+    return str(getattr(exc, "reason", "") or exc.__class__.__name__)
+
+
+# IEULearn's words on its sign-in form about its own trouble (its identity service or a connection that can't be
+# reached, a time-out): not a refused password. Only words that say something can't be reached: a plain "sign-in
+# failed" stays a refusal. Words about the password itself win over these, but not over its form's security token
+# (CSRF), which is never about the password.
+_SERVICE_WORDS = re.compile(r"ula[şs][ıi]lam|unreachable|unavailable|kullan[ıi]lam[ıi]yor|ba[ğg]lant[ıi]|connection|"
+                            r"zaman a[şs][ıi]m[ıi]|timed? ?out", re.I)
+_PASSWORD_WORDS = re.compile(r"[şs]ifre|parola|password|hatal[ıi]|yanl[ıi][şs]|invalid|incorrect|wrong|credential|"
+                             r"kimlik bilgi", re.I)
+
+
+def about_the_service(message: str) -> bool:
+    """IEULearn's refusal names trouble on its side (its identity service, a connection, a time-out, its form's
+    token), not the password: it is said as IEULearn not signing you in, and the saved password is kept."""
+    text = message or ""
+    return bool(re.search(r"csrf", text, re.I)
+                or (_SERVICE_WORDS.search(text) and not _PASSWORD_WORDS.search(text)))
 
 
 def _busy() -> Busy:
@@ -442,10 +473,13 @@ class IEULearn:
         if not msg:                 # after a server error, only IEULearn's own words on its sign-in form are shown
             _not_down(r, signing_in=True)
         if form_again:
-            if r.status_code < 500:  # its own refusal on its own form: the sign-in works as IEUStudia knows it
+            # (its words about its own trouble, say "Kimlik servisine ulaşılamadı.", along with an ordinary answer
+            # are its side too: the saved password is kept, as after a server error)
+            server = r.status_code >= 500 or about_the_service(msg)
+            if not server:           # its own refusal on its own form: the sign-in works as IEUStudia knows it
                 health.ok("ieulearn", "signin")
             raise AuthError(_hints(msg or t("Sign-in failed. Check your EkoID username and password."), username,
-                                   password), server_error=r.status_code >= 500)
+                                   password), server_error=server)
         away = _elsewhere(r)
         if away is not None:
             raise away

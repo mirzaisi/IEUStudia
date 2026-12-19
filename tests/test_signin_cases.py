@@ -120,6 +120,36 @@ def test_a_lock_says_to_wait_and_a_plain_refusal_has_no_hints():
     assert str(e.value) == "Invalid credentials."
 
 
+@pytest.mark.parametrize("words,its_side", [
+    ("Kimlik servisine ulaşılamadı.", True),                  # its identity service down, on an ordinary page
+    ("Authentication service unavailable, please try again later.", True),
+    ("Bağlantı zaman aşımına uğradı.", True),
+    ("Invalid CSRF token.", True),                            # its form's token, never the password
+    ("E-posta veya şifre hatalı.", False),
+    ("Invalid credentials.", False),
+    ("Giriş başarısız.", False),                              # a plain "sign-in failed" stays a refusal
+    ("Kimlik doğrulama servisi: kullanıcı adı veya şifre hatalı.", False),    # words about the password win
+])
+def test_ieulearns_words_about_its_own_trouble_keep_the_password(words, its_side):
+    site = Site({("GET", "/login"): (200, FORM, "/login"),
+                 ("POST", "/login"): (200, FORM + f'<div class="alert">{words}</div>', "/login")})
+    with pytest.raises(AuthError) as e:
+        IEULearn(site).login("ali.veli", "right")
+    assert e.value.server_error is its_side and str(e.value).startswith(words)
+
+
+def test_why_a_sign_in_stopped_is_a_code_never_its_words():
+    from studia.ieulearn import _new_password, sign_in_reason
+
+    assert sign_in_reason(AuthError("ali.veli: wrong password")) == "refused"
+    assert sign_in_reason(AuthError("down", server_error=True)) == "server_error"
+    assert sign_in_reason(_new_password()) == "account_action:password_change"
+    assert sign_in_reason(NeedLogin("Your IEULearn session has expired.")) == "session_expired"
+    err = NeedLogin("Please sign in to IEULearn.")
+    err.reason = "no_saved_password"
+    assert sign_in_reason(err) == "no_saved_password"
+
+
 @pytest.mark.parametrize("answer,kind,words", [
     ((302, "", "/student", f"{BASE}/login"), NeedLogin, "session has expired"),
     ((302, "", "/student", "/kvkk"), AccountAction, "wants something from you"),
@@ -185,8 +215,12 @@ def test_what_ieulearn_wanted_is_still_said_after_a_restart(learn, tmp_path):
     secrets_store.set_credentials("ali", "right")         # signed in again: nothing kept
     assert secrets_store.rejected_for() == ""
     learn.answer = AuthError("Invalid credentials.")
+    service = _service(tmp_path)
+    with pytest.raises(Busy):                             # (a first refusal is only doubted: see test_sync.py)
+        service.ensure_login()
+    service.allow_sign_in()
     with pytest.raises(AuthError):
-        _service(tmp_path).ensure_login()
+        service.ensure_login()
     with pytest.raises(NeedLogin, match="didn't accept your saved password"):
         _service(tmp_path).ensure_login()
 
@@ -245,9 +279,10 @@ def test_ieulearn_answering_without_a_sign_in_isnt_asked_again_at_once(learn, tm
     secrets_store.set_credentials("ali", "right")
     learn.answer = answer
     for _ in range(5):                                   # downloads, files and the helper asking one after another
-        with pytest.raises(type(answer)) as e:
+        # (IEULearn's words with a server error: said as IEULearn not signing you in, never the sign-in screen)
+        with pytest.raises(Busy if isinstance(answer, AuthError) else type(answer)) as e:
             sync.ensure_login()
-        assert str(e.value) == str(answer) and getattr(e.value, "part", None) == getattr(answer, "part", None)
+        assert str(answer) in str(e.value) and getattr(e.value, "part", None) == getattr(answer, "part", None)
     assert learn.logins == 1 and not secrets_store.rejected()
     learn.answer = None
     sync.allow_sign_in()                                 # you pressed Sync: tried at once
