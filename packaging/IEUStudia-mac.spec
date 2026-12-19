@@ -20,11 +20,15 @@ datas = []
 for pkg in ("studia", "faster_whisper", "pypdfium2_raw", "pypdfium2", "onnxruntime"):
     datas += collect_data_files(pkg)
 binaries = []
-for pkg in ("ctranslate2", "pypdfium2_raw", "onnxruntime", "av"):
+for pkg in ("ctranslate2", "pypdfium2_raw", "onnxruntime", "av", "mlx"):
     binaries += collect_dynamic_libs(pkg)
+# Apple's MLX runs the speech model on the Mac's GPU (engine/mlx_decoder.py): its library (libmlx.dylib, above) loads
+# its GPU programs from mlx.metallib in the same folder, so that file comes along as it is in the package (mlx/lib)
+datas += collect_data_files("mlx", includes=["**/*.metallib"])
 # the window is WebKit through Cocoa (pyobjc); the rest as in the Windows build
-hiddenimports = collect_submodules("studia") + ["webview.platforms.cocoa", "objc", "Foundation", "AppKit", "WebKit",
-                                               "Quartz", "Security", "UniformTypeIdentifiers", "threadpoolctl"]
+hiddenimports = collect_submodules("studia") + collect_submodules("mlx") + [
+    "webview.platforms.cocoa", "objc", "Foundation", "AppKit", "WebKit", "Quartz", "Security",
+    "UniformTypeIdentifiers", "threadpoolctl"]
 
 a = Analysis(
     [str(Path(SPECPATH) / "launcher.py")],

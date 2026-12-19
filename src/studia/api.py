@@ -627,12 +627,12 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def _system_info(self) -> None:
         try:
             from .ai import claude_info
-            from .engine.models import MODEL_PRESETS, model_is_downloaded
+            from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
             from .hardware import MIN_COMPUTE, MIN_CUDA_DRIVER, _cap_number, _driver_number, card_failed, nvidia_gpu
 
             nv = nvidia_gpu()                        # one nvidia-smi run: the card for the display and its driver
             gpu = {"available": nv["present"], "name": nv["name"], "vram_mb": nv["vram_mb"]}
-            presets = [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": v["size_mb"],
+            presets = [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
                         "downloaded": model_is_downloaded(k)} for k, v in MODEL_PRESETS.items()]
             from .components import cuda_ready
 

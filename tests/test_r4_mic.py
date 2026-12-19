@@ -147,7 +147,7 @@ def fake_jobs():
 def test_the_mic_says_when_the_chosen_model_isnt_on_this_pc_instead_of_using_another(monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "small")     # another one is here
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m == "small")     # another one is here
     monkeypatch.setattr(dictate, "live_available", lambda j, s: True)
     jobs = fake_jobs()
     r = dictate.ready(jobs, Settings(model="large-v3-turbo"))

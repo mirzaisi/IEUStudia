@@ -54,13 +54,15 @@ def speech_choice(settings: Any) -> tuple[str, str, str, str]:
 
     model, device = str(getattr(settings, "model", "") or ""), str(getattr(settings, "device", "auto") or "auto")
     where, _ = resolve_device(device)
-    if model and model_is_downloaded(model):
-        if where in GPU_DEVICES:
+    gpu = where in GPU_DEVICES
+    # (a Mac's GPU has the model's MLX files, the processor CTranslate2's: models.mlx_model)
+    if model and model_is_downloaded(model, on_cpu=not gpu):
+        if gpu:
             return model, device, where, ""
         if model == FAST_CPU_MODEL:
             return model, device, "cpu", ""                   # the lectures' own engine
-    small = model_is_downloaded(FAST_CPU_MODEL)
-    if model and not model_is_downloaded(model):
+    small = model_is_downloaded(FAST_CPU_MODEL, on_cpu=True)
+    if model and not model_is_downloaded(model, on_cpu=not gpu):
         log.info("Listening: the picked speech model %s isn't on this PC (yet)%s", model,
                  f": {FAST_CPU_MODEL} on the processor instead" if small else "")
     if small:
@@ -290,9 +292,10 @@ def _where(engine: Any, fallback: str = "") -> str:
 
 
 def _downloaded(model: str) -> bool:
+    """The model is on this PC for the processor (a Mac's GPU has MLX files of its own: models.mlx_model)."""
     from .engine.models import model_is_downloaded
 
-    return model_is_downloaded(model)
+    return model_is_downloaded(model, on_cpu=True)
 
 
 def _decode(path: Any, cancel: Any, upto: float = LISTEN_S) -> Any:

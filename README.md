@@ -61,17 +61,19 @@ To update, click *Update* in the app: it downloads the new version and opens it 
 IEUStudia onto Applications again and choose *Replace*. A version updated this way should open without the step
 above.
 
-A Mac transcribes on its own graphics processor (Metal) with the *Fast & accurate* speech model (large-v3-turbo,
-a 1.6 GB download the first time). How long a lecture takes there hasn't been measured on a student's Mac yet. While
-a lecture is transcribed, the queue shows what it runs on and how fast it goes, in seconds of lecture per second.
-If it goes slower than the lecture itself, the lecture says so once, with what helps.
+A Mac transcribes on its own graphics processor with the *Fast & accurate* speech model (large-v3-turbo, a 1.6 GB
+download the first time), through Apple's [MLX](https://github.com/ml-explore/mlx). On GitHub's virtual M1 Mac that
+model wrote about 9 minutes of lecture a minute, but how long a lecture takes hasn't been measured on a student's Mac
+yet. While a lecture is transcribed, the queue shows what it runs on and how fast it goes, in seconds of lecture per
+second. If it goes slower than the lecture itself, the lecture says so once, with what helps.
 
-If the graphics processor can't load the model, IEUStudia frees memory and tries once more (*Maximum accuracy* is
+If the graphics processor can't load the model, IEUStudia frees memory and loads it once more (*Maximum accuracy* is
 tried as *Fast & accurate*, and the lecture says so). If it still can't, or it stops in the middle twice, the
 lecture stops with a message saying what to do, and its row offers *Transcribe on the processor (slow)*: that
-lecture alone, with the same model, on the processor. On an M3 MacBook Pro's processor a 65-minute lecture took 3
-hours 22 minutes with this model, so that is the slow way out, not the usual one. IEUStudia never switches to the
-processor or to another model on its own. *Processor only* in *Settings → Lectures* does the same for every lecture.
+lecture alone, with the same model, on the processor (it downloads the processor's copy of the model first, another
+1.6 GB). On an M3 MacBook Pro's processor a 65-minute lecture took 3 hours 22 minutes with this model, so that is the
+slow way out, not the usual one. IEUStudia never switches to the processor or to another model on its own.
+*Processor only* in *Settings → Lectures* does the same for every lecture.
 
 On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
 warms up, and a long transcription uses a lot of battery: keep it plugged in. The microphone in the chat isn't there
@@ -459,8 +461,10 @@ please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
   come built only for those, so `uv sync` doesn't install on an Intel Mac or an older macOS.
 - The window is the Mac's own WebKit (pywebview's Cocoa backend).
 - Your EkoID password is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access).
-- Transcribing runs on the Mac's graphics processor (CTranslate2 4.9.4 or newer, device `mps`); see
-  [On a Mac](#on-a-mac) for what happens when it can't.
+- Transcribing runs on the Mac's graphics processor with Apple's MLX (`src/studia/engine/mlx_decoder.py`, with
+  Whisper's network copied from [mlx-whisper](https://github.com/ml-explore/mlx-examples), MIT License, in
+  `engine/mlx_model.py`) and mlx-community's weights; the processor still uses CTranslate2. See
+  [On a Mac](#on-a-mac) for what happens when the graphics processor can't.
 - Saving notes as PDF needs Chrome or Edge to be found; that comes in a later step.
 - Background checks run without a menu bar icon, their notifications come from macOS, and *Start at login* isn't
   there yet.

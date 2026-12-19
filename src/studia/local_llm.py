@@ -323,16 +323,10 @@ def _device(key: str) -> str:
 
 
 def _llm_device(device: str) -> str:
-    """Where the offline AI loads for the speech model's ``device``: a Mac's GPU only when it lists int8, the type the
-    offline AI is loaded in there (CTranslate2 may not offer it on Metal); else the processor."""
-    if device != "mps":
-        return device
-    try:
-        import ctranslate2
-
-        return "mps" if "int8" in set(ctranslate2.get_supported_compute_types("mps")) else "cpu"
-    except Exception:  # noqa: BLE001 - an engine without Metal
-        return "cpu"
+    """Where the offline AI loads for the speech model's ``device``. On a Mac the processor: its GPU runs the speech
+    model with MLX, and CTranslate2's own Metal ("mps"), the only way the offline AI could use it, wrote broken text on
+    GitHub's Mac runner (Dec 2026)."""
+    return "cpu" if device == "mps" else device
 
 
 def _sizes(key: str) -> tuple[int, int]:

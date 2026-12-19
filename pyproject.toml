@@ -17,11 +17,15 @@ dependencies = [
     "pywebview[qt]>=5.3; sys_platform == 'linux'",
     "secretstorage>=3.3; sys_platform == 'linux'",
     "cryptography>=42; sys_platform != 'win32'",     # (a Mac's key is in its Keychain: mac_secrets)
-    # The speech engine: on a Mac the version with Apple's GPU (Metal, device "mps"; a lecture on the processor took
-    # hours). 4.9.4+: faster matrix products on Metal and Whisper's timestamp rules there. Elsewhere the version the
+    # The speech engine on the processor (and on an NVIDIA card): on a Mac the newer build, elsewhere the version the
     # NVIDIA builds were measured with
     "ctranslate2>=4.9.4; sys_platform == 'darwin'",
     "ctranslate2==4.8.3; sys_platform != 'darwin'",
+    # A Mac with Apple silicon transcribes on its GPU with Apple's MLX (engine/mlx_decoder.py; CTranslate2's own Metal
+    # wrote broken text). 0.32.5: the last MLX with a build for macOS 14, the oldest macOS the app supports (0.33 needs
+    # macOS 15); mac.yml bundles that build. Only mlx itself: mlx-whisper's network is copied (engine/mlx_model.py),
+    # so neither torch nor numba comes with it
+    "mlx==0.32.5; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 [project.urls]

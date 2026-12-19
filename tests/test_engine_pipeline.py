@@ -37,7 +37,7 @@ def _fake_load(monkeypatch, gpu_fails=False):
                 raise RuntimeError("cublas64_12.dll is not found")
 
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=WM))
-    monkeypatch.setattr(tr, "local_model_path", lambda m: "x")
+    monkeypatch.setattr(tr, "local_model_path", lambda m, **k: "x")
     monkeypatch.setattr(tr, "setup_cuda_dlls", lambda: [])
     monkeypatch.setattr(tr, "resolve_device", lambda p: ("cuda", "float16"))
     monkeypatch.setattr(tr, "UnitDecoder", lambda wm: object())
@@ -379,7 +379,7 @@ def test_no_speech_found_in_the_download_thread_fails_the_lecture_as_before(find
 
 
 def test_the_model_loads_while_the_first_lecture_downloads(finding):
-    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m: True)
+    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m, **k: True)
     eng = finding["state"]["engine"] = FindingEngine()
     FakePanopto.gate = threading.Event()
     jm = finding["make"]()
@@ -393,13 +393,13 @@ def test_the_model_loads_while_the_first_lecture_downloads(finding):
 
 
 def test_no_model_load_ahead_while_the_setup_downloads_it_or_without_the_model(finding):
-    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m: False)
+    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m, **k: False)
     eng = finding["state"]["engine"] = FindingEngine()
     jm = finding["make"]()
     jm.enqueue(["r1"])
     assert wait_for(lambda: finals(finding["events"], "r1"))
     assert eng.loads == ["transcribe"]                                  # the lecture loads (or downloads) it
-    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m: True)
+    finding["mp"].setattr("studia.engine.models.model_is_downloaded", lambda m, **k: True)
     eng.loaded = False
     eng.loads.clear()
     jm.setup_busy = lambda: True

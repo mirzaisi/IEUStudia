@@ -171,7 +171,7 @@ class MacEngine(FakeEngine):
 
 @pytest.fixture
 def mac_jobs(env, monkeypatch):
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: False)       # (nothing loaded ahead)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: False)       # (nothing loaded ahead)
 
     def make(**state):
         jm, loads = env["make"](), []

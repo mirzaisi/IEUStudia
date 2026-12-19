@@ -114,8 +114,9 @@ _CARD_FAILED = ("CUDA failed", "cuBLAS failed", "cuDNN failed")     # CTranslate
 def _card_stopped(engine: Any, exc: BaseException) -> bool:
     """The graphics card failed while the engine on it transcribed: an error of the card itself (a driver reset or
     update, "unspecified launch failure", "illegal memory access"), or out of memory with one passage at a time. On a
-    Mac's GPU (Metal) the error's words aren't known yet: any RuntimeError of the engine there counts (CTranslate2
-    raises its own errors as RuntimeError; a damaged recording or no speech are other errors)."""
+    Mac's GPU any RuntimeError of the engine there counts (MLX's failures come as engine.mlx_decoder.MlxError, a
+    RuntimeError; a damaged recording or no speech are other errors): the lecture runs once more with a fresh model,
+    then stops and offers the processor (_transcribe_with)."""
     device = getattr(engine, "device", "")
     if not isinstance(exc, RuntimeError) or isinstance(exc, ModelFailed):
         return False

@@ -326,20 +326,19 @@ def own_speech_model(key: str) -> bool:
     """IEUStudia's own copy of a speech model is complete in its own folder. A model that is ready only through the
     shared Hugging Face folder in the user folder (another program downloaded it, and may use it) is not: Settings →
     Storage never offers to remove that one."""
-    from .engine.models import _complete, _models_root
+    from .engine.models import own_copy
 
-    d = _models_root() / key
-    return _complete(d) and (d / ".complete").exists()
+    return own_copy(key)
 
 
 def catalog(facts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Every component with its size and whether it is on this PC (for the first-start screen and Settings); a speech
     model also says whether the copy is IEUStudia's own ("own"; else it is used from the shared Hugging Face folder)."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded
+    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
 
     gpu = bool(facts and facts.get("gpu", {}).get("present"))
     return {
-        "speech": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": v["size_mb"],
+        "speech": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
                     "ready": model_is_downloaded(k), "own": own_speech_model(k)} for k, v in MODEL_PRESETS.items()],
         "cuda": {"needed": gpu, "ready": cuda_ready(), "size_mb": CUDA_SIZE_MB, "disk_mb": CUDA_DISK_MB},
         "llm": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": v["size_mb"],
@@ -349,12 +348,12 @@ def catalog(facts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
 
 def plan(speech: str, llm: str = "", gpu: bool = False) -> list[dict[str, Any]]:
     """The downloads a choice needs (only what is missing): [{id, label, size_mb}]."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded
+    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
 
     out = []
     if speech and not model_is_downloaded(speech):
         out.append({"id": f"speech:{speech}", "label": t("Speech model ({name})", name=t(MODEL_PRESETS[speech]["label"])),
-                    "size_mb": MODEL_PRESETS[speech]["size_mb"]})
+                    "size_mb": model_size_mb(speech)})
     if gpu and not cuda_ready():
         out.append({"id": "cuda", "label": t("NVIDIA graphics card support (from NVIDIA)"), "size_mb": CUDA_SIZE_MB})
     if llm and not llm_ready(llm):
@@ -365,12 +364,12 @@ def plan(speech: str, llm: str = "", gpu: bool = False) -> list[dict[str, Any]]:
 
 def describe(component: str) -> Optional[dict[str, Any]]:
     """A component of :func:`plan` by its id ({id, label, size_mb}), whether or not it is downloaded."""
-    from .engine.models import MODEL_PRESETS
+    from .engine.models import MODEL_PRESETS, model_size_mb
 
     kind, _, key = component.partition(":")
     if kind == "speech" and key in MODEL_PRESETS:
         return {"id": component, "label": t("Speech model ({name})", name=t(MODEL_PRESETS[key]["label"])),
-                "size_mb": MODEL_PRESETS[key]["size_mb"]}
+                "size_mb": model_size_mb(key)}
     if kind == "cuda":
         return {"id": "cuda", "label": t("NVIDIA graphics card support (from NVIDIA)"), "size_mb": CUDA_SIZE_MB}
     if kind == "llm" and key in LLM_PRESETS:

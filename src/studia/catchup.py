@@ -19,10 +19,11 @@ _NO_SOUND = re.compile(r"no sound|no speech", re.I)     # one that failed so und
 # RTX 4070 measured ~13x
 SPEED = {"gpu": {"large-v3-turbo": 22.0, "large-v3": 12.0, "medium": 16.0, "small": 25.0},
          "cpu": {"large-v3-turbo": 1.0, "large-v3": 0.4, "medium": 0.2, "small": 2.0},      # measured on a laptop CPU
-         # a Mac's GPU (Metal): a GUESS, not measured on a real Mac yet. CTranslate2's own Metal numbers (large-v3,
-         # PR #2077) were about 3x its processor; on an M3's processor Turbo was about 0.3x (3 h 22 min for 65 minutes).
-         # Kept low so the estimate errs long; replace with the "Mac speed:" lines of real Macs' logs
-         "mps": {"large-v3-turbo": 1.0, "large-v3": 0.3, "medium": 0.6, "small": 3.0}}
+         # a Mac's GPU (MLX): a conservative GUESS, not measured on a student's Mac yet. GitHub's virtual M1 ran
+         # mlx-whisper's Turbo at about 9x real time in one language (Dec 2026); the app decodes English and Turkish, and
+         # large-v3 and medium have a far bigger decoder. Kept low so the estimate errs long; replace with the "Mac
+         # speed:" lines of real Macs' logs
+         "mps": {"large-v3-turbo": 4.0, "large-v3": 1.2, "medium": 1.5, "small": 6.0}}
 
 
 @dc.dataclass

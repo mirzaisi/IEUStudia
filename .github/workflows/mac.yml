@@ -33,7 +33,7 @@ jobs:
 
   build:
     runs-on: macos-latest        # Apple silicon (arm64)
-    timeout-minutes: 60          # a build takes about 10 minutes
+    timeout-minutes: 75          # a build takes about 10 minutes, the speech check (a 1.6 GB model) up to 20 more
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -53,8 +53,19 @@ jobs:
           [ "$(uname -m)" = "arm64" ] || { echo "::error::not an Apple silicon runner"; exit 1; }
       - name: Install
         run: uv sync --group build
+      - name: MLX built for macOS 14 (the oldest macOS the app supports)
+        # uv picks the runner's own build of MLX (for macOS 26), which a Mac on macOS 14 or 15 couldn't load: the build
+        # for macOS 14 goes in the app instead (the same version, uv.lock's). From here on `uv run --no-sync` keeps it.
+        run: |
+          v=$(uv run python -c "import importlib.metadata as m; print(m.version('mlx'))")
+          MACOSX_DEPLOYMENT_TARGET=14.0 uv pip install --python-platform aarch64-apple-darwin --reinstall --no-deps \
+            "mlx==$v" "mlx-metal==$v"
+          lib=$(uv run --no-sync python -c "import mlx, pathlib; print(next(p for d in mlx.__path__ for p in pathlib.Path(d).rglob('libmlx.dylib')))")
+          minos=$(otool -l "$lib" | awk '/LC_BUILD_VERSION/{f=1} f && /minos/{print $2; exit}')
+          echo "MLX $v: $lib needs macOS $minos"; du -sh "$(dirname "$lib")"
+          [ "${minos%%.*}" -le 14 ] || { echo "::error::the bundled MLX needs macOS $minos"; exit 1; }
       - name: Build the app (PyInstaller)
-        run: uv run pyinstaller packaging/IEUStudia-mac.spec --noconfirm --distpath build/dist --workpath build/work
+        run: uv run --no-sync pyinstaller packaging/IEUStudia-mac.spec --noconfirm --distpath build/dist --workpath build/work
       - name: Signature (ad-hoc) and what the app is
         run: |
           app=build/dist/IEUStudia.app
@@ -76,19 +87,18 @@ jobs:
           set -e
           cat build/selftest.json || true
           [ "$code" = "0" ] || { echo "::error::self-test failed (exit code $code)"; exit 1; }
-          # the bundled engine must know Apple's GPU ("mps", CTranslate2 4.9.4+: its faster Metal); a runner without a
-          # GPU may list none
-          python3 -c "import json,sys; s=json.load(open('build/selftest.json')).get('speech',{}); print('speech engine', s.get('version'), 'mps:', s.get('mps'), s.get('mps_why','')); v=tuple(int(x) for x in (s.get('version') or '0').split('.')[:3]); sys.exit(0 if v >= (4,9,4) else 1)" \
-            || { echo "::error::the bundled speech engine is older than 4.9.4"; exit 1; }
-      - name: Speech on Apple's GPU (Fast & accurate, as students transcribe; only a warning if the GPU fails here)
-        # large-v3-turbo on the GPU (Metal), the path every Mac now takes: about 1.6 GB downloaded once per run. The
-        # runner is a virtual Mac, so its speed only shows that the path works, not how fast a student's Mac is.
-        continue-on-error: true
-        run: |
-          say -v Samantha -o build/clip.aiff "Today we look at the voltage divider. Two resistors in series share the input voltage in proportion to their resistance. The output is taken across the second resistor."
-          afconvert -f WAVE -d LEI16@16000 -c 1 build/clip.aiff build/clip.wav
-          uv run python packaging/mac_speech_check.py build/clip.wav \
-            || echo "::warning::the speech model did not run on this runner's GPU (see the log above)"
+          # the bundled MLX must load, find Metal and compute on the GPU (its GPU programs, mlx.metallib, are in the app)
+          python3 -c "import json,sys; s=json.load(open('build/selftest.json')).get('speech',{}); m=s.get('mlx',{}); print('speech engine', s.get('version'), 'MLX:', m); sys.exit(0 if m.get('gpu_sum') == 10.0 else 1)" \
+            || { echo "::error::the bundled MLX can't compute on the Mac's GPU"; exit 1; }
+          du -sh build/dist/IEUStudia.app/Contents/Frameworks/mlx build/dist/IEUStudia.app/Contents/Resources/mlx 2>/dev/null || true
+      - name: Speech on Apple's GPU (Fast & accurate with MLX, as students transcribe)
+        # large-v3-turbo on the GPU (MLX), the path every Mac takes: about 1.6 GB downloaded once per run, into a test
+        # data folder. The engine from the source, then the built app's own: English and Turkish clips that `say`
+        # speaks, their words checked and their speed shown. The runner is a virtual Mac, so its speed only shows that
+        # the path works, not how fast a student's Mac is.
+        env:
+          STUDIA_HOME: ${{ runner.temp }}/speech-home
+        run: uv run --no-sync python packaging/mac_speech_check.py --app build/dist/IEUStudia.app --work build/speech
       - name: A real start (the window, its page) with a test data folder
         # GitHub's Mac runners have a screen session: the app opens its window there and the page loads, then it is
         # closed. Its log and a screenshot go with the run's files. Only a warning if the page didn't load: a runner's
@@ -161,6 +171,7 @@ jobs:
             build/first-start.png
             build/first-start.out
             build/first-start-logs
+            build/speech/*.json
           if-no-files-found: ignore
 
   release:

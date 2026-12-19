@@ -399,7 +399,7 @@ def check(data_dir: Optional[Path] = None, output_dir: Optional[Path] = None) ->
 
 
 def apple_gpu() -> bool:
-    """A Mac whose own GPU can run the speech model (Metal); never on Windows or Linux."""
+    """A Mac whose own GPU can run the speech model (Apple's MLX through Metal); never on Windows or Linux."""
     if sys.platform != "darwin":
         return False
     try:
@@ -458,7 +458,7 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
         else:
             warnings.append(t("The {name} has too little memory for the speech model; the processor is used.",
                               name=gpu["name"]))
-    # an Apple silicon Mac: its own GPU transcribes through Metal (engine.models.mps_available), as a card would
+    # an Apple silicon Mac: its own GPU transcribes with MLX (engine.models.mps_available), as a card would
     # (a Mac by the facts, as _summary: a test's or another PC's facts are judged as that PC, not as this one)
     mac = bool(w.get("mac"))
     apple = mac and apple_gpu()
