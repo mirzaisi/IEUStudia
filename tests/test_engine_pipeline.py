@@ -280,6 +280,17 @@ def test_find_speech_checks_the_audio(monkeypatch):
     assert s.units == [Unit(0, 20 * SR)] and s.gain > 1.0 and s.stats["speech_s"] == 20.0
 
 
+def test_the_real_speech_engine_is_whole_before_any_test_fakes_it():
+    """conftest loads CTranslate2 before the tests: a test's fake of it never meets a first load in a thread an earlier
+    test left (which took the fake away and left a ctranslate2 without .models, so faster_whisper failed later)."""
+    import importlib.util
+
+    if importlib.util.find_spec("ctranslate2") is None:      # (finds it without loading it)
+        pytest.skip("no CTranslate2 here")
+    ct2 = sys.modules.get("ctranslate2")                     # loaded already, by conftest before any test
+    assert isinstance(ct2, types.ModuleType) and hasattr(ct2, "models") and hasattr(ct2.models, "Whisper")
+
+
 # ---------------------------------------------------------------------------------------------- chunked VAD
 def test_the_chunked_vad_gives_faster_whispers_probabilities_and_spans():
     from faster_whisper.vad import VadOptions, get_speech_timestamps, get_vad_model
