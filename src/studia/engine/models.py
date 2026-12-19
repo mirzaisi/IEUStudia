@@ -207,12 +207,26 @@ def model_is_downloaded(model: str, on_cpu: Optional[bool] = None) -> bool:
 
 
 def own_copy(model: str) -> bool:
-    """IEUStudia's own copy of the model (the one this PC uses) is complete in its own folder, not only in the shared
-    Hugging Face cache (Settings → Storage offers to remove only an own copy)."""
-    if mlx_model():
-        return model in MLX_FILES and _mlx_complete(model)
+    """IEUStudia has a copy of the model of its own, complete in its own folder, not only in the shared Hugging Face
+    cache (Settings → Storage offers to remove only an own copy). On a Mac either copy counts: the MLX one its GPU uses,
+    or the processor's (CTranslate2) one, e.g. Small from before 5.0.2 or Turbo downloaded for a lecture on the processor;
+    removing it removes both (delete_model)."""
     own = _models_root() / model
-    return _complete(own) and (own / ".complete").exists()
+    if _complete(own) and (own / ".complete").exists():
+        return True
+    return model in MLX_FILES and _mlx_complete(model)
+
+
+def own_size_mb(model: str) -> int:
+    """The MB IEUStudia's own copies of the model take on disk (on a Mac the MLX and the processor's copy together;
+    what is there of a download not finished too): what removing it frees."""
+    total = 0
+    for d in (_models_root() / model, _models_root() / f"{model}-mlx"):
+        try:
+            total += sum(f.stat().st_size for f in d.rglob("*") if f.is_file())
+        except OSError:
+            pass
+    return round(total / 1e6)
 
 
 _download_locks: dict[str, threading.Lock] = {}       # one download of a model at a time (see download_model)

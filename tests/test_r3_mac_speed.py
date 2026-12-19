@@ -165,7 +165,9 @@ class MacEngine(FakeEngine):
                 raise Cancelled()
         if self.device == "mps" and self.state.get("stops"):
             self.state["stops"] -= 1
-            raise RuntimeError("MPSCommandBuffer error: Internal Error (0000000e)")
+            from studia.engine.mlx_decoder import MlxError      # (MLX's failure on the GPU; nothing else counts)
+
+            raise MlxError("MPSCommandBuffer error: Internal Error (0000000e)")
         return super().transcribe(audio, progress, cancel, meta)
 
 

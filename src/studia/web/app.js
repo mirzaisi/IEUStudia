@@ -190,7 +190,12 @@
               "success", { label: t("Read"), act: "open-day", data: { day: hit.d.day_key } });
           }
         }
-        else if (e.stage === "failed" && e.status === "done") { r.status = "done"; toast(t("{title} could not be transcribed again: {error}. The earlier transcript is kept.", { title: e.title, error: (e.error || t("it failed")).replace(/[.\s]+$/, "") }), "warning"); }
+        else if (e.stage === "failed" && e.status === "done") {
+          r.status = "done";
+          // a Mac's GPU couldn't transcribe it again (jobs.MacGpuStopped): its toast offers the processor once, as a failed one's row does
+          toast(t("{title} could not be transcribed again: {error}. The earlier transcript is kept.", { title: e.title, error: (e.error || t("it failed")).replace(/[.\s]+$/, "") }), "warning",
+            e.cpu_offer ? { label: t("Transcribe on the processor (slow)"), act: "tx-cpu", data: { id: e.id } } : undefined);
+        }
         else if (e.stage === "failed") {
           r.status = "failed"; r.error = e.error; r.no_sound = !!e.no_sound; r.cpu_offer = !!e.cpu_offer;
           if (r.no_sound) r.warnings = [{ level: "error", message: e.error || "" }];    // its only note now (jobs._warn_no_sound): not the last try's
@@ -615,6 +620,9 @@
     const tip = esc((texts || []).join("\n"));
     return tip ? `<span class="odd-mark" tabindex="0" role="img" data-tip="${tip}" aria-label="${tip}">${I("alert-circle", "sm")}</span>` : "";
   }
+  // how slow the processor is for the model in Settings: "about 3 times" was measured with Fast & accurate only (a
+  // 65-minute lecture in 3 h 22 min on an M3), so the other models say no number
+  const cpuTurbo = () => ((S.settings || {}).model || "large-v3-turbo") === "large-v3-turbo";
   function recHTML(r, d) {
     const dim = r.duplicate || r.too_short || r.hidden;
     const silent = r.status === "failed" && r.no_sound;     // its pill says so, and holds the whole note: no marks saying it again
@@ -626,7 +634,7 @@
       busy ? `<button class="btn ghost icon sm" data-act="cancel" data-id="${r.id}" title="${t("Cancel")}">${I("x", "sm")}</button>` : "",
       r.status === "failed" ? `<button class="btn ghost icon sm" data-act="retry" data-id="${r.id}" title="${t("Try again")}">${I("retry", "sm")}</button>` : "",
       // a Mac's GPU couldn't transcribe it (jobs.MacGpuStopped): this lecture once on the processor, Settings unchanged
-      r.status === "failed" && r.cpu_offer ? `<button class="btn sm" data-act="tx-cpu" data-id="${r.id}" title="${esc(t("On the processor it can take about 3 times the lecture's length."))}">${I("cpu", "sm")} ${t("Transcribe on the processor (slow)")}</button>` : "",
+      r.status === "failed" && r.cpu_offer ? `<button class="btn sm" data-act="tx-cpu" data-id="${r.id}" title="${esc(cpuTurbo() ? t("On the processor it can take about 3 times the lecture's length.") : t("On the processor it takes much longer than on the graphics processor."))}">${I("cpu", "sm")} ${t("Transcribe on the processor (slow)")}</button>` : "",
       r.status === "done" ? `<button class="btn ghost icon sm" data-act="open-day" data-day="${esc(d.day_key)}" title="${t("Read the transcript")}">${I("file-text", "sm")}</button>` : "",
       `<button class="btn ghost icon sm" data-act="url" data-url="${esc(r.viewer_url)}" title="${t("Watch on Panopto")}">${I("external", "sm")}</button>`,
     ].join("");
@@ -3119,7 +3127,7 @@
     "tx-cpu": async (el) => {
       const r = await call("transcribe", [el.dataset.id], true);
       if (!r.ok) toast(r.error, "error");
-      else if (r.queued) toast(t("Transcribing on the processor: it can take about 3 times the lecture's length."), "info");
+      else if (r.queued) toast(cpuTurbo() ? t("Transcribing on the processor: it can take about 3 times the lecture's length.") : t("Transcribing on the processor: it takes much longer than on the graphics processor."), "info");
     },
     // a Mac on Small since 5.0.1 moved to Fast & accurate, said once on Home (config.raise_mac_model)
     "mac-raised-ok": async () => {

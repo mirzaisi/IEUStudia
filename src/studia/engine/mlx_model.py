@@ -2,7 +2,7 @@
 # mlx-whisper 0.4.3 (https://github.com/ml-explore/mlx-examples, whisper/mlx_whisper), copied without their decoding
 # (engine/mlx_decoder.py decodes as the app's own engine does), word timings (setting alignment heads) and Hugging Face download
 # (the app downloads and checks the files itself: engine/models.py). The network itself is unchanged. Used only on a
-# Mac with Apple silicon.
+# Mac with Apple silicon. Its licence, below, also goes with the apps in THIRD-PARTY-NOTICES.txt.
 #
 # Copyright © 2023 Apple Inc.
 #

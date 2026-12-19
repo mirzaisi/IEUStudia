@@ -4,7 +4,9 @@ compared with the text spoken (a loose bound on the share of words wrong, MAX_WE
 and its speed is printed in x real time. It runs the engine from the source (``uv run``) and, with ``--app``, the built
 IEUStudia.app's own (``IEUStudia --speech-check``), so the bundled MLX is proven to work. The model downloads once into
 STUDIA_HOME (a test data folder in CI). GitHub's runner is a virtual Mac: its speed shows that the GPU path works, not
-how fast a student's Mac is.
+how fast a student's Mac is. As in the app, the model loads on one thread and the clips are transcribed on another,
+and one passage is decoded at a temperature (0.3, best of 3) on a third (engine/selfcheck.py): its words must be the
+clip's.
 
     uv run python packaging/mac_speech_check.py [--app build/dist/IEUStudia.app] [--work build/speech]
 """
@@ -30,6 +32,7 @@ TEXTS = {
 }
 MAX_WER = {"en": 0.20, "tr": 0.35}
 MIN_X = 1.0                      # slower than real time on the GPU: something is wrong (the runner did ~9x in Dec 2026)
+MIN_SAMPLED_WORDS, MIN_SAMPLED_KNOWN = 10, 0.7      # the temperature decode: words, and the share the clip says
 
 
 def words(text: str, lang: str) -> list[str]:
@@ -83,6 +86,20 @@ def judge(result: dict[str, Any]) -> list[str]:
             bad.append(f"{lang}: {clip.get('x_realtime')}x real time (under {MIN_X}x)")
     if not result.get("clips"):
         bad.append("no clip was transcribed")
+    # the temperature decode (0.3, best of 3) on a thread of its own: it ran, and its words are the clip's (it covers
+    # only the clip's first part, so only the share of its words that the clip says is checked)
+    s = result.get("sampled")
+    if result.get("device") == "mps" and not s:
+        bad.append("no temperature decode was made")
+    elif s and s.get("error"):
+        bad.append(f"temperature decode: {s['error']}")
+    elif s:
+        lang = s.get("lang", "")
+        said, got = set(words(TEXTS[lang][1], lang)), words(s.get("text", ""), lang)
+        s["known"] = round(sum(w in said for w in got) / len(got), 3) if got else 0.0
+        if len(got) < MIN_SAMPLED_WORDS or s["known"] < MIN_SAMPLED_KNOWN:
+            bad.append(f"temperature decode: {len(got)} words, {s['known']:.0%} of them the clip's "
+                       f"(at least {MIN_SAMPLED_WORDS} and {MIN_SAMPLED_KNOWN:.0%})")
     return bad
 
 
@@ -119,6 +136,10 @@ def main(argv: list[str]) -> int:
         for clip in result.get("clips") or []:
             print(f"{name} {clip.get('lang')}: {clip.get('x_realtime')}x real time, {clip.get('wer')} of the words "
                   f"wrong, on {result.get('device')} ({result.get('model')}, MLX {result.get('mlx', '?')})")
+        s = result.get("sampled") or {}
+        print(f"{name} temperature decode ({s.get('lang')}, on thread {s.get('thread')!r}, loaded on "
+              f"{(result.get('threads') or {}).get('load')!r}): {s.get('seconds')} s, {s.get('known')} of its words "
+              f"the clip's{', error: ' + s['error'] if s.get('error') else ''}")
     bad = [f"{name}: {b}" for name, b_list in failed.items() for b in b_list]
     for b in bad:
         print(f"::error::{b}")

@@ -1169,7 +1169,9 @@
       // (plain text: the row shows it escaped, and the question before removing it names it)
       // (a speech model only in the shared Hugging Face folder, another program's download: used from there, never removed)
       const shared = st ? st.catalog.speech.filter((m) => m.ready && m.own === false) : [];
-      const removable = st ? [...st.catalog.speech.filter((m) => m.ready && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.size_mb]),
+      // (on a Mac a model with only the processor's copy counts too, e.g. Small from before 5.0.2: its size is what
+      // its copies take, both of them, which removing it frees)
+      const removable = st ? [...st.catalog.speech.filter((m) => (m.ready || m.own) && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.disk_mb || m.size_mb]),
         ...st.catalog.llm.filter((m) => m.ready && !(app.ai_provider === "local" && app.local_model === m.id)).map((m) => [`llm:${m.id}`, t("Offline model “{name}”", { name: m.label }), m.size_mb]),
         // the Codex CLI IEUStudia installed, when the AI chosen isn't ChatGPT through it (api.py's storage: codex)
         ...(st.codex && st.codex.bytes > 0 && !st.codex.in_use && app.ai_provider !== "codex" ? [["codex", t("Codex CLI (for ChatGPT)"), st.codex.bytes / 1048576,

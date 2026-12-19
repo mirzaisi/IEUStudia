@@ -9,7 +9,7 @@
 import re
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
@@ -25,6 +25,14 @@ for pkg in ("ctranslate2", "pypdfium2_raw", "onnxruntime", "av", "mlx"):
 # Apple's MLX runs the speech model on the Mac's GPU (engine/mlx_decoder.py): its library (libmlx.dylib, above) loads
 # its GPU programs from mlx.metallib in the same folder, so that file comes along as it is in the package (mlx/lib)
 datas += collect_data_files("mlx", includes=["**/*.metallib"])
+# the licences of what the app carries from MLX and mlx-whisper (engine/mlx_model.py): the notices file, in
+# Contents/Resources, and MLX's own package metadata with its licence (mlx-metal holds its GPU library)
+datas += [(str(ROOT / "THIRD-PARTY-NOTICES.txt"), ".")]
+datas += copy_metadata("mlx")
+try:
+    datas += copy_metadata("mlx-metal")
+except Exception:  # noqa: BLE001 - an MLX without a separate mlx-metal package
+    pass
 # the window is WebKit through Cocoa (pyobjc); the rest as in the Windows build
 hiddenimports = collect_submodules("studia") + collect_submodules("mlx") + [
     "webview.platforms.cocoa", "objc", "Foundation", "AppKit", "WebKit", "Quartz", "Security",

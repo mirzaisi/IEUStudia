@@ -333,13 +333,19 @@ def own_speech_model(key: str) -> bool:
 
 def catalog(facts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Every component with its size and whether it is on this PC (for the first-start screen and Settings); a speech
-    model also says whether the copy is IEUStudia's own ("own"; else it is used from the shared Hugging Face folder)."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
+    model also says whether IEUStudia has a copy of its own ("own"; else it is used from the shared Hugging Face folder)
+    and the MB its own copies take ("disk_mb": on a Mac the GPU's and the processor's together, what removing frees)."""
+    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb, own_size_mb
 
     gpu = bool(facts and facts.get("gpu", {}).get("present"))
+
+    def speech(k: str, v: dict[str, Any]) -> dict[str, Any]:
+        own = own_speech_model(k)
+        return {"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
+                "ready": model_is_downloaded(k), "own": own, "disk_mb": own_size_mb(k) if own else 0}
+
     return {
-        "speech": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
-                    "ready": model_is_downloaded(k), "own": own_speech_model(k)} for k, v in MODEL_PRESETS.items()],
+        "speech": [speech(k, v) for k, v in MODEL_PRESETS.items()],
         "cuda": {"needed": gpu, "ready": cuda_ready(), "size_mb": CUDA_SIZE_MB, "disk_mb": CUDA_DISK_MB},
         "llm": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": v["size_mb"],
                  "ready": llm_ready(k)} for k, v in LLM_PRESETS.items()],

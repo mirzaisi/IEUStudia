@@ -374,8 +374,10 @@ class Engine:
         supported = set(getattr(wm, "supported_languages", []) or [])
         if supported:
             self.languages = tuple(l for l in self.languages if l in supported) or ("en",)
-        self.log.info("Model %s loaded on the Mac's GPU (MLX %s, float16) in %.1fs", self.model_name,
-                      mlx_decoder.version(), time.monotonic() - t0)
+        budget = int(getattr(wm, "budget", 0) or 0)
+        self.log.info("Model %s loaded on the Mac's GPU (MLX %s, float16) in %.1fs; GPU memory budget %.1f GB, %d "
+                      "passages a batch", self.model_name, mlx_decoder.version(), time.monotonic() - t0, budget / 1e9,
+                      self._batch_size())
         progress("model-load", 1.0, t("Model ready (GPU)"))
 
     def _mac_again(self, path: Any, fetch: Callable[[str], Any], error: str, cancel: Optional[threading.Event]) -> Any:
@@ -473,7 +475,13 @@ class Engine:
 
         t0 = time.monotonic()
         resume = self._checkpoint(str(meta.get("delivery_id") or ""), audio, units, speech.gain)
-        decoded, best_conf = self._decode_units(audio, units, progress, cancel, resume)
+        try:
+            decoded, best_conf = self._decode_units(audio, units, progress, cancel, resume)
+        finally:
+            if self._device == "mps":        # a Mac's GPU: what MLX cached for this lecture goes back to the Mac
+                from .mlx_decoder import clear_cache
+
+                clear_cache()
         timings["decode"] = time.monotonic() - t0
         # the speed per model and device, in every log (a Mac tester's too: what the GPU or processor really did)
         self.log.info("Decoded %.0f s of audio (%.0f s of speech) in %.1f s with %s on %s/%s: %.2f s of audio a "
@@ -551,6 +559,11 @@ class Engine:
         return getattr(self._mine, "languages", None) or self.languages
 
     def _batch_size(self) -> int:
+        if self._device == "mps":
+            # a Mac's GPU: 4, or fewer when the model leaves less of its memory (mlx_decoder.MlxWhisper.max_batch;
+            # Metal running out of memory stops the whole app, not only the batch)
+            fit = getattr(self._wm, "max_batch", None)
+            return max(1, int(fit(4))) if callable(fit) else 4
         if self._device != "cuda":
             return 4
         vram = detect_gpu().get("vram_mb") or 8000

@@ -175,6 +175,35 @@ def test_a_mac_s_gpu_has_mlx_files_of_its_own_pinned_and_checked(mac, monkeypatc
     assert not path.exists() and not (tmp_path / "models" / "small").exists()
 
 
+def test_storage_on_a_mac_shows_and_removes_a_model_s_processor_copy_too(mac, monkeypatch, tmp_path):
+    """Settings → Storage: the processor's (CTranslate2) copy of a model (Small from 5.0.1, or Turbo downloaded for a
+    lecture on the processor) counts as the model's own on a Mac too, with the size of both copies; removing it
+    removes both."""
+    from studia import components
+
+    metal(monkeypatch, True)
+    monkeypatch.setattr(models, "_settings_device", lambda: "auto")
+    root = tmp_path / "models"
+    ct2 = root / "small"
+    ct2.mkdir()
+    for name, size in (("model.bin", 3000), ("config.json", 10), ("tokenizer.json", 20), (".complete", 2)):
+        (ct2 / name).write_bytes(b"x" * size)
+    assert not models.model_is_downloaded("small")                    # (not the GPU's: its MLX copy isn't here)
+    assert models.own_copy("small") and components.own_speech_model("small")
+    assert models.own_size_mb("small") == 0                           # (3 KB)
+    (ct2 / "model.bin").write_bytes(b"x" * 2_000_000)
+    mlx = root / "small-mlx"
+    mlx.mkdir()
+    (mlx / "weights.npz").write_bytes(b"x" * 1_000_000)               # (a GPU download not finished: counted too)
+    assert models.own_size_mb("small") == 3
+    row = next(m for m in components.catalog()["speech"] if m["id"] == "small")
+    assert row["own"] is True and row["ready"] is False and row["disk_mb"] == 3
+    other = next(m for m in components.catalog()["speech"] if m["id"] == "medium")
+    assert other["own"] is False and other["disk_mb"] == 0
+    models.delete_model("small")
+    assert not ct2.exists() and not mlx.exists() and not models.own_copy("small")
+
+
 def test_damaged_mlx_files_are_deleted_and_good_ones_kept(mac, monkeypatch, tmp_path):
     import hashlib
 
@@ -326,6 +355,29 @@ def test_the_processor_offer_on_a_mac_with_mlx_uses_the_processor_s_files(engine
     assert engine.loads == [("large-v3-turbo", "cpu")] and engine.fetched == [("large-v3-turbo", True)]
 
 
+def test_the_mac_s_gpu_batches_what_fits_and_gives_its_cache_back_after_each_lecture(engine, monkeypatch):
+    e = engine.Engine("large-v3-turbo")
+    e.ensure_model(lambda *a: None)
+    assert e._batch_size() == 4                                      # (a model that says nothing: as before)
+    e._wm = types.SimpleNamespace(max_batch=lambda most=4: 2, supported_languages=["en", "tr"], unload=lambda: None)
+    assert e._batch_size() == 2
+    cleared = []
+    monkeypatch.setattr(mlx_decoder, "clear_cache", lambda: cleared.append(1))
+    monkeypatch.setattr(e, "_checkpoint", lambda *a: None)
+
+    def decode(*a):
+        raise mlx_decoder.MlxError("[METAL] Command buffer execution failed")
+
+    monkeypatch.setattr(e, "_decode_units", decode)
+    speech = types.SimpleNamespace(seconds=0.0, units=[], warnings=[], stats={}, gain=1.0)
+    with pytest.raises(mlx_decoder.MlxError):
+        e.transcribe(np.zeros(16000, np.float32), lambda *a: None, None, speech=speech)
+    assert cleared == [1]                                            # (also when the lecture failed)
+    monkeypatch.setattr(e, "_decode_units", lambda *a: ([], []))
+    e.transcribe(np.zeros(16000, np.float32), lambda *a: None, None, speech=speech)
+    assert cleared == [1, 1]
+
+
 # ------------------------------------------------------------------ MLX's decoding (a fake MLX on NumPy)
 def _fake_mx():
     """The part of mlx.core the decoder uses, on NumPy (MLX itself runs only on a Mac)."""
@@ -338,16 +390,26 @@ def _fake_mx():
         out = m + np.log(np.exp(x - m).sum(axis=axis, keepdims=True))
         return out if keepdims else np.squeeze(out, axis)
 
-    rng = np.random.default_rng(1)
+    keys: list = []
 
-    def categorical(logits):
+    def key(seed):
+        return np.array([0, seed], dtype=np.uint32)
+
+    def split(k, num=2):
+        return np.array([[k[1] + 1 + i, k[1] + 7 + i] for i in range(num)], dtype=np.uint32)
+
+    def categorical(logits, key=None):
+        # a decode's own key, never MLX's global one (made on another thread, it can't be used on this one)
+        assert key is not None, "sampled with MLX's global key"
+        keys.append(np.array(key).tolist())
+        rng = np.random.default_rng(int(np.array(key).sum()))
         p = softmax(logits)
         return np.array([rng.choice(len(row), p=row) for row in p])
 
     mx = types.SimpleNamespace(array=lambda x, dtype=None: np.array(x), float16=np.float16, float32=np.float32,
                                softmax=softmax, logsumexp=logsumexp, argmax=np.argmax, repeat=np.repeat,
                                take_along_axis=np.take_along_axis, eval=lambda *a: None,
-                               random=types.SimpleNamespace(categorical=categorical))
+                               random=types.SimpleNamespace(categorical=categorical, key=key, split=split), keys=keys)
     return mx
 
 
@@ -419,6 +481,7 @@ def mlx_dec(monkeypatch):
         return dec, net, enc
 
     make.units = [Unit(0, 16000 * 4), Unit(0, 16000 * 2), Unit(0, 16000 * 3)]
+    make.mx = mx
     return make
 
 
@@ -462,6 +525,103 @@ def test_mlx_samples_best_of_tries_at_a_temperature_and_keeps_the_likeliest(mlx_
     assert len(net.seen[0]) == 9                                     # three tries a passage
     assert [d.lang for d in out] == ["en"] * 3 and out[0].text == "w10 w11"
     assert all(d.avg_logprob <= 0 for d in out)
+    # each step drew with a key of this decode's own, split afresh at every step (MLX's global key, made on the thread
+    # that loaded the model, fails on another since MLX 0.31.2)
+    keys = mlx_dec.mx.keys
+    assert keys and len({tuple(k) for k in keys}) == len(keys)
+
+
+def test_a_temperature_decode_holds_only_the_rows_that_fit_in_the_gpu_s_memory(mlx_dec):
+    """best_of tries are rows of their own: three passages of three tries each, with room for three rows at a time,
+    are decoded a passage at a time, each still with its three tries."""
+    from studia.engine.core import DecodeOptions
+
+    dec, net, enc = mlx_dec({0: [10, 11], 1: [12], 2: [20, 21, 22]})
+    dec.wm.max_rows = lambda: 3
+    out = dec.generate(enc, mlx_dec.units, ["en"] * 3, DecodeOptions(temperature=0.3, best_of=3))
+    assert [len(s) for s in net.seen] == [3, 3, 3] and out[0].text == "w10 w11" and out[2].text.startswith("w20")
+    net.seen.clear()
+    dec.generate(enc, mlx_dec.units, ["en"] * 3, DecodeOptions())  # greedy: one row a passage, all three at once
+    assert [len(s) for s in net.seen] == [3]
+
+
+def test_a_mistake_in_the_decoder_s_own_code_is_not_the_gpu_s_failure(mlx_dec, monkeypatch):
+    from studia.engine.core import DecodeOptions
+
+    dec, net, enc = mlx_dec({0: [10, 11], 1: [12], 2: [20]})
+    for error in (IndexError, TypeError, AttributeError, AssertionError, KeyError, ValueError):
+        monkeypatch.setattr(mlx_decoder, "penalize", lambda *a, e=error: (_ for _ in ()).throw(e("ours")))
+        with pytest.raises(error) as got:
+            dec.generate(enc, mlx_dec.units, ["en"] * 3, DecodeOptions(repetition_penalty=1.2))
+        assert not isinstance(got.value, mlx_decoder.MlxError)
+    # MLX's own failure (the network raising) is the GPU's
+    net.decoder = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("[metal::malloc] Resource limit (499000) exceeded."))
+    with pytest.raises(mlx_decoder.MlxError, match="^out of memory: "):
+        dec.generate(enc, mlx_dec.units, ["en"] * 3, DecodeOptions())
+
+
+def test_mlx_is_held_to_the_gpu_s_working_set_and_a_model_that_wont_fit_isnt_loaded(monkeypatch, tmp_path):
+    """Metal reports running out of memory on a thread of its own, where nothing can catch it (the app stops): MLX is
+    held to the GPU's recommended working set, its cache to 1 GB at most, and a model that wouldn't fit isn't loaded
+    (Maximum accuracy then runs as Fast & accurate: Engine._mac_again)."""
+    told: dict = {}
+    mx = types.SimpleNamespace(gpu="gpu", device_info=lambda d=None: {"max_recommended_working_set_size": 5_000_000_000},
+                               set_memory_limit=lambda n: told.__setitem__("memory", n),
+                               set_cache_limit=lambda n: told.__setitem__("cache", n))
+    monkeypatch.setitem(sys.modules, "mlx", types.SimpleNamespace(core=mx))
+    monkeypatch.setitem(sys.modules, "mlx.core", mx)
+    assert mlx_decoder.gpu_budget() == 5_000_000_000
+    assert mlx_decoder.set_limits() == 5_000_000_000 and told == {"memory": 5_000_000_000, "cache": 625_000_000}
+    mx.device_info = lambda d=None: {"max_recommended_working_set_size": 64_000_000_000}
+    assert mlx_decoder.set_limits() and told["cache"] == mlx_decoder.CACHE_LIMIT        # (1 GB at most)
+    mx.device_info = lambda d=None: {}
+    told.clear()
+    assert mlx_decoder.set_limits() == 0 and told == {}                                  # (unknown: MLX's own)
+
+    # what a model needs: its weights' file, a passage's encoding and decoding, and a margin
+    large = {"n_mels": 128, "n_audio_ctx": 1500, "n_audio_state": 1280, "n_audio_head": 20, "n_audio_layer": 32,
+             "n_vocab": 51866, "n_text_ctx": 448, "n_text_state": 1280, "n_text_head": 20, "n_text_layer": 32}
+    turbo = {**large, "n_text_layer": 4}
+    d = tmp_path / "m"
+    d.mkdir()
+    (d / "config.json").write_text(json.dumps({**large, "model_type": "whisper"}), encoding="utf-8")
+    (d / "weights.npz").write_bytes(b"w" * 1000)
+    dims = types.SimpleNamespace(**large)
+    assert mlx_decoder.needs(d) == (1000 + mlx_decoder.encode_bytes(dims) + mlx_decoder.decode_bytes(dims)
+                                    + mlx_decoder.RESERVE)
+    assert mlx_decoder.needs(tmp_path / "none") == 0                                     # (its load says what is wrong)
+    weights = {m: next(f[3] for f in models.MLX_FILES[m] if f[2].startswith("weights.")) for m in ("large-v3", "large-v3-turbo")}
+
+    def need(m, cfg):
+        dm = types.SimpleNamespace(**cfg)
+        return weights[m] + mlx_decoder.encode_bytes(dm) + mlx_decoder.decode_bytes(dm) + mlx_decoder.RESERVE
+
+    assert 4.0e9 < need("large-v3", large) < 5.0e9 and 2.3e9 < need("large-v3-turbo", turbo) < 3.0e9
+
+    # load: a model that doesn't fit is refused before anything is loaded, in words that say it is about memory
+    monkeypatch.setattr(mlx_decoder, "set_limits", lambda: 4_000_000_000)
+    monkeypatch.setattr(mlx_decoder, "needs", lambda path: 4_500_000_000)
+    monkeypatch.setattr(mlx_decoder, "MlxWhisper", lambda *a: pytest.fail("loaded a model that doesn't fit"))
+    with pytest.raises(mlx_decoder.MlxError) as got:
+        mlx_decoder.load(d)
+    assert str(got.value) == "out of memory: the model needs about 4.5 GB of the graphics processor's 4.0 GB"
+    assert mlx_decoder.memory_error(str(got.value))
+
+
+def test_a_batch_on_the_mac_s_gpu_holds_only_the_passages_that_fit():
+    turbo = types.SimpleNamespace(n_mels=128, n_audio_ctx=1500, n_audio_state=1280, n_audio_head=20, n_audio_layer=32,
+                                  n_vocab=51866, n_text_ctx=448, n_text_state=1280, n_text_head=20, n_text_layer=4)
+    wm = mlx_decoder.MlxWhisper.__new__(mlx_decoder.MlxWhisper)
+    wm.dims, wm.weights_bytes = turbo, 1_600_000_000
+    wm.budget = 0                                                      # unknown: as before
+    assert wm.max_batch() == 4 and wm.max_rows() == 0
+    wm.budget = 16_000_000_000
+    assert wm.max_batch() == 4 and wm.max_rows() > 100
+    wm.budget = 3_200_000_000                                          # ~1 GB left: one or two passages
+    per = mlx_decoder.encode_bytes(turbo) + mlx_decoder.decode_bytes(turbo)
+    assert wm.max_batch() == (3_200_000_000 - 1_600_000_000 - mlx_decoder.RESERVE) // per == 1
+    wm.budget = 1_000_000_000                                          # nothing left: still one at a time
+    assert wm.max_batch() == 1 and wm.max_rows() == 1
 
 
 def test_repetition_penalty_and_no_repeat_ngrams_as_ctranslate2():
@@ -483,14 +643,25 @@ def test_mlx_language_prior_between_the_two_languages(mlx_dec):
     assert dec.language_prior(enc, ["xx"]) == [None, None]
 
 
-def test_mlx_errors_come_out_as_the_gpu_s_and_memory_is_said_so():
+def test_errors_mlx_raises_come_out_as_the_gpu_s_and_memory_is_said_so():
+    """Errors MLX raises in the calling thread (Metal's own failure on its completion thread can't be caught: it is
+    kept from happening, see test_mlx_is_held_to_the_gpu_s_working_set...)."""
     with pytest.raises(mlx_decoder.MlxError) as got:
         with mlx_decoder._mlx_errors():
-            raise RuntimeError("[METAL] Command buffer execution failed: Insufficient Memory")
+            raise RuntimeError("[malloc] Unable to allocate 9663676416 bytes.")
     assert str(got.value).startswith("out of memory: ") and isinstance(got.value, RuntimeError)
-    with pytest.raises(mlx_decoder.MlxError, match="^shape mismatch$"):
+    with pytest.raises(mlx_decoder.MlxError, match="^out of memory: MemoryError$"):
         with mlx_decoder._mlx_errors():
-            raise ValueError("shape mismatch")
+            raise MemoryError()
+    with pytest.raises(mlx_decoder.MlxError, match=r"^\[METAL\] Command buffer execution failed: Internal Error$"):
+        with mlx_decoder._mlx_errors():
+            raise RuntimeError("[METAL] Command buffer execution failed: Internal Error")
+    # anything else is a mistake of IEUStudia's own: as it is
+    for error in (ValueError, IndexError, TypeError, AttributeError, AssertionError, KeyError, NotImplementedError):
+        with pytest.raises(error) as other:
+            with mlx_decoder._mlx_errors():
+                raise error("shape mismatch")
+        assert not isinstance(other.value, mlx_decoder.MlxError)
     assert mlx_decoder.memory_error("[metal::malloc] Attempting to allocate 9 GB")
 
 
@@ -501,8 +672,11 @@ def test_a_gpu_error_mid_lecture_counts_as_the_mac_s_gpu_stopping():
 
     mps, cuda = types.SimpleNamespace(device="mps"), types.SimpleNamespace(device="cuda")
     assert jobs._card_stopped(mps, mlx_decoder.MlxError("[METAL] Command buffer execution failed"))
-    assert jobs._card_stopped(mps, RuntimeError("MPSCommandBuffer error: Internal Error"))
     assert not jobs._card_stopped(mps, jobs.ModelFailed("x")) and not jobs._card_stopped(mps, NoSpeech("x"))
+    # a mistake in IEUStudia's own code is said as it is, not as "the graphics processor stopped"
+    for mistake in (RuntimeError("generator raised StopIteration"), IndexError("list index out of range"),
+                    TypeError("x"), AttributeError("x"), AssertionError(), KeyError("x"), ValueError("x")):
+        assert not jobs._card_stopped(mps, mistake)
     assert not jobs._card_stopped(cuda, RuntimeError("something else"))            # (CUDA keeps its own words)
     assert jobs._card_stopped(cuda, RuntimeError("CUDA failed with error unspecified launch failure"))
     assert jobs._card_stopped_text(RuntimeError("x"), "mps").startswith("Your Mac's graphics processor stopped")
@@ -597,16 +771,34 @@ def test_the_speech_check_runs_the_app_s_engine_and_judges_its_words(monkeypatch
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000)
         w.writeframes(np.zeros(32000, dtype=np.int16).tobytes())
 
+    threads: dict = {}
+    from studia.engine.core import Decoded
+
+    class Decoder:                                # the engine's own decoder, for the temperature decode
+        def features(self, audio, units):
+            threads["features"] = (threading.current_thread().name, units[0].end)
+            return np.zeros((1, 128, 3000), np.float32)
+
+        def encode(self, feats):
+            return feats
+
+        def generate(self, enc, units, langs, opts):
+            threads["sampled"] = (threading.current_thread().name, opts.temperature, opts.best_of, langs)
+            return [Decoded("en", "Today we look at the voltage divider. Two resistors in series share the input "
+                                  "voltage.", -0.2, 0.0, 1.2, 20)]
+
     class Engine:
         def __init__(self, model, device):
             self.model_name, self.device, self.device_info = model, "mps", {"compute_type": "float16"}
+            self._decoder = Decoder()
 
         def ensure_model(self, progress):
-            pass
+            threads["load"] = threading.current_thread().name
 
         def transcribe(self, audio, progress, cancel):
             import time
 
+            threads["transcribe"] = threading.current_thread().name
             time.sleep(0.05)                      # (a clock that ticks coarsely would see no time at all)
             text = check.TEXTS["en"][1]
             return types.SimpleNamespace(segments=[types.SimpleNamespace(text=text)], language_seconds={"en": 2.0})
@@ -620,13 +812,48 @@ def test_the_speech_check_runs_the_app_s_engine_and_judges_its_words(monkeypatch
     monkeypatch.setattr(mlx_decoder, "version", lambda: "0.32.5")
     got = selfcheck.run([("en", str(wav))])
     assert got["device"] == "mps" and got["mlx"] == "0.32.5" and got["clips"][0]["audio_s"] == 2.0
-    assert check.judge(got) == [] and got["clips"][0]["wer"] == 0.0
+    # as in the app: loaded on one thread, transcribed on another, sampled (0.3, best of 3) on a third
+    me = threading.current_thread().name
+    assert threads["load"] == "model-preload" and threads["transcribe"] == "transcribe" and me not in threads.values()
+    assert threads["sampled"] == ("study-plan", 0.3, 3, ["en"]) and threads["features"] == ("study-plan", 32000)
+    assert got["sampled"]["thread"] == "study-plan" and got["sampled"]["text"]
+    assert check.judge(got) == [] and got["clips"][0]["wer"] == 0.0 and got["sampled"]["known"] == 1.0
     assert got["clips"][0]["x_realtime"] > check.MIN_X
     got["clips"][0]["text"] = "Today we look at something else entirely."
     got["device"] = "cpu"
     bad = check.judge(got)
     assert any("not on the Mac's GPU" in b for b in bad) and any("of the words wrong" in b for b in bad)
     assert check.judge({"error": "MacGpuFailed: x", "clips": []}) == ["the model didn't load: MacGpuFailed: x"]
+    # the temperature decode: missing, failed, or not the clip's words
+    got["device"] = "mps"
+    got["clips"][0]["text"] = check.TEXTS["en"][1]
+    assert check.judge({**got, "sampled": None}) == ["no temperature decode was made"]
+    assert check.judge({**got, "sampled": {"lang": "en", "error": "RuntimeError: There is no Stream(gpu, 1) in "
+                                           "current thread"}}) == [
+        "temperature decode: RuntimeError: There is no Stream(gpu, 1) in current thread"]
+    assert check.judge({**got, "sampled": {"lang": "en", "text": "oh oh oh oh oh oh oh oh oh oh oh oh"}})[0].startswith(
+        "temperature decode: 12 words, 0% of them the clip's")
     out = tmp_path / "result.json"
     assert selfcheck.main([str(out), f"en={wav}"]) == 0
     assert json.loads(out.read_text(encoding="utf-8"))["clips"][0]["text"].startswith("Today we look")
+    # the app's own check fails too when the temperature decode did
+    monkeypatch.setattr(Decoder, "generate", lambda *a: (_ for _ in ()).throw(RuntimeError("no stream")))
+    assert selfcheck.main([str(tmp_path / "bad.json"), f"en={wav}"]) == 1
+    assert "no stream" in json.loads((tmp_path / "bad.json").read_text(encoding="utf-8"))["sampled"]["error"]
+
+
+def test_the_licences_of_mlx_and_mlx_whisper_go_with_the_source_and_both_apps():
+    """engine/mlx_model.py is copied from mlx-whisper (MIT) and the Mac app bundles MLX (MIT): their notices are in
+    THIRD-PARTY-NOTICES.txt, which both builds carry (the Mac one MLX's package metadata too), and mac.yml checks it."""
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent
+    notices = (root / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8")
+    assert notices.count("Copyright © 2023 Apple Inc.") == 2 and "Copyright (c) 2022 OpenAI" in notices
+    assert notices.count("Permission is hereby granted, free of charge") == 3 and "mlx-whisper 0.4.3" in notices
+    mac = (root / "packaging" / "IEUStudia-mac.spec").read_text(encoding="utf-8")
+    assert 'ROOT / "THIRD-PARTY-NOTICES.txt"' in mac and 'copy_metadata("mlx")' in mac
+    assert 'ROOT / "THIRD-PARTY-NOTICES.txt"' in (root / "packaging" / "IEUStudia.spec").read_text(encoding="utf-8")
+    assert "THIRD-PARTY-NOTICES.txt is not in the app" in (root / ".github" / "workflows" / "mac.yml").read_text(
+        encoding="utf-8")
+    assert "THIRD-PARTY-NOTICES.txt" in (root / "src" / "studia" / "engine" / "mlx_model.py").read_text(encoding="utf-8")

@@ -15,6 +15,8 @@
   "Transcribe on the processor (slow)": "İşlemcide yazıya dök (yavaş)",
   "On the processor it can take about 3 times the lecture's length.": "İşlemcide dersin süresinin yaklaşık 3 katı sürebilir.",
   "Transcribing on the processor: it can take about 3 times the lecture's length.": "İşlemcide yazıya dökülüyor: dersin süresinin yaklaşık 3 katı sürebilir.",
+  "On the processor it takes much longer than on the graphics processor.": "İşlemcide, grafik işlemcisindekinden çok daha uzun sürer.",
+  "Transcribing on the processor: it takes much longer than on the graphics processor.": "İşlemcide yazıya dökülüyor: grafik işlemcisindekinden çok daha uzun sürer.",
   "Fast & accurate now transcribes on your Mac's graphics processor; it downloads once, 1.6 GB.": "Hızlı ve doğru artık Mac'inin grafik işlemcisinde yazıya döküyor; bir kez indirilir, 1,6 GB.",
   "Everything works. Your Mac's graphics processor transcribes lectures.": "Her şey çalışıyor. Dersleri Mac'inin grafik işlemcisi yazıya döküyor.",
   "Maximum accuracy couldn't be loaded on this Mac's graphics processor, so Fast & accurate transcribed this lecture.": "En yüksek doğruluk bu Mac'in grafik işlemcisine yüklenemedi, o yüzden bu dersi Hızlı ve doğru yazıya döktü."

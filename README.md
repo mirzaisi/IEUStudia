@@ -62,19 +62,23 @@ IEUStudia onto Applications again and choose *Replace*. A version updated this w
 above.
 
 A Mac transcribes on its own graphics processor with the *Fast & accurate* speech model (large-v3-turbo, a 1.6 GB
-download the first time), through Apple's [MLX](https://github.com/ml-explore/mlx). On GitHub's virtual M1 Mac, MLX
-ran this model at about 9 times real time on a 10-minute lecture in one language, with correct text; IEUStudia
-listens in English and in Turkish, so expect less. How long a lecture takes hasn't been measured on a student's Mac
-yet. While a lecture is transcribed, the queue shows what it runs on and how fast it goes, in seconds of lecture per
-second. If it goes slower than the lecture itself, the lecture says so once, with what helps.
+download the first time), through Apple's [MLX](https://github.com/ml-explore/mlx). How fast IEUStudia itself
+transcribes a lecture hasn't been measured on a student's Mac yet. The one number so far is not the app's: on
+GitHub's virtual M1 Mac, mlx-whisper 0.4.3 (the project IEUStudia's MLX code comes from) with MLX 0.33 ran this model
+at about 9 times real time on a 10-minute lecture in one language, with correct text. IEUStudia listens to each
+passage in English and in Turkish, so expect less. While a lecture is transcribed, the queue shows what it runs on and
+how fast it goes, in seconds of lecture per second. If it goes slower than the lecture itself, the queue says so
+while the lecture runs, with what helps.
 
-If the graphics processor can't load the model, IEUStudia frees memory and loads it once more (*Maximum accuracy* is
-tried as *Fast & accurate*, and the lecture says so). If it still can't, or it stops in the middle twice, the
-lecture stops with a message saying what to do, and its row offers *Transcribe on the processor (slow)*: that
-lecture alone, with the same model, on the processor (it downloads the processor's copy of the model first, another
-1.6 GB). On an M3 MacBook Pro's processor a 65-minute lecture took 3 hours 22 minutes with this model, so that is the
-slow way out, not the usual one. IEUStudia never switches to the processor or to another model on its own.
-*Processor only* in *Settings → Lectures* does the same for every lecture.
+If the graphics processor can't load the model, IEUStudia frees memory and loads it once more. *Maximum accuracy*
+that doesn't fit in the graphics processor's memory, or doesn't load there, runs as *Fast & accurate* instead, and a
+message says so; it never runs as *Small*. If the model still can't load, or the graphics processor stops in the
+middle twice, the lecture stops with a message saying what to do, and its row offers *Transcribe on the processor
+(slow)*: that lecture alone, with the same model, on the processor (it downloads the processor's copy of the model
+first, another 1.6 GB for *Fast & accurate*). On an M3 MacBook Pro's processor a 65-minute lecture took 3 hours 22
+minutes with *Fast & accurate*, so that is the slow way out, not the usual one. Apart from *Maximum accuracy* running
+as *Fast & accurate*, IEUStudia never switches to another model or to the processor on its own. *Processor only* in
+*Settings → Lectures* sends every lecture to the processor.
 
 On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
 warms up, and a long transcription uses a lot of battery: keep it plugged in. The microphone in the chat isn't there
@@ -550,6 +554,10 @@ IEUStudia is released under the [MIT License](LICENSE).
 faster-whisper and the Whisper models (MIT), CTranslate2 (MIT), the Qwen3 models (Apache-2.0), pywebview
 (BSD-3-Clause), PyAV (BSD-3-Clause), yt-dlp (Unlicense) and pypdfium2 (Apache-2.0 or BSD-3-Clause). NVIDIA's CUDA
 libraries are downloaded from NVIDIA's own packages on PyPI and are covered by NVIDIA's license.
+
+On a Mac: Apple's MLX (MIT), and Whisper's network copied from mlx-whisper (MIT, itself a port of OpenAI's Whisper,
+MIT). Their notices are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which both apps carry; the Mac app also
+carries MLX's own package licence.
 
 The Windows build also contains Python (PSF License); FFmpeg through PyAV, in a build that includes x264 and x265 and
 is therefore under the GPL; CTranslate2's Intel oneMKL and OpenMP runtime and NVIDIA's cuDNN loader (their makers'
