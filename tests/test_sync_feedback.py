@@ -55,6 +55,22 @@ def test_a_need_login_after_you_asked_shows_the_sign_in_screen():
     assert not ns._sync_lock.locked()
 
 
+def test_a_sync_that_stops_at_the_sign_in_says_why_in_the_log_without_its_words(caplog):
+    """5.0.1, 19 Dec: the log ended at "signing in again" and the sign-in screen showed, with nothing said of why."""
+    from studia.ieulearn import AuthError
+
+    def sync(progress, on_courses):
+        raise AuthError("ali.veli@std.ieu.edu.tr: E-posta veya şifre hatalı.")
+
+    ns, pushed = _ns(sync, _content)
+    assert ns._sync_lock.acquire(blocking=False)
+    with caplog.at_level("INFO", logger="studia"):
+        assert Api._run_sync(ns, quiet=False) is False
+    assert pushed[-1]["need_login"]
+    assert "Sync stopped at the sign-in: AuthError (refused)" in caplog.text
+    assert "ali.veli" not in caplog.text and "hatalı" not in caplog.text
+
+
 def test_pressing_sync_after_the_quiet_sync_told_its_result_runs_one_more_for_you():
     runs, contents, ended = [], [], threading.Event()
 
