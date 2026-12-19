@@ -333,7 +333,7 @@ wheels = [
 
 [[package]]
 name = "ctranslate2"
-version = "4.9.3"
+version = "4.9.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform == 'darwin'",
@@ -345,12 +345,12 @@ dependencies = [
     { name = "pyyaml" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/31/ae18e53813d8e4a9b63c4768812afd7e4b283757edcdafe82db1be0a5454/ctranslate2-4.9.3-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:df7c68e7a150af8a30c54c511690b9f3ce6ba2123446fe1c90627f05753f163d", size = 1668617, upload-time = "2026-12-12T17:37:35.228Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/d3/357b84ef641e82fcf78eeb193beb9b321fd568b659753888396c59f703f6/ctranslate2-4.9.3-cp311-cp311-macosx_11_0_x86_64.whl", hash = "sha256:e75b95e8bf9f9fa32b4b13f2ecf35f208fa271b3b48e8d4960a57c85aa16ec3a", size = 12199380, upload-time = "2026-12-12T17:37:36.845Z" },
-    { url = "https://files.pythonhosted.org/packages/6c/66/1c927c041abf37779f44cfc2c5265e6be0c78750f2c3f414ebe9f6ec9998/ctranslate2-4.9.3-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:a1ee870f3c55a3a4b6bb31863ca45c21367680ae3b9da58faffd7ade823901e5", size = 1669044, upload-time = "2026-12-12T17:37:46.768Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/28/fcd1d2a1c42615a6b3243a4b3ffe66f011d8ae43ca9c7109e0a03e7bf6ba/ctranslate2-4.9.3-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:2ef33838083e845274ea2743aca33b92b02130f016e8bc31b0a11f1e9d3d4713", size = 12204453, upload-time = "2026-12-12T17:37:48.946Z" },
-    { url = "https://files.pythonhosted.org/packages/e9/9b/cdcac4c5f649ed6a724f238f754af2488b5392403b4fe9bd699cd98382ae/ctranslate2-4.9.3-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:4581b6fa8f0ee96a8963783157e12508894c09648d8724f0b7022d7054aa647e", size = 1668913, upload-time = "2026-12-12T17:37:58.493Z" },
-    { url = "https://files.pythonhosted.org/packages/38/8b/bd8596f51549ff3c2f5b389f3f6b1c67568b93e7f62968f80092ab5f72e5/ctranslate2-4.9.3-cp313-cp313-macosx_11_0_x86_64.whl", hash = "sha256:06fda74eaec3648501d79c08b586e324fdca2018f930321660c62d3ca29be6e0", size = 12204414, upload-time = "2026-12-12T17:37:59.953Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/d6/0d2d397db59560dd03a94ed103de70cf48436c922bd45d429cadebe64e16/ctranslate2-4.9.4-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:c4531b1c5f0e38c050178bb960e4861aee606c4c75f41008fa0681396cfe173c", size = 1703308, upload-time = "2026-12-18T08:48:10.358Z" },
+    { url = "https://files.pythonhosted.org/packages/81/b6/587fd1c722e84ea98d1f2b29f445573ecc0bc16acb0a99817ece1733e89c/ctranslate2-4.9.4-cp311-cp311-macosx_11_0_x86_64.whl", hash = "sha256:3d4fafda2f372cd8ca316df237026d0f17bcdb67237464cb1a4d65c2cf6c145b", size = 12229070, upload-time = "2026-12-18T08:48:12.228Z" },
+    { url = "https://files.pythonhosted.org/packages/df/97/ac18c73f0a710810146873e8993b65bbbe0968064b0b2ba67baad439185a/ctranslate2-4.9.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:88720832699ffd033c552fa1d05cf44b4fd50abc1901f0d876eac69fae1cf724", size = 1703742, upload-time = "2026-12-18T08:48:24.889Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/69/5d777c13f01c6704445654885c62b22f29b8bae990f915cfef47e5b80691/ctranslate2-4.9.4-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:10dda03ce25bf49789e28b85432be115ffb96a4c221c7ee031e6d2ce0871657d", size = 12234136, upload-time = "2026-12-18T08:48:27.378Z" },
+    { url = "https://files.pythonhosted.org/packages/01/20/50320db9577b390fd7f0e5969fc30fc30383ca59666cc2850e5019a3d0b9/ctranslate2-4.9.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:a44cced9024d42147773e873a71ee8bf6c71fe625d894260026a8fc879471359", size = 1703608, upload-time = "2026-12-18T08:48:42.102Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/bb/c02c507531a502d44a56416851004dc2e2aee1644f1eb3f0fdd292145cc2/ctranslate2-4.9.4-cp313-cp313-macosx_11_0_x86_64.whl", hash = "sha256:55daab309e94e24bca2c0a65bdf62c6c6c26730d3d5bf6c06ebdb87fc9b770d1", size = 12234089, upload-time = "2026-12-18T08:48:44.151Z" },
 ]
 
 [[package]]
@@ -361,7 +361,7 @@ dependencies = [
     { name = "av", version = "18.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "av", version = "19.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "ctranslate2", version = "4.8.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin'" },
-    { name = "ctranslate2", version = "4.9.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
+    { name = "ctranslate2", version = "4.9.4", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
     { name = "huggingface-hub" },
     { name = "onnxruntime" },
     { name = "tokenizers" },
@@ -1129,7 +1129,7 @@ source = { editable = "." }
 dependencies = [
     { name = "cryptography", marker = "sys_platform != 'win32'" },
     { name = "ctranslate2", version = "4.8.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'darwin'" },
-    { name = "ctranslate2", version = "4.9.3", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
+    { name = "ctranslate2", version = "4.9.4", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform == 'darwin'" },
     { name = "faster-whisper" },
     { name = "pypdfium2" },
     { name = "pywebview" },
@@ -1159,7 +1159,7 @@ dev = [
 requires-dist = [
     { name = "cryptography", marker = "sys_platform != 'win32'", specifier = ">=42" },
     { name = "ctranslate2", marker = "sys_platform != 'darwin'", specifier = "==4.8.3" },
-    { name = "ctranslate2", marker = "sys_platform == 'darwin'", specifier = ">=4.9.1" },
+    { name = "ctranslate2", marker = "sys_platform == 'darwin'", specifier = ">=4.9.4" },
     { name = "faster-whisper", specifier = ">=1.2.1,<1.3" },
     { name = "nvidia-cublas-cu12", marker = "extra == 'gpu'", specifier = ">=12.4" },
     { name = "nvidia-cudnn-cu12", marker = "extra == 'gpu'", specifier = ">=9,<10" },

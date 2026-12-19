@@ -270,7 +270,7 @@ def main(argv: Optional[list[str]] = None) -> None:
 def _speech_check() -> dict[str, Any]:
     """For the self-test: the speech library's own code (CTranslate2's native library, not just its Python part) loads
     and answers what this processor can run the speech model with. On a Mac also what its GPU (Metal, "mps") can: a
-    build machine without a GPU says none, which is fine; the engine must still know the device (4.9.1+)."""
+    build machine without a GPU says none, which is fine; the engine must still know the device (4.9.4+: mac.yml)."""
     try:
         import ctranslate2
 

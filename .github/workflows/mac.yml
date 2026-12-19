@@ -76,10 +76,13 @@ jobs:
           set -e
           cat build/selftest.json || true
           [ "$code" = "0" ] || { echo "::error::self-test failed (exit code $code)"; exit 1; }
-          # the bundled engine must know Apple's GPU ("mps", CTranslate2 4.9.1+); a runner without a GPU may list none
-          python3 -c "import json,sys; s=json.load(open('build/selftest.json')).get('speech',{}); print('speech engine', s.get('version'), 'mps:', s.get('mps'), s.get('mps_why','')); v=tuple(int(x) for x in (s.get('version') or '0').split('.')[:3]); sys.exit(0 if v >= (4,9,1) else 1)" \
-            || { echo "::error::the bundled speech engine is older than 4.9.1: no Mac GPU"; exit 1; }
-      - name: Speech on Apple's GPU (a short clip, GPU and processor; only a warning if the GPU fails here)
+          # the bundled engine must know Apple's GPU ("mps", CTranslate2 4.9.4+: its faster Metal); a runner without a
+          # GPU may list none
+          python3 -c "import json,sys; s=json.load(open('build/selftest.json')).get('speech',{}); print('speech engine', s.get('version'), 'mps:', s.get('mps'), s.get('mps_why','')); v=tuple(int(x) for x in (s.get('version') or '0').split('.')[:3]); sys.exit(0 if v >= (4,9,4) else 1)" \
+            || { echo "::error::the bundled speech engine is older than 4.9.4"; exit 1; }
+      - name: Speech on Apple's GPU (Fast & accurate, as students transcribe; only a warning if the GPU fails here)
+        # large-v3-turbo on the GPU (Metal), the path every Mac now takes: about 1.6 GB downloaded once per run. The
+        # runner is a virtual Mac, so its speed only shows that the path works, not how fast a student's Mac is.
         continue-on-error: true
         run: |
           say -v Samantha -o build/clip.aiff "Today we look at the voltage divider. Two resistors in series share the input voltage in proportion to their resistance. The output is taken across the second resistor."
