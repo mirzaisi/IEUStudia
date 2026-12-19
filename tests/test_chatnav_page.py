@@ -23,7 +23,7 @@ CHAT = r"""
     const scroll = (y) => { box().scrollTop = y; box().dispatchEvent(new Event("scroll")); };          // (by hand; its event needs a frame)
     // still: three reads in a row at the same place (the mark is redrawn a frame later, and a held view can still move
     // when a message above lays out late)
-    const still = async () => { let was = -1, same = 0; for (let i = 0; i < 100 && same < 3; i++) { same = box().scrollTop === was ? same + 1 : 0; was = box().scrollTop; await tick(60); } await tick(60); };
+    const still = async () => { let was = -1, same = 0; for (let i = 0; i < 100 && same < 2; i++) { same = box().scrollTop === was ? same + 1 : 0; was = box().scrollTop; await tick(60); } await tick(60); };
     const count = () => $(".nv-count").textContent, type = async (q) => { const el = $("#nv-q"); el.value = q; el.dispatchEvent(new Event("input", { bubbles: true })); await still(); };
     const painted = (k) => [...(CSS.highlights.get(k) || [])].map((r) => r.toString());
     const write = async (seq, text, state = "streaming") => { window.__lsEvent({ type: "chat", chat_id: S.chat.id, seq, text, state }); await tick(200); };
