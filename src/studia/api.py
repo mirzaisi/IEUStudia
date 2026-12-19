@@ -1507,15 +1507,26 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def transcribe(self, ids: list[str], cpu: bool = False) -> dict[str, Any]:
         """Queue lectures you asked for: they go before a full or course sync's batch. One still being recorded can't
         be: said when nothing else was asked for. ``cpu``: this once on the processor (a Mac's GPU couldn't: the
-        lecture card's "Transcribe on the processor"); Settings stay as they are."""
+        lecture card's "Transcribe on the processor"); Settings stay as they are. An imported file's job (its id from
+        jobs.enqueue_local, as the jobs pane has it) is queued again from its file."""
+        from .jobs import LOCAL_PREFIX
+
         ids = [str(i) for i in ids]
+        n = 0
+        for i in [i for i in ids if i.startswith(LOCAL_PREFIX)]:
+            ids.remove(i)
+            path = self._s.jobs.local_path(i)
+            if path is not None:
+                self._s.jobs.enqueue_local(path, cpu=bool(cpu))
+                n += 1
         live = [i for i in ids if (r := self._s.lib.get_recording(i)) is not None and r.live]
-        if live and len(live) == len(ids):
+        if live and len(live) == len(ids) and not n:
             return {"ok": False, "error": tn(len(live), "This lecture is still being recorded. It can be transcribed "
                                              "once Panopto has finished it.", "These lectures are still being recorded. "
                                              "They can be transcribed once Panopto has finished them.")}
         todo = [i for i in ids if i not in live]
-        n = self._s.jobs.enqueue(todo, cpu=True) if cpu else self._s.jobs.enqueue(todo)
+        if todo or not n:
+            n += self._s.jobs.enqueue(todo, cpu=True) if cpu else self._s.jobs.enqueue(todo)
         self._courses_dirty.set()
         self._push(self._s.jobs.queue_event())
         return {"ok": True, "queued": n}

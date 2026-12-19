@@ -307,6 +307,31 @@ def test_maximum_accuracy_that_failed_otherwise_doesnt_blame_the_memory(engine):
                                         "& accurate transcribed this lecture.")
 
 
+def test_maximum_accuracy_that_failed_otherwise_has_its_own_files_checked_before_turbo(engine, monkeypatch):
+    """Not about memory: large-v3's own MLX files may be damaged. Checked (damaged ones deleted, downloaded afresh with
+    the next lecture), and Turbo still transcribes this one; a memory failure checks nothing."""
+    engine.plan["large-v3-mlx"] = [mlx_decoder.MlxError("[METAL] Command buffer execution failed")]
+    e = engine.Engine("large-v3")
+    e.ensure_model(lambda *a: None)
+    assert engine.checked == ["large-v3"] and e.model_name == "large-v3-turbo" and e.loaded
+    assert engine.loads == [("large-v3-mlx", "mlx"), ("large-v3-turbo-mlx", "mlx")]
+
+    def damaged(name, path):
+        engine.checked.append(name)
+        raise models.ModelDamaged("The speech model's files on this PC were damaged")
+    monkeypatch.setattr(models, "check_mlx_files", damaged)
+    engine.checked.clear()
+    engine.plan["large-v3-mlx"] = [mlx_decoder.MlxError("[METAL] Command buffer execution failed")]
+    e = engine.Engine("large-v3")
+    e.ensure_model(lambda *a: None)                       # (deleted: nothing stops this lecture)
+    assert engine.checked == ["large-v3"] and e.model_name == "large-v3-turbo" and e.device == "mps"
+    assert e.device_info["warning"].startswith("Maximum accuracy couldn't be loaded on this Mac's graphics processor")
+    engine.checked.clear()
+    engine.plan["large-v3-mlx"] = [mlx_decoder.MlxError("out of memory: [metal::malloc] Attempting to allocate")]
+    engine.Engine("large-v3").ensure_model(lambda *a: None)
+    assert engine.checked == []
+
+
 def test_a_gpu_that_fails_twice_stops_the_lecture_never_the_processor_or_small(engine):
     full = mlx_decoder.MlxError("out of memory: [METAL] Insufficient Memory")
     engine.plan["large-v3-turbo-mlx"] = [full, full]
@@ -715,6 +740,25 @@ def test_listening_to_videos_on_a_mac_uses_the_picked_model_on_its_gpu(monkeypat
     assert listen._where(types.SimpleNamespace(device="mps")) == "mps" and listen._on_card(types.SimpleNamespace(device="mps"))
     assert listen._where(types.SimpleNamespace(device="cuda:0")) == "cuda"
     assert listen._where(types.SimpleNamespace(device="cpu")) == "cpu"
+
+
+def test_a_mac_whose_gpu_cant_be_reached_listens_only_with_processor_only(mac, monkeypatch):
+    """Its lectures stop and offer the processor (models.metal_missing): study plans never listen with Small on the
+    processor behind the student's back either. "Processor only" chosen: Small there, as before (15 Dec rule)."""
+    from studia import listen
+
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, on_cpu=None: True)
+    for machine, ok in (("arm64", False), ("x86_64", True)):        # MLX doesn't reach Metal; an Intel Mac
+        monkeypatch.setattr(models.platform, "machine", lambda m=machine: m)
+        metal(monkeypatch, ok)
+        assert models.metal_missing() is True
+        for model in ("large-v3-turbo", "small"):
+            for device in ("auto", "cuda"):
+                s = types.SimpleNamespace(model=model, device=device)
+                assert listen.speech_choice(s) == ("", "", "", "no_model")
+        s = types.SimpleNamespace(model="large-v3-turbo", device="cpu")
+        assert listen.speech_choice(s) == ("small", "cpu", "cpu", "")
+        assert listen.speech_choice(types.SimpleNamespace(model="small", device="cpu")) == ("small", "cpu", "cpu", "")
 
 
 def test_the_catch_up_estimate_counts_the_mac_s_gpu_as_a_gpu():

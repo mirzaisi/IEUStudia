@@ -83,6 +83,7 @@ QUEUE_CPU_KEY = "transcribe_queue_cpu"
 # library meta: lectures that failed on a Mac's GPU, whose card offers the processor (Job.cpu_offer), also after a
 # restart (views.recording_view)
 CPU_OFFER_KEY = "mac_gpu_offer"
+LOCAL_PREFIX = "local-"             # an imported file's job id (enqueue_local)
 NOW, BATCH = 0, 1                   # queue ranks: asked for now, a full or course sync's batch ("Do next" goes below 0)
 _ETA = re.compile(r"\s*·\s*~(\d+)s left")      # the engine's time left: an untranslated marker (the page says it)
 _PASSAGES = re.compile(r"^\D*(\d+)\D+(\d+)\D*$")  # "Transcribing passage 40 of 600" (in either language): done, of
@@ -187,6 +188,13 @@ MAC_SLOW_NOTE = 1.0
 
 def _on_mac() -> bool:
     return sys.platform == "darwin"
+
+
+def _mac_smaller(model: str) -> str:
+    """The model a Mac's GPU tries instead of this one when it ran out of memory (Engine.MAC_SMALLER), or ""."""
+    from .engine.transcriber import Engine
+
+    return Engine.MAC_SMALLER.get(model, "")
 
 
 def cpu_offer_ids(lib: Any) -> set[str]:
@@ -430,6 +438,7 @@ class JobManager:
         self._saved: list[str] = self._load_saved()      # lectures still to transcribe (QUEUE_KEY), in order
         self._stored_cpu: list[str] = self._load_saved(QUEUE_CPU_KEY)        # those on the processor (QUEUE_CPU_KEY)
         self._saved_cpu: set[str] = set(self._stored_cpu) & set(self._saved)
+        self._local_paths: dict[str, Path] = {}         # imported files' jobs (enqueue_local): their file, by id
         self._awake = KeepAwake("IEUStudia is transcribing lectures")
         self._started = False
         self._engine = None
@@ -531,21 +540,32 @@ class JobManager:
             self.log.warning("Anomaly checks failed", exc_info=True)
             return {}
 
-    def enqueue_local(self, path: Path) -> str:
-        did = "local-" + hashlib.sha1(str(Path(path).resolve()).encode()).hexdigest()[:12]
+    def enqueue_local(self, path: Path, cpu: bool = False) -> str:
+        """Queue an audio or video file from this PC. ``cpu``: transcribed this once on the processor, as enqueue's
+        (a Mac's GPU couldn't: the failure's "Transcribe on the processor"); Settings stay as they are."""
+        did = LOCAL_PREFIX + hashlib.sha1(str(Path(path).resolve()).encode()).hexdigest()[:12]
         with self._lock:
             self._idle_gen += 1
             self._start()
             self._new_batch()
-            if did not in self._jobs:
-                job = Job(id=did, title=Path(path).name, local_path=Path(path), seq=next(self._seqs))
+            self._local_paths[did] = Path(path)
+            job = self._jobs.get(did)
+            if job is None:
+                job = Job(id=did, title=Path(path).name, local_path=Path(path), seq=next(self._seqs), cpu=cpu)
                 self._jobs[did] = job
                 self._put_dl(job)
                 self._update(job, "queued", 0.0, t("Waiting"), force=True)
+            elif cpu and not job.finished and job.where != "run":     # (still waiting: it goes to the processor now)
+                job.cpu = True
             self._working(True)
             self._preload()
         self._emit_queue()
         return did
+
+    def local_path(self, did: str) -> Optional[Path]:
+        """The file an imported job (enqueue_local) was made from in this session, or None."""
+        with self._lock:
+            return self._local_paths.get(did)
 
     def cancel(self, job_id: Optional[str] = None) -> None:
         with self._lock:
@@ -1899,6 +1919,15 @@ class JobManager:
                 if device == "mps":       # (its card offers the processor once)
                     raise MacGpuStopped(_card_stopped_text(stopped, device)) from stopped
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
+            smaller = _mac_smaller(settings.model) if device == "mps" and _out_of_memory(stopped) else ""
+            if smaller:
+                # Maximum accuracy ran out of a Mac's memory mid-way: the second try is Fast & accurate, as when it
+                # didn't fit at its load (Engine._mac_again), with the same note; Settings stay
+                settings = dc.replace(settings, model=smaller)
+                note = t("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this "
+                         "lecture.")
+                if note not in job.notes:
+                    job.notes.append(note)
         return engine, transcript
 
     def _save_transcript(self, job: Job, engine: Any, transcript: Any) -> None:
