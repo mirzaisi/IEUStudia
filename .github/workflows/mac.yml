@@ -142,7 +142,12 @@ jobs:
             echo "hdiutil failed, once more in 10 s"; sleep 10
           done
           [ -f "build/out/$name" ] || { echo "::error::no disk image"; exit 1; }
-          hdiutil verify "build/out/$name"
+          # (right after create, verify can find the image still held: "Resource temporarily unavailable")
+          for i in 1 2 3 4 5; do
+            hdiutil verify "build/out/$name" && break
+            [ "$i" = "5" ] && { echo "::error::the disk image doesn't verify"; exit 1; }
+            echo "hdiutil verify failed, once more in 10 s"; sleep 10
+          done
           (cd build/out && shasum -a 256 "$name" > "$name.sha256" && cat "$name.sha256")
           ls -la build/out
       - name: Self-test of the app inside the disk image
