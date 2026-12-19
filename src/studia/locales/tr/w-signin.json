@@ -1,0 +1,5 @@
+{
+  "IEULearn didn't sign you in right now. It said: {message} Your password was not rejected and stays saved: try again later.": "IEULearn şu an giriş yapmana izin vermedi. Söylediği: {message} Şifrende sorun yok ve kayıtlı kalıyor; biraz sonra tekrar dene.",
+  "IEULearn didn't take your saved password just now. It stays saved, as IEULearn may be having trouble: IEUStudia tries it once more at the next sync. If you changed your password, press Sync to sign in with the new one.": "IEULearn kayıtlı şifreni az önce kabul etmedi. IEULearn'de bir sorun olabileceği için şifren kayıtlı kalıyor: IEUStudia bir sonraki eşitlemede bir kez daha dener. Şifreni değiştirdiysen yenisiyle giriş yapmak için Eşitle'ye bas.",
+  "IEULearn signed you in but then didn't open your courses page. Your password was not rejected: try again in a few minutes.": "IEULearn giriş yaptı ama ardından ders sayfanı açmadı. Şifrende sorun yok, birkaç dakika sonra tekrar dene."
+}

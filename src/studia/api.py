@@ -19,7 +19,7 @@ from . import __version__, net, store, usage, views
 from . import search as search_mod
 from .cancel import Cancelled
 from .i18n import t, tn
-from .ieulearn import AuthError, NeedLogin
+from .ieulearn import AuthError, Busy, NeedLogin, for_the_log, sign_in_reason
 from .net import NetworkError
 from .practice import PRACTICE_KINDS, PracticeApi      # 4.0 Practice: quizzes, flashcards, what was stressed
 from .examroom import ExamRoomApi                       # 4.2 the Exam room, and the class days read
@@ -1359,10 +1359,14 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                   "new_announcements": len(content["new_announcements"]), "errors": content["errors"],
                   "changed": list(content.get("changed") or [])})
             ok = True
-        except (AuthError, NeedLogin) as exc:
+        except (AuthError, NeedLogin) as exc:             # (the kind and a code only: its words can name you)
+            log.warning("Sync stopped at the sign-in: %s (%s)", exc.__class__.__name__, sign_in_reason(exc))
             push({"type": "sync", "phase": "error", "need_login": True, "message": str(exc), **_site_hint(exc)})
         except Exception as exc:  # noqa: BLE001
-            log.log(logging.WARNING if quiet else logging.ERROR, "sync failed", exc_info=True)
+            if isinstance(exc, Busy) and getattr(exc, "reason", ""):     # IEULearn didn't sign in: its words (and your
+                log.warning("Sync stopped, IEULearn didn't sign in: %s", for_the_log(exc))   # username) stay out
+            else:
+                log.log(logging.WARNING if quiet else logging.ERROR, "sync failed", exc_info=True)
             push({"type": "sync", "phase": "error", "message": str(exc) or t("Sync failed"), **_site_hint(exc)})
         finally:
             done.set()
@@ -1647,8 +1651,10 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         def kind(name: str, patterns: str) -> str:      # pywebview refuses a name with anything but letters and spaces
             return f"{re.sub(r'[^\w ]+', '', name).strip()} ({patterns})"
 
+        # (FileDialog since pywebview 5: its old names log a warning each time the dialog reads them)
+        opening = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
         paths = self._window.create_file_dialog(
-            webview.OPEN_DIALOG, allow_multiple=True,
+            opening, allow_multiple=True,
             file_types=(kind(t("Audio and video files"), "*.mp4;*.m4a;*.mp3;*.wav;*.mkv;*.mov;*.webm;*.aac;*.ogg;*.flac"),
                         kind(t("All files"), "*.*")))
         for p in paths or []:
@@ -1886,7 +1892,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 pages = self._s.materials.index_text(rid)
                 self._push({"type": "material", "id": rid, "state": "done", "path": str(path), "pages": pages})
             except NetworkError as exc:                # still none: the rest would fail the same way, say it once
-                log.warning("Materials stopped: %s", exc)
+                log.warning("Materials stopped: %s", for_the_log(exc))
                 self._stop_materials(rid, str(exc))
             except NeedLogin:
                 if rid in relogged:                    # signed in a moment ago, and IEULearn asks again for this one
@@ -1899,7 +1905,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 try:
                     self._s.sync.ensure_login()
                 except Exception as exc:  # noqa: BLE001 - a changed password, IEULearn busy: the rest too, said once
-                    log.warning("Materials stopped, no sign-in: %s", exc)
+                    log.warning("Materials stopped, no sign-in: %s", for_the_log(exc))
                     self._stop_materials(rid, self._signin_problem(exc))
                     continue
                 session = self._s.sync.worker_session()
@@ -3292,7 +3298,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
     def pick_folder(self) -> dict[str, Any]:
         import webview
 
-        res = self._window.create_file_dialog(webview.FOLDER_DIALOG, directory=self._s.settings.output_dir)
+        # (FileDialog since pywebview 5: its old names log a warning each time the dialog reads them)
+        folder = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG
+        res = self._window.create_file_dialog(folder, directory=self._s.settings.output_dir)
         return {"ok": True, "path": (res[0] if isinstance(res, (list, tuple)) else res) if res else None}
 
     @safe

@@ -9,7 +9,7 @@ import pytest
 from studia import secrets_store, sync as sync_mod
 from studia.config import Settings
 from studia.domain import Course, Profile, Recording
-from studia.ieulearn import AuthError, NeedLogin
+from studia.ieulearn import AuthError, Busy, NeedLogin
 from studia.library import Library
 from studia.net import NetworkError
 
@@ -270,34 +270,101 @@ def test_a_course_whose_recordings_cant_be_listed_is_one_plain_line(site, tmp_pa
                           "They're checked again next time."]
 
 
-def test_a_changed_password_is_tried_once_then_the_app_asks(site, tmp_path):
+def test_a_changed_password_is_believed_the_second_time_then_the_app_asks(site, tmp_path):
+    """A sign-in service having trouble can refuse a password that works (5.0.1, 19 Dec: Panopto down, the sign-in
+    screen): the first refusal keeps the saved password and is no sign-in screen; the second one, minutes later or
+    when you press Sync, is believed."""
     lib, sync = _service(tmp_path)
     secrets_store.set_credentials("ali", "old-password")
     site.logged_in = False                               # the session expired, and the password was changed
+    with pytest.raises(Busy, match="didn't take your saved password just now"):
+        sync.sync()
+    assert site.logins == ["old-password"] and not secrets_store.rejected() and sync.has_credentials()
+    with pytest.raises(Busy, match="didn't take your saved password"):     # downloads asking: no try meanwhile
+        sync.ensure_login()
+    assert site.logins == ["old-password"]
+    sync.allow_sign_in()                                 # you pressed Sync
     with pytest.raises(AuthError):
         sync.sync()
-    assert site.logins == ["old-password"] and secrets_store.rejected() and not sync.has_credentials()
+    assert site.logins == ["old-password"] * 2 and secrets_store.rejected() and not sync.has_credentials()
     with pytest.raises(NeedLogin, match="didn't accept your saved password"):
         sync.ensure_login()
-    assert site.logins == ["old-password"]               # never tried again in the background
+    assert site.logins == ["old-password"] * 2           # never tried again in the background
     secrets_store.set_credentials("ali", "right")        # signing in again clears it
     assert not secrets_store.rejected() and sync.has_credentials()
+
+
+def test_a_refusal_once_then_a_sign_in_that_works_forgets_the_refusal(site, tmp_path):
+    lib, sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    site.logged_in, site.password = False, "for-a-moment-not"     # IEULearn's sign-in refuses it for a while
+    with pytest.raises(Busy):
+        sync.sync()
+    site.password = "right"                              # back: signed in at the next try
+    when, error = sync._login_failed
+    sync._login_failed = (when - sync.LOGIN_RETRY_AFTER_S, error)
+    assert sync.sync().errors == []
+    site.logged_in, site.password = False, "for-a-moment-not"     # another bad moment days later: again only doubted
+    with pytest.raises(Busy, match="didn't take your saved password just now"):
+        sync.sync()
+    assert not secrets_store.rejected() and len(site.logins) == 3
 
 
 def test_ieulearns_words_along_with_a_server_error_dont_lock_out_the_saved_password(site, tmp_path):
     lib, sync = _service(tmp_path)
     secrets_store.set_credentials("ali", "right")
     site.logged_in, site.server_error = False, True     # the sign-in service is down and says so on the form
-    with pytest.raises(AuthError, match="ulaşılamadı"):
+    with pytest.raises(Busy, match="ulaşılamadı.*Your password was not rejected"):     # never the sign-in screen
         sync.sync()
     assert not secrets_store.rejected() and sync.has_credentials()
-    with pytest.raises(AuthError, match="ulaşılamadı"):  # a moment later (downloads asking): not tried again yet
+    with pytest.raises(Busy, match="ulaşılamadı"):       # a moment later (downloads asking): not tried again yet
         sync.sync()
     assert site.logins == ["right"]
     site.server_error = False                            # back up: the next background sync signs in by itself
     when, error = sync._login_failed
     sync._login_failed = (when - sync.LOGIN_RETRY_AFTER_S, error)       # (half an hour later)
     assert sync.sync().errors == [] and site.logins == ["right", "right"]
+
+
+def test_panopto_down_while_the_session_expired_signs_in_and_says_so(site, tmp_path, caplog):
+    """5.0.1, 19 Dec: Panopto couldn't be reached, IEULearn's session had expired; the log then ended at "signing in
+    again". A sign-in that works says so, and the sync goes on with IEULearn's part."""
+    lib, sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    site.logged_in, site.panopto = False, NetworkError("Can't reach panopto.ieu.edu.tr.")
+    with caplog.at_level("INFO", logger="studia"):
+        res = sync.sync()
+    assert res.errors == ["Panopto isn't answering right now: new recordings are checked again next time."]
+    assert "Signed in to IEULearn" in caplog.text and site.logins == ["right"] and not secrets_store.rejected()
+
+
+def test_panopto_down_and_a_refusal_keep_the_saved_password(site, tmp_path, caplog):
+    lib, sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    site.logged_in, site.password = False, "the sign-in service says no for now"
+    site.panopto = NetworkError("Can't reach panopto.ieu.edu.tr.")
+    with caplog.at_level("INFO", logger="studia"), pytest.raises(Busy):
+        sync.sync()
+    assert not secrets_store.rejected() and sync.has_credentials()
+    assert "refused_once" in caplog.text and "Invalid credentials" not in caplog.text
+
+
+def test_a_courses_page_that_still_wants_a_sign_in_right_after_one_isnt_the_sign_in_screen(site, tmp_path,
+                                                                                          monkeypatch):
+    """IEULearn took the sign-in, then sent /student to its sign-in page again (one of its servers not knowing the
+    session, say): its side, so a plain error, and the saved password stays."""
+    lib, sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    site.logged_in = False
+
+    def dashboard(self):
+        raise NeedLogin("Your IEULearn session has expired.")
+
+    monkeypatch.setattr(sync_mod.IEULearn, "dashboard", dashboard)
+    with pytest.raises(Busy, match="signed you in but then didn't open your courses page") as e:
+        sync.sync()
+    assert site.logins == ["right"] and not secrets_store.rejected() and sync.has_credentials()
+    assert e.value.reason == "courses_page_after_sign_in" and e.value.__cause__ is None   # (a code for the log)
 
 
 def test_a_page_without_your_name_keeps_who_you_are(site, tmp_path):
@@ -511,16 +578,20 @@ def test_an_expired_session_is_caught_on_a_helper_check_as_on_the_dashboard(site
     assert _helper_sync(sync).errors == [] and site.logins == ["right"]
     assert site.loaded == ["list", "dashboard", "dashboard"]    # (the dashboard's own retry, then after signing in)
     site.logged_in = False
-    secrets_store.set_credentials("ali", "changed")      # the password was changed: tried once, then the app asks
+    secrets_store.set_credentials("ali", "changed")      # the password was changed: tried twice, then the app asks
+    with pytest.raises(Busy):
+        _helper_sync(sync)
+    when, error = sync._login_failed
+    sync._login_failed = (when - sync.LOGIN_RETRY_AFTER_S, error)       # (the helper's next round)
     with pytest.raises(AuthError):
         _helper_sync(sync)
-    assert site.logins == ["right", "changed"] and secrets_store.rejected()
+    assert site.logins == ["right", "changed", "changed"] and secrets_store.rejected()
     with pytest.raises(NeedLogin, match="didn't accept your saved password"):
         _helper_sync(sync)
     secrets_store.clear_credentials()                    # no password stored at all
     with pytest.raises(NeedLogin, match="Please sign in to IEULearn."):
         _helper_sync(sync)
-    assert site.logins == ["right", "changed"]
+    assert site.logins == ["right", "changed", "changed"]
 
 
 def test_the_helpers_early_panopto_listing_runs_with_the_course_list(site, tmp_path):

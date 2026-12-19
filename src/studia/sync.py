@@ -7,6 +7,7 @@ import copy
 import dataclasses as dc
 import datetime as dt
 import errno
+import hashlib
 import json
 import logging
 import sqlite3
@@ -22,7 +23,8 @@ from .config import Settings
 from .domain import Course, Profile
 from .health import ServiceChanged
 from .i18n import t
-from .ieulearn import AccountAction, AuthError, Busy, IEULearn, ListedProfile, NeedLogin, SiteChanged, account_action
+from .ieulearn import (AccountAction, AuthError, Busy, IEULearn, ListedProfile, NeedLogin, SiteChanged, about_a_lock,
+                       account_action, sign_in_reason)
 from .library import Library
 from .net import clone_session, export_cookies, import_cookies, make_session, merge_cookies, plain_session
 from .panopto import Panopto
@@ -81,6 +83,7 @@ class SyncService:
         self.after_sync: Callable[[], Any] = lambda: None   # the app: lectures whose class day changed get their files
         self._login_failed: Optional[tuple[float, BaseException]] = None   # see ensure_login
         self._account_action: Optional[AccountAction] = None
+        self._doubted: Optional[str] = None   # the saved password IEULearn refused once (its digest): see ensure_login
         self._flight: dict[int, tuple[str, str, float]] = {}                # see slow()
         self._flight_lock = threading.Lock()
         self._changed: set[str] = set()    # services found changed during the sync under way (see SyncResult.changed)
@@ -181,7 +184,7 @@ class SyncService:
             secrets_store.set_credentials(username.strip(), password)
             self._session = s
             self._gen += 1
-            self._login_failed = self._account_action = None
+            self._login_failed = self._account_action = self._doubted = None
             self._save_cookies()
             self.lib.upsert_courses(courses)
             self._set_profile(profile)
@@ -196,6 +199,7 @@ class SyncService:
             self._session = make_session()
             self._stored = None
             self._gen += 1
+            self._doubted = None
 
     @staticmethod
     def check_account(username: str, password: str) -> tuple[Profile, list[Course], list[dict]]:
@@ -219,7 +223,12 @@ class SyncService:
         password (or a page IEULearn wants you to finish first) stops it for good, until you sign in again; IEULearn
         answering without a sign-in (busy, maintenance, its words along with a server error) stops it for
         LOGIN_RETRY_AFTER_S: downloads, files and the helper each asking at once can't make a burst of sign-ins (a
-        burst could lock the account). A lost connection doesn't: it is tried as soon as it is back."""
+        burst could lock the account). A lost connection doesn't: it is tried as soon as it is back.
+
+        A saved password IEULearn refuses is believed the second time only: the first refusal is said as IEULearn not
+        signing you in (Busy, never the sign-in screen), as a sign-in service having trouble can answer like that, and
+        the password is tried once more after LOGIN_RETRY_AFTER_S, or at once when you press Sync. Two tries with a
+        changed password, minutes apart, is no burst."""
         with self._lock:
             learn = IEULearn(self._session)
             if learn.is_logged_in():
@@ -232,28 +241,61 @@ class SyncService:
                     why = secrets_store.rejected_for()     # (after a restart: what IEULearn wanted, kept with it)
                     if why:
                         raise account_action(why)
-                    raise NeedLogin(t("IEULearn didn't accept your saved password (was it changed?). Sign in again."))
-                raise NeedLogin(t("Please sign in to IEULearn."))
+                    err = NeedLogin(t("IEULearn didn't accept your saved password (was it changed?). Sign in again."))
+                    err.reason = "saved_password_refused"
+                    raise err
+                err = NeedLogin(t("Please sign in to IEULearn."))
+                err.reason = "no_saved_password"
+                raise err
             failed = self._login_failed
             if failed is not None and time.monotonic() - failed[0] < self.LOGIN_RETRY_AFTER_S:
-                self.log.info("Not signing in again yet (IEULearn: %s)", failed[1])
+                self.log.info("Not signing in again yet (IEULearn: %s)", sign_in_reason(failed[1]))
                 raise copy.copy(failed[1])
             self.log.info("IEULearn session expired; signing in again")
             try:
                 with self._asking("IEULearn"):
                     learn.login(*creds)
             except AuthError as exc:       # the password was changed: never try it again in the background
-                if not exc.server_error:   # (IEULearn's words along with a server error may be about the server)
-                    secrets_store.mark_rejected(creds[1], exc.why if isinstance(exc, AccountAction) else "")
-                    self._account_action = exc if isinstance(exc, AccountAction) else None
-                else:
-                    self._login_failed = (time.monotonic(), exc)
+                held = self._held(exc, creds[1])
+                if held is not None:       # IEULearn's side, or a first refusal: the password stays saved
+                    self._login_failed = (time.monotonic(), held)
+                    self.log.warning("IEULearn didn't sign in with the saved password (%s); it stays saved and is "
+                                     "tried again in %d minutes", held.reason, self.LOGIN_RETRY_AFTER_S // 60)
+                    raise held from None   # (its words, and your username in them, stay out of the log)
+                secrets_store.mark_rejected(creds[1], exc.why if isinstance(exc, AccountAction) else "")
+                self._account_action = exc if isinstance(exc, AccountAction) else None
+                self._doubted = None
+                self.log.warning("IEULearn didn't take the saved password (%s); it isn't used again until you sign "
+                                 "in", sign_in_reason(exc))
                 raise
             except (Busy, SiteChanged) as exc:
                 self._login_failed = (time.monotonic(), exc)
                 raise
-            self._login_failed = None
+            self._login_failed = self._doubted = None
             self._save_cookies()
+            self.log.info("Signed in to IEULearn")
+
+    def _held(self, exc: AuthError, password: str) -> Optional[Busy]:
+        """What a refused automatic sign-in is said as when the saved password is kept (None: it is refused for good):
+        IEULearn's words about its own trouble (server_error), or a saved password refused for the first time. A
+        refusal that says the account is locked (or tried too often) is believed at once: one more try could make the
+        lock last longer."""
+        if about_a_lock(str(exc)):
+            return None
+        if exc.server_error:
+            held = Busy(t("IEULearn didn't sign you in right now. It said: {message} Your password was not rejected and "
+                          "stays saved: try again later.", message=str(exc)))
+            held.reason = "server_error"           # type: ignore[attr-defined]
+            return held
+        digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
+        if isinstance(exc, AccountAction) or self._doubted == digest:
+            return None
+        self._doubted = digest
+        held = Busy(t("IEULearn didn't take your saved password just now. It stays saved, as IEULearn may be having "
+                      "trouble: IEUStudia tries it once more at the next sync. If you changed your password, press Sync "
+                      "to sign in with the new one."))
+        held.reason = "refused_once"               # type: ignore[attr-defined]
+        return held
 
     def ensure_panopto(self, course_id: Optional[str] = None) -> None:
         """Panopto signed in. With ``course_id`` (Panopto refused one of that course's recordings) the course is
@@ -310,7 +352,16 @@ class SyncService:
             return IEULearn(self._session).dashboard()
         except NeedLogin:
             self.ensure_login()   # only ever called on the thread that holds the lock
-            return IEULearn(self._session).dashboard()
+            try:
+                return IEULearn(self._session).dashboard()
+            except NeedLogin:
+                # signed in a moment ago (or told the session works), and IEULearn still sends its courses page to the
+                # sign-in page: its side, not your password (never the sign-in screen for that)
+                self.log.warning("IEULearn sent its courses page to its sign-in page right after signing in")
+                busy = Busy(t("IEULearn signed you in but then didn't open your courses page. Your password was not "
+                              "rejected: try again in a few minutes."))
+                busy.reason = "courses_page_after_sign_in"     # type: ignore[attr-defined]
+                raise busy from None
 
     def _launch(self, course_id: str, s: requests.Session) -> tuple[str, Optional[str], requests.Session]:
         known = self.lib.get_course(course_id)

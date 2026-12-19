@@ -103,7 +103,57 @@ def page_shape(page: str) -> str:
 
 
 class NeedLogin(Exception):
-    """The session expired and there are no stored credentials to sign in again."""
+    """The session expired and there are no stored credentials to sign in again. ``reason``: why, for the log
+    (see sign_in_reason)."""
+
+    reason = "session_expired"
+
+
+def sign_in_reason(exc: BaseException) -> str:
+    """Why a sign-in stopped, as a short code for the log ("refused", "server_error", "account_action:password_change",
+    "no_saved_password", ...): never the message, which can hold IEULearn's words about the username."""
+    if isinstance(exc, AccountAction):
+        return f"account_action:{exc.why}"
+    if isinstance(exc, AuthError):
+        return "server_error" if exc.server_error else "refused"
+    return str(getattr(exc, "reason", "") or exc.__class__.__name__)
+
+
+def for_the_log(exc: BaseException) -> str:
+    """A sign-in stop as the log may show it: its kind and its code (see sign_in_reason), never its words. Anything
+    else as it is."""
+    if isinstance(exc, (AuthError, NeedLogin)) or (isinstance(exc, Busy) and getattr(exc, "reason", "")):
+        return f"{exc.__class__.__name__} ({sign_in_reason(exc)})"
+    return str(exc)
+
+
+# IEULearn's words on its sign-in form about its own trouble (its identity service or a connection that can't be
+# reached, a time-out): not a refused password. Only words that say something can't be reached: a plain "sign-in
+# failed" stays a refusal, and so does anything that can be said of an account ("Bu hesap kullanılamıyor", "account
+# unavailable"). Words about the password itself or a lock win over these, but not over its form's security token
+# (CSRF), which is never about the password.
+_SERVICE_WORDS = re.compile(r"ula[şs][ıi]lam|unreachable|(?:service|server|system|temporarily) unavailable|"
+                            r"ba[ğg]lant[ıi] (?:kurulamad|hatas)|could not connect|connection (?:error|failed|refused)|"
+                            r"zaman a[şs][ıi]m[ıi]|timed? ?out", re.I)
+_PASSWORD_WORDS = re.compile(r"[şs]ifre|parola|password|hatal[ıi]|yanl[ıi][şs]|invalid|incorrect|wrong|credential|"
+                             r"kimlik bilgi", re.I)
+# a locked account, or too many tries: every try more can make the lock last longer
+_LOCK_WORDS = re.compile(r"lock|kilit|too many|çok fazla|blok|engel", re.I)
+
+
+def about_a_lock(message: str) -> bool:
+    """IEULearn's refusal says the account is locked (or was tried too often)."""
+    return bool(_LOCK_WORDS.search(message or ""))
+
+
+def about_the_service(message: str) -> bool:
+    """IEULearn's refusal names trouble on its side (its identity service, a connection, a time-out, its form's
+    token), not the password: it is said as IEULearn not signing you in, and the saved password is kept."""
+    text = message or ""
+    if about_a_lock(text):
+        return False
+    return bool(re.search(r"csrf", text, re.I)
+                or (_SERVICE_WORDS.search(text) and not _PASSWORD_WORDS.search(text)))
 
 
 def _busy() -> Busy:
@@ -220,7 +270,7 @@ def _password_change(page: str) -> bool:
 def _hints(message: str, username: str, password: str) -> str:
     """IEULearn's own words for a refused sign-in, and what may be behind it that its words don't say."""
     extra = []
-    if re.search(r"lock|kilit|too many|çok fazla|blok|engel", message, re.I):
+    if about_a_lock(message):
         extra.append(t("Wait as long as IEULearn says before you try again: every try can make the lock last longer."))
     if password != password.strip():
         extra.append(t("Your password starts or ends with a space (maybe copied along with it): if the space isn't "
@@ -442,10 +492,13 @@ class IEULearn:
         if not msg:                 # after a server error, only IEULearn's own words on its sign-in form are shown
             _not_down(r, signing_in=True)
         if form_again:
-            if r.status_code < 500:  # its own refusal on its own form: the sign-in works as IEUStudia knows it
+            # (its words about its own trouble, say "Kimlik servisine ulaşılamadı.", along with an ordinary answer
+            # are its side too: the saved password is kept, as after a server error)
+            server = r.status_code >= 500 or about_the_service(msg)
+            if not server:           # its own refusal on its own form: the sign-in works as IEUStudia knows it
                 health.ok("ieulearn", "signin")
             raise AuthError(_hints(msg or t("Sign-in failed. Check your EkoID username and password."), username,
-                                   password), server_error=r.status_code >= 500)
+                                   password), server_error=server)
         away = _elsewhere(r)
         if away is not None:
             raise away
@@ -466,7 +519,8 @@ class IEULearn:
             _not_down(check, signing_in=True)
             where = _moved_to(check)
         if check.status_code == 200 and is_courses_page(check.text):
-            log.info("Signed in to IEULearn (it showed %s first)", urlparse(r.url or "").path)
+            # (the caller says the sign-in itself: said once)
+            log.info("IEULearn showed %s first after the sign-in; the courses open", urlparse(r.url or "").path)
             return
         if where is not None and "/login" not in where:
             log.warning("IEULearn signed in but sends /student to %s", where)

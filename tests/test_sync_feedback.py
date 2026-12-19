@@ -55,6 +55,66 @@ def test_a_need_login_after_you_asked_shows_the_sign_in_screen():
     assert not ns._sync_lock.locked()
 
 
+def test_a_sync_that_stops_at_the_sign_in_says_why_in_the_log_without_its_words(caplog):
+    """5.0.1, 19 Dec: the log ended at "signing in again" and the sign-in screen showed, with nothing said of why."""
+    from studia.ieulearn import AuthError
+
+    def sync(progress, on_courses):
+        raise AuthError("ali.veli@std.ieu.edu.tr: E-posta veya şifre hatalı.")
+
+    ns, pushed = _ns(sync, _content)
+    assert ns._sync_lock.acquire(blocking=False)
+    with caplog.at_level("INFO", logger="studia"):
+        assert Api._run_sync(ns, quiet=False) is False
+    assert pushed[-1]["need_login"]
+    assert "Sync stopped at the sign-in: AuthError (refused)" in caplog.text
+    assert "ali.veli" not in caplog.text and "hatalı" not in caplog.text
+
+
+def test_ieulearn_not_signing_you_in_is_one_line_in_the_log_without_its_words(caplog):
+    """A kept password is said as a Busy (a NetworkError): it was logged as "sync failed" with its traceback, which
+    carried IEULearn's words and the refusal behind it (its words can hold your username)."""
+    from studia import sync as sync_mod
+    from studia.ieulearn import AuthError
+
+    for refusal, reason in [(AuthError("ali.veli@std.ieu.edu.tr: E-posta veya şifre hatalı."), "refused_once"),
+                            (AuthError("ali.veli@std.ieu.edu.tr: Kimlik servisine ulaşılamadı.", server_error=True),
+                             "server_error")]:
+        held = sync_mod.SyncService._held(types.SimpleNamespace(_doubted=None), refusal, "pw")
+        assert held is not None and held.reason == reason
+
+        def sync(progress, on_courses):
+            try:
+                raise refusal
+            except AuthError:
+                raise held                               # (even with the refusal behind it, as context)
+
+        ns, pushed = _ns(sync, _content)
+        ns._tell_found = lambda found: None
+        assert ns._sync_lock.acquire(blocking=False)
+        caplog.clear()
+        with caplog.at_level("INFO", logger="studia"):
+            assert Api._run_sync(ns, quiet=False) is False
+        assert f"Sync stopped, IEULearn didn't sign in: Busy ({reason})" in caplog.text
+        for words in ("ali.veli", "hatalı", "ulaşılamadı", "Traceback", "sync failed"):
+            assert words not in caplog.text, words
+        assert not any(r.exc_info for r in caplog.records)
+        assert pushed[-1]["phase"] == "error" and not pushed[-1].get("need_login")   # (the page still says it)
+        if reason == "server_error":
+            assert "ulaşılamadı" in pushed[-1]["message"]
+
+    def broken(progress, on_courses):                    # any other error keeps its traceback in the log
+        raise RuntimeError("boom")
+
+    ns, _ = _ns(broken, _content)
+    ns._tell_found = lambda found: None
+    assert ns._sync_lock.acquire(blocking=False)
+    caplog.clear()
+    with caplog.at_level("INFO", logger="studia"):
+        Api._run_sync(ns, quiet=False)
+    assert "sync failed" in caplog.text and any(r.exc_info for r in caplog.records)
+
+
 def test_pressing_sync_after_the_quiet_sync_told_its_result_runs_one_more_for_you():
     runs, contents, ended = [], [], threading.Event()
 
