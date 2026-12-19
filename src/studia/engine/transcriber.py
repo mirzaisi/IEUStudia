@@ -394,6 +394,14 @@ class Engine:
         self.log.warning("The Mac's GPU couldn't load %s (%s): trying %s on it once more", self.model_name, error, name)
         gc.collect()
         mlx_decoder.clear_cache()
+        if name != self.model_name and not mlx_decoder.memory_error(error):
+            # not for lack of memory: Maximum accuracy's own files may be damaged. Damaged ones are deleted (downloaded
+            # afresh with the next lecture), and Fast & accurate still transcribes this one
+            try:
+                _models.check_mlx_files(self.model_name, path)
+            except _models.ModelDamaged:
+                self.log.warning("The speech model %s's MLX files were damaged: deleted, to be downloaded afresh",
+                                 self.model_name)
         if name != self.model_name:
             path = fetch(name)               # (outside LOAD_LOCK: it may download)
             check(cancel)

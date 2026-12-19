@@ -221,7 +221,9 @@
     } else if (e.final && e.local) {
       toast(e.stage !== "done" ? `${e.title}: ${e.error || ({ failed: t("failed"), cancelled: t("cancelled") }[e.stage] || e.stage)}`
         : e.unwritten ? t("Transcribed {title}, but its file could not be written to your IEUStudia folder yet: IEUStudia tries again the next time it starts.", { title: e.title })
-        : t("Transcribed {title} (see \"Local files\" in your IEUStudia folder)", { title: e.title }), e.stage !== "done" ? "error" : e.unwritten ? "warning" : "success");
+        : t("Transcribed {title} (see \"Local files\" in your IEUStudia folder)", { title: e.title }), e.stage !== "done" ? "error" : e.unwritten ? "warning" : "success",
+        // an imported file a Mac's GPU couldn't transcribe (jobs.MacGpuStopped): the processor once, only when asked
+        e.stage === "failed" && e.cpu_offer ? { label: t("Transcribe on the processor (slow)"), act: "tx-cpu", data: { id: e.id } } : undefined);
     }
   }
   function onAi(e) {   // study notes being written ("start" may be coalesced away); wait: what the AI does now (waits.js)
@@ -2597,7 +2599,7 @@
 
   function qpFinished(e) {       // the lectures finished in this session, newest first, with what they took
     if (!["done", "failed", "processing", "cancelled"].includes(e.stage)) return;
-    const keep = ["id", "stage", "error", "day", "local", "age_s", "steps", "audio_s", "passages", "transcribe_s", "speed", "model", "device", "notes", "anomalies", "slides"];
+    const keep = ["id", "stage", "error", "day", "local", "cpu_offer", "age_s", "steps", "audio_s", "passages", "transcribe_s", "speed", "model", "device", "notes", "anomalies", "slides"];
     const x = Object.fromEntries(keep.map((k) => [k, e[k]]));
     S.qDone = [{ ...x, name: jobName(e), kept: e.status === "done", ended: new Date() }, ...(S.qDone || []).filter((y) => y.id !== e.id)].slice(0, 60);
   }
@@ -2661,7 +2663,9 @@
       const icon = x.stage === "done" ? "check-circle" : x.stage === "cancelled" ? "x-circle" : "alert-circle";
       const why = x.stage === "done" ? (x.local ? "" : `<button class="btn ghost sm" data-act="qp-open" data-day="${esc(x.day)}">${I("file-text", "sm")} ${t("Open transcript")}</button>`)
         : x.stage === "cancelled" ? ""
-        : `<span class="qp-why">${esc(x.error || t("failed"))}${x.kept ? ` ${t("The earlier transcript is kept.")}` : ""}</span>`;
+        : `<span class="qp-why">${esc(x.error || t("failed"))}${x.kept ? ` ${t("The earlier transcript is kept.")}` : ""}</span>`
+          // an imported file a Mac's GPU couldn't (it has no lecture card to offer the processor on)
+          + (x.local && x.stage === "failed" && x.cpu_offer ? `<button class="btn ghost sm" data-act="tx-cpu" data-id="${esc(x.id)}">${I("cpu", "sm")} ${t("Transcribe on the processor (slow)")}</button>` : "");
       const on = open.has(x.id);
       return `<li class="qp-fin ${x.stage}${on ? " open" : ""}"><div class="qp-fh">${I(icon, "sm")}<span class="qp-n">${esc(x.name)}<span class="qp-fs">${esc(qpFinLine(x))}</span></span>${why}
         <button class="btn ghost icon sm qp-more" data-act="qp-fin" data-id="${esc(x.id)}" aria-expanded="${on}" aria-controls="qpf-${k}" title="${esc(t("Details"))}" aria-label="${esc(t("Details: {name}", { name: x.name }))}">${I("chevron-down", "sm")}</button></div>

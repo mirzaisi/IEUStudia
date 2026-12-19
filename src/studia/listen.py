@@ -8,7 +8,8 @@ Lectures come first: nothing is listened to while one is transcribing or waiting
 the listening (the lecture doesn't wait behind it), and the chat's mic is waited for between passages, as a lecture
 does. The speech model (speech_choice): on a PC that can use its NVIDIA card, the one the student picked, on the card
 (the lectures' own engine, never a second copy of it); else the small model on the processor, also when the card can't
-load the picked one (the engine would go on with it on the processor); without either, nothing is listened to.
+load the picked one (the engine would go on with it on the processor), but never on a Mac unless "Processor only" is
+chosen (its lectures stop there too); without either, nothing is listened to.
 A plan listens to at most MAX_VIDEOS videos, to the first LISTEN_S of each (LISTEN_CPU_S on the processor; none
 longer than MAX_MINUTES: too much to download), for at most MAX_SOUND_S of sound in all (MAX_SOUND_CPU_S on the
 processor) and MAX_WALL_S of its time; each video it leaves out says why ("skipped"). A video whose language YouTube
@@ -49,12 +50,19 @@ def speech_choice(settings: Any) -> tuple[str, str, str, str]:
     lectures' own check (engine.models.resolve_device with Settings' device; "Processor only" means no) - the model the
     student picked, there: the lectures' own engine, loaded once and shared with them (JobManager.lend_engine). Else
     the small model on the processor (the picked one when it is Small). A picked model not on this PC yet: Small, and
-    the log says so (not on a Mac's GPU: there "no_model" until its MLX files are here). Each plan's log says which one it listened with (listen)."""
-    from .engine.models import GPU_DEVICES, model_is_downloaded, resolve_device
+    the log says so (not on a Mac's GPU: there "no_model" until its MLX files are here). A Mac whose GPU can't be
+    reached (models.metal_missing: MLX doesn't load, or an Intel Mac) listens only with "Processor only" chosen, as its
+    lectures run. Each plan's log says which one it listened with (listen)."""
+    from .engine.models import GPU_DEVICES, metal_missing, model_is_downloaded, resolve_device
 
     model, device = str(getattr(settings, "model", "") or ""), str(getattr(settings, "device", "auto") or "auto")
     where, _ = resolve_device(device)
     gpu = where in GPU_DEVICES
+    if not gpu and device.lower() != "cpu" and metal_missing():
+        # its lectures stop and offer the processor (Engine.ensure_model): videos never go to Small on the processor
+        # behind the student's back either (owner, 19 Dec 2026)
+        log.info("Listening: this Mac's graphics processor can't be reached, and Processor only isn't chosen")
+        return "", "", "", "no_model"
     # (a Mac's GPU has the model's MLX files, the processor CTranslate2's: models.mlx_model)
     if model and model_is_downloaded(model, on_cpu=not gpu):
         if gpu:

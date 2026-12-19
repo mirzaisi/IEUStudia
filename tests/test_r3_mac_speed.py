@@ -167,7 +167,7 @@ class MacEngine(FakeEngine):
             self.state["stops"] -= 1
             from studia.engine.mlx_decoder import MlxError      # (MLX's failure on the GPU; nothing else counts)
 
-            raise MlxError("MPSCommandBuffer error: Internal Error (0000000e)")
+            raise MlxError(self.state.get("stop_error") or "MPSCommandBuffer error: Internal Error (0000000e)")
         return super().transcribe(audio, progress, cancel, meta)
 
 
@@ -292,6 +292,74 @@ def test_a_mac_gpu_that_stops_again_ends_in_plain_words_and_the_processor_offer(
     assert "MPSCommandBuffer" not in end["error"] and not jm._card_stopped
     end = _one(env, jm, cpu=True)
     assert end["stage"] == "done" and end["device"] == "cpu"
+
+
+FIT_NOTE = "Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this lecture."
+
+
+def test_maximum_accuracy_that_runs_out_of_memory_mid_lecture_goes_on_as_fast_and_accurate(env, monkeypatch):
+    """As at its load (Engine._mac_again): the second try is Turbo, said in the lecture's note; Settings stay."""
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: False)
+    jm, loads, made = env["make"](model="large-v3"), [], []
+    state = {"stops": 1, "stop_error": "out of memory: [metal::malloc] Attempting to allocate 2147483648 bytes"}
+
+    def engine(s):
+        e = MacEngine(s, loads, state)
+        e.model_name = s.model
+        made.append(s.model)
+        return e
+    jm.engine_factory = engine
+    end = _one(env, jm)
+    assert end["stage"] == "done" and end["device"] == "mps" and end["model"] == "large-v3-turbo"
+    assert made[-1] == "large-v3-turbo" and made.count("large-v3-turbo") == 1 and loads == ["mps", "mps"]
+    assert end["notes"] == [FIT_NOTE] and jm.settings().model == "large-v3"
+    # not about memory: the same model again (a fresh engine), nothing said
+    made.clear()
+    state.update(stops=1, stop_error="")
+    end = _one(env, jm, "r2")
+    assert end["stage"] == "done" and end["model"] == "large-v3" and set(made) == {"large-v3"}
+    assert not end["notes"] and loads == ["mps"] * 4
+
+
+def test_fast_and_accurate_that_runs_out_of_memory_mid_lecture_is_tried_once_more_as_it_is(env, mac_jobs):
+    jm, loads, state = mac_jobs(stops=2, stop_error="out of memory: [METAL] Insufficient Memory")
+    end = _one(env, jm)
+    assert end["stage"] == "failed" and end["cpu_offer"] is True and loads == ["mps", "mps"]
+    assert end["error"].startswith("Your Mac's graphics processor ran out of memory") and not end["notes"]
+
+
+def test_an_imported_file_the_gpu_couldnt_transcribe_offers_the_processor_too(env, mac_jobs, tmp_path):
+    from studia.api import Api
+
+    f = tmp_path / "talk.m4a"
+    f.write_text("loud")                            # (the fake decoder reads it)
+    jm, loads, state = mac_jobs(broken=True)
+    did = jm.enqueue_local(f)
+    assert did.startswith(jobs_mod.LOCAL_PREFIX) and jm.local_path(did) == f
+    assert wait_for(lambda: finals(env["events"], did))
+    end = finals(env["events"], did)[-1]
+    assert end["stage"] == "failed" and end["local"] and end["cpu_offer"] is True and loads == ["failed"]
+    # its toast's (and the jobs pane's) "Transcribe on the processor (slow)": the api the pane calls, with its id
+    me = types.SimpleNamespace(_s=types.SimpleNamespace(lib=env["lib"], jobs=jm),
+                               _courses_dirty=types.SimpleNamespace(set=lambda: None), _push=lambda e: None)
+    assert Api.transcribe.__wrapped__(me, [did], True) == {"ok": True, "queued": 1}
+    assert wait_for(lambda: len(finals(env["events"], did)) > 1)
+    end = finals(env["events"], did)[-1]
+    assert end["stage"] == "done" and end["device"] == "cpu" and loads == ["failed", "cpu"]
+    assert jm.settings().device == "auto"
+    assert Api.transcribe.__wrapped__(me, ["local-unknown"], True) == {"ok": True, "queued": 0}    # (not this session's)
+
+
+def test_the_page_offers_the_processor_for_an_imported_file_that_failed_on_the_gpu():
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parents[1] / "src" / "studia" / "web" / "app.js").read_text(encoding="utf-8")
+    toast = js[js.index("} else if (e.final && e.local) {"):]
+    toast = toast[:toast.index("function onAi(")]
+    assert 'e.stage === "failed" && e.cpu_offer ?' in toast and 'act: "tx-cpu", data: { id: e.id }' in toast
+    assert '"local", "cpu_offer",' in js                                      # (kept for the jobs pane's list)
+    pane = js[js.index("function qpDoneHTML()"):js.index("function qpFinToggle(")]
+    assert 'x.local && x.stage === "failed" && x.cpu_offer ?' in pane and 'data-act="tx-cpu"' in pane
 
 
 def test_the_api_queues_a_lecture_once_on_the_processor():
