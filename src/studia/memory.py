@@ -125,17 +125,21 @@ def update(lib: Any, item_id: str, text: Any = None, kind: str = "") -> Optional
 
 
 def remove(lib: Any, item_id: str, restore: bool = False) -> bool:
-    """Delete a note. ``restore`` (Undo under the answer that kept it): the notes it replaced come back."""
+    """Delete a note (False: none with that id). ``restore`` (Undo under the answer that kept it): the notes it replaced
+    come back, except one the student's own notes now say nearly the same as; a note the student has changed since
+    (``update``: theirs now) is not taken back (False, kept)."""
     with _lock:
         data = _load(lib)
         gone = [x for x in data["items"] if x.get("id") == item_id]
-        if not gone:
+        if not gone or (restore and any(x.get("source") == "student" for x in gone)):
             return False
         left = [x for x in data["items"] if x.get("id") != item_id]
         if restore:
             have = {x.get("id") for x in left}
+            theirs = [str(x.get("text") or "") for x in left if x.get("source") == "student"]
             left += [x for g in gone for x in g.get("replaced") or []
-                     if isinstance(x, dict) and str(x.get("text") or "").strip() and x.get("id") not in have]
+                     if isinstance(x, dict) and str(x.get("text") or "").strip() and x.get("id") not in have
+                     and not any(_same(s, str(x["text"])) for s in theirs)]
         data["items"] = left
         _save(lib, data)
         return True

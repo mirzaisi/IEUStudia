@@ -74,11 +74,66 @@ def test_the_memory_add_box_keeps_what_is_typed_over_redraws_and_a_failed_add(tm
 
 
 @browser
+def test_the_memory_add_box_keeps_the_focus_and_caret_when_new_notes_come_and_what_is_typed_meanwhile(tmp_path):
+    out = run(tmp_path, """
+    St.settingsGo("sec-memory"); await until(() => $("#mem-new") && $$(".mem-item").length); await tick(60);
+    const type = (v) => { const b = $("#mem-new"); b.value = v; b.dispatchEvent(new Event("input", { bubbles: true })); };
+    const box = $("#mem-new"); box.focus(); type("I like one drawing"); box.setSelectionRange(2, 6);
+    // a note an answer kept comes in while the student types: the list is asked for again and drawn
+    St.mocks.memory_add("Wants short answers before quizzes");
+    St.memoryLineHTML({ usage: { remembered: [{ id: "zz1", text: "x" }] } }, false);
+    await until(() => $$(".mem-item").some((e) => /short answers/.test(e.textContent))); await tick(30);
+    const b = $("#mem-new");
+    out.redrawn = b !== box; out.focused = document.activeElement === b; out.caret = [b.selectionStart, b.selectionEnd];
+    out.value = b.value;
+    // typed more while Add was being written: the new words stay in the box
+    const was = St.mocks.memory_add;
+    St.mocks.memory_add = (text) => { type("And another thing"); return was(text); };
+    $("[data-act=mem-add]").click(); await until(() => $$(".mem-item").some((e) => /one drawing/.test(e.textContent))); await tick(60);
+    St.mocks.memory_add = was;
+    out.after = $("#mem-new").value; out.draft = S.memory5.draft;
+""")
+    assert out["redrawn"] is True and out["focused"] is True and out["caret"] == [2, 6], out
+    assert out["value"] == "I like one drawing"
+    assert out["after"] == "And another thing" and out["draft"] == "And another thing"
+
+
+@browser
+def test_a_chat_note_the_student_changed_has_no_undo_and_undo_pressed_late_leaves_it(tmp_path):
+    out = run(tmp_path, """
+    St.go({ name: "home" }); await tick(60);
+    const keep = async (text) => { await tick(5); return St.mocks.memory_add(text).items[0]; };
+    const x = await keep("likes a drawing for each rule"), y = await keep("wants short answers before quizzes");
+    St.mocks.memory_get().items.forEach((i) => { i.source = "chat"; });      // (kept by answers; the mock's add is the student's)
+    St.mocks.memory_update(x.id, "Likes a drawing for each rule, in colour");          // x changed in Settings
+    const msg = (n) => ({ usage: { remembered: [{ id: n.id, text: n.text, kind: "preference" }] } });
+    const host = document.createElement("div"); $("#view").prepend(host);
+    S.memory5.at = 0; S.memory5.data = null;
+    St.memoryLineHTML(msg(x), false); await until(() => S.memory5.data); await tick(30);
+    out.xLine = St.memoryLineHTML(msg(x), false);
+    // y is the chat's when its line is drawn, then changed in Settings before Undo is pressed
+    host.innerHTML = St.memoryLineHTML(msg(y), false); await tick(30);
+    out.yUndo = !!host.querySelector("[data-act=mem-undo]");
+    St.mocks.memory_update(y.id, "Wants short answers the night before quizzes");
+    host.querySelector("[data-act=mem-undo]").click(); await tick(150);
+    out.kept = St.mocks.memory_get().items.some((i) => i.id === y.id);
+    out.yLine = host.querySelector(`[data-mem="${y.id}"]`).textContent.replace(/\\s+/g, " ").trim();
+    out.yUndoAfter = !!host.querySelector("[data-act=mem-undo]");
+    out.toast = document.body.textContent.includes("so it stays");
+""")
+    assert "mem-undo" not in out["xLine"] and "mem-settings" in out["xLine"], out
+    assert out["yUndo"] is True
+    assert out["kept"] is True and out["yUndoAfter"] is False and "Not kept." not in out["yLine"], out
+    assert out["toast"] is True
+
+
+@browser
 def test_undo_under_an_answer_stays_undone_and_a_note_no_longer_kept_loses_its_line(tmp_path):
     out = run(tmp_path, """
     St.go({ name: "home" }); await tick(60);
     const asked = []; const del = St.mocks.memory_delete; St.mocks.memory_delete = (...a) => { asked.push(a); return del(...a); };
-    const keep = async (text) => { await tick(5); return St.mocks.memory_add(text).items[0]; };     // (the newest first)
+    // (the newest first; kept by an answer: the chat's, not the student's like the mock's add)
+    const keep = async (text) => { await tick(5); const n = St.mocks.memory_add(text).items[0]; n.source = "chat"; return n; };
     const x = await keep("likes a drawing for each rule"), y = await keep("wants short answers before quizzes");
     const msg = (n) => ({ usage: { remembered: [{ id: n.id, text: n.text, kind: "preference" }] } });
     const host = document.createElement("div"); $("#view").prepend(host);

@@ -29,7 +29,18 @@
       prune();
     });
   }
-  const redraw = () => { if (S.view.name === "settings") St.renderView(); };
+  // the Add box being typed in keeps the focus and the caret (renderView puts back only a box it can find again by its
+  // data-act, and this one has none)
+  const redraw = () => {
+    if (S.view.name !== "settings") return;
+    const a = document.activeElement, typing = a && a.id === "mem-new" ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null;
+    St.renderView();
+    const box = typing && document.getElementById("mem-new");
+    if (box && box !== document.activeElement && !box.disabled) {
+      box.focus({ preventScroll: true });
+      try { box.setSelectionRange(typing[0], typing[1], typing[2] || "none"); } catch (e) { /* no caret to put back */ }
+    }
+  };
   // ``t0``: when the call that answered went (the notes it lists are those kept by then)
   const take = (r, t0) => {
     if (!r.ok) { toast(r.error, "error"); return false; }
@@ -42,8 +53,17 @@
     if (!M.data || M.undone.has(id) || !((M.seen.get(id) || Infinity) < M.asked)) return false;
     return !((M.data.items || []).some((x) => x.id === id));
   };
+  // a note the student changed in Settings is theirs now (memory.update): Undo under the answer no longer takes it back
+  const mine = (id) => !!M.data && (M.data.items || []).some((x) => x.id === id && x.source === "student");
   function prune() {
-    for (const el of document.querySelectorAll(".mem-line[data-mem]")) if (gone(el.dataset.mem)) el.remove();
+    for (const el of document.querySelectorAll(".mem-line[data-mem]")) {
+      if (gone(el.dataset.mem)) { el.remove(); continue; }
+      const b = mine(el.dataset.mem) && el.querySelector("[data-act=mem-undo]");
+      if (!b) continue;
+      const dot = b.nextSibling;
+      if (dot && dot.nodeType === 3 && dot.textContent.includes("·")) dot.remove();
+      b.remove();
+    }
   }
 
   function itemHTML(x) {
@@ -87,7 +107,7 @@
     }
     return got.filter((x) => !gone(x.id)).map((x) => M.undone.has(x.id) ? undoneHTML(x.id)
       : `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span>
-      <button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("");
+      ${mine(x.id) ? "" : `<button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · `}<button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("");
   };
   const undoneInner = () => `${I("check", "xs")}<span>${esc(t("Not kept."))}</span>`;
   const undoneHTML = (id) => `<div class="mem-line" data-mem="${esc(id)}">${undoneInner()}</div>`;
@@ -100,7 +120,7 @@
       M.draft = box.value; M.adding = true; redraw();       // (the box keeps the words while it is written, and after a failure)
       const t0 = Date.now(), r = await call("memory_add", text);
       M.adding = false;
-      if (r.ok) M.draft = "";
+      if (r.ok && M.draft.trim() === text) M.draft = "";    // (not what was typed after it went)
       if (take(r, t0)) toast(t("Saved to memory."), "success"); else redraw();
     },
     "mem-edit": (el) => { M.editing = el.dataset.id; redraw(); const i = document.getElementById("mem-edit"); if (i) i.focus(); },
@@ -117,6 +137,12 @@
       const id = el.dataset.id;
       M.undone.add(id);
       const t0 = Date.now(), r = await call("memory_delete", id, true);
+      // changed in Settings since it was kept: theirs, it stays (memory.py), and its line loses Undo (prune)
+      if (r && r.ok && r.kept) {
+        M.undone.delete(id); take(r, t0);
+        toast(t("You changed this note in Chat memory, so it stays. You can delete it there."), "info");
+        return;
+      }
       if (!take(r, t0)) { M.undone.delete(id); return; }
       for (const line of document.querySelectorAll(`.mem-line[data-mem="${CSS.escape(id)}"]`)) line.innerHTML = undoneInner();
     },
@@ -144,7 +170,10 @@
     memory_get: now,
     memory_on: (on) => { mock.on = !!on; return now(); },
     memory_add: (text) => { mock.items.push({ id: "m" + Date.now(), text: String(text).trim().replace(/^./, (c) => c.toUpperCase()), kind: "preference", source: "student", at: Date.now() }); return now(); },
-    memory_update: (id, text) => { const x = mock.items.find((i) => i.id === id); if (x) x.text = String(text).trim(); return now(); },
-    memory_delete: (id) => { mock.items = mock.items.filter((i) => i.id !== id); return now(); },
+    memory_update: (id, text) => { const x = mock.items.find((i) => i.id === id); if (x) { x.text = String(text).trim(); x.source = "student"; } return now(); },
+    memory_delete: (id, undo) => {
+      if (undo && mock.items.some((i) => i.id === id && i.source === "student")) return { ...now(), kept: true };
+      mock.items = mock.items.filter((i) => i.id !== id); return now();
+    },
   });
 })();

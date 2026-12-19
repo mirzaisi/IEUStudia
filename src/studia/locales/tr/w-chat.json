@@ -24,5 +24,6 @@
   "Saved to memory:": "Hafızaya kaydedildi:",
   "Saved to memory.": "Hafızaya kaydedildi.",
   "Not kept.": "Kaydedilmedi.",
-  "Type what the chat should remember first.": "Önce sohbetin neyi hatırlamasını istediğini yaz."
+  "Type what the chat should remember first.": "Önce sohbetin neyi hatırlamasını istediğini yaz.",
+  "You changed this note in Chat memory, so it stays. You can delete it there.": "Bu notu Sohbet hafızası'nda değiştirdin, o yüzden kalıyor. İstersen orada silebilirsin."
 }

@@ -166,3 +166,28 @@ def test_undo_under_an_answer_puts_back_the_chat_note_it_replaced(env):
     new = memory.add(env.lib, "Wants worked examples in every answer", "preference")
     r = Api.memory_delete(api, new["id"])
     assert r["ok"] and {x["id"] for x in r["items"]} == {other["id"]}
+
+
+def test_undo_does_not_bring_back_a_note_the_student_now_says_themselves(env):
+    """The chat's note replaced an older one of the chat's; the student then added their own saying nearly the same.
+    Undo under the answer brought the old one back beside theirs (two notes saying one thing)."""
+    old = memory.add(env.lib, "Wants worked examples for every circuit topic", "preference")
+    new = memory.add(env.lib, "Wants worked examples in every answer", "preference")
+    assert [x["id"] for x in new["replaced"]] == [old["id"]]
+    mine = memory.add(env.lib, "Every circuit topic needs worked examples for me", "preference", source="student")
+    assert {x["id"] for x in memory.state(env.lib)["items"]} == {new["id"], mine["id"]}     # (not like the chat's)
+    assert memory.remove(env.lib, new["id"], restore=True)
+    assert [x["id"] for x in memory.state(env.lib)["items"]] == [mine["id"]]
+
+
+def test_undo_leaves_a_chat_note_the_student_has_changed_since(env):
+    """Edited in Settings, the note is the student's (memory.update), but the answer's Undo still deleted it."""
+    note = memory.add(env.lib, "Likes a drawing for each rule", "preference")
+    memory.update(env.lib, note["id"], "Likes a drawing for each rule, in colour")
+    api = SimpleNamespace(_s=SimpleNamespace(lib=env.lib))
+    r = Api.memory_delete(api, note["id"], True)
+    assert r["ok"] and r.get("kept") is True
+    assert [(x["id"], x["source"]) for x in r["items"]] == [(note["id"], "student")]
+    # deleted in Settings (no Undo): it goes
+    r = Api.memory_delete(api, note["id"])
+    assert r["ok"] and r["items"] == [] and "kept" not in r
