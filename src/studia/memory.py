@@ -59,7 +59,8 @@ def _save(lib: Any, data: dict[str, Any]) -> None:
 def state(lib: Any) -> dict[str, Any]:
     """{"on": bool, "items": [{"id", "text", "kind", "course_id", "source", "at"}]} newest first."""
     data = _load(lib)
-    return {"on": data["on"], "items": sorted(data["items"], key=lambda x: -float(x.get("at") or 0))}
+    items = [{k: v for k, v in x.items() if k != "replaced"} for x in data["items"]]   # (kept for Undo only)
+    return {"on": data["on"], "items": sorted(items, key=lambda x: -float(x.get("at") or 0))}
 
 
 def clean(text: Any) -> str:
@@ -77,18 +78,25 @@ def _same(a: str, b: str) -> bool:
 
 
 def add(lib: Any, text: Any, kind: str = "", course_id: str = "", source: str = "chat") -> Optional[dict[str, Any]]:
-    """Keep a note (None when it is empty or memory is off). One that says nearly the same as a kept one replaces it."""
+    """Keep a note (None when it is empty or memory is off). One that says nearly the same as a kept one replaces it,
+    and keeps what it replaced (``replaced``) so that Undo puts it back (remove with restore). A chat's note never
+    replaces the student's own: None, the memory already says it."""
     words = clean(text)
     if not words:
         return None
+    mine = source == "student"
     with _lock:
         data = _load(lib)
-        if not data["on"] and source == "chat":
+        if not data["on"] and not mine:
+            return None
+        if not mine and any(x.get("source") == "student" and _same(x["text"], words) for x in data["items"]):
             return None
         item = {"id": uuid.uuid4().hex[:10], "text": words, "kind": kind if kind in KINDS else "preference",
-                "course_id": str(course_id or ""), "source": "student" if source == "student" else "chat",
-                "at": time.time()}
+                "course_id": str(course_id or ""), "source": "student" if mine else "chat", "at": time.time()}
+        gone = [x for x in data["items"] if _same(x["text"], words)]
         items = [x for x in data["items"] if not _same(x["text"], words)]
+        if gone:
+            item["replaced"] = gone
         items.append(item)
         if len(items) > MOST:                     # the oldest of the chat's go first, then the oldest of the student's
             items.sort(key=lambda x: (x.get("source") == "student", float(x.get("at") or 0)))
@@ -116,12 +124,18 @@ def update(lib: Any, item_id: str, text: Any = None, kind: str = "") -> Optional
     return None
 
 
-def remove(lib: Any, item_id: str) -> bool:
+def remove(lib: Any, item_id: str, restore: bool = False) -> bool:
+    """Delete a note. ``restore`` (Undo under the answer that kept it): the notes it replaced come back."""
     with _lock:
         data = _load(lib)
-        left = [x for x in data["items"] if x.get("id") != item_id]
-        if len(left) == len(data["items"]):
+        gone = [x for x in data["items"] if x.get("id") == item_id]
+        if not gone:
             return False
+        left = [x for x in data["items"] if x.get("id") != item_id]
+        if restore:
+            have = {x.get("id") for x in left}
+            left += [x for g in gone for x in g.get("replaced") or []
+                     if isinstance(x, dict) and str(x.get("text") or "").strip() and x.get("id") not in have]
         data["items"] = left
         _save(lib, data)
         return True

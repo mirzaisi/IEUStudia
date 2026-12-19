@@ -3154,10 +3154,11 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {"ok": True, **memory.state(self._s.lib)}
 
     @safe
-    def memory_delete(self, item_id: str) -> dict[str, Any]:
+    def memory_delete(self, item_id: str, undo: bool = False) -> dict[str, Any]:
+        """``undo``: Undo under the answer that kept the note, which also puts back the notes it replaced."""
         from . import memory
 
-        memory.remove(self._s.lib, str(item_id or ""))
+        memory.remove(self._s.lib, str(item_id or ""), restore=bool(undo))
         return {"ok": True, **memory.state(self._s.lib)}
 
     @safe
