@@ -23,8 +23,8 @@ from .config import Settings
 from .domain import Course, Profile
 from .health import ServiceChanged
 from .i18n import t
-from .ieulearn import (AccountAction, AuthError, Busy, IEULearn, ListedProfile, NeedLogin, SiteChanged, account_action,
-                       sign_in_reason)
+from .ieulearn import (AccountAction, AuthError, Busy, IEULearn, ListedProfile, NeedLogin, SiteChanged, about_a_lock,
+                       account_action, sign_in_reason)
 from .library import Library
 from .net import clone_session, export_cookies, import_cookies, make_session, merge_cookies, plain_session
 from .panopto import Panopto
@@ -261,7 +261,7 @@ class SyncService:
                     self._login_failed = (time.monotonic(), held)
                     self.log.warning("IEULearn didn't sign in with the saved password (%s); it stays saved and is "
                                      "tried again in %d minutes", held.reason, self.LOGIN_RETRY_AFTER_S // 60)
-                    raise held from exc
+                    raise held from None   # (its words, and your username in them, stay out of the log)
                 secrets_store.mark_rejected(creds[1], exc.why if isinstance(exc, AccountAction) else "")
                 self._account_action = exc if isinstance(exc, AccountAction) else None
                 self._doubted = None
@@ -277,7 +277,11 @@ class SyncService:
 
     def _held(self, exc: AuthError, password: str) -> Optional[Busy]:
         """What a refused automatic sign-in is said as when the saved password is kept (None: it is refused for good):
-        IEULearn's words about its own trouble (server_error), or a saved password refused for the first time."""
+        IEULearn's words about its own trouble (server_error), or a saved password refused for the first time. A
+        refusal that says the account is locked (or tried too often) is believed at once: one more try could make the
+        lock last longer."""
+        if about_a_lock(str(exc)):
+            return None
         if exc.server_error:
             held = Busy(t("IEULearn didn't sign you in right now. It said: {message} Your password was not rejected and "
                           "stays saved: try again later.", message=str(exc)))
@@ -350,12 +354,14 @@ class SyncService:
             self.ensure_login()   # only ever called on the thread that holds the lock
             try:
                 return IEULearn(self._session).dashboard()
-            except NeedLogin as exc:
+            except NeedLogin:
                 # signed in a moment ago (or told the session works), and IEULearn still sends its courses page to the
                 # sign-in page: its side, not your password (never the sign-in screen for that)
                 self.log.warning("IEULearn sent its courses page to its sign-in page right after signing in")
-                raise Busy(t("IEULearn signed you in but then didn't open your courses page. Your password was not "
-                             "rejected: try again in a few minutes.")) from exc
+                busy = Busy(t("IEULearn signed you in but then didn't open your courses page. Your password was not "
+                              "rejected: try again in a few minutes."))
+                busy.reason = "courses_page_after_sign_in"     # type: ignore[attr-defined]
+                raise busy from None
 
     def _launch(self, course_id: str, s: requests.Session) -> tuple[str, Optional[str], requests.Session]:
         known = self.lib.get_course(course_id)

@@ -72,9 +72,11 @@ def test_an_expired_password_page_says_to_set_a_new_one_on_ieulearn():
         _login((200, page, "/password/expired"))
 
 
-def test_landing_somewhere_else_but_signed_in_is_a_sign_in():
-    site = _login((200, "<h1>Duyurular</h1>", "/"), (200, COURSES, "/student"))
+def test_landing_somewhere_else_but_signed_in_is_a_sign_in(caplog):
+    with caplog.at_level("INFO", logger="studia"):
+        site = _login((200, "<h1>Duyurular</h1>", "/"), (200, COURSES, "/student"))
     assert ("GET", "/student") in site.asked
+    assert "Signed in" not in caplog.text and "showed / first" in caplog.text   # (the caller says it: once)
 
 
 def test_a_sign_in_that_didnt_take_is_still_busy_not_your_password():
@@ -129,6 +131,14 @@ def test_a_lock_says_to_wait_and_a_plain_refusal_has_no_hints():
     ("Invalid credentials.", False),
     ("Giriş başarısız.", False),                              # a plain "sign-in failed" stays a refusal
     ("Kimlik doğrulama servisi: kullanıcı adı veya şifre hatalı.", False),    # words about the password win
+    ("Sunucuya bağlantı kurulamadı.", True),
+    ("Service temporarily unavailable.", True),
+    # words that can be said of an account stay a refusal
+    ("Bu hesap kullanılamıyor.", False),
+    ("This account is unavailable.", False),
+    ("Hesabını doğrulamak için e-postandaki bağlantıya tıkla.", False),
+    ("Too many connection attempts.", False),                 # a lock wins over the service's words
+    ("Hesabınız kilitlendi: kimlik servisine ulaşılamadı.", False),
 ])
 def test_ieulearns_words_about_its_own_trouble_keep_the_password(words, its_side):
     site = Site({("GET", "/login"): (200, FORM, "/login"),
@@ -148,6 +158,18 @@ def test_why_a_sign_in_stopped_is_a_code_never_its_words():
     err = NeedLogin("Please sign in to IEULearn.")
     err.reason = "no_saved_password"
     assert sign_in_reason(err) == "no_saved_password"
+
+
+def test_a_sign_in_stop_in_the_log_is_its_kind_and_code_only():
+    from studia.ieulearn import for_the_log
+
+    held = Busy("IEULearn didn't sign you in right now. It said: ali.veli: Kimlik servisine ulaşılamadı.")
+    held.reason = "server_error"
+    assert for_the_log(held) == "Busy (server_error)"
+    assert for_the_log(AuthError("ali.veli: E-posta veya şifre hatalı.")) == "AuthError (refused)"
+    assert for_the_log(NeedLogin("Your IEULearn session has expired.")) == "NeedLogin (session_expired)"
+    assert for_the_log(Busy("IEULearn is busy.")) == "IEULearn is busy."      # (no sign-in words: as it is)
+    assert for_the_log(NetworkError("Can't reach learn.ieu.edu.tr.")) == "Can't reach learn.ieu.edu.tr."
 
 
 @pytest.mark.parametrize("answer,kind,words", [
@@ -288,6 +310,44 @@ def test_ieulearn_answering_without_a_sign_in_isnt_asked_again_at_once(learn, tm
     sync.allow_sign_in()                                 # you pressed Sync: tried at once
     sync.ensure_login()
     assert learn.logins == 2 and learn.logged_in
+
+
+@pytest.mark.parametrize("words,server_error", [
+    ("Hesabınız 15 dakika kilitlendi.", False),
+    ("HESABINIZ KİLİTLENDİ.", False),
+    ("Too many login attempts. Try again later.", False),
+    ("Çok fazla hatalı deneme yaptınız.", False),
+    ("Your account has been locked.", False),
+    ("Hesabınız geçici olarak bloke edildi.", False),
+    ("Girişiniz engellendi.", False),
+    ("Account locked.", True),                           # (even along with a server error)
+])
+def test_a_lock_is_believed_at_once_and_never_tried_again(learn, tmp_path, words, server_error):
+    """A first refusal is only doubted and tried once more, but one that says the account is locked is believed at
+    once: one more try could make the lock last longer."""
+    sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    learn.answer = AuthError(words, server_error=server_error)
+    with pytest.raises(AuthError, match=words.split()[0]):
+        sync.ensure_login()
+    assert learn.logins == 1 and secrets_store.rejected() and not sync.has_credentials()
+    sync.allow_sign_in()                                 # pressing Sync doesn't try it either
+    with pytest.raises(NeedLogin, match="didn't accept your saved password"):
+        sync.ensure_login()
+    assert learn.logins == 1
+
+
+@pytest.mark.parametrize("answer,reason", [(AuthError("ali.veli: E-posta veya şifre hatalı."), "refused_once"),
+                                           (AuthError("ali.veli: Kimlik servisine ulaşılamadı.", server_error=True),
+                                            "server_error")])
+def test_a_kept_password_is_said_without_ieulearns_refusal_behind_it(learn, tmp_path, answer, reason):
+    """The refusal (its words can name you) isn't chained to what the sync says, so no traceback carries it."""
+    sync = _service(tmp_path)
+    secrets_store.set_credentials("ali", "right")
+    learn.answer = answer
+    with pytest.raises(Busy) as e:
+        sync.ensure_login()
+    assert e.value.reason == reason and e.value.__cause__ is None and e.value.__suppress_context__
 
 
 def test_a_lost_connection_is_tried_again_as_soon_as_it_is_back(learn, tmp_path):

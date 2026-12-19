@@ -37,7 +37,7 @@ from . import hls, local_llm, net, store
 from .cancel import Cancelled
 from .config import Settings
 from .i18n import date_short, num, pct, t
-from .ieulearn import AuthError, NeedLogin
+from .ieulearn import AuthError, NeedLogin, for_the_log
 from .library import Library
 from .net import plain_error
 from .panopto import NeedPanoptoAuth, NotReady, Panopto
@@ -1115,7 +1115,7 @@ class JobManager:
                 self._no_speech(job, error)
             elif isinstance(error, (NeedLogin, AuthError)) and not getattr(error, "server_error", False):
                 # the saved password no longer works (or there is none): never tried again in the background
-                self.log.warning("Downloads wait for a new sign-in: %s", error)
+                self.log.warning("Downloads wait for a new sign-in: %s", for_the_log(error))
                 self._wait_for_net(job, "signin")
             elif (isinstance(error, (requests.RequestException, OSError)) and job.local_path is None
                   and net.connection_lost(error) and not net.online()):
@@ -1127,13 +1127,13 @@ class JobManager:
                 lasting = getattr(error, "errno", None) == errno.ENOSPC or job.local_path is not None
                 job.attempts += 1
                 if job.attempts <= 2 and not lasting and not job.cancel.is_set():
-                    self.log.info("Download problem for %s (%s); retrying", job.id, error)
+                    self.log.info("Download problem for %s (%s); retrying", job.id, for_the_log(error))
                     self._update(job, "queued", 0.0, t("Connection problem, retrying shortly"), force=True)
                     retry = threading.Timer(4.0 * job.attempts, self._put_dl, args=(job,))
                     retry.daemon = True
                     retry.start()
                 else:
-                    self.log.warning("Download of %s failed: %s", job.id, error)
+                    self.log.warning("Download of %s failed: %s", job.id, for_the_log(error))
                     self._finish(job, "failed", plain_error(error) if lasting else
                                  t("The download failed. {error}", error=plain_error(error)))
             elif isinstance(error, Exception):

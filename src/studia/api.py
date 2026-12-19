@@ -19,7 +19,7 @@ from . import __version__, net, store, usage, views
 from . import search as search_mod
 from .cancel import Cancelled
 from .i18n import t, tn
-from .ieulearn import AuthError, NeedLogin, sign_in_reason
+from .ieulearn import AuthError, Busy, NeedLogin, for_the_log, sign_in_reason
 from .net import NetworkError
 from .practice import PRACTICE_KINDS, PracticeApi      # 4.0 Practice: quizzes, flashcards, what was stressed
 from .examroom import ExamRoomApi                       # 4.2 the Exam room, and the class days read
@@ -1363,7 +1363,10 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
             log.warning("Sync stopped at the sign-in: %s (%s)", exc.__class__.__name__, sign_in_reason(exc))
             push({"type": "sync", "phase": "error", "need_login": True, "message": str(exc), **_site_hint(exc)})
         except Exception as exc:  # noqa: BLE001
-            log.log(logging.WARNING if quiet else logging.ERROR, "sync failed", exc_info=True)
+            if isinstance(exc, Busy) and getattr(exc, "reason", ""):     # IEULearn didn't sign in: its words (and your
+                log.warning("Sync stopped, IEULearn didn't sign in: %s", for_the_log(exc))   # username) stay out
+            else:
+                log.log(logging.WARNING if quiet else logging.ERROR, "sync failed", exc_info=True)
             push({"type": "sync", "phase": "error", "message": str(exc) or t("Sync failed"), **_site_hint(exc)})
         finally:
             done.set()
@@ -1889,7 +1892,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 pages = self._s.materials.index_text(rid)
                 self._push({"type": "material", "id": rid, "state": "done", "path": str(path), "pages": pages})
             except NetworkError as exc:                # still none: the rest would fail the same way, say it once
-                log.warning("Materials stopped: %s", exc)
+                log.warning("Materials stopped: %s", for_the_log(exc))
                 self._stop_materials(rid, str(exc))
             except NeedLogin:
                 if rid in relogged:                    # signed in a moment ago, and IEULearn asks again for this one
@@ -1902,7 +1905,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 try:
                     self._s.sync.ensure_login()
                 except Exception as exc:  # noqa: BLE001 - a changed password, IEULearn busy: the rest too, said once
-                    log.warning("Materials stopped, no sign-in: %s", exc)
+                    log.warning("Materials stopped, no sign-in: %s", for_the_log(exc))
                     self._stop_materials(rid, self._signin_problem(exc))
                     continue
                 session = self._s.sync.worker_session()

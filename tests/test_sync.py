@@ -361,9 +361,10 @@ def test_a_courses_page_that_still_wants_a_sign_in_right_after_one_isnt_the_sign
         raise NeedLogin("Your IEULearn session has expired.")
 
     monkeypatch.setattr(sync_mod.IEULearn, "dashboard", dashboard)
-    with pytest.raises(Busy, match="signed you in but then didn't open your courses page"):
+    with pytest.raises(Busy, match="signed you in but then didn't open your courses page") as e:
         sync.sync()
     assert site.logins == ["right"] and not secrets_store.rejected() and sync.has_credentials()
+    assert e.value.reason == "courses_page_after_sign_in" and e.value.__cause__ is None   # (a code for the log)
 
 
 def test_a_page_without_your_name_keeps_who_you_are(site, tmp_path):
