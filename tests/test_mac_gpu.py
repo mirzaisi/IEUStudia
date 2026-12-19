@@ -709,6 +709,9 @@ def test_listening_to_videos_on_a_mac_uses_the_picked_model_on_its_gpu(monkeypat
     s = types.SimpleNamespace(model="large-v3-turbo", device="cpu")             # "Processor only": Small, as before
     assert listen.speech_choice(s) == ("small", "cpu", "cpu", "")
     assert ("small", True) in asked                                    # (the processor's files)
+    # the picked model's MLX files not here yet: no listening, never Small on the processor behind the student's back
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, on_cpu=None: bool(on_cpu))
+    assert listen.speech_choice(types.SimpleNamespace(model="large-v3-turbo", device="auto")) == ("", "", "", "no_model")
     assert listen._where(types.SimpleNamespace(device="mps")) == "mps" and listen._on_card(types.SimpleNamespace(device="mps"))
     assert listen._where(types.SimpleNamespace(device="cuda:0")) == "cuda"
     assert listen._where(types.SimpleNamespace(device="cpu")) == "cpu"

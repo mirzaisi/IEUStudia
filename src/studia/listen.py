@@ -49,7 +49,7 @@ def speech_choice(settings: Any) -> tuple[str, str, str, str]:
     lectures' own check (engine.models.resolve_device with Settings' device; "Processor only" means no) - the model the
     student picked, there: the lectures' own engine, loaded once and shared with them (JobManager.lend_engine). Else
     the small model on the processor (the picked one when it is Small). A picked model not on this PC yet: Small, and
-    the log says so. Each plan's log says which one it listened with (listen)."""
+    the log says so (not on a Mac's GPU: there "no_model" until its MLX files are here). Each plan's log says which one it listened with (listen)."""
     from .engine.models import GPU_DEVICES, model_is_downloaded, resolve_device
 
     model, device = str(getattr(settings, "model", "") or ""), str(getattr(settings, "device", "auto") or "auto")
@@ -61,6 +61,11 @@ def speech_choice(settings: Any) -> tuple[str, str, str, str]:
             return model, device, where, ""
         if model == FAST_CPU_MODEL:
             return model, device, "cpu", ""                   # the lectures' own engine
+    if where == "mps":
+        # a Mac on its GPU never listens with Small behind the student's back (owner, 19 Dec 2026): until the picked
+        # model's MLX files are here (the first lecture downloads them), videos wait like on a PC without a model
+        log.info("Listening: the picked speech model %s isn't on this Mac's graphics processor yet", model or "-")
+        return "", "", "", "no_model"
     small = model_is_downloaded(FAST_CPU_MODEL, on_cpu=True)
     if model and not model_is_downloaded(model, on_cpu=not gpu):
         log.info("Listening: the picked speech model %s isn't on this PC (yet)%s", model,
