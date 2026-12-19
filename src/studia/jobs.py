@@ -1919,7 +1919,10 @@ class JobManager:
                 if device == "mps":       # (its card offers the processor once)
                     raise MacGpuStopped(_card_stopped_text(stopped, device)) from stopped
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
-            smaller = _mac_smaller(settings.model) if device == "mps" and _out_of_memory(stopped) else ""
+            # (only when the engine that ran out really was Maximum accuracy: one that already fell back to Fast &
+            # accurate at its load has its note, and is tried once more as it is)
+            ran = str(getattr(engine, "model_name", "") or settings.model)
+            smaller = _mac_smaller(ran) if device == "mps" and _out_of_memory(stopped) else ""
             if smaller:
                 # Maximum accuracy ran out of a Mac's memory mid-way: the second try is Fast & accurate, as when it
                 # didn't fit at its load (Engine._mac_again), with the same note; Settings stay
