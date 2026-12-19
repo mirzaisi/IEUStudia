@@ -66,9 +66,16 @@
   }
   let pending = false;
   const soon = () => { if (!pending) { pending = true; requestAnimationFrame(look); } };
+  // a hidden window (minimized, in the tray) runs no animation frame, so nothing would be looked at until it is shown
+  // while the page goes on being drawn: only a mark to look at everything then, not every element added meanwhile
   const watch = new MutationObserver((recs) => {
+    if (document.hidden) { added = [document.body]; return; }
     for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1) added.push(n);
     if (added.length) soon();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !added.length || !document.body) return;
+    added = [document.body]; pending = false; soon();         // (a frame asked for while hidden may never come)
   });
   const start = () => { watch.observe(document.body, { childList: true, subtree: true }); added.push(document.body); soon(); };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
@@ -83,5 +90,5 @@
     },
   });
   // (Settings → About could offer this; the tests use it)
-  St.notesClosed = { keyOf, reset: () => { closed = new Set(); save(); } };
+  St.notesClosed = { keyOf, reset: () => { closed = new Set(); save(); }, waiting: () => added.length };
 })();

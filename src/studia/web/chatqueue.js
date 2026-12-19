@@ -30,10 +30,12 @@
 
   // sendChat (app.js) while an answer is written: the message waits here. ``fromBox``: it came from the box (emptied);
   // ``done``: what sendChat does when a message goes (the quote above the box is used)
+  let held = 0, lastHeld = "";          // (go: a message sendChat kept here is not put back a second time)
   St.chatHold = (text, fromBox, done) => {
     const id = here();
     if (!id || !String(text || "").trim()) return false;
     (Q[id] = Q[id] || []).push({ id: ++n, text: String(text).trim() });
+    held++; lastHeld = String(text).trim();
     if (fromBox) {
       S.chat.input = "";
       const ta = document.getElementById("chat-input");
@@ -47,9 +49,13 @@
   const take = (id, qid) => { const items = list(id), i = items.findIndex((x) => x.id === +qid); return i < 0 ? null : items.splice(i, 1)[0]; };
   async function go(x, steer) {
     const id = here();
+    if (!steer && running()) { (Q[id] = Q[id] || []).unshift(x); render(); return; }   // (an answer started: it waits, first)
     render();
+    const before = held;
     const r = St.sendChat ? await St.sendChat(x.text, steer ? { steer: true } : undefined) : null;
-    if (!r) { (Q[id] = Q[id] || []).unshift(x); render(); }       // not sent (an error was said): it waits again
+    // not sent (an error was said): it waits again, unless sendChat's chatHold already kept it (no second copy)
+    if (!r && !(held > before && lastHeld === x.text)) (Q[id] = Q[id] || []).unshift(x);
+    render();
   }
   // an answer ended (app.js's onChat): this chat's first waiting message goes, a moment later (the app lets go of the
   // chat just after its last event). Only after a finished answer: one stopped by Stop keeps them waiting

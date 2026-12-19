@@ -2537,7 +2537,8 @@ class ChatService:
         """Files the student added to a chat whose Claude process is live: their text and pictures go with the next
         question instead of a new process that reads the whole chat again (the owner's screenshot in a whole-course
         chat cost a ~637k-token cache write, 18 Dec). Only when nothing else changed, none was removed, and they are
-        small (ADDED_TEXT_TOKENS, ADDED_PICTURES); else False (a new process, as before)."""
+        small (ADDED_TEXT_TOKENS, ADDED_PICTURES, with those still waiting to go) and go whole (none cut short, none a
+        scan with nothing to send); else False (a new process, as before)."""
         if hasattr(live, "seed") or not isinstance(getattr(live, "key", None), tuple) or len(live.key) != 4:
             return False
         if live.key[:2] != key[:2] or live.key[3] != key[3] or getattr(live, "effort", level) != level:
@@ -2551,15 +2552,25 @@ class ChatService:
         if old != new or not added or any(u not in now for u in had) or new.get("focus") == "teach":
             return False
         lim = (getattr(live, "reading", None) or {}).get("lim")
+        # files added before and not sent yet (Stop pressed before their question went): the limits are for all of them
+        waiting = list(getattr(live, "added_blocks", None) or [])
+        room = ADDED_TEXT_TOKENS - sum(ai.text_tokens(b.get("text") or "") for b in waiting if b.get("type") == "text")
+        if room <= 0:
+            return False
         try:
             col = chatfiles.collect(chat["id"], can_images=bool(lim is not None and lim.pictures > 0))
             files = [f for f in col["files"] if f[0].get("id") in added]
             up = chatfiles.assemble({**col, "files": files, "pages": [p for _, _, ps in files for p in ps]},
-                                    max_text_tokens=ADDED_TEXT_TOKENS)
+                                    max_text_tokens=room)
         except Exception:  # noqa: BLE001 - a new process reads them as before
             log.debug("The added files couldn't go with the question", exc_info=True)
             return False
-        if up["text_tokens"] >= ADDED_TEXT_TOKENS or len(up["images"]) > ADDED_PICTURES \
+        # only files that go whole: one cut short (too long, a very long page, a second file left with no room) or a
+        # scan with nothing to send is read by a new process, which reads far more and the cut pages in batches
+        if up["text_tokens"] >= room or up.get("cut_pages") or any(it.get("cut") or it.get("unread")
+                                                                     for it in up["items"]):
+            return False
+        if len(up["images"]) + sum(b.get("type") == "image" for b in waiting) > ADDED_PICTURES \
                 or any(isinstance(pic, chatslides.PdfFile) for _, pic in up["images"]):
             return False
         # the pictures its conversation may hold in all (chatlimits: the API refuses a request with more): over that,
@@ -2574,7 +2585,7 @@ class ChatService:
             path = pic.path() if hasattr(pic, "path") and callable(pic.path) else pic
             if path:
                 blocks += [{"type": "text", "text": label}, ai.image_block(Path(path))]
-        live.added_blocks = blocks
+        live.added_blocks = waiting + blocks            # (after those still waiting: Stop put them back)
         live.key = key
         went = dict(getattr(live, "outgoing", None) or {"video": [], "slides": [], "files": []})
         went["files"] = list(went.get("files") or []) + [{"id": it["id"], "name": it["name"], "kind": it["kind"]}

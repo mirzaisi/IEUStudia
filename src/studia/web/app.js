@@ -1956,7 +1956,10 @@
     if (!S.chat.draft && c && c.running) return `<button type="button" class="btn sm" data-act="chat-stop">${I("stop", "sm")} ${t("Stop")}</button>`;
     return `<button type="submit" class="btn grad sm" ${S.chat.sending ? "disabled" : ""}>${S.chat.sending ? SPIN() : I("arrow-right", "sm")} ${t("Send")}</button>`;
   }
-  function renderComposerBtn() { const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder(); }
+  function renderComposerBtn() {
+    const el = $("#composer-btn"); if (el) el.innerHTML = composerBtnHTML(); const ta = $("#chat-input"); if (ta) ta.placeholder = composerPlaceholder();
+    if (Studia.chatQueueRender) Studia.chatQueueRender();      // (the waiting messages' Send or Steer follows it: chatqueue.js)
+  }
   function renderChatHead() { const el = $("#chat-head"); if (el) el.innerHTML = chatHeadHTML(); if (Studia.readingRender) Studia.readingRender(); if (Studia.chatSideRender) Studia.chatSideRender(); renderPanelBar(); }
   // force: a question was just sent (or asked again): the view goes to the bottom and follows its answer
   function renderChatMsgs(force) { const el = $("#chat-msgs-inner"); if (el) { el.innerHTML = chatMsgsHTML(); measureChat(); if (force) { S.chat.follow = true; followedTo = null; } followChat(); } }

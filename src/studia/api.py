@@ -3154,11 +3154,16 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return {"ok": True, **memory.state(self._s.lib)}
 
     @safe
-    def memory_delete(self, item_id: str) -> dict[str, Any]:
+    def memory_delete(self, item_id: str, undo: bool = False) -> dict[str, Any]:
+        """``undo``: Undo under the answer that kept the note, which also puts back the notes it replaced. "kept": the
+        student changed the note in Settings since, so Undo leaves it (memory.remove)."""
         from . import memory
 
-        memory.remove(self._s.lib, str(item_id or ""))
-        return {"ok": True, **memory.state(self._s.lib)}
+        item_id = str(item_id or "")
+        memory.remove(self._s.lib, item_id, restore=bool(undo))
+        got = memory.state(self._s.lib)
+        kept = bool(undo) and any(x.get("id") == item_id for x in got["items"])
+        return {"ok": True, **got, **({"kept": True} if kept else {})}
 
     @safe
     def memory_on(self, on: bool) -> dict[str, Any]:
