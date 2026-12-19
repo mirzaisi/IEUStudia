@@ -7,6 +7,22 @@ import pytest
 _ended: dict[str, int] = {}
 
 
+def _speech_engine_loaded_first() -> None:
+    """The real CTranslate2 loads once, before any test, so no test's fake of it (monkeypatch.setitem on sys.modules)
+    meets a first load still going on in a thread an earlier test left (models.mps_available on a Mac). Then the
+    thread's load failed at ctranslate2.models and took the fake away mid-test (the test got the real engine), and the
+    test's teardown put back the half-loaded module, without .models: faster_whisper failed in a later test (a Mac
+    runner, 5.0.1: "module 'ctranslate2' has no attribute 'models'"). The real one already loaded, a thread's import
+    finds it, or the fake, and loads nothing."""
+    try:
+        import ctranslate2  # noqa: F401
+    except Exception:  # noqa: BLE001 - not on this PC, or its native library doesn't load: nothing to keep whole
+        pass
+
+
+_speech_engine_loaded_first()
+
+
 def pytest_sessionfinish(session, exitstatus):
     _ended["status"] = int(exitstatus)
 

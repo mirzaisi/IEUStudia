@@ -50,3 +50,4 @@ packages = ["src/studia"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+faulthandler_timeout = 300     # a test that hangs prints every thread's traceback (CI: which test stopped at 96%)

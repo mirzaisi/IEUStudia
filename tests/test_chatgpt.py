@@ -379,13 +379,17 @@ def test_a_page_that_opened_behind_ieustudias_window_is_said(openai, monkeypatch
     events = []
     r = chatgpt.start_sign_in(events.append, open_browser=lambda link: True, in_front=lambda: front["ours"])
     assert not chatgpt.status()["sign_in"].get("behind")
+
+    def said():                                              # (track() saves first, then emits: the event comes a moment later)
+        return [e["behind"] for e in events if "behind" in e]
     _follow(r["link"])
     assert _wait_for(lambda: chatgpt.status()["sign_in"].get("behind") is True)
-    assert [e["behind"] for e in events if "behind" in e] == [True] and " behind" in chatgpt.details()
+    assert _wait_for(lambda: said() == [True]), said()
+    assert " behind" in chatgpt.details()
     front["ours"] = False                                    # the browser came forward
     _follow(r["link"])
     assert _wait_for(lambda: chatgpt.status()["sign_in"].get("behind") is False)
-    assert [e["behind"] for e in events if "behind" in e] == [True, False]
+    assert _wait_for(lambda: said() == [True, False]), said()
     # the browser in front at once: nothing is said; nor without a way to tell, nor when the look fails
     for look in (lambda: False, None, lambda: 1 / 0):
         events = []

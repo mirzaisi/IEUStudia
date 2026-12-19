@@ -24,7 +24,7 @@ def test_a_plan_s_events_say_what_its_ai_does_now(env):
     runner = PlanRunner(env.svc, ask=ask)
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3], "minutes": 60})
     runner.start(pid)
-    assert wait_done(env.lib, pid)["status"] == "done"
+    assert wait_done(env.lib, pid, events=env.events)["status"] == "done"
     plan_events = [e for e in env.events if e.get("type") == "plan" and e["id"] == pid]
     waits = [e["wait"] for e in plan_events if e.get("wait")]
     assert waits and all(w["where"] == "videos" for w in waits)

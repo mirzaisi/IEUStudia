@@ -21,7 +21,9 @@ CHAT = r"""
     const open = async (...a) => (await put(...a))();
     const onLine = () => $$(".nv-lines i").findIndex((x) => x.classList.contains("on")) + 1, box = () => $("#chat-msgs");
     const scroll = (y) => { box().scrollTop = y; box().dispatchEvent(new Event("scroll")); };          // (by hand; its event needs a frame)
-    const still = async () => { let was = -1; for (let i = 0; i < 100 && was !== box().scrollTop; i++) { was = box().scrollTop; await tick(60); } await tick(60); };
+    // still: three reads in a row at the same place (the mark is redrawn a frame later, and a held view can still move
+    // when a message above lays out late)
+    const still = async () => { let was = -1, same = 0; for (let i = 0; i < 100 && same < 2; i++) { same = box().scrollTop === was ? same + 1 : 0; was = box().scrollTop; await tick(60); } await tick(60); };
     const count = () => $(".nv-count").textContent, type = async (q) => { const el = $("#nv-q"); el.value = q; el.dispatchEvent(new Event("input", { bubbles: true })); await still(); };
     const painted = (k) => [...(CSS.highlights.get(k) || [])].map((r) => r.toString());
     const write = async (seq, text, state = "streaming") => { window.__lsEvent({ type: "chat", chat_id: S.chat.id, seq, text, state }); await tick(200); };
@@ -54,7 +56,7 @@ def test_twelve_questions_twelve_lines_and_the_one_in_view_marked(tmp_path):
     scroll(0); await still();
     const d = $("#chat-jump button").getBoundingClientRect(); out.clear = d.right <= l.left || d.top >= l.bottom;
     St.go({ name: "home" }); await tick(100); out.gone = !$("#chat-rail");
-""")
+""", budget=60000)                                                           # (one of the longest pages: room to finish)
     assert out["one"] is False and out["two"] == 2 and out["three"] == 3      # (from the second question: r4-chat)
     assert out["twelve"] == [12, 12, 12]
     labels = out["labels"]

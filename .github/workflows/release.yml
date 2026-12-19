@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 90          # a build takes about 35 minutes (5.0's tests alone ~25); one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
         with:
           python-version: "3.12"
       - name: Install
