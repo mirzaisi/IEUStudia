@@ -62,8 +62,9 @@ IEUStudia onto Applications again and choose *Replace*. A version updated this w
 above.
 
 A Mac transcribes on its own graphics processor with the *Fast & accurate* speech model (large-v3-turbo, a 1.6 GB
-download the first time), through Apple's [MLX](https://github.com/ml-explore/mlx). On GitHub's virtual M1 Mac that
-model wrote about 9 minutes of lecture a minute, but how long a lecture takes hasn't been measured on a student's Mac
+download the first time), through Apple's [MLX](https://github.com/ml-explore/mlx). On GitHub's virtual M1 Mac, MLX
+ran this model at about 9 times real time on a 10-minute lecture in one language, with correct text; IEUStudia
+listens in English and in Turkish, so expect less. How long a lecture takes hasn't been measured on a student's Mac
 yet. While a lecture is transcribed, the queue shows what it runs on and how fast it goes, in seconds of lecture per
 second. If it goes slower than the lecture itself, the lecture says so once, with what helps.
 

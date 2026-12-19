@@ -26,6 +26,7 @@ def mac(monkeypatch, tmp_path):
     monkeypatch.setattr(models.platform, "machine", lambda: "arm64")
     monkeypatch.setattr(models, "_models_root", lambda: tmp_path / "models")
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hf-cache"))     # (not this PC's own: it may hold the models)
+    monkeypatch.setattr(models, "cublas_available", lambda: False)     # (nor its NVIDIA card: a Mac has none)
     (tmp_path / "models").mkdir()
     models.mps_available.cache_clear()
     yield
