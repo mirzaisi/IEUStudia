@@ -119,10 +119,16 @@ def sign_in_reason(exc: BaseException) -> str:
     return str(getattr(exc, "reason", "") or exc.__class__.__name__)
 
 
+def sign_in_stop(exc: BaseException) -> bool:
+    """A sign-in that didn't happen (refused, none saved, IEULearn not signing in, with a reason): its words can hold
+    IEULearn's about your username, so it is logged by for_the_log only, never with its traceback."""
+    return isinstance(exc, (AuthError, NeedLogin)) or (isinstance(exc, Busy) and bool(getattr(exc, "reason", "")))
+
+
 def for_the_log(exc: BaseException) -> str:
     """A sign-in stop as the log may show it: its kind and its code (see sign_in_reason), never its words. Anything
     else as it is."""
-    if isinstance(exc, (AuthError, NeedLogin)) or (isinstance(exc, Busy) and getattr(exc, "reason", "")):
+    if sign_in_stop(exc):
         return f"{exc.__class__.__name__} ({sign_in_reason(exc)})"
     return str(exc)
 

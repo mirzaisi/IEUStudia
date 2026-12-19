@@ -332,6 +332,74 @@ def test_a_wrong_password_holds_the_downloads_until_you_sign_in_again(env, offli
     assert finals(ev, "r1")[0]["stage"] == "done"
 
 
+@pytest.mark.parametrize("reason", ["refused_once", "server_error"])
+def test_ieulearn_not_signing_in_just_now_holds_the_downloads_until_it_does(env, offline, caplog, reason):
+    """The saved password is kept (a first refusal, or IEULearn's trouble): the lectures went to the connection's
+    retries and failed after two; they wait for the sign-in and go on when it works."""
+    from test_jobs import FakeSync
+
+    from studia.ieulearn import Busy
+
+    offline["online"] = True
+    st = {"held": True, "asked": 0}
+
+    def ensure_panopto(self, cid=None):
+        if st["held"]:
+            st["asked"] += 1
+            held = Busy("IEULearn didn't sign you in right now. It said: ali.veli: Kimlik servisine ulaşılamadı.")
+            held.reason = reason
+            raise held
+
+    env["mp"].setattr(jobs_mod.Panopto, "delivery_info", lambda self, did: (_ for _ in ()).throw(
+        jobs_mod.NeedPanoptoAuth("expired")) if st["held"] else {"Delivery": {"Duration": 60.0}})
+    env["mp"].setattr(FakeSync, "ensure_panopto", ensure_panopto)
+    env["mp"].setattr(FakeSync, "has_credentials", lambda self: True, raising=False)
+    env["mp"].setattr(FakeSync, "sign_in_held", lambda self: st["held"], raising=False)
+    jm = env["make"]()
+    with caplog.at_level("INFO", logger="studia"):
+        jm.enqueue(["r1", "r2"])
+        ev = env["events"]
+        assert wait_for(lambda: any(e.get("type") == "job" and e.get("step") == "signin" for e in ev))
+        time.sleep(0.4)                                     # (many rounds of the wait: no new try, nothing fails)
+        assert not finals(ev, "r1") and not finals(ev, "r2") and jm.queue_event()["waiting"] == "later"
+        assert st["asked"] <= 2
+        shown = [e for e in ev if e.get("type") == "job" and e.get("step") == "signin"]
+        assert shown[-1]["detail"] == "IEULearn didn't sign you in just now. The downloads go on by themselves once it does."
+        st["held"] = False                                  # five minutes later, or you pressed Sync: it signs in
+        assert wait_for(lambda: finals(ev, "r1") and finals(ev, "r2"))
+    assert [finals(ev, d)[0]["stage"] for d in ("r1", "r2")] == ["done", "done"]
+    assert "ali.veli" not in caplog.text
+
+
+def test_a_refusal_said_with_a_server_error_waits_for_a_sign_in_once_the_password_is_refused(env, offline):
+    from test_jobs import FakeSync
+
+    from studia import secrets_store
+
+    offline["online"] = True
+    secrets_store.set_credentials("ali", "pw")
+    secrets_store.mark_rejected("pw")                       # the saved password is no longer used
+    creds = {"ok": False}
+
+    def ensure_panopto(self, cid=None):
+        if not creds["ok"]:
+            raise AuthError("ali.veli: Kimlik servisine ulaşılamadı.", server_error=True)
+
+    env["mp"].setattr(jobs_mod.Panopto, "delivery_info", lambda self, did: (_ for _ in ()).throw(
+        jobs_mod.NeedPanoptoAuth("expired")) if not creds["ok"] else {"Delivery": {"Duration": 60.0}})
+    env["mp"].setattr(FakeSync, "ensure_panopto", ensure_panopto)
+    env["mp"].setattr(FakeSync, "has_credentials", lambda self: creds["ok"], raising=False)
+    jm = env["make"]()
+    jm.enqueue(["r1"])
+    ev = env["events"]
+    assert wait_for(lambda: jm.queue_event()["waiting"] == "signin")
+    time.sleep(0.3)
+    assert not finals(ev, "r1")
+    creds["ok"] = True                                      # you signed in again
+    assert wait_for(lambda: finals(ev, "r1"))
+    assert finals(ev, "r1")[0]["stage"] == "done"
+
+
 def test_until_online_waits_for_the_connection_and_runs_again(offline):
     calls, said = [], []
 
