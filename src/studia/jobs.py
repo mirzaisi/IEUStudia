@@ -77,6 +77,12 @@ SHARE_MIN_CPUS = 8    # logical processors
 SHARE_FREE_GB = 2.0   # free memory for the second lecture's audio (~345 MB for 90 minutes) and its features
 PENDING_KEY = "outputs_pending"     # library meta: recordings whose files in the output folder could not be written
 QUEUE_KEY = "transcribe_queue"      # library meta: the lectures still to transcribe, offered again after a restart
+# library meta: those of them asked for on the processor (Job.cpu). A list of its own, so QUEUE_KEY stays a plain list
+# of ids that every version reads
+QUEUE_CPU_KEY = "transcribe_queue_cpu"
+# library meta: lectures that failed on a Mac's GPU, whose card offers the processor (Job.cpu_offer), also after a
+# restart (views.recording_view)
+CPU_OFFER_KEY = "mac_gpu_offer"
 NOW, BATCH = 0, 1                   # queue ranks: asked for now, a full or course sync's batch ("Do next" goes below 0)
 _ETA = re.compile(r"\s*·\s*~(\d+)s left")      # the engine's time left: an untranslated marker (the page says it)
 _PASSAGES = re.compile(r"^\D*(\d+)\D+(\d+)\D*$")  # "Transcribing passage 40 of 600" (in either language): done, of
@@ -177,6 +183,15 @@ MAC_SLOW_NOTE = 1.0
 
 def _on_mac() -> bool:
     return sys.platform == "darwin"
+
+
+def cpu_offer_ids(lib: Any) -> set[str]:
+    """The failed lectures whose card offers the processor (CPU_OFFER_KEY: they failed on a Mac's GPU)."""
+    try:
+        ids = json.loads(lib.get_meta(CPU_OFFER_KEY) or "[]")
+    except ValueError:
+        return set()
+    return {str(i) for i in ids} if isinstance(ids, list) else set()
 
 
 def _takes_pace(fn: Any) -> bool:
@@ -409,6 +424,8 @@ class JobManager:
         self._closing = False                            # the app closes: what is still waiting is kept
         self._waiting = ""                               # downloads wait: "offline" or "signin" (see _wait_for_net)
         self._saved: list[str] = self._load_saved()      # lectures still to transcribe (QUEUE_KEY), in order
+        self._stored_cpu: list[str] = self._load_saved(QUEUE_CPU_KEY)        # those on the processor (QUEUE_CPU_KEY)
+        self._saved_cpu: set[str] = set(self._stored_cpu) & set(self._saved)
         self._awake = KeepAwake("IEUStudia is transcribing lectures")
         self._started = False
         self._engine = None
@@ -448,7 +465,8 @@ class JobManager:
     def enqueue(self, ids: list[str], batch: bool = False, cpu: bool = False) -> int:
         """Queue lectures. ``batch``: a full or course sync's; lectures asked for one by one go before those (one
         already waiting in such a batch moves ahead). ``cpu``: transcribed this once on the processor with the model
-        in Settings (a Mac's GPU couldn't: the card's "Transcribe on the processor"); Settings stay as they are.
+        in Settings (a Mac's GPU couldn't: the card's "Transcribe on the processor"); Settings stay as they are. A
+        lecture asked for so before IEUStudia last closed still waits for the processor (QUEUE_CPU_KEY).
         Returns how many were queued or moved.
 
         Newest lecture first: a batch is ordered by the recordings' start (a later sync's newer lecture goes before
@@ -463,12 +481,15 @@ class JobManager:
             for did in sorted(recs, key=lambda d: recs[d].start if recs[d] else dt.datetime.min, reverse=True):
                 if did in self._jobs:
                     job = self._jobs[did]
-                    if cpu and job.where != "run" and not job.finished:
+                    to_cpu = cpu and not job.cpu and job.where != "run" and not job.finished
+                    if to_cpu:                    # (still waiting: it goes to the processor now)
                         job.cpu = True
                     if not batch and job.rank >= BATCH and not job.finished and job.where != "run":
                         with self._q:
                             job.rank, job.seq = NOW, next(self._seqs)
                             self._requeue(job)
+                        n += 1
+                    elif to_cpu:
                         n += 1
                     continue
                 rec = recs[did]
@@ -480,7 +501,7 @@ class JobManager:
                           course_id=rec.course_id, course_code=code, prev_status=rec.status,
                           duration_s=max(0.0, rec.duration_s), rank=BATCH if batch else NOW,
                           seq=-int(rec.start.timestamp()) if batch else next(self._seqs), day_key=rec.day_key,
-                          anomalies=odd.get(did, []), cpu=cpu)
+                          anomalies=odd.get(did, []), cpu=cpu or did in self._saved_cpu)
                 self._jobs[did] = job
                 self.lib.set_status(did, "queued")
                 self._put_dl(job)
@@ -609,26 +630,38 @@ class JobManager:
                 "left_s": eta}
 
     # ------------------------------------------------------------------ what is still to do, across restarts
-    def _load_saved(self) -> list[str]:
+    def _load_saved(self, key: str = QUEUE_KEY) -> list[str]:
         try:
-            ids = json.loads(self.lib.get_meta(QUEUE_KEY) or "[]")
+            ids = json.loads(self.lib.get_meta(key) or "[]")
         except ValueError:
             return []
         return [str(i) for i in ids] if isinstance(ids, list) else []
 
+    def _store_saved(self) -> None:
+        """The stored queue (QUEUE_KEY) and which of it goes to the processor (QUEUE_CPU_KEY), in its order."""
+        self._saved_cpu &= set(self._saved)
+        cpu = [i for i in self._saved if i in self._saved_cpu]
+        if cpu != self._stored_cpu:                       # (written only when it changes: rarely more than empty)
+            self.lib.set_meta(QUEUE_CPU_KEY, json.dumps(cpu))
+            self._stored_cpu = cpu
+        self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+
     def _remember(self) -> None:
         """Store the lectures still to transcribe: the queue in its order, then any left from an earlier start that
-        wasn't continued or forgotten yet (call with the lock held)."""
-        now = [j.id for j in sorted(self._jobs.values(), key=lambda j: (j.rank, j.seq))
-               if j.local_path is None and not j.finished]
+        wasn't continued or forgotten yet (call with the lock held). One asked for on the processor (Job.cpu) is
+        remembered so, and goes there again after a restart (enqueue)."""
+        jobs = [j for j in sorted(self._jobs.values(), key=lambda j: (j.rank, j.seq))
+                if j.local_path is None and not j.finished]
+        now = [j.id for j in jobs]
         self._saved = now + [i for i in self._saved if i not in now]
-        self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+        self._saved_cpu = {j.id for j in jobs if j.cpu} | {i for i in self._saved_cpu if i not in now}
+        self._store_saved()
 
     def _forget(self, did: str) -> None:
         with self._lock:
             if did in self._saved:
                 self._saved = [i for i in self._saved if i != did]
-                self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+                self._store_saved()
 
     def leftover(self) -> list[str]:
         """Lectures that were still waiting when IEUStudia last closed (or stopped), not transcribed since."""
@@ -657,7 +690,7 @@ class JobManager:
     def forget_leftover(self) -> None:
         with self._lock:
             self._saved = [i for i in self._saved if i in self._jobs]
-            self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+            self._store_saved()
 
     # ------------------------------------------------------------------ queues (call with self._q held)
     def _push_dl(self, job: Job) -> None:
@@ -1060,6 +1093,7 @@ class JobManager:
             try:
                 if status:
                     self.lib.set_status(job.id, status, why)
+                    self._keep_cpu_offer(job.id, status == "failed" and job.cpu_offer)
             except Exception:  # noqa: BLE001
                 self.log.warning("Saving how %s ended (%s) failed", job.id, status, exc_info=True)
         job.stage = stage
@@ -1410,6 +1444,16 @@ class JobManager:
             meta["source_path"] = str(job.local_path)
         return meta
 
+    def _keep_cpu_offer(self, did: str, on: bool) -> None:
+        """Whether a failed lecture's card offers the processor (it failed on a Mac's GPU: Job.cpu_offer), kept in the
+        library (CPU_OFFER_KEY) so the card still offers it after the page reloads or IEUStudia restarts. Any other
+        end (done, cancelled, failed otherwise) takes it away."""
+        offers = cpu_offer_ids(self.lib)
+        if on == (did in offers):
+            return
+        offers = offers | {did} if on else offers - {did}
+        self.lib.set_meta(CPU_OFFER_KEY, json.dumps(sorted(offers)))
+
     def _no_speech(self, job: Job, exc: NoSpeech) -> None:
         if job.local_path is None:
             job.no_sound = True
@@ -1745,20 +1789,22 @@ class JobManager:
         transcribed (after a checkpoint, not counting what was done before it), in ``elapsed`` seconds. The speed
         (seconds of the lecture a second) goes to the jobs pane. On a Mac it is logged once per run with its numbers, so
         a tester's log shows what the GPU or processor really does; on its GPU, a lecture that would take longer than
-        MAC_SLOW_NOTE times its own length says once what helps. Nothing is stopped or switched."""
+        MAC_SLOW_NOTE times its own length says once what helps. That is checked after every batch once enough audio
+        ran (a MacBook Air that warms up slows down later in the lecture). Nothing is stopped or switched."""
         elapsed = max(0.0, elapsed - max(0.0, job.paused_s - job.pace_paused))       # (a pause is no work)
         if length <= 0 or ran <= 0 or elapsed <= 0:
             return
         job.speed = ran * length / elapsed
-        if not _on_mac() or ran * length < MAC_SPEED_AFTER_S or job.pace_told:
+        if not _on_mac() or ran * length < MAC_SPEED_AFTER_S:
             return
-        job.pace_told = True
         model = getattr(engine, "model_name", "") or job.model
         device = getattr(engine, "device", "") or job.device
         projected = length / job.speed                    # the whole lecture at this speed
-        self.log.info("Mac speed: %s on %s, %.2f s of audio a second after %.0f s of the lecture's %.0f s (about %.0f "
-                      "s in all, %.1fx its length)", model, device, job.speed, ran * length, length, projected,
-                      projected / length)
+        if not job.pace_told:                             # (logged once per run)
+            job.pace_told = True
+            self.log.info("Mac speed: %s on %s, %.2f s of audio a second after %.0f s of the lecture's %.0f s (about "
+                          "%.0f s in all, %.1fx its length)", model, device, job.speed, ran * length, length, projected,
+                          projected / length)
         if device == "mps" and projected > MAC_SLOW_NOTE * length and not job.slow_said:
             job.slow_said = True
             note = t("This Mac is transcribing slower than the lecture plays ({x}× real time). Plug in the charger and "

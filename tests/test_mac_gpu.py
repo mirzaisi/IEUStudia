@@ -116,6 +116,19 @@ def test_windows_and_linux_keep_turbo_with_a_card_and_no_mac_notes(monkeypatch):
     assert a["recommended_model"] == "small" and not a["models"]["large-v3-turbo"]["ok"]
 
 
+def test_a_pcs_facts_are_judged_as_that_pc_also_on_a_mac(mac, monkeypatch):
+    """The verdict goes by the facts (a Mac's say "mac"), not by what runs the check: the tests' Windows facts on
+    GitHub's Mac runner were judged as a Mac's (Turbo without a card, a Metal warning)."""
+    monkeypatch.setattr(hardware, "_summary", lambda *a: [])
+    ct2(monkeypatch, ["float16"])
+    facts = {"windows": {"x64": True, "build": 99999}, "cpu": {"avx": True, "avx2": True}, "gpu": {"present": False},
+             "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "C:\\x"}, "webview2": "1"}
+    a = hardware.assess(facts)
+    assert a["recommended_model"] == "small" and a["mac"] is False and a["apple_gpu"] is False
+    assert not a["models"]["large-v3-turbo"]["ok"] and not any("Metal" in w for w in a["warnings"])
+    assert hardware.assess(FACTS)["mac"] is True                       # (a Mac's facts: a Mac)
+
+
 # ------------------------------------------------------------------ loading on the Mac's GPU (Engine.ensure_model)
 @pytest.fixture
 def engine(mac, monkeypatch, tmp_path):
@@ -172,6 +185,15 @@ def test_maximum_accuracy_that_doesnt_fit_is_tried_as_fast_and_accurate_on_the_g
     assert e.device == "mps" and e.model_name == "large-v3-turbo"
     assert e.device_info["warning"] == ("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate "
                                         "transcribed this lecture.")
+
+
+def test_maximum_accuracy_that_failed_otherwise_doesnt_blame_the_memory(engine):
+    engine.plan[("large-v3", "mps")] = [RuntimeError("Metal: failed to create the pipeline")]
+    e = engine.Engine("large-v3")
+    e.ensure_model(lambda *a: None)
+    assert engine.loads == [("large-v3", "mps"), ("large-v3-turbo", "mps")] and e.model_name == "large-v3-turbo"
+    assert e.device_info["warning"] == ("Maximum accuracy couldn't be loaded on this Mac's graphics processor, so Fast "
+                                        "& accurate transcribed this lecture.")
 
 
 def test_a_gpu_that_fails_twice_stops_the_lecture_never_the_processor_or_small(engine):

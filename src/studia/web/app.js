@@ -3119,7 +3119,7 @@
     "tx-cpu": async (el) => {
       const r = await call("transcribe", [el.dataset.id], true);
       if (!r.ok) toast(r.error, "error");
-      else toast(t("Transcribing on the processor: it can take about 3 times the lecture's length."), "info");
+      else if (r.queued) toast(t("Transcribing on the processor: it can take about 3 times the lecture's length."), "info");
     },
     // a Mac on Small since 5.0.1 moved to Fast & accurate, said once on Home (config.raise_mac_model)
     "mac-raised-ok": async () => {

@@ -1,6 +1,7 @@
 """The Mac build's speech check (mac.yml): a short English clip (macOS's own `say` voice) transcribed with Fast &
-accurate (large-v3-turbo, the app's own copy of it) on Apple's GPU (Metal, "mps"), the path every Mac takes, with its
-load time, its speed in seconds of audio a second, and its words. ``--cpu`` adds the processor for comparison.
+accurate (large-v3-turbo, the same model the app uses, which faster-whisper downloads here into the runner's Hugging
+Face cache) on Apple's GPU (Metal, "mps"), the path every Mac takes, with its load time, its speed in seconds of audio
+a second, and its words. ``--cpu`` adds the processor for comparison.
 GitHub's runner is a virtual Mac, so its times only show that the GPU path works, not how fast a student's Mac is."""
 from __future__ import annotations
 

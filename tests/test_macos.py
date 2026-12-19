@@ -364,7 +364,8 @@ def test_a_mac_transcribes_with_turbo_like_windows(monkeypatch):
 @pytest.mark.mac_gpu
 def test_a_mac_on_small_from_5_0_1_moves_to_turbo_once_and_says_so(monkeypatch, tmp_path):
     """5.0.1 recommended Small on a Mac: the update moves it to Fast & accurate once (the page says it until "Got it");
-    Small chosen again later stays, a Mac on another model only gets the mark, and Windows and Linux are left alone."""
+    Small chosen again later stays, a Mac on another model or on "Processor only" only gets the mark, and Windows and
+    Linux are left alone."""
     import json
     import sys
 
@@ -386,6 +387,9 @@ def test_a_mac_on_small_from_5_0_1_moves_to_turbo_once_and_says_so(monkeypatch, 
     # a Mac on another model: nothing moves, nothing to say
     path.write_text(json.dumps({"model": "large-v3", "output_dir": str(tmp_path)}), encoding="utf-8")
     assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("large-v3", "done")
+    # a Mac set to "Processor only": Small stays (Turbo would take hours there), nothing to say
+    path.write_text(json.dumps({"model": "small", "device": "cpu", "output_dir": str(tmp_path)}), encoding="utf-8")
+    assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("small", "done")
     # Windows (and Linux): Small stays Small, no mark
     monkeypatch.setattr(sys, "platform", "win32")
     path.write_text(json.dumps({"model": "small", "output_dir": str(tmp_path)}), encoding="utf-8")

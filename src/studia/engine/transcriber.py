@@ -386,9 +386,12 @@ class Engine:
                 raise MacGpuFailed(t("Your Mac's graphics processor couldn't load the speech model ({error}). Close "
                                      "other apps or restart your Mac, then transcribe the lecture again.",
                                      error=again[:160].rstrip("."))) from exc
-        if name != self.model_name:
-            self._warning = t("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this "
-                              "lecture.")
+        if name != self.model_name:          # (said by why the first try failed: its memory, or something else)
+            first = (error or "").lower()
+            self._warning = (t("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this "
+                               "lecture.") if any(w in first for w in ("memory", "alloc")) else
+                             t("Maximum accuracy couldn't be loaded on this Mac's graphics processor, so Fast & "
+                               "accurate transcribed this lecture."))
             self.model_name = name
         return wm
 

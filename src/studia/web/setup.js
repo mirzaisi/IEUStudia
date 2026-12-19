@@ -596,11 +596,13 @@
   // the chosen speech model is on this PC already: what is left (the graphics card's files, the offline AI) can wait
   const speechHere = () => !!U.plan && !U.plan.failed && !U.plan.items.some((it) => it.id === `speech:${U.ch.speech}`);
   // the chosen one isn't here, but another model this PC can run is (only Small, and Fast & accurate was suggested):
-  // said on the Download step, and it can be skipped, not only after going back
+  // said on the Download step, and it can be skipped, not only after going back. Never Small on a Mac: it transcribes
+  // with Fast & accurate on its graphics processor (hardware.assess)
   const otherSpeech = () => {
     if (!U.st || !U.plan || U.plan.failed || speechHere()) return null;
     const v = U.st.verdict || {};
-    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && ((v.models || {})[m.id] || {}).ok !== false) || null;
+    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && !(v.mac && m.id === "small")
+      && ((v.models || {})[m.id] || {}).ok !== false) || null;
   };
   function stepSignin() {
     const ai = { chatgpt: "ChatGPT", claude: "Claude", codex: "ChatGPT (Codex CLI)", local: t("Offline model"), none: t("No AI"), "": t("No AI") }[U.ch.ai];

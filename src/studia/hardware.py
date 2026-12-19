@@ -459,8 +459,9 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
             warnings.append(t("The {name} has too little memory for the speech model; the processor is used.",
                               name=gpu["name"]))
     # an Apple silicon Mac: its own GPU transcribes through Metal (engine.models.mps_available), as a card would
-    apple = apple_gpu()
-    mac = sys.platform == "darwin"
+    # (a Mac by the facts, as _summary: a test's or another PC's facts are judged as that PC, not as this one)
+    mac = bool(w.get("mac"))
+    apple = mac and apple_gpu()
     if mac and not apple:
         # (its lectures stop and say so instead of taking hours on the processor: transcriber.Engine.ensure_model)
         warnings.append(t("IEUStudia can't reach your Mac's graphics processor (Metal), so lectures can't be "

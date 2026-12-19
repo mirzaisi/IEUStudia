@@ -114,11 +114,13 @@ def no_real_mac_gpu(request, monkeypatch):
     """On a real Apple silicon Mac (GitHub's Mac runner too) the speech engine finds Apple's GPU, and the tests written
     for an NVIDIA card or the processor saw "mps". They see no Mac GPU unless they ask for the real check
     (tests/test_mac_gpu.py: @pytest.mark.mac_gpu, which fakes the engine itself); and without it the engine doesn't
-    refuse the processor as it would on a Mac whose GPU can't be reached (models.metal_missing)."""
+    refuse the processor as it would on a Mac whose GPU can't be reached (models.metal_missing), nor does a settings
+    file's Small become Turbo (config.raise_mac_model: the tests written for Windows keep the model they saved)."""
     import sys
 
     if sys.platform != "darwin" or request.node.get_closest_marker("mac_gpu"):
         return
+    from studia import config
     from studia.engine import models
 
     def no_gpu() -> bool:
@@ -126,6 +128,7 @@ def no_real_mac_gpu(request, monkeypatch):
     no_gpu.cache_clear = lambda: None          # (as the real one: tests clear its cache between cases)
     monkeypatch.setattr(models, "mps_available", no_gpu)
     monkeypatch.setattr(models, "metal_missing", lambda: False)
+    monkeypatch.setattr(config, "raise_mac_model", lambda raw: ("", "done"))
 
 
 def pytest_configure(config):

@@ -70,6 +70,21 @@ def test_a_lecture_slower_than_itself_on_the_gpu_says_once_what_helps(monkeypatc
     assert j.speed == pytest.approx(3.6) and not j.notes
 
 
+def test_a_lecture_that_slows_down_later_still_says_so(monkeypatch, caplog):
+    """The speed is logged once per run, but checked after every batch: a MacBook Air fast at first and slower than
+    the lecture later (it warms up) still says what helps, once."""
+    me = manager()
+    monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
+    j = job()
+    with caplog.at_level(logging.INFO, logger="studia.test"):
+        pace(me, j, 0.1, 100.0)                                 # 360 s in 100 s: 3.6x, fine
+        assert j.pace_told and not j.notes
+        pace(me, j, 0.5, 2000.0)                                # 1800 s in 2000 s: 0.9x now
+        pace(me, j, 0.6, 2600.0)
+    assert caplog.text.count("Mac speed:") == 1
+    assert len(j.notes) == 1 and j.notes[0].startswith(SLOW) and "(0.9× real time)" in j.notes[0]
+
+
 def test_the_speed_is_logged_once_per_run(monkeypatch, caplog):
     me = manager()
     monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
@@ -143,6 +158,11 @@ class MacEngine(FakeEngine):
         self.loaded, self.device = False, ""
 
     def transcribe(self, audio, progress, cancel, meta):
+        hold = self.state.get("hold")                # (a slow lecture: until the test lets it go, or it is cancelled)
+        while hold is not None and not hold.wait(0.05):
+            if cancel.is_set():
+                from studia.cancel import Cancelled
+                raise Cancelled()
         if self.device == "mps" and self.state.get("stops"):
             self.state["stops"] -= 1
             raise RuntimeError("MPSCommandBuffer error: Internal Error (0000000e)")
@@ -183,6 +203,74 @@ def test_a_gpu_that_cant_stops_the_lecture_and_its_card_offers_the_processor_onc
     state["broken"] = False
     end = _one(env, jm, "r2")
     assert end["stage"] == "done" and end["device"] == "mps" and not end["cpu_offer"]
+
+
+def _offers(env, jm):
+    """What the course page shows after a reload: each recording's processor offer (views.all_course_views)."""
+    from studia import views
+
+    return {r["id"]: r["cpu_offer"] for c in views.all_course_views(env["lib"], jm.settings(), jm.snapshot())
+            for d in c["days"] for r in d["recordings"]}
+
+
+def test_the_processor_offer_and_the_processor_run_outlast_a_restart(env, mac_jobs):
+    import json
+    import threading
+
+    jm, loads, state = mac_jobs(broken=True)
+    assert _one(env, jm)["cpu_offer"] is True
+    assert jobs_mod.cpu_offer_ids(env["lib"]) == {"r1"} and _offers(env, jm)["r1"] is True    # the page reloaded
+    # "Transcribe on the processor", and IEUStudia closes while it runs: the next start goes on on the processor
+    state["hold"] = threading.Event()
+    assert jm.enqueue(["r1"], cpu=True) == 1
+    assert wait_for(lambda: jm.job("r1") is not None and jm.job("r1").stage == "transcribing")
+    assert _offers(env, jm)["r1"] is False                     # (being transcribed: no offer on its card)
+    assert json.loads(env["lib"].get_meta(jobs_mod.QUEUE_CPU_KEY)) == ["r1"]
+    jm.shutdown()
+    assert wait_for(lambda: not jm.busy())
+    assert json.loads(env["lib"].get_meta(jobs_mod.QUEUE_KEY)) == ["r1"]           # (still a plain list of ids)
+    assert json.loads(env["lib"].get_meta(jobs_mod.QUEUE_CPU_KEY)) == ["r1"]
+    env["lib"].reset_interrupted()
+    again, loads2, _ = mac_jobs(broken=True)                   # the next start; the GPU still can't
+    before = len(finals(env["events"], "r1"))
+    assert again.leftover() == ["r1"] and again.resume_leftover() == 1
+    assert wait_for(lambda: len(finals(env["events"], "r1")) > before)
+    end = finals(env["events"], "r1")[-1]
+    assert end["stage"] == "done" and loads2 == ["cpu"] and again.settings().device == "auto"
+    assert jobs_mod.cpu_offer_ids(env["lib"]) == set() and _offers(env, again)["r1"] is False
+    assert json.loads(env["lib"].get_meta(jobs_mod.QUEUE_CPU_KEY)) == []
+    # a lecture that fails otherwise takes the offer away too
+    again._keep_cpu_offer("r1", True)
+    assert jobs_mod.cpu_offer_ids(env["lib"]) == {"r1"}
+    again._keep_cpu_offer("r1", False)
+    assert jobs_mod.cpu_offer_ids(env["lib"]) == set()
+
+
+def test_a_queue_stored_by_an_earlier_version_goes_on_as_before(env, mac_jobs):
+    import json
+
+    env["lib"].set_meta(jobs_mod.QUEUE_KEY, json.dumps(["r1"]))  # (5.0.1: no processor list)
+    jm, loads, _ = mac_jobs()
+    assert jm.leftover() == ["r1"] and jm.resume_leftover() == 1
+    assert wait_for(lambda: finals(env["events"], "r1"))
+    assert finals(env["events"], "r1")[-1]["device"] == "mps" and loads == ["mps"]
+
+
+def test_asking_for_the_processor_for_a_lecture_still_waiting_counts(env, mac_jobs):
+    import threading
+
+    from test_jobs import _more
+
+    _more(env, ["r3"])
+    jm, loads, state = mac_jobs()
+    state["hold"] = threading.Event()
+    jm.enqueue(["r1", "r3"])
+    assert wait_for(lambda: any(jm.job(i) is not None and jm.job(i).stage == "transcribing" for i in ("r1", "r3")))
+    waiting = next(i for i in ("r1", "r3") if jm.job(i).where != "run")
+    assert jm.enqueue([waiting], cpu=True) == 1 and jm.job(waiting).cpu      # (the toast says it goes there)
+    assert jm.enqueue([waiting], cpu=True) == 0                              # already so: nothing new
+    jm.cancel(None)
+    assert wait_for(lambda: not jm.busy())
 
 
 def test_a_mac_gpu_that_stops_mid_lecture_goes_on_with_a_fresh_engine_on_the_gpu(env, mac_jobs):

@@ -30,12 +30,13 @@ def raise_mac_model(raw: dict[str, Any]) -> tuple[str, str]:
     """5.0.2's one move of a Mac's speech model: 5.0.1 recommended Small there (and switched to it when Turbo seemed
     slow); now a Mac transcribes with Fast & accurate on its graphics processor. Small in a Mac's settings file without
     the mark (``mac_model_raised``) becomes Turbo, once, and the page says so ("new"); a file with the mark is left
-    alone, so Small chosen later stays. Returns (the model to use, "" for the saved one; the mark). Windows and Linux
-    are left as they are."""
+    alone, so Small chosen later stays. A Mac set to "Processor only" keeps Small (Turbo would take hours there), and
+    nothing is said. Returns (the model to use, "" for the saved one; the mark). Windows and Linux are left as they
+    are."""
     mark = str(raw.get("mac_model_raised") or "")
     if mark in MAC_RAISED or sys.platform != "darwin":
         return "", mark
-    if raw.get("model") == "small":
+    if raw.get("model") == "small" and str(raw.get("device") or "auto").lower() != "cpu":
         return "large-v3-turbo", "new"
     return "", "done"
 
