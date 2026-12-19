@@ -17,7 +17,7 @@ jobs:
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
         with:
           python-version: "3.12"
       - name: Install

@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 50          # 5.0's tests take up to ~25 minutes; one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
         with:
           python-version: "3.12"
       - name: Install
@@ -38,7 +38,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
         with:
           python-version: "3.12"
       - name: Version
@@ -140,7 +140,7 @@ jobs:
           set -e
           hdiutil detach "$mnt" || hdiutil detach -force "$mnt"
           [ "$code" = "0" ] || { cat build/selftest-dmg.json; echo "::error::self-test inside the disk image failed"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: IEUStudia-${{ steps.version.outputs.version }}-mac
           path: |
@@ -148,7 +148,7 @@ jobs:
             build/out/IEUStudia-*-mac.dmg.sha256
           compression-level: 0       # (a .dmg is compressed already)
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mac-build-checks
@@ -168,8 +168,9 @@ jobs:
     timeout-minutes: 90          # release.yml's Windows build takes about 35 minutes; this waits up to 60 for it
     permissions:
       contents: write
+      actions: read              # (release.yml's run for this commit: did it end without a release?)
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: IEUStudia-${{ needs.build.outputs.version }}-mac
           path: out
@@ -186,6 +187,17 @@ jobs:
           ls -la out
           for i in $(seq 1 60); do
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then break; fi
+            # release.yml's own run for this commit ended without making the draft (its tests failed, or it was
+            # cancelled): none will come, so stop now, not after an hour (5.0.1's first tag waited 58 minutes)
+            state=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release.yml --commit "$GITHUB_SHA" --event push \
+              --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)
+            case "$state" in
+              "completed success"|"") ;;
+              completed*)
+                gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 && break
+                echo "::error::release.yml's run for $TAG ended ($state) without a release; the .dmg is this run's download. Re-run this job once a draft exists"
+                exit 1 ;;
+            esac
             echo "No release for $TAG yet (release.yml makes it); waiting a minute ($i/60)"
             sleep 60
           done
