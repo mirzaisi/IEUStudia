@@ -33,11 +33,11 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional
 
 import requests
 
-from . import hls, local_llm, net, store
+from . import hls, local_llm, net, secrets_store, store
 from .cancel import Cancelled
 from .config import Settings
 from .i18n import date_short, num, pct, t
-from .ieulearn import AuthError, NeedLogin, for_the_log
+from .ieulearn import AuthError, NeedLogin, for_the_log, sign_in_stop
 from .library import Library
 from .net import plain_error
 from .panopto import NeedPanoptoAuth, NotReady, Panopto
@@ -1159,10 +1159,16 @@ class JobManager:
                 self._finish(job, "processing", str(error))
             elif isinstance(error, NoSpeech):             # found while finding its speech (see _find_speech)
                 self._no_speech(job, error)
-            elif isinstance(error, (NeedLogin, AuthError)) and not getattr(error, "server_error", False):
+            elif isinstance(error, NeedLogin) or (isinstance(error, AuthError) and (
+                    not getattr(error, "server_error", False) or secrets_store.rejected())):
                 # the saved password no longer works (or there is none): never tried again in the background
                 self.log.warning("Downloads wait for a new sign-in: %s", for_the_log(error))
                 self._wait_for_net(job, "signin")
+            elif isinstance(error, AuthError) or getattr(error, "reason", "") in ("refused_once", "server_error"):
+                # IEULearn didn't sign in just now, the password stays saved: the downloads go on once it does (the
+                # sign-in is tried again after SyncService.LOGIN_RETRY_AFTER_S, or when you press Sync)
+                self.log.info("Downloads wait for IEULearn to sign in: %s", for_the_log(error))
+                self._wait_for_net(job, "later")
             elif (isinstance(error, (requests.RequestException, OSError)) and job.local_path is None
                   and net.connection_lost(error) and not net.online()):
                 self.log.info("No connection for %s (%s); the downloads wait for it", job.id, error)
@@ -1183,7 +1189,9 @@ class JobManager:
                     self._finish(job, "failed", plain_error(error) if lasting else
                                  t("The download failed. {error}", error=plain_error(error)))
             elif isinstance(error, Exception):
-                self.log.error("Preparing %s failed", job.id, exc_info=error)
+                # (a sign-in's stop: its kind and code only, as its words can name you)
+                self.log.error("Preparing %s failed: %s", job.id, for_the_log(error),
+                               exc_info=None if sign_in_stop(error) else error)
                 if job.local_path is None and _no_sound(error):
                     # Panopto has no stream with sound: the page knows it by this code, not by the (translated) text
                     job.no_sound = True
@@ -1199,14 +1207,18 @@ class JobManager:
         if self._waiting == "signin":
             return t("IEULearn needs you to sign in again. Press Sync to sign in; the downloads then go on by "
                      "themselves."), "signin"
+        if self._waiting == "later":
+            return t("IEULearn didn't sign you in just now. The downloads go on by themselves once it does."), "signin"
         return t("Waiting"), "wait"
 
     def _wait_for_net(self, job: Job, why: str) -> None:
-        """No internet connection (``why`` "offline": Wi-Fi off, the PC asleep, a VPN switching), or IEULearn no
-        longer takes the saved password ("signin"): the lecture goes back to its place (not counted as a try: its
-        download goes on from its parts), and no download starts until one thread, looking every
-        net.ONLINE_EVERY_S, finds the connection back (or a new sign-in). Lectures already downloaded go on
-        transcribing meanwhile. Cancel works; closing the app keeps them for the next start."""
+        """No internet connection (``why`` "offline": Wi-Fi off, the PC asleep, a VPN switching), IEULearn no
+        longer takes the saved password ("signin"), or IEULearn didn't sign in just now and the saved password is
+        kept ("later": it is tried again after SyncService.LOGIN_RETRY_AFTER_S): the lecture goes back to its place
+        (not counted as a try: its download goes on from its parts), and no download starts until one thread, looking
+        every net.ONLINE_EVERY_S, finds the connection back (or a new sign-in, or the wait for one over). Lectures
+        already downloaded go on transcribing meanwhile. Cancel works; closing the app keeps them for the next
+        start."""
         with self._lock:
             watch = not self._waiting
             if watch or why == "signin":       # a wrong password outlasts the connection coming back
@@ -1229,7 +1241,7 @@ class JobManager:
             with self._lock:
                 why, idle = self._waiting, not self._jobs
             try:
-                if idle or (self.sync.has_credentials() if why == "signin" else net.online()):
+                if idle or self._wait_over(why):
                     break
             except Exception:  # noqa: BLE001 - not yet
                 self.log.debug("Still waiting (%s)", why, exc_info=True)
@@ -1239,6 +1251,14 @@ class JobManager:
         with self._q:
             self._q.notify_all()
         self._show_waiting()
+
+    def _wait_over(self, why: str) -> bool:
+        """The downloads waiting for ``why`` (see _wait_for_net) may go on."""
+        if why == "signin":
+            return self.sync.has_credentials()
+        if why == "later":           # (a refusal believed meanwhile: they try, and then wait for a new sign-in)
+            return not getattr(self.sync, "sign_in_held", lambda: False)()
+        return net.online()
 
     def _show_waiting(self) -> None:
         """The lectures still to download say why they wait (or that they only wait their turn again)."""

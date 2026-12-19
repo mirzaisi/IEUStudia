@@ -311,6 +311,45 @@ def test_a_check_writes_what_was_told_only_when_something_was_added(monkeypatch,
     assert told == [["r1", "r2"]] and h.untold == []
 
 
+def test_a_check_that_couldnt_sign_in_logs_no_words_nor_traceback(monkeypatch, isolated_home, caplog):
+    """IEULearn's words (they can name you) were in the log twice: the message and the traceback."""
+    from studia import calendar_export, sync
+    from studia.ieulearn import AuthError, Busy
+
+    fail = {}
+
+    class FakeSync:
+        HELPER_UNITS_EVERY = HELPER_PANOPTO_EVERY = 1
+
+        def __init__(self, lib, settings, log):
+            pass
+
+        def has_credentials(self):
+            return True
+
+        def sync(self, **kw):
+            raise fail["exc"]
+
+    monkeypatch.setattr(sync, "SyncService", FakeSync)
+    monkeypatch.setattr(calendar_export, "all_events", lambda lib, settings: [])
+    h = types.SimpleNamespace(cfg=appconfig.load(), paused=False, told_rejected=False, last="", untold=[],
+                              tray=types.SimpleNamespace(set_tooltip=lambda t: None, notify=lambda *a: None))
+    held = Busy("IEULearn didn't sign you in right now. It said: ali.veli: Kimlik servisine ulaşılamadı.")
+    held.reason = "server_error"
+    for exc in (held, AuthError("ali.veli@std.ieu.edu.tr: E-posta veya şifre hatalı.")):
+        fail["exc"] = exc
+        caplog.clear()
+        with caplog.at_level("INFO", logger="studia"):
+            agent.Helper._check(h)
+        assert "Helper: check failed: " in caplog.text and "ali.veli" not in caplog.text
+        assert not any(r.exc_info for r in caplog.records)
+    fail["exc"] = RuntimeError("Something else broke")   # anything else: as it is, with its traceback
+    caplog.clear()
+    with caplog.at_level("INFO", logger="studia"):
+        agent.Helper._check(h)
+    assert "Something else broke" in caplog.text and any(r.exc_info for r in caplog.records)
+
+
 def test_what_the_open_window_finds_in_the_background_is_notified_once(monkeypatch, isolated_home):
     """'Transcribe all', then the window minimized for the afternoon: the app's half-hourly syncs merged a new lecture
     and 'Quiz 2 moved to tomorrow', the page's toasts faded unseen, and the helper (which doesn't check while the

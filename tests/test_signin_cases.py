@@ -170,6 +170,10 @@ def test_a_sign_in_stop_in_the_log_is_its_kind_and_code_only():
     assert for_the_log(NeedLogin("Your IEULearn session has expired.")) == "NeedLogin (session_expired)"
     assert for_the_log(Busy("IEULearn is busy.")) == "IEULearn is busy."      # (no sign-in words: as it is)
     assert for_the_log(NetworkError("Can't reach learn.ieu.edu.tr.")) == "Can't reach learn.ieu.edu.tr."
+    from studia.ieulearn import sign_in_stop                    # (these are logged without their traceback)
+
+    assert sign_in_stop(held) and sign_in_stop(AuthError("x")) and sign_in_stop(NeedLogin("x"))
+    assert not sign_in_stop(Busy("IEULearn is busy.")) and not sign_in_stop(RuntimeError("x"))
 
 
 @pytest.mark.parametrize("answer,kind,words", [

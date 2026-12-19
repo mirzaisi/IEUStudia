@@ -129,6 +129,35 @@ def test_a_refusal_belongs_to_the_password_that_was_refused():
     assert not secrets_store.rejected() and secrets_store.get_credentials() == ("student", "new-password")
 
 
+def test_a_first_refusal_is_kept_with_its_time_for_the_password_refused_and_forgotten_after():
+    """Kept in secrets.bin (not in one SyncService) so the tray helper's next check and a restart know of it."""
+    import time
+
+    secrets_store.set_credentials("student", "old-password")
+    assert secrets_store.doubted() is None
+    assert not secrets_store.mark_doubted("another-password")     # not the one stored: nothing kept
+    assert secrets_store.doubted() is None
+    before = time.time()
+    assert secrets_store.mark_doubted("old-password")
+    assert before - 1 <= secrets_store.doubted() <= time.time() + 1
+    assert secrets_store.get_credentials() == ("student", "old-password") and not secrets_store.rejected()
+    assert "old-password" not in str(secrets_store._load().get("doubted"))     # its digest, not the password
+    secrets_store.clear_doubted()                                  # it signed in after all
+    assert secrets_store.doubted() is None
+    for forget in (lambda: secrets_store.set_credentials("student", "old-password"),
+                   secrets_store.clear_credentials, lambda: secrets_store.mark_rejected("old-password")):
+        secrets_store.set_credentials("student", "old-password")
+        secrets_store.mark_doubted("old-password")
+        forget()
+        assert secrets_store.doubted() is None and "doubted_at" not in secrets_store._load()
+    secrets_store.set_credentials("student", "old-password")
+    secrets_store.mark_doubted("old-password")
+    d = secrets_store._load()                                     # a new password stored by an older version
+    d["password"] = "new-password"
+    secrets_store._save(d)
+    assert secrets_store.doubted() is None
+
+
 def test_secrets_are_on_the_disk_before_they_take_the_old_files_place(monkeypatch):
     """Rewritten at every sync (the cookies): without the flush, a power cut soon after could leave secrets.bin with
     its size but only zeros, and the student typing the password again."""

@@ -3,6 +3,7 @@
   "Waiting for the internet connection. The sync goes on by itself.": "İnternet bağlantısı bekleniyor. Eşitleme bağlantı gelince kendiliğinden sürer.",
   "Waiting for you to sign in": "Giriş yapman bekleniyor",
   "IEULearn needs you to sign in again. Press Sync to sign in; the downloads then go on by themselves.": "IEULearn yeniden giriş yapmanı istiyor. Giriş yapmak için Eşitle'ye bas; indirmeler sonra kendiliğinden sürer.",
+  "IEULearn didn't sign you in just now. The downloads go on by themselves once it does.": "IEULearn şu an giriş yapmana izin vermedi. Giriş olunca indirmeler kendiliğinden sürer.",
   "Going on where it stopped: passage {done} of {n}": "Kaldığı yerden sürüyor: parça {done}/{n}",
   "Close IEUStudia?": "IEUStudia kapatılsın mı?",
   "Don't ask again": "Bir daha sorma",

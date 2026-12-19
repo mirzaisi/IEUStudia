@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
@@ -187,13 +188,69 @@ def get_credentials() -> Optional[tuple[str, str]]:
     return (u, p) if u and p and not _refused(d) else None
 
 
+_DOUBT = ("doubted", "doubted_at")
+
+
+def _forget_doubt(d: dict[str, Any]) -> bool:
+    """Takes the first refusal (see mark_doubted) out of ``d``; True when there was one."""
+    return any([d.pop(k, None) is not None for k in _DOUBT])
+
+
 def set_credentials(username: str, password: str, folder: Optional[Path] = None) -> None:
     with _turn(folder):
         d = _load_for_new(folder)
         d.update(username=username, password=password)
         d.pop("rejected", None)
         d.pop("rejected_for", None)
+        _forget_doubt(d)
         _save(d, folder)
+
+
+def mark_doubted(password: str) -> bool:
+    """IEULearn refused the saved ``password`` once (its sign-in service having trouble can answer like that): kept,
+    with when, so that the next refusal is believed and comes no sooner than SyncService.LOGIN_RETRY_AFTER_S, in
+    the app and its tray helper alike and after a restart. A newer password stored meanwhile is left alone. False
+    when it couldn't be kept (secrets.bin unreadable or not written now, another password stored)."""
+    with _turn():
+        try:
+            d = _load(strict=True)
+        except Unreadable:
+            return False
+        if not d.get("password") or d["password"] != password:
+            return False
+        d["doubted"], d["doubted_at"] = _digest(password), time.time()
+        try:
+            _save(d)
+        except OSError:
+            log.warning("The first refusal of the saved password could not be stored")
+            return False
+        return True
+
+
+def doubted() -> Optional[float]:
+    """When IEULearn first refused the password stored now (time.time()); None when it hasn't (see mark_doubted)."""
+    with _turn():
+        d = _load()
+    if not d.get("password") or d.get("doubted") != _digest(d["password"]):
+        return None
+    try:
+        return float(d.get("doubted_at") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def clear_doubted() -> None:
+    """The saved password signed in: a refusal of it some day is only doubted again. Written only when one was kept."""
+    with _turn():
+        try:
+            d = _load(strict=True)
+        except Unreadable:
+            return
+        if _forget_doubt(d):
+            try:
+                _save(d)
+            except OSError:                  # (the sign-in worked all the same: it is forgotten at the next one)
+                log.warning("The first refusal of the saved password could not be forgotten")
 
 
 def mark_rejected(password: str, why: str = "") -> None:
@@ -209,6 +266,7 @@ def mark_rejected(password: str, why: str = "") -> None:
             return
         if d.get("password") and d["password"] == password:
             d["rejected"] = _digest(password)
+            _forget_doubt(d)
             if why:
                 d["rejected_for"] = why
             else:
@@ -235,6 +293,7 @@ def clear_credentials() -> None:
         d.pop("password", None)
         d.pop("rejected", None)
         d.pop("rejected_for", None)
+        _forget_doubt(d)
         _save(d)
 
 

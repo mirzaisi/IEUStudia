@@ -336,6 +336,23 @@ def test_a_file_that_fails_says_why_and_no_connection_stops_the_rest(env):
     assert read(out["path"], "MATH 240 - weeks 1-2 - 8 Oct 2026/README.md").count("No internet connection.") == 2
 
 
+def test_a_file_that_couldnt_sign_in_logs_no_words_of_ieulearn(env, caplog):
+    """IEULearn's words about a sign-in can name you: the log has the kind and the code only."""
+    from studia.ieulearn import AuthError, Busy
+
+    env.lib.set_material_file("r4", "", 0, "")
+    held = Busy("IEULearn didn't sign you in right now. It said: ali.veli: Kimlik servisine ulaşılamadı.")
+    held.reason = "server_error"
+    for exc in (AuthError("ali.veli@std.ieu.edu.tr: E-posta veya şifre hatalı."), held):
+        def fails(rid, progress, exc=exc):
+            raise exc
+
+        caplog.clear()
+        with caplog.at_level("INFO", logger="studia"):
+            build(env, weeks=[1, 2], download=fails)
+        assert "Export: " in caplog.text and "ali.veli" not in caplog.text, caplog.text
+
+
 def test_links_are_listed_with_their_address_not_as_files(env):
     out = build(env)
     week1 = read(out["path"], f"{ROOT}/Week 01 - Sample Spaces/Week overview.md")

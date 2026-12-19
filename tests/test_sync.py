@@ -101,6 +101,19 @@ def _service(tmp_path):
     return lib, sync_mod.SyncService(lib, Settings)
 
 
+def _minutes_later(sync=None, seconds=sync_mod.SyncService.LOGIN_RETRY_AFTER_S):
+    """``seconds`` later: the wait after a sign-in IEULearn didn't finish (in memory), and the first refusal of the
+    saved password kept in secrets.bin (for the helper and a restart), are that much older."""
+    if sync is not None and sync._login_failed is not None:
+        when, error = sync._login_failed
+        sync._login_failed = (when - seconds, error)
+    with secrets_store._turn():
+        d = secrets_store._load()
+        if "doubted_at" in d:
+            d["doubted_at"] -= seconds
+            secrets_store._save(d)
+
+
 def test_a_folder_that_comes_back_empty_is_opened_again_through_ieulearn(site, tmp_path, monkeypatch):
     """Panopto shows a course's folder only for a while after IEULearn opened it, and the sign-in outlives that: the
     listing then says 0 recordings without an error. Such a course is opened again and listed once more."""
@@ -294,6 +307,75 @@ def test_a_changed_password_is_believed_the_second_time_then_the_app_asks(site, 
     assert not secrets_store.rejected() and sync.has_credentials()
 
 
+def test_the_helper_and_a_restart_get_no_new_first_refusal_nor_try_sooner(site, tmp_path):
+    """The tray helper makes a new SyncService at every check: the first refusal lived in that one only, so a
+    changed password was tried at every check (about 48 a day, a lock risk), and every restart had another first
+    refusal. It is kept in secrets.bin with its time: the second refusal, in any process, is believed, and comes no
+    sooner than five minutes after the first."""
+    lib = Library(tmp_path / "lib.db")
+    secrets_store.set_credentials("ali", "old-password")
+    site.logged_in = False                               # the session expired, and the password was changed
+    with pytest.raises(Busy) as e:                       # the helper's check: a first refusal, only doubted
+        sync_mod.SyncService(lib, Settings).ensure_login()
+    assert e.value.reason == "refused_once" and site.logins == ["old-password"]
+    assert secrets_store.doubted() is not None and sync_mod.SyncService(lib, Settings).has_credentials()
+    _minutes_later(seconds=60)
+    for _ in range(3):                                   # its next checks, the app started: no try within 5 minutes
+        with pytest.raises(Busy, match="didn't take your saved password just now"):
+            sync_mod.SyncService(lib, Settings).ensure_login()
+    assert site.logins == ["old-password"] and not secrets_store.rejected()
+    _minutes_later(seconds=sync_mod.SyncService.LOGIN_RETRY_AFTER_S)
+    with pytest.raises(AuthError):                       # a restart later: the second refusal is believed
+        sync_mod.SyncService(lib, Settings).ensure_login()
+    assert site.logins == ["old-password"] * 2 and secrets_store.rejected() and secrets_store.doubted() is None
+    for _ in range(3):                                   # never tried again, in any process
+        with pytest.raises(NeedLogin, match="didn't accept your saved password"):
+            sync_mod.SyncService(lib, Settings).ensure_login()
+    assert site.logins == ["old-password"] * 2
+
+
+def test_pressing_sync_tries_at_once_after_the_helpers_first_refusal(site, tmp_path):
+    lib = Library(tmp_path / "lib.db")
+    secrets_store.set_credentials("ali", "old-password")
+    site.logged_in = False
+    with pytest.raises(Busy):                            # the helper's check
+        sync_mod.SyncService(lib, Settings).ensure_login()
+    app = sync_mod.SyncService(lib, Settings)
+    with pytest.raises(Busy):                            # the app's background sync a moment later: held
+        app.ensure_login()
+    assert site.logins == ["old-password"]
+    app.allow_sign_in()                                  # you pressed Sync: tried at once, and believed
+    with pytest.raises(AuthError):
+        app.ensure_login()
+    assert site.logins == ["old-password"] * 2 and secrets_store.rejected()
+
+
+def test_a_sign_in_that_works_in_the_helper_forgets_the_apps_first_refusal(site, tmp_path):
+    lib = Library(tmp_path / "lib.db")
+    secrets_store.set_credentials("ali", "right")
+    site.logged_in, site.password = False, "for-a-moment-not"
+    app = sync_mod.SyncService(lib, Settings)
+    with pytest.raises(Busy):
+        app.ensure_login()
+    site.password = "right"
+    _minutes_later(app)
+    sync_mod.SyncService(lib, Settings).ensure_login()   # the helper signs in: the refusal is forgotten everywhere
+    assert secrets_store.doubted() is None and site.logins == ["right", "right"]
+    site.logged_in, site.password = False, "for-a-moment-not"     # days later, a bad moment in the app: doubted again
+    app._login_failed = None
+    with pytest.raises(Busy, match="didn't take your saved password just now"):
+        app.ensure_login()
+    assert not secrets_store.rejected()
+
+
+def test_a_sign_in_logs_no_name_nor_username(site, tmp_path, caplog):
+    lib, sync = _service(tmp_path)
+    with caplog.at_level("INFO", logger="studia"):
+        sync.sign_in("ali.veli", "right")
+    assert "Signed in (2 courses)" in caplog.text
+    assert "Ali Veli" not in caplog.text and "ali.veli" not in caplog.text and "20250001" not in caplog.text
+
+
 def test_a_refusal_once_then_a_sign_in_that_works_forgets_the_refusal(site, tmp_path):
     lib, sync = _service(tmp_path)
     secrets_store.set_credentials("ali", "right")
@@ -301,9 +383,8 @@ def test_a_refusal_once_then_a_sign_in_that_works_forgets_the_refusal(site, tmp_
     with pytest.raises(Busy):
         sync.sync()
     site.password = "right"                              # back: signed in at the next try
-    when, error = sync._login_failed
-    sync._login_failed = (when - sync.LOGIN_RETRY_AFTER_S, error)
-    assert sync.sync().errors == []
+    _minutes_later(sync)
+    assert sync.sync().errors == [] and secrets_store.doubted() is None
     site.logged_in, site.password = False, "for-a-moment-not"     # another bad moment days later: again only doubted
     with pytest.raises(Busy, match="didn't take your saved password just now"):
         sync.sync()
@@ -581,8 +662,7 @@ def test_an_expired_session_is_caught_on_a_helper_check_as_on_the_dashboard(site
     secrets_store.set_credentials("ali", "changed")      # the password was changed: tried twice, then the app asks
     with pytest.raises(Busy):
         _helper_sync(sync)
-    when, error = sync._login_failed
-    sync._login_failed = (when - sync.LOGIN_RETRY_AFTER_S, error)       # (the helper's next round)
+    _minutes_later(sync)                                 # (the helper's next round)
     with pytest.raises(AuthError):
         _helper_sync(sync)
     assert site.logins == ["right", "changed", "changed"] and secrets_store.rejected()

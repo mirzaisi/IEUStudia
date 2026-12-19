@@ -563,6 +563,7 @@ def _download(plans: list[Plan], choice: Choice, download: Optional[Callable[...
               progress: Callable[[dict[str, Any]], None], cancel: Optional[threading.Event]) -> None:
     """Download the chosen course files that aren't on this PC (each once: a file of a unit for two weeks is in
     both); one that fails says why in the README. With no connection the rest wait no longer: they are listed."""
+    from .ieulearn import for_the_log
     from .net import NetworkError, Offline, plain_error
 
     copies: dict[str, list[Material]] = defaultdict(list)
@@ -598,10 +599,10 @@ def _download(plans: list[Plan], choice: Choice, download: Optional[Callable[...
             stopped = plain_error(exc)
             for m in ms:
                 m.reason = stopped
-            log.warning("Export: the course files stopped downloading: %s", exc)
+            log.warning("Export: the course files stopped downloading: %s", for_the_log(exc))
             continue
         except Exception as exc:  # noqa: BLE001 - that file is listed as missing, with why
-            log.warning("Export: %s not downloaded: %s", rid, exc)
+            log.warning("Export: %s not downloaded: %s", rid, for_the_log(exc))   # (a sign-in's: never its words)
             for m in ms:
                 m.reason = plain_error(exc) if str(exc) else t("Download failed")
             continue

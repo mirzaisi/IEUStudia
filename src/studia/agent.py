@@ -602,8 +602,11 @@ class Helper:
                     self.tray.set_tooltip(t("IEUStudia · checked {time}", time=self.last))
                     log.info("Helper: checked IEULearn (%d new recordings, %d announcements, %d files)",
                              len(new_ids), len(content["new_announcements"]), len(content["new_materials"]))
-                except Exception:  # noqa: BLE001 - IEULearn can't be reached: the reminders still come
-                    log.warning("Helper: check failed", exc_info=True)
+                except Exception as exc:  # noqa: BLE001 - IEULearn can't be reached: the reminders still come
+                    from .ieulearn import for_the_log, sign_in_stop
+
+                    # a sign-in that didn't happen: its kind and code only (its words can name you), no traceback
+                    log.warning("Helper: check failed: %s", for_the_log(exc), exc_info=not sign_in_stop(exc))
             if note is None and self.cfg.notify_reminders and not self.paused:     # one notification at a time
                 from .agenda import reminder_prefs
                 from .calendar_export import all_events, istanbul_now

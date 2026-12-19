@@ -70,6 +70,15 @@ def keep_profile(profile: Profile, old: Optional[Profile]) -> Profile:
     return profile
 
 
+def _refused_once() -> Busy:
+    """What a first refusal of the saved password is said as (see SyncService.ensure_login): it stays saved."""
+    held = Busy(t("IEULearn didn't take your saved password just now. It stays saved, as IEULearn may be having "
+                  "trouble: IEUStudia tries it once more at the next sync. If you changed your password, press Sync "
+                  "to sign in with the new one."))
+    held.reason = "refused_once"                   # type: ignore[attr-defined]
+    return held
+
+
 class SyncService:
     def __init__(self, library: Library, settings_getter: Callable[[], Settings], log_: Optional[logging.Logger] = None) -> None:
         self.lib = library
@@ -84,6 +93,7 @@ class SyncService:
         self._login_failed: Optional[tuple[float, BaseException]] = None   # see ensure_login
         self._account_action: Optional[AccountAction] = None
         self._doubted: Optional[str] = None   # the saved password IEULearn refused once (its digest): see ensure_login
+        self._asked = False                   # you pressed Sync: a first refusal kept in secrets.bin doesn't hold it
         self._flight: dict[int, tuple[str, str, float]] = {}                # see slow()
         self._flight_lock = threading.Lock()
         self._changed: set[str] = set()    # services found changed during the sync under way (see SyncResult.changed)
@@ -188,7 +198,7 @@ class SyncService:
             self._save_cookies()
             self.lib.upsert_courses(courses)
             self._set_profile(profile)
-            self.log.info("Signed in as %s (%d courses)", profile.name or username, len(courses))
+            self.log.info("Signed in (%d courses)", len(courses))      # (never your name or username)
             return profile
 
     def sign_out(self) -> None:
@@ -217,6 +227,24 @@ class SyncService:
     def allow_sign_in(self) -> None:
         """You asked (Sync): the next automatic sign-in may try at once, although one failed a moment ago."""
         self._login_failed = None
+        self._asked = True
+
+    def _held_since(self) -> Optional[float]:
+        """When the saved password was first refused, if that was less than LOGIN_RETRY_AFTER_S ago (in this process,
+        the app's other one or before a restart: kept in secrets.bin); None when a sign-in may be tried now."""
+        if self._asked:
+            return None
+        since = secrets_store.doubted()
+        if since is not None and 0.0 <= time.time() - since < self.LOGIN_RETRY_AFTER_S:
+            return since
+        return None
+
+    def sign_in_held(self) -> bool:
+        """An automatic sign-in waits now (IEULearn answered without one a moment ago): the downloads wait with it."""
+        failed = self._login_failed
+        if failed is not None and time.monotonic() - failed[0] < self.LOGIN_RETRY_AFTER_S:
+            return True
+        return self._held_since() is not None
 
     def ensure_login(self) -> None:
         """Make sure the IEULearn session is valid, signing in again with stored credentials if needed. A refused
@@ -228,10 +256,12 @@ class SyncService:
         A saved password IEULearn refuses is believed the second time only: the first refusal is said as IEULearn not
         signing you in (Busy, never the sign-in screen), as a sign-in service having trouble can answer like that, and
         the password is tried once more after LOGIN_RETRY_AFTER_S, or at once when you press Sync. Two tries with a
-        changed password, minutes apart, is no burst."""
+        changed password, minutes apart, is no burst. That first refusal is kept in secrets.bin with its time, so the
+        tray helper (a new SyncService at each check) and a restart don't get another first refusal, nor try sooner."""
         with self._lock:
             learn = IEULearn(self._session)
             if learn.is_logged_in():
+                self._asked = False
                 return
             creds = secrets_store.get_credentials()
             if not creds:
@@ -251,6 +281,10 @@ class SyncService:
             if failed is not None and time.monotonic() - failed[0] < self.LOGIN_RETRY_AFTER_S:
                 self.log.info("Not signing in again yet (IEULearn: %s)", sign_in_reason(failed[1]))
                 raise copy.copy(failed[1])
+            if self._held_since() is not None:      # refused once by another process, or before a restart
+                self.log.info("Not signing in again yet (IEULearn: refused_once)")
+                raise _refused_once()
+            self._asked = False
             self.log.info("IEULearn session expired; signing in again")
             try:
                 with self._asking("IEULearn"):
@@ -272,6 +306,7 @@ class SyncService:
                 self._login_failed = (time.monotonic(), exc)
                 raise
             self._login_failed = self._doubted = None
+            secrets_store.clear_doubted()
             self._save_cookies()
             self.log.info("Signed in to IEULearn")
 
@@ -288,14 +323,12 @@ class SyncService:
             held.reason = "server_error"           # type: ignore[attr-defined]
             return held
         digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
-        if isinstance(exc, AccountAction) or self._doubted == digest:
+        # (refused once before: by this process, or by the app's other one or before a restart, kept in secrets.bin)
+        if isinstance(exc, AccountAction) or self._doubted == digest or secrets_store.doubted() is not None:
             return None
-        self._doubted = digest
-        held = Busy(t("IEULearn didn't take your saved password just now. It stays saved, as IEULearn may be having "
-                      "trouble: IEUStudia tries it once more at the next sync. If you changed your password, press Sync "
-                      "to sign in with the new one."))
-        held.reason = "refused_once"               # type: ignore[attr-defined]
-        return held
+        # in memory too only when secrets.bin couldn't keep it (else a good sign-in in the helper clears it for both)
+        self._doubted = None if secrets_store.mark_doubted(password) else digest
+        return _refused_once()
 
     def ensure_panopto(self, course_id: Optional[str] = None) -> None:
         """Panopto signed in. With ``course_id`` (Panopto refused one of that course's recordings) the course is
