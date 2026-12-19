@@ -112,26 +112,25 @@ def _forget_guard_key() -> None:
 @pytest.fixture(autouse=True)
 def no_real_mac_gpu(request, monkeypatch):
     """On a real Apple silicon Mac (GitHub's Mac runner too) the speech engine finds Apple's GPU, and the tests written
-    for an NVIDIA card or the processor saw "mps" and Turbo. They see no Mac GPU unless they ask for the real check
-    (tests/test_mac_gpu.py: @pytest.mark.mac_gpu, which fakes the engine itself)."""
+    for an NVIDIA card or the processor saw "mps". They see no Mac GPU unless they ask for the real check
+    (tests/test_mac_gpu.py: @pytest.mark.mac_gpu, which fakes the engine itself); and without it the engine doesn't
+    refuse the processor as it would on a Mac whose GPU can't be reached (models.metal_missing)."""
     import sys
 
     if sys.platform != "darwin" or request.node.get_closest_marker("mac_gpu"):
         return
-    from studia import config
     from studia.engine import models
 
     def no_gpu() -> bool:
         return False
     no_gpu.cache_clear = lambda: None          # (as the real one: tests clear its cache between cases)
     monkeypatch.setattr(models, "mps_available", no_gpu)
-    # (and the Mac's own default speech model, Small: the tests written for Windows expect Turbo)
-    monkeypatch.setattr(config, "default_model", lambda: "large-v3-turbo")
+    monkeypatch.setattr(models, "metal_missing", lambda: False)
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "mac_gpu: the test handles the Mac's own GPU check and default model itself "
-                                       "(no_real_mac_gpu stays out)")
+    config.addinivalue_line("markers", "mac_gpu: the test handles the Mac's own GPU check itself (no_real_mac_gpu "
+                                       "stays out)")
 
 
 @pytest.fixture(autouse=True)

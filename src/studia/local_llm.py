@@ -119,7 +119,7 @@ def _load(key: str, cpu: bool = False) -> dict[str, Any]:
             raise _load_failure(key, exc if isinstance(exc, ImportError) else ImportError(str(exc))) from exc
 
         _loaded.clear()                      # one model at a time (also frees the one on the graphics card)
-        device = "cpu" if cpu else resolve_device("auto")[0]
+        device = "cpu" if cpu else _llm_device(resolve_device("auto")[0])
         threads = max(1, (os.cpu_count() or 4) // 2)
         started = time.monotonic()
 
@@ -319,7 +319,20 @@ def _device(key: str) -> str:
     """Where the model writes: where it is loaded, or else where it will be."""
     from .engine.models import resolve_device
 
-    return device_of(key) or resolve_device("auto")[0]
+    return device_of(key) or _llm_device(resolve_device("auto")[0])
+
+
+def _llm_device(device: str) -> str:
+    """Where the offline AI loads for the speech model's ``device``: a Mac's GPU only when it lists int8, the type the
+    offline AI is loaded in there (CTranslate2 may not offer it on Metal); else the processor."""
+    if device != "mps":
+        return device
+    try:
+        import ctranslate2
+
+        return "mps" if "int8" in set(ctranslate2.get_supported_compute_types("mps")) else "cpu"
+    except Exception:  # noqa: BLE001 - an engine without Metal
+        return "cpu"
 
 
 def _sizes(key: str) -> tuple[int, int]:

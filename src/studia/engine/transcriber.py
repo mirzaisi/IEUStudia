@@ -25,7 +25,8 @@ from ..quality import NoSpeech, analyze_audio, analyze_transcript
 from .core import (SR, UNCLEAR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_writing, choose, clean_text,
                    hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai,
                    without_made_up_lines)
-from .models import (GPU_DEVICES, MODEL_PRESETS, delete_model, detect_gpu, download_model, drop_damaged,
+from . import models as _models
+from .models import (GPU_DEVICES, MODEL_PRESETS, MacGpuFailed, delete_model, detect_gpu, download_model, drop_damaged,
                      local_model_path, model_is_downloaded, resolve_device, setup_cuda_dlls)
 
 __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "model_is_downloaded",
@@ -53,7 +54,7 @@ RELISTEN_SURE = 0.55                # a second listen this sure keeps its words 
 # in every window. Those 12 were microphone-off recordings (quality.NEAR_SILENT_DBFS).
 VAD_THRESHOLD = 0.5
 Progress = Callable[[str, float, str], None]
-Pace = Callable[[float, float], None]     # (share of this run's work done, seconds it took): see Engine.transcribe
+Pace = Callable[[float, float], None]     # (share of the whole work this run did, seconds it took): Engine.transcribe
 
 
 def _work(u: Unit) -> float:
@@ -270,6 +271,14 @@ class Engine:
 
                 return download_model(name, cb, cancel)
 
+            if self.device_pref != "cpu" and _models.metal_missing():
+                # an Apple silicon Mac whose GPU can't be reached: hours per lecture on the processor, never started
+                # on its own (the lecture's card offers the processor once: jobs.py)
+                self.gpu_tried = "mps"
+                self.gpu_error = "Metal is not available"
+                raise MacGpuFailed(t("IEUStudia can't reach your Mac's graphics processor (Metal), so this lecture "
+                                     "wasn't transcribed. Updating macOS or installing IEUStudia again usually fixes "
+                                     "this."))
             path = fetch(self.model_name)
             check(cancel)
             progress("model-load", 0.0, t("Loading the speech model"))
@@ -287,6 +296,8 @@ class Engine:
                 t0 = time.monotonic()
                 t_read = 0.0
                 before = native_thread_ids() if device == "cuda" and RAISE_CARD_THREADS else set()
+                wm: Any = None
+                mac_failed = ""                # the Mac's GPU didn't load it: tried again below, outside LOAD_LOCK
                 try:
                     wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=threads,
                                       num_workers=CARD_REPLICAS if device == "cuda" else 1)
@@ -303,25 +314,30 @@ class Engine:
                     if device not in GPU_DEVICES:
                         drop_damaged(self.model_name, path, exc)        # its files damaged: downloaded afresh next
                         raise
-                    self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
-                    self.gpu_error = str(exc) or exc.__class__.__name__     # (jobs.py remembers a card that can't)
-                    self.gpu_tried = device
-                    self._warning = t("The GPU could not be used, so transcription runs on the CPU (slower).")
                     if device == "mps":
-                        path = self._mac_fallback(path, fetch)
-                    device, compute = "cpu", "int8"
-                    drive_card(self.card_threads, False)
-                    self.card_threads = set()
-                    try:
-                        wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=cpu_threads())
-                        t_read = time.monotonic() - t0
-                    except Exception as cpu_exc:  # noqa: BLE001
-                        drop_damaged(self.model_name, path, cpu_exc)
-                        raise
+                        mac_failed = str(exc) or exc.__class__.__name__
+                    else:
+                        self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
+                        self.gpu_error = str(exc) or exc.__class__.__name__     # (jobs.py remembers a card that can't)
+                        self.gpu_tried = device
+                        self._warning = t("The GPU could not be used, so transcription runs on the CPU (slower).")
+                        device, compute = "cpu", "int8"
+                        drive_card(self.card_threads, False)
+                        self.card_threads = set()
+                        try:
+                            wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=cpu_threads())
+                            t_read = time.monotonic() - t0
+                        except Exception as cpu_exc:  # noqa: BLE001
+                            drop_damaged(self.model_name, path, cpu_exc)
+                            raise
+            if mac_failed:
+                wm = None                        # (what the failed try held goes before the next one)
+                wm = self._mac_again(path, fetch, compute, threads, mac_failed, cancel)
+                t_read = time.monotonic() - t0
             self._wm, self._device, self._compute = wm, device, compute
-            if device == "mps":                  # a Mac's GPU runs it (again): its failure is forgotten
-                self._mac_ok()
-            self._oom_batch = 0            # a batch that ran out of GPU memory stays smaller until the model unloads
+            if device == "mps":                  # a Mac's GPU runs it (again): an earlier failure is over
+                self.gpu_error = self.gpu_tried = ""
+            self._oom_batch = 0          # a batch that ran out of GPU memory stays smaller until the model unloads
             self._decoder = UnitDecoder(wm)
             supported = set(getattr(wm, "supported_languages", []) or [])
             if supported:
@@ -332,37 +348,64 @@ class Engine:
                           len(self.card_threads))
             progress("model-load", 1.0, t("Model ready (GPU)") if device in GPU_DEVICES else t("Model ready (CPU)"))
 
-    CPU_MODEL = "small"         # the model a Mac's processor transcribes with when its GPU fails (Turbo: hours)
+    MAC_SMALLER = {"large-v3": "large-v3-turbo"}     # a Mac's GPU that couldn't load this tries that one instead
 
-    def _mac_fallback(self, path: Any, fetch: Callable[[str], Any]) -> Any:
-        """A Mac's GPU (Metal) failed to load the model: that is remembered (hardware.remember_mac_gpu_failed: Turbo
-        is no longer recommended there), and a model other than Small loads as Small on the processor instead, the
-        student told: Turbo took 3 h 22 min for a 65-minute lecture on an M3's processor, Small about 8 minutes.
-        Returns the path of the model to load."""
+    def _mac_again(self, path: Any, fetch: Callable[[str], Any], compute: str, threads: int, error: str,
+                   cancel: Optional[threading.Event]) -> Any:
+        """A Mac's GPU (Metal) failed to load the model (``error``): tried once more there, after what the failed try
+        held is freed; Maximum accuracy (large-v3, 3 GB on the GPU) is tried as Fast & accurate instead, which the
+        lecture's note says. If that fails too and the error isn't about memory, the model's files are checked on the
+        processor first, as after an NVIDIA card's failure: damaged ones are deleted (ModelDamaged: downloaded afresh
+        next time). Never the processor or Small on its own (the owner, Dec 2026): MacGpuFailed, in plain words.
+        Returns the loaded model."""
+        import gc
+
+        from faster_whisper import WhisperModel
+
+        name = self.MAC_SMALLER.get(self.model_name, self.model_name)
+        self.log.warning("The Mac's GPU couldn't load %s (%s): trying %s on it once more", self.model_name, error, name)
+        gc.collect()
+        if name != self.model_name:
+            path = fetch(name)               # (outside LOAD_LOCK: it may download)
+            check(cancel)
+        with LOAD_LOCK:
+            try:
+                wm = WhisperModel(str(path), device="mps", compute_type=compute, cpu_threads=threads, num_workers=1)
+                wm.encode(np.zeros((1, wm.model.n_mels, 3000), dtype=np.float32))
+            except Exception as exc:  # noqa: BLE001
+                again = str(exc) or exc.__class__.__name__
+                self.gpu_error, self.gpu_tried = again, "mps"
+                self.log.warning("The Mac's GPU couldn't load %s again: %s", name, again)
+                memory = isinstance(exc, MemoryError) or any(w in again.lower() for w in ("memory", "alloc"))
+                wm = None
+                if not memory:
+                    self._check_files(name, path)          # raises ModelDamaged when its files are damaged
+                if memory:
+                    raise MacGpuFailed(t("Your Mac's graphics processor didn't have enough free memory for the speech "
+                                         "model. Close other apps, then transcribe the lecture again.")) from exc
+                raise MacGpuFailed(t("Your Mac's graphics processor couldn't load the speech model ({error}). Close "
+                                     "other apps or restart your Mac, then transcribe the lecture again.",
+                                     error=again[:160].rstrip("."))) from exc
+        if name != self.model_name:
+            self._warning = t("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this "
+                              "lecture.")
+            self.model_name = name
+        return wm
+
+    def _check_files(self, name: str, path: Any) -> None:
+        """The model's files, loaded on the processor once (and let go): one that doesn't load there either and is
+        IEUStudia's own download is deleted (drop_damaged raises ModelDamaged); otherwise nothing happens."""
+        from faster_whisper import WhisperModel
+
         try:
-            from ..hardware import remember_mac_gpu_failed
-
-            remember_mac_gpu_failed(self.gpu_error, self.model_name)
-        except Exception:  # noqa: BLE001 - only what is recommended next time
-            self.log.debug("Remembering the Mac's GPU failure failed", exc_info=True)
-        if self.model_name == self.CPU_MODEL:
-            return path
-        self.log.warning("The Mac's GPU couldn't load %s: the processor transcribes with %s instead", self.model_name,
-                         self.CPU_MODEL)
-        self._warning = t("Your Mac's graphics processor couldn't run the speech model, so the processor transcribed "
-                          "this lecture with the Small model ({model} would take hours per lecture on it). Choose "
-                          "Small in Settings → Lectures to keep it so.",
-                          model=t(MODEL_PRESETS[self.model_name].get("label") or self.model_name))
-        self.model_name = self.CPU_MODEL
-        return fetch(self.CPU_MODEL)
-
-    def _mac_ok(self) -> None:
+            probe = WhisperModel(str(path), device="cpu", compute_type="int8", cpu_threads=cpu_threads())
+        except Exception as exc:  # noqa: BLE001
+            drop_damaged(name, path, exc)
+            return
         try:
-            from ..hardware import forget_mac_gpu_failed
-
-            forget_mac_gpu_failed()
-        except Exception:  # noqa: BLE001
-            self.log.debug("Forgetting the Mac's GPU failure failed", exc_info=True)
+            probe.model.unload_model()
+        except Exception:  # noqa: BLE001 - dropping the reference frees it anyway
+            pass
 
     def unload(self) -> None:
         """Release the model (and its GPU memory)."""
@@ -386,8 +429,9 @@ class Engine:
         """``speech``: find_speech's result for this audio, when a download thread found it already. ``languages``:
         the languages to decode this recording in (of those the model knows), instead of the engine's own - e.g. one
         for a YouTube video spoken in it (a study plan listening to it): each one more costs a decoding pass.
-        ``pace``: told after each batch how far this run is (its share of the passages' work) and the seconds it took
-        (waits for the offline AI left out); what it raises stops the lecture (jobs.TooSlow: slower than real time)."""
+        ``pace``: told after each batch the share of the whole recording's work this run has done (after a checkpoint,
+        not what was done before it) and the seconds it took (waits for the offline AI left out): jobs.JobManager._pace,
+        the speed the jobs pane shows."""
         if self._wm is None or self._decoder is None:
             self.ensure_model(progress, cancel)
         assert self._wm is not None and self._decoder is not None
@@ -653,8 +697,8 @@ class Engine:
                 ran = (work_done - work_before) / max(1e-9, work_total - work_before)
                 eta = elapsed / ran * (1 - ran) if ran > 0.05 else None
                 pace = getattr(self._mine, "pace", None)
-                if pace is not None:          # (jobs.JobManager._pace: the speed shown, and the Mac's speed guard)
-                    pace(ran, elapsed)
+                if pace is not None:          # (jobs.JobManager._pace: the speed shown, of the whole lecture's length)
+                    pace((work_done - work_before) / work_total, elapsed)
                 # the time left is an untranslated marker that jobs.py takes off (the page says it in its language)
                 progress("transcribe", 0.05 + 0.88 * frac, t("Transcribing passage {done} of {n}", done=done, n=n)
                          + (f" · ~{int(eta)}s left" if eta else ""))

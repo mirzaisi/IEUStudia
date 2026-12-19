@@ -108,9 +108,8 @@
         if (S.view.name === "chat" && !$("#chat-input")) renderView();   // Claude availability is now known
         else if (panelOn() && !$("#chat-input")) renderChatMain();         // (the same beside a page: chatpanel.js)
         break;
-      case "settings":                                  // changed by Python (a Mac where Turbo was too slow: jobs.py)
+      case "settings":                                  // changed by Python
         S.settings = { ...S.settings, ...(e.patch || {}) };
-        if (e.slow && S.system.gpu) S.system.gpu = { ...S.system.gpu, slow: e.slow };
         if (S.view.name === "settings") renderView();
         break;
       case "toast": toast(e.message, e.level, e.action); break;     // (a reminder's: Open)
@@ -193,9 +192,10 @@
         }
         else if (e.stage === "failed" && e.status === "done") { r.status = "done"; toast(t("{title} could not be transcribed again: {error}. The earlier transcript is kept.", { title: e.title, error: (e.error || t("it failed")).replace(/[.\s]+$/, "") }), "warning"); }
         else if (e.stage === "failed") {
-          r.status = "failed"; r.error = e.error; r.no_sound = !!e.no_sound;
+          r.status = "failed"; r.error = e.error; r.no_sound = !!e.no_sound; r.cpu_offer = !!e.cpu_offer;
           if (r.no_sound) r.warnings = [{ level: "error", message: e.error || "" }];    // its only note now (jobs._warn_no_sound): not the last try's
-          toast(`${e.title}: ${e.error || t("failed")}`, "error");
+          // a Mac's GPU couldn't (jobs.MacGpuStopped): the processor once, only when asked
+          toast(`${e.title}: ${e.error || t("failed")}`, "error", r.cpu_offer ? { label: t("Transcribe on the processor (slow)"), act: "tx-cpu", data: { id: e.id } } : undefined);
         }
         else if (e.stage === "processing") { r.status = "processing"; r.error = e.error; toast(e.error || t("Not ready on Panopto yet"), "warning"); }
         if (S.view.name === "day" && S.day && S.view.dayKey === hit.d.day_key) openDay(S.view.dayKey, true);
@@ -625,6 +625,8 @@
     const acts = [
       busy ? `<button class="btn ghost icon sm" data-act="cancel" data-id="${r.id}" title="${t("Cancel")}">${I("x", "sm")}</button>` : "",
       r.status === "failed" ? `<button class="btn ghost icon sm" data-act="retry" data-id="${r.id}" title="${t("Try again")}">${I("retry", "sm")}</button>` : "",
+      // a Mac's GPU couldn't transcribe it (jobs.MacGpuStopped): this lecture once on the processor, Settings unchanged
+      r.status === "failed" && r.cpu_offer ? `<button class="btn sm" data-act="tx-cpu" data-id="${r.id}" title="${esc(t("On the processor it can take about 3 times the lecture's length."))}">${I("cpu", "sm")} ${t("Transcribe on the processor (slow)")}</button>` : "",
       r.status === "done" ? `<button class="btn ghost icon sm" data-act="open-day" data-day="${esc(d.day_key)}" title="${t("Read the transcript")}">${I("file-text", "sm")}</button>` : "",
       `<button class="btn ghost icon sm" data-act="url" data-url="${esc(r.viewer_url)}" title="${t("Watch on Panopto")}">${I("external", "sm")}</button>`,
     ].join("");
@@ -1662,20 +1664,18 @@
   // place, the rarer ones under each section's Advanced
   function settingsSections() {
     const s = S.settings, sys = S.system, p = S.profile || {};
-    const slowHere = (id) => sys.gpu && !gpuUsed(sys.gpu) && id !== "small";      // hours per lecture on a processor
+    // hours per lecture on a processor. Not on a Mac: it never points to Small there (its GPU transcribes; "Processor
+    // only" says what it costs in the row below)
+    const slowHere = (id) => sys.gpu && !sys.gpu.mac && !gpuUsed(sys.gpu) && id !== "small";
     const small = ((sys.presets || []).find((x) => x.id === "small") || { label: "Small" }).label;   // its name as its card shows it
     const fast = (sys.presets || []).find((x) => x.id === "large-v3-turbo");
-    // Medium picked where the graphics card transcribes: its text says plainly that Fast & accurate is better here
-    const better = (id) => id === "medium" && id === s.model && !!fast && !!sys.gpu && gpuUsed(sys.gpu) && !sys.gpu.mac;
-    // a Mac (api._system_info: gpu.mac): every model but Small may be slow there (Turbo took hours on an M3's
-    // processor, and no Mac has measured it on its GPU); one that was slower than the lecture itself says so
-    const macSlow = (id) => (!sys.gpu || !sys.gpu.mac || id === "small" ? "" : `<div class="d warn-txt">${I("alert", "xs")} ${(sys.gpu.slow || {})[id]
-      ? t.html("Too slow on this Mac when tried: {model} is the one for it.", { model: small })
-      : t.html("May be slow on a Mac: {model} takes minutes per lecture.", { model: small })}</div>`);
+    // Medium picked where a graphics card (or a Mac's GPU) transcribes: its text says plainly that Fast & accurate is
+    // better here
+    const better = (id) => id === "medium" && id === s.model && !!fast && !!sys.gpu && gpuUsed(sys.gpu);
     const presets = (sys.presets || []).map((x) => `<button class="preset ${x.id === s.model ? "on" : ""}" data-act="set" data-key="model" data-val="${x.id}" aria-pressed="${x.id === s.model}">
       <div class="n">${esc(x.label)} <span class="sz">${x.size_mb >= 1024 ? `${t.num(x.size_mb / 1024, 1, false)} GB` : `${t.num(x.size_mb, 0, false)} MB`}</span></div><div class="d">${better(x.id) ? t.html("On this PC {model} is quicker and better.", { model: fast.label }) : esc(x.description)}</div>
       ${x.downloaded ? `<div class="d ok-txt">${I("check", "xs")} ${t("on this PC")}</div>` : `<div class="d">${I("download", "xs")} ${t("Downloads on first use")}</div>`}
-      ${macSlow(x.id) || (slowHere(x.id) ? `<div class="d warn-txt">${I("alert", "xs")} ${t.html("Very slow on this PC (no NVIDIA graphics card in use): {model} is the one for it.", { model: small })}</div>` : "")}</button>`).join("");
+      ${slowHere(x.id) ? `<div class="d warn-txt">${I("alert", "xs")} ${t.html("Very slow on this PC (no NVIDIA graphics card in use): {model} is the one for it.", { model: small })}</div>` : ""}</button>`).join("");
     const g = sys.gpu;
     const row = (title, d, ctl) => `<div class="set-row"><div class="txt"><div class="t">${title}</div><div class="d">${d}</div></div>${ctl}</div>`;
     const sw = (key, label) => `<input type="checkbox" class="switch" data-act="set-bool" data-key="${key}" ${s[key] ? "checked" : ""} aria-label="${esc(label)}">`;
@@ -1698,7 +1698,11 @@
         ${row(t("Reading text"), t("Transcripts, notes and chat."), `<div class="seg">${TEXT_SIZES().map(([v, l]) => `<button class="${+(s.text_size || 100) === v ? "on" : ""}" data-act="set-size" data-val="${v}">${l}</button>`).join("")}</div>`)}</div>`;
     const tx = `<div id="set-tx"><div class="set-lead">${t("Speech model: faster or more accurate.")}</div>
         <div class="presets">${presets || `<div class="skel" style="height:70px"></div>`}</div>
-        ${row(t("Transcribe with"), !g ? t("Checking…") : s.device === "cpu" && g.available ? t.html("Processor only, as chosen here: your {name} is not used.", { name: g.name || t("NVIDIA graphics card") })
+        ${row(t("Transcribe with"), !g ? t("Checking…")
+            // a Mac: its GPU, else said plainly (api._system_info: gpu.mac, gpu.metal_missing; never Small)
+            : g.mac && s.device === "cpu" ? `<span class="warn-txt">${I("alert", "xs")} ${t("Processor only, as chosen here: your Mac's graphics processor is not used, so a lecture can take hours. Choose Automatic to use it.")}</span>`
+            : g.mac && g.metal_missing ? `<span class="warn-txt">${I("alert", "xs")} ${t("IEUStudia can't reach your Mac's graphics processor (Metal), so lectures can't be transcribed quickly. Updating macOS or installing IEUStudia again usually fixes this.")}</span>`
+            : s.device === "cpu" && g.available ? t.html("Processor only, as chosen here: your {name} is not used.", { name: g.name || t("NVIDIA graphics card") })
             : gpuUsed(g) && g.apple ? t("Your Mac's graphics processor (Apple silicon)")
             : gpuUsed(g) ? t.html("Your NVIDIA graphics card: {name} ({mb} MB)", { name: g.name, mb: g.vram_mb })
             : g.available && g.old ? t.html("Your {name} is too old a graphics card for the speech recognition (it needs a GeForce GTX 10 series or newer): the processor transcribes, slower.", { name: g.name || t("NVIDIA graphics card") })
@@ -3111,6 +3115,18 @@
       if (!r.ok) toast(r.error, "error"); else toast(t.n(r.queued, "{n} recording added to the queue", "{n} recordings added to the queue"), "info");
     },
     retry: (el) => call("transcribe", [el.dataset.id]),
+    // a Mac's GPU couldn't: this lecture once on the processor with the same model (Settings stay as they are)
+    "tx-cpu": async (el) => {
+      const r = await call("transcribe", [el.dataset.id], true);
+      if (!r.ok) toast(r.error, "error");
+      else toast(t("Transcribing on the processor: it can take about 3 times the lecture's length."), "info");
+    },
+    // a Mac on Small since 5.0.1 moved to Fast & accurate, said once on Home (config.raise_mac_model)
+    "mac-raised-ok": async () => {
+      const r = await call("update_settings", { mac_model_raised: "done" });
+      if (!r.ok) { toast(r.error, "error"); return; }
+      S.settings = r.settings; renderView();
+    },
     cancel: (el) => call("cancel", el.dataset.id),
     "cancel-all": async () => {
       const n = new Set((S.queue || []).map((j) => j.day || j.id)).size;          // lectures, not their parts

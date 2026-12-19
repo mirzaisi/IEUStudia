@@ -1,4 +1,0 @@
-{
-  "_unit": "fx-501be: 5.0.1 fixes (a Mac's GPU that fails: Small on the processor)",
-  "Your Mac's graphics processor couldn't run the speech model, so the processor transcribed this lecture with the Small model ({model} would take hours per lecture on it). Choose Small in Settings → Lectures to keep it so.": "Mac'inin grafik işlemcisi konuşma tanıma modelini çalıştıramadı, o yüzden bu dersi işlemci Küçük modelle yazıya döktü ({model} işlemcide ders başına saatler sürerdi). Böyle kalması için Ayarlar → Dersler bölümünden Küçük'ü seç."
-}

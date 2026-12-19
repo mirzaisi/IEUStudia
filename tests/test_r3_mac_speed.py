@@ -1,256 +1,224 @@
-"""5.0.1, the Mac (owner: "it's unusable on Mac now"; a tester's M3: Turbo on the processor took 3 h 22 min for a
-65-minute lecture, Small about 8 minutes). A lecture going much slower than its own length with a model other than
-Small stops and is transcribed with Small (once), which then becomes the model and is remembered on that Mac; the
-speed is measured from the engine's own batches, logged, and shown in the jobs pane. All with fakes: no real engine,
-no real Mac."""
+"""A Mac's lectures (5.0.2, the owner: always the GPU, Fast & accurate, never Small on its own). The speed is measured
+from the engine's own batches, logged and shown in the jobs pane, also after a lecture goes on from its checkpoint; a
+lecture slower than its own length on the GPU says once what helps, and nothing stops or switches. A GPU that fails
+stops the lecture, whose card then offers the processor once; one that stops mid-way is handled as an NVIDIA card's
+(a fresh engine on the GPU, from the checkpoint). All with fakes: no real engine, no real Mac."""
 
-import datetime as dt
 import logging
-import sys
-import time
 import types
 
 import numpy as np
 import pytest
 
-from studia import hardware
 from studia import jobs as jobs_mod
-from studia.config import Settings
-from studia.domain import Course, Recording, Segment, Transcript
-from studia.library import Library
+from studia.engine import models
+from test_jobs import FakeEngine, env, finals, wait_for  # noqa: F401 - env is a fixture
 
 pytestmark = pytest.mark.mac_gpu        # (fakes the Mac's GPU check itself: conftest.no_real_mac_gpu stays out)
 
 
-def wait_for(cond, timeout=30.0):
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if cond():
-            return True
-        time.sleep(0.02)
-    return False
-
-
-# ------------------------------------------------------------------ 1. the guard itself (JobManager._pace)
+# ------------------------------------------------------------------ 1. the speed (JobManager._pace)
 def manager():
-    told = []
-    me = types.SimpleNamespace(log=logging.getLogger("studia.test"), emit=told.append)
-    return me, told
+    return types.SimpleNamespace(log=logging.getLogger("studia.test"))
 
 
 def job(**kw):
     return jobs_mod.Job(id="r1", title="x", **kw)
 
 
-def pace(me, j, model, ran, elapsed, length=3600.0, device="mps"):
+def pace(me, j, ran, elapsed, length=3600.0, device="mps", model="large-v3-turbo"):
     engine = types.SimpleNamespace(model_name=model, device=device)
     return jobs_mod.JobManager._pace(me, j, engine, length, ran, elapsed)
 
 
-def test_the_speed_is_measured_everywhere_and_only_a_mac_stops_a_slow_lecture(monkeypatch):
-    me, _ = manager()
+SLOW = "This Mac is transcribing slower than the lecture plays"
+
+
+def test_the_speed_is_measured_everywhere_and_nothing_stops_on_a_mac(monkeypatch):
+    me = manager()
     monkeypatch.setattr(jobs_mod, "_on_mac", lambda: False)
     j = job()
-    pace(me, j, "large-v3-turbo", 0.1, 1000.0)                  # 360 s of a 1-hour lecture in 1000 s: 0.36x
+    pace(me, j, 0.1, 1000.0)                                    # 360 s of a 1-hour lecture in 1000 s: 0.36x
+    assert j.speed == pytest.approx(0.36) and j.view()["speed"] == 0.36 and not j.notes
+    monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
+    j = job()
+    assert pace(me, j, 0.1, 1000.0) is None                     # (5.0.1 raised TooSlow here and switched to Small)
     assert j.speed == pytest.approx(0.36)
-    assert j.view()["speed"] == 0.36                            # (the jobs pane shows it while transcribing)
-    monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
-    with pytest.raises(jobs_mod.TooSlow) as got:
-        pace(me, job(), "large-v3-turbo", 0.1, 1000.0)
-    assert got.value.model == "large-v3-turbo" and got.value.device == "mps"
-    assert got.value.speed == pytest.approx(0.36) and got.value.projected_s == pytest.approx(10000.0)
+    assert not hasattr(jobs_mod, "TooSlow")
 
 
-def test_the_guard_waits_for_the_first_minutes_and_leaves_small_and_a_lecture_near_its_end_alone(monkeypatch, caplog):
-    me, _ = manager()
+def test_a_lecture_slower_than_itself_on_the_gpu_says_once_what_helps(monkeypatch, caplog):
+    me = manager()
     monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
-    pace(me, job(), "large-v3-turbo", 0.04, 1000.0)                # 144 s of audio: too early to judge
-    pace(me, job(), "large-v3-turbo", 0.1, 400.0)                  # 4000 s for 3600 s: slower than 1x, under 1.5x
+    j = job()
+    pace(me, j, 0.04, 1000.0)                                   # 144 s of audio: too early to judge
+    assert not j.notes and not j.pace_told
     with caplog.at_level(logging.INFO, logger="studia.test"):
-        pace(me, job(), "small", 0.1, 1000.0)                      # Small itself: nothing to go on with
-    assert "Mac speed: small on mps, 0.36 s of audio a second" in caplog.text
-    pace(me, job(), "large-v3-turbo", 0.85, 9000.0)                # nearly done: finishing costs less
-    pace(me, job(switched=True), "large-v3-turbo", 0.1, 1000.0)    # once per lecture
-    j = job(paused_s=900.0)                                        # 900 s of it paused (pace_paused 0): no work
-    pace(me, j, "large-v3-turbo", 0.1, 1000.0)
-    assert j.speed == pytest.approx(3.6)
+        pace(me, j, 0.1, 1000.0)
+    assert "Mac speed: large-v3-turbo on mps, 0.36 s of audio a second" in caplog.text
+    assert len(j.notes) == 1 and j.notes[0].startswith(SLOW) and "(0.4× real time)" in j.notes[0]
+    assert "Plug in the charger" in j.notes[0] and "MacBook Air" in j.notes[0]
+    j.pace_told = False                                         # a second run (a fresh engine): logged again, said once
+    pace(me, j, 0.2, 2000.0)
+    assert len(j.notes) == 1
+    for kw in ({"device": "cpu"}, {}):                          # the processor (asked for), and a GPU faster than 1x
+        j = job()
+        pace(me, j, 0.1, 1000.0 if kw else 100.0, **kw)
+        assert not j.notes
+    j = job(paused_s=900.0)                                     # 900 s of it paused (pace_paused 0): no work
+    pace(me, j, 0.1, 1000.0)
+    assert j.speed == pytest.approx(3.6) and not j.notes
 
 
-def test_a_slow_check_is_made_once_per_run(monkeypatch, caplog):
-    me, _ = manager()
+def test_the_speed_is_logged_once_per_run(monkeypatch, caplog):
+    me = manager()
     monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
     j = job()
     with caplog.at_level(logging.INFO, logger="studia.test"):
-        pace(me, j, "small", 0.1, 100.0)
-        pace(me, j, "small", 0.2, 200.0)
+        pace(me, j, 0.1, 100.0)
+        pace(me, j, 0.2, 200.0)
     assert caplog.text.count("Mac speed:") == 1 and j.speed == pytest.approx(3.6)
 
 
-# ------------------------------------------------------------------ 2. what it remembers (hardware)
-@pytest.fixture
-def mac(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "darwin")
-    monkeypatch.setattr(hardware.platform, "mac_ver", lambda: ("15.2", ("", "", ""), "arm64"))
-    monkeypatch.setitem(sys.modules, "ctranslate2", types.SimpleNamespace(
-        __version__="4.9.3", get_supported_compute_types=lambda d: ["float16"]))
-    from studia.engine import models
+def test_after_a_checkpoint_the_speed_counts_only_what_this_run_did_of_the_whole_lecture():
+    """A lecture that went on from its checkpoint with half of it done: the engine used to tell the share of what was
+    left (1.0 at the end of the run), so the speed counted the whole lecture's length for half of its work."""
+    from studia.engine import transcriber as tr
+    from studia.engine.core import Decoded, Unit
+    from test_engine_pipeline import FakeDecoder
 
-    models.mps_available.cache_clear()
-    monkeypatch.setattr(models.platform, "machine", lambda: "arm64")
-    yield
-    models.mps_available.cache_clear()
+    sr = tr.SR
+    units = [Unit(k * sr, k * sr + 2 * sr) for k in range(8)]     # 8 passages of the same length
+    order = tr.sort_by_duration(units, range(8))
 
+    class Resume:                                # stopped after one batch of 4 on the processor
+        key = "k"
 
-FACTS = {"windows": {"x64": True, "build": 99999, "linux": True, "mac": True}, "cpu": {"avx": True, "avx2": True},
-         "gpu": {"present": False}, "ram_gb": 16, "disk": {"data_free_gb": 100, "data_dir": "/Users/x"},
-         "webview2": True}
+        def load(self):
+            idx = order[:4]
+            return [(idx, [[Decoded("en", f"Passage {units[j].start // sr} en.", -0.1, 0.0, 1.2, 6)] for j in idx],
+                     [None] * 4, 4)]
 
+        start = add = lambda self, *a: None
+        close = lambda self: None              # noqa: E731
 
-def test_a_model_too_slow_on_this_mac_is_remembered_and_the_setup_says_so(mac, monkeypatch):
-    monkeypatch.setattr(hardware, "_summary", lambda *a: [])
-    assert hardware.mac_too_slow() == {}
-    hardware.remember_mac_too_slow("large-v3-turbo", "mps", 0.42)
-    assert hardware.mac_too_slow()["large-v3-turbo"]["speed"] == 0.42
-    a = hardware.assess(FACTS)
-    assert a["recommended_model"] == "small"
-    assert any("Fast & accurate transcribed slower than the lecture itself, so IEUStudia uses Small" in w
-               for w in a["warnings"])
-    assert a["models"]["large-v3-turbo"]["ok"]                            # still selectable
-    assert a["models"]["large-v3-turbo"]["note"] == "Too slow on this Mac when tried, so Small is used."
-    assert a["models"]["large-v3"]["note"].startswith("May be slow on a Mac")
-    # macOS (or CTranslate2) updated: measured again, not remembered
-    monkeypatch.setattr(hardware.platform, "mac_ver", lambda: ("15.3", ("", "", ""), "arm64"))
-    assert hardware.mac_too_slow() == {}
+    e = tr.Engine("small", languages=("en",))
+    e._device, e._decoder = "cpu", FakeDecoder()
+    told = []
+    e._mine.pace = lambda ran, elapsed: told.append(ran)
+    e._decode_units(np.zeros(sr, dtype=np.float32), units, lambda *a: None, None, resume=Resume())
+    assert e.resumed_passages == 4 and told == [pytest.approx(0.5)]        # half the lecture, not "all of what was left"
+    j = job()
+    jobs_mod.JobManager._pace(manager(), j, types.SimpleNamespace(model_name="small", device="cpu"), 3600.0, told[0],
+                              900.0)
+    assert j.speed == pytest.approx(2.0)                        # 1800 s of the lecture in 900 s
 
 
-def test_nothing_is_remembered_off_a_mac(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "win32")
-    hardware.remember_mac_too_slow("large-v3-turbo", "cpu", 0.3)
-    assert hardware.mac_too_slow() == {}
+# ------------------------------------------------------------------ 2. whole lectures through the jobs (fakes)
+class MacEngine(FakeEngine):
+    """Engine.ensure_model on a Mac, as it goes: on the GPU ("mps") unless ``device_pref`` is "cpu"; ``state["broken"]``:
+    the GPU can't load it (models.MacGpuFailed); ``state["stops"]``: that many runs on the GPU stop mid-way. ``loads``
+    says where each load went."""
+    model_name = "large-v3-turbo"
 
-
-# ------------------------------------------------------------------ 3. a whole lecture through the jobs (fakes)
-class PacedEngine:
-    """A fake engine on a Mac's GPU: a model other than Small goes at 0.2x real time."""
-
-    def __init__(self, model):
-        self.model_name, self.loaded, self.unloaded, self.used, self.device = model, True, False, False, "mps"
+    def __init__(self, settings, loads, state):
+        super().__init__()
+        self.device_pref, self.loads, self.state = settings.device, loads, state
+        self.loaded, self.device, self.gpu_error, self.device_info = False, "", "", {}
 
     def ensure_model(self, progress, cancel=None):
+        if self.loaded:
+            return
+        progress("model-load", 0.0, "Loading the speech model")
+        if self.device_pref != "cpu" and self.state.get("broken"):
+            self.loads.append("failed")
+            raise models.MacGpuFailed("Your Mac's graphics processor couldn't load the speech model (Metal). Close "
+                                      "other apps or restart your Mac, then transcribe the lecture again.")
+        self.device = "cpu" if self.device_pref == "cpu" else "mps"
+        self.loads.append(self.device)
+        self.loaded, self.device_info = True, {"device": self.device}
         progress("model-load", 1.0, "ready")
 
     def unload(self):
-        self.unloaded = True
+        self.loaded, self.device = False, ""
 
-    def transcribe(self, audio, progress, cancel, meta, speech=None, pace=None):
-        self.used = True
-        length = len(audio) / 16000
-        if pace is not None:
-            pace(0.5, 2.5 * length if self.model_name != "small" else 0.05 * length)
-        progress("transcribe", 0.5, "half")
-        return Transcript(delivery_id=meta["delivery_id"], segments=[Segment(0, 1, "hi", "en", 0.9)], duration_s=length,
-                          speech_s=1, language_seconds={"en": 1}, model=self.model_name, device="mps",
-                          engine_version="t", created_at="2026-12-18T10:00:00", meta=dict(meta, quality={}))
-
-
-class FakePanopto:
-    def __init__(self, session):
-        pass
-
-    def delivery_info(self, did):
-        return {"Delivery": {"Duration": 60.0, "SessionName": "x"}}
-
-    def media_sources(self, did, info):
-        from studia.panopto import MediaSource
-
-        return [MediaSource("audio_podcast", "https://x/loud")]
-
-    def screen_sources(self, info):
-        return []
-
-    def has_sound(self, src):
-        return None
-
-    def download(self, src, dest, progress, cancel=None, prefer="audio"):
-        dest.write_text("loud")
-        progress(10, 10)
-        return dest
-
-
-class FakeSync:
-    def worker_session(self):
-        return object()
-
-    def absorb(self, s):
-        pass
-
-    def ensure_panopto(self, cid=None):
-        pass
+    def transcribe(self, audio, progress, cancel, meta):
+        if self.device == "mps" and self.state.get("stops"):
+            self.state["stops"] -= 1
+            raise RuntimeError("MPSCommandBuffer error: Internal Error (0000000e)")
+        return super().transcribe(audio, progress, cancel, meta)
 
 
 @pytest.fixture
-def jm(tmp_path, monkeypatch):
-    lib = Library(tmp_path / "lib.db")
-    lib.upsert_courses([Course(id="c", title="t", code="EEE 215", name="n")])
-    lib.merge_recordings("c", [Recording(delivery_id=d, course_id="c", folder_id="f", folder_path="", name=d,
-                                         start=dt.datetime(2026, 10, 13, 11, i), duration_s=2400, viewer_url="u")
-                               for i, d in enumerate(["r1", "r2"])], first_sync=True)
-    monkeypatch.setattr(jobs_mod, "Panopto", FakePanopto)
-    monkeypatch.setattr(jobs_mod, "_memory_gb", lambda: 8.0)
-    monkeypatch.setattr(jobs_mod, "decode_audio", lambda p, cancel=None: np.full(16000, 0.5, dtype=np.float32))
-    monkeypatch.setattr(jobs_mod, "_on_mac", lambda: True)
-    monkeypatch.setattr(jobs_mod, "MAC_GUARD_AFTER_S", 0.1)          # (a 1-second fake lecture)
-    remembered = []
-    monkeypatch.setattr(hardware, "remember_mac_too_slow", lambda *a: remembered.append(a))
-    monkeypatch.setattr(hardware, "mac_too_slow", lambda: {"large-v3-turbo": {"speed": 0.25}})
-    settings = Settings(output_dir=str(tmp_path / "out"), parallel_downloads=1, capture_slides=False,
-                        model="large-v3-turbo")
-    made, events = [], []
+def mac_jobs(env, monkeypatch):
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m: False)       # (nothing loaded ahead)
 
-    def factory(s):
-        made.append(PacedEngine(s.model))
-        return made[-1]
-    m = jobs_mod.JobManager(lib, FakeSync(), lambda: settings, factory, events.append, lambda did: {}, lambda *a: [])
-    m.choose_model = lambda model: setattr(settings, "model", model)
-    return types.SimpleNamespace(jm=m, settings=settings, made=made, events=events, lib=lib, remembered=remembered)
+    def make(**state):
+        jm, loads = env["make"](), []
+        jm.engine_factory = lambda s: MacEngine(s, loads, state)
+        return jm, loads, state
+    return make
 
 
-def finals(events, did):
-    return [e for e in events if e.get("type") == "job" and e.get("id") == did and e.get("final")]
+def _one(env, jm, did="r1", **kw):
+    before = len(finals(env["events"], did))
+    jm.enqueue([did], **kw)
+    assert wait_for(lambda: len(finals(env["events"], did)) > before)
+    return finals(env["events"], did)[-1]
 
 
-def test_a_lecture_too_slow_with_turbo_on_a_mac_is_finished_with_small_and_small_becomes_the_model(jm):
-    jm.jm.enqueue(["r1"])
-    assert wait_for(lambda: finals(jm.events, "r1"))
-    end = finals(jm.events, "r1")[0]
-    assert end["stage"] == "done" and end["model"] == "small"
-    used = [e for e in jm.made if e.used]
-    assert [e.model_name for e in used] == ["large-v3-turbo", "small"] and used[0].unloaded
-    assert jm.settings.model == "small"                                  # Small is the model now
-    assert jm.remembered == [("large-v3-turbo", "mps", pytest.approx(0.2))]
-    said = "Fast & accurate was going slower than the lecture itself on this Mac (0.2× real time)"
-    toasts = [e for e in jm.events if e.get("type") == "toast" and said in e["message"]]
-    assert len(toasts) == 1 and "Small is now the speech model in Settings" in toasts[0]["message"]
-    assert any(said in n for n in end["notes"])                          # the jobs pane
-    assert [w["code"] for w in jm.lib.warnings("r1")] == ["mac_slow"]   # the lecture's own note
-    assert [e for e in jm.events if e.get("type") == "settings"] == [
-        {"type": "settings", "patch": {"model": "small"}, "slow": {"large-v3-turbo": {"speed": 0.25}}}]
-    # the next lecture: Small from the start, nothing switched or said again
-    jm.jm.enqueue(["r2"])
-    assert wait_for(lambda: finals(jm.events, "r2"))
-    assert finals(jm.events, "r2")[0]["model"] == "small" and len(jm.remembered) == 1
-    assert len([e for e in jm.events if e.get("type") == "toast"]) == 1
+def test_a_gpu_that_cant_stops_the_lecture_and_its_card_offers_the_processor_once(env, mac_jobs):
+    jm, loads, state = mac_jobs(broken=True)
+    end = _one(env, jm)
+    assert end["stage"] == "failed" and end["cpu_offer"] is True
+    assert end["error"].startswith("Your Mac's graphics processor couldn't load the speech model")
+    assert loads == ["failed"] and env["lib"].get_recording("r1").status == "failed"
+    # "Transcribe on the processor (slow)": this lecture once on the processor, with the same model; Settings stay
+    end = _one(env, jm, cpu=True)
+    assert end["stage"] == "done" and end["device"] == "cpu" and end["model"] == "large-v3-turbo"
+    assert loads == ["failed", "cpu"] and jm.settings().device == "auto" and jm.settings().model == "large-v3-turbo"
+    # the next lecture tries the GPU again (nothing remembered, no processor on its own)
+    end = _one(env, jm, "r2")
+    assert end["stage"] == "failed" and end["cpu_offer"] and loads == ["failed", "cpu", "failed"]
+    state["broken"] = False
+    end = _one(env, jm, "r2")
+    assert end["stage"] == "done" and end["device"] == "mps" and not end["cpu_offer"]
 
 
-def test_off_a_mac_a_slow_lecture_just_goes_on(jm, monkeypatch):
-    monkeypatch.setattr(jobs_mod, "_on_mac", lambda: False)
-    jm.jm.enqueue(["r1"])
-    assert wait_for(lambda: finals(jm.events, "r1"))
-    assert finals(jm.events, "r1")[0]["model"] == "large-v3-turbo" and jm.settings.model == "large-v3-turbo"
-    assert not jm.remembered and jm.lib.warnings("r1") == []
+def test_a_mac_gpu_that_stops_mid_lecture_goes_on_with_a_fresh_engine_on_the_gpu(env, mac_jobs):
+    """As an NVIDIA card's: the engine goes, a fresh one loads (on the GPU again: never the processor on its own) and
+    the lecture goes on from its checkpoint."""
+    jm, loads, state = mac_jobs(stops=1)
+    end = _one(env, jm)
+    assert end["stage"] == "done" and end["device"] == "mps" and loads == ["mps", "mps"]
+    assert not jm._card_stopped and not end["notes"]
+
+
+def test_a_mac_gpu_that_stops_again_ends_in_plain_words_and_the_processor_offer(env, mac_jobs):
+    jm, loads, state = mac_jobs(stops=2)
+    end = _one(env, jm)
+    assert end["stage"] == "failed" and end["cpu_offer"] is True and loads == ["mps", "mps"]
+    assert end["error"].startswith("Your Mac's graphics processor stopped while this lecture was transcribed")
+    assert "MPSCommandBuffer" not in end["error"] and not jm._card_stopped
+    end = _one(env, jm, cpu=True)
+    assert end["stage"] == "done" and end["device"] == "cpu"
+
+
+def test_the_api_queues_a_lecture_once_on_the_processor():
+    from studia.api import Api
+
+    asked = []
+    me = types.SimpleNamespace(_s=types.SimpleNamespace(
+        lib=types.SimpleNamespace(get_recording=lambda i: types.SimpleNamespace(live=False)),
+        jobs=types.SimpleNamespace(enqueue=lambda ids, **kw: asked.append((ids, kw)) or len(ids),
+                                   queue_event=lambda: {}),
+    ), _courses_dirty=types.SimpleNamespace(set=lambda: None), _push=lambda e: None)
+    assert Api.transcribe.__wrapped__(me, ["r1"], True) == {"ok": True, "queued": 1}
+    assert Api.transcribe.__wrapped__(me, ["r2"]) == {"ok": True, "queued": 1}
+    assert asked == [(["r1"], {"cpu": True}), (["r2"], {})]
 
 
 def test_an_engine_that_cant_be_told_its_pace_is_used_as_before():
-    assert jobs_mod._takes_pace(PacedEngine("small").transcribe)
-    assert not jobs_mod._takes_pace(lambda audio, progress, cancel, meta: None)
+    assert not jobs_mod._takes_pace(FakeEngine().transcribe)
+    assert jobs_mod._takes_pace(lambda audio, progress, cancel, meta, pace=None: None)
     assert jobs_mod._takes_pace(lambda audio, progress, cancel=None, meta=None, **kw: None)     # (the stub engine)

@@ -358,6 +358,10 @@
     }
     if (St.svcBanner) h += St.svcBanner();                   // a service that changed on its side, once (services.js)
     if (St.effortRaised) h += St.effortRaised();             // Claude's level moved by the update, once (effort.js)
+    // a Mac's Small (5.0.1) moved to Fast & accurate on its graphics processor by the update, once (config.raise_mac_model)
+    if ((S.settings || {}).mac_model_raised === "new") {
+      h += `<div class="callout info mac-raised">${I("info")}<div class="grow">${esc(t("Fast & accurate now transcribes on your Mac's graphics processor; it downloads once, 1.6 GB."))}</div><button class="btn ghost sm" data-act="mac-raised-ok">${t("Got it")}</button></div>`;
+    }
     if (S.sync.error && !S.sync.running) {
       h += `<div class="callout warning">${I("alert")}<div><b>${S.sync.partial ? t("Not everything could be checked.") : t("IEUStudia couldn't check IEULearn.")}</b> ${esc(S.sync.error)}
         ${t("Your courses and transcripts on this PC still work.")} <button class="link" data-act="sync">${t("Try again")}</button></div></div>`;

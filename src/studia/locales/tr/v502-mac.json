@@ -1,0 +1,19 @@
+{
+  "_unit": "v502-mac: a Mac always transcribes on its graphics processor (Fast & accurate); a GPU that fails stops the lecture and offers the processor once",
+  "IEUStudia can't reach your Mac's graphics processor (Metal), so this lecture wasn't transcribed. Updating macOS or installing IEUStudia again usually fixes this.": "IEUStudia, Mac'inin grafik işlemcisine (Metal) ulaşamıyor, o yüzden bu ders yazıya dökülmedi. macOS'u güncellemek ya da IEUStudia'yı yeniden kurmak genelde bunu düzeltir.",
+  "IEUStudia can't reach your Mac's graphics processor (Metal), so lectures can't be transcribed quickly. Updating macOS or installing IEUStudia again usually fixes this.": "IEUStudia, Mac'inin grafik işlemcisine (Metal) ulaşamıyor, o yüzden dersler hızlıca yazıya dökülemiyor. macOS'u güncellemek ya da IEUStudia'yı yeniden kurmak genelde bunu düzeltir.",
+  "Your Mac's graphics processor didn't have enough free memory for the speech model. Close other apps, then transcribe the lecture again.": "Mac'inin grafik işlemcisinde konuşma tanıma modeli için yeterli boş bellek yoktu. Diğer uygulamaları kapat, sonra dersi yeniden yazıya dök.",
+  "Your Mac's graphics processor couldn't load the speech model ({error}). Close other apps or restart your Mac, then transcribe the lecture again.": "Mac'inin grafik işlemcisi konuşma tanıma modelini yükleyemedi ({error}). Diğer uygulamaları kapat ya da Mac'ini yeniden başlat, sonra dersi yeniden yazıya dök.",
+  "Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this lecture.": "En yüksek doğruluk bu Mac'in belleğine sığmadı, o yüzden bu dersi Hızlı ve doğru yazıya döktü.",
+  "With less than 8 GB of memory, close other apps while transcribing.": "Bellek 8 GB altında olduğu için yazıya dökerken diğer uygulamaları kapat.",
+  "Your Mac's graphics processor can't be reached (Metal)": "Mac'inin grafik işlemcisine ulaşılamıyor (Metal)",
+  "Your Mac's graphics processor ran out of memory while this lecture was transcribed. Close other apps, then transcribe the lecture again.": "Bu ders yazıya dökülürken Mac'inin grafik işlemcisinin belleği yetmedi. Diğer uygulamaları kapat, sonra dersi yeniden yazıya dök.",
+  "Your Mac's graphics processor stopped while this lecture was transcribed. Close IEUStudia, open it again and transcribe the lecture again.": "Bu ders yazıya dökülürken Mac'inin grafik işlemcisi durdu. IEUStudia'yı kapatıp yeniden aç ve dersi yeniden yazıya dök.",
+  "This Mac is transcribing slower than the lecture plays ({x}× real time). Plug in the charger and close other apps; a MacBook Air also slows down as it warms up.": "Bu Mac dersi, dersin kendi süresinden daha yavaş yazıya döküyor (gerçek sürenin {x} katı hızla). Şarj aletini tak ve diğer uygulamaları kapat; MacBook Air ısındıkça da yavaşlar.",
+  "Processor only, as chosen here: your Mac's graphics processor is not used, so a lecture can take hours. Choose Automatic to use it.": "Burada seçtiğin gibi yalnızca işlemci: Mac'inin grafik işlemcisi kullanılmıyor, o yüzden bir ders saatler sürebilir. Grafik işlemcisini kullanmak için Otomatik'i seç.",
+  "Transcribe on the processor (slow)": "İşlemcide yazıya dök (yavaş)",
+  "On the processor it can take about 3 times the lecture's length.": "İşlemcide dersin süresinin yaklaşık 3 katı sürebilir.",
+  "Transcribing on the processor: it can take about 3 times the lecture's length.": "İşlemcide yazıya dökülüyor: dersin süresinin yaklaşık 3 katı sürebilir.",
+  "Fast & accurate now transcribes on your Mac's graphics processor; it downloads once, 1.6 GB.": "Hızlı ve doğru artık Mac'inin grafik işlemcisinde yazıya döküyor; bir kez indirilir, 1,6 GB.",
+  "Everything works. Your Mac's graphics processor transcribes lectures.": "Her şey çalışıyor. Dersleri Mac'inin grafik işlemcisi yazıya döküyor."
+}

@@ -61,18 +61,17 @@ To update, click *Update* in the app: it downloads the new version and opens it 
 IEUStudia onto Applications again and choose *Replace*. A version updated this way should open without the step
 above.
 
-IEUStudia uses the Mac's graphics processor to transcribe when it can, and the processor when it can't. A Mac uses
-the Small speech model. What to expect:
+A Mac transcribes on its own graphics processor (Metal) with the *Fast & accurate* speech model (large-v3-turbo,
+a 1.6 GB download the first time). How long a lecture takes there hasn't been measured on a student's Mac yet. While
+a lecture is transcribed, the queue shows what it runs on and how fast it goes, in seconds of lecture per second.
+If it goes slower than the lecture itself, the lecture says so once, with what helps.
 
-- **Small**: minutes per lecture. On an M3 MacBook Pro's processor a 65-minute lecture took about 8 minutes. Small
-  makes more mistakes than Turbo, so check names and formulas against the slides.
-- **Turbo** (*Fast & accurate*): may be slow. On the same M3's processor it took 3 hours 22 minutes, with the fan
-  running the whole time. It hasn't been measured on a Mac's graphics processor yet.
-
-To switch, go to *Settings → Lectures* and pick another speech model; the next lecture uses it. If a lecture goes
-much slower than its own length with Turbo, IEUStudia stops it, transcribes it with Small instead and says so in the
-lecture. Small is then the model in Settings, and you can pick Turbo again there. While a lecture is transcribed, the
-queue shows what it runs on and how fast it goes.
+If the graphics processor can't load the model, IEUStudia frees memory and tries once more (*Maximum accuracy* is
+tried as *Fast & accurate*, and the lecture says so). If it still can't, or it stops in the middle twice, the
+lecture stops with a message saying what to do, and its row offers *Transcribe on the processor (slow)*: that
+lecture alone, with the same model, on the processor. On an M3 MacBook Pro's processor a 65-minute lecture took 3
+hours 22 minutes with this model, so that is the slow way out, not the usual one. IEUStudia never switches to the
+processor or to another model on its own. *Processor only* in *Settings → Lectures* does the same for every lecture.
 
 On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
 warms up, and a long transcription uses a lot of battery: keep it plugged in. The microphone in the chat isn't there
@@ -307,10 +306,10 @@ a model that fits your PC; change it in *Settings → Lectures*. The mic in the 
 
 | Model | Download | Best for |
 |---|---|---|
-| Fast & accurate (large-v3-turbo) | 1.6 GB | PCs with an NVIDIA graphics card |
+| Fast & accurate (large-v3-turbo) | 1.6 GB | PCs with an NVIDIA graphics card, and every Mac with Apple silicon |
 | Maximum accuracy (large-v3) | 3.1 GB | hard audio and long Turkish parts; the slowest |
 | Medium | 1.5 GB | rarely the best pick: very slow without an NVIDIA card |
-| Small | 0.5 GB | PCs without an NVIDIA card |
+| Small | 0.5 GB | Windows and Linux PCs without an NVIDIA card |
 
 With a recent NVIDIA card, an hour of lecture takes a few minutes. On the processor with the small model it takes
 roughly 20 minutes to an hour. It runs in the background, so you can keep using your PC.
@@ -460,7 +459,8 @@ please [open an issue](https://github.com/mirzaisi/IEUStudia/issues).
   come built only for those, so `uv sync` doesn't install on an Intel Mac or an older macOS.
 - The window is the Mac's own WebKit (pywebview's Cocoa backend).
 - Your EkoID password is encrypted with a key kept in your login Keychain (as "IEUStudia" in Keychain Access).
-- Transcribing runs on the processor; which speech model suits Apple silicon best is still being measured.
+- Transcribing runs on the Mac's graphics processor (CTranslate2 4.9.4 or newer, device `mps`); see
+  [On a Mac](#on-a-mac) for what happens when it can't.
 - Saving notes as PDF needs Chrome or Edge to be found; that comes in a later step.
 - Background checks run without a menu bar icon, their notifications come from macOS, and *Start at login* isn't
   there yet.

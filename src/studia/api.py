@@ -647,15 +647,14 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                     and _driver_number(nv.get("driver", "")) >= MIN_CUDA_DRIVER and not old)
             gpu_info = {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old, "failed": failed}
             if sys.platform == "darwin":
-                from .engine.models import mps_available
-                from .hardware import mac_too_slow
+                from .engine.models import metal_missing, mps_available
 
                 if mps_available():          # an Apple silicon Mac: its own GPU transcribes (Metal), no NVIDIA card
                     gpu_info = {"available": True, "name": "Apple GPU", "vram_mb": 0, "libraries": True,
                                 "used": self._s.settings.device != "cpu", "fits": True, "old": False, "failed": False,
                                 "apple": True}
-                # Settings' model cards: what may be slow on a Mac, and what was (jobs.JobManager._switch_to_small)
-                gpu_info = {**gpu_info, "mac": True, "slow": mac_too_slow()}
+                # Settings says what a Mac transcribes on: its GPU, "Processor only" (hours), or Metal not reachable
+                gpu_info = {**gpu_info, "mac": True, "metal_missing": metal_missing()}
             info = {"gpu": gpu_info, "presets": presets,
                     "ai": claude_info(),
                     "engine": {"model": self._s.settings.model, "loaded": self._s.jobs.engine_loaded()}}
@@ -1428,19 +1427,23 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
         return n
 
     # ------------------------------------------------------------------ full sync / course sync
-    def _gpu(self) -> bool:
-        """Will the graphics card transcribe? (An NVIDIA card without its libraries, or one that failed to load the
-        model, leaves it to the processor.)"""
+    def _gpu(self) -> str:
+        """Which graphics processor will transcribe: "cuda" (an NVIDIA card), "mps" (a Mac's own GPU) or "" (the
+        processor: an NVIDIA card without its libraries, or one that failed to load the model, leaves it to it). Read
+        as true or false where only that matters."""
         if self._s.settings.device == "cpu":
-            return False
+            return ""
         engine = self._s.jobs._engine
         if engine is not None and getattr(engine, "loaded", False):
-            return engine.device_info.get("device") == "cuda"
+            device = engine.device_info.get("device")
+            return device if device in ("cuda", "mps") else ""
         try:
             gpu = json.loads(self._s.lib.get_meta("system_info") or "{}").get("gpu") or {}
         except ValueError:
-            return False
-        return bool(gpu.get("available") and gpu.get("libraries") and gpu.get("used", True))
+            return ""
+        if not (gpu.get("available") and gpu.get("libraries") and gpu.get("used", True)):
+            return ""
+        return "mps" if gpu.get("apple") else "cuda"
 
     @safe
     def catch_up_estimate(self, course_id: Optional[str] = None) -> dict[str, Any]:
@@ -1497,16 +1500,18 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
 
     # ------------------------------------------------------------------ transcription
     @safe
-    def transcribe(self, ids: list[str]) -> dict[str, Any]:
+    def transcribe(self, ids: list[str], cpu: bool = False) -> dict[str, Any]:
         """Queue lectures you asked for: they go before a full or course sync's batch. One still being recorded can't
-        be: said when nothing else was asked for."""
+        be: said when nothing else was asked for. ``cpu``: this once on the processor (a Mac's GPU couldn't: the
+        lecture card's "Transcribe on the processor"); Settings stay as they are."""
         ids = [str(i) for i in ids]
         live = [i for i in ids if (r := self._s.lib.get_recording(i)) is not None and r.live]
         if live and len(live) == len(ids):
             return {"ok": False, "error": tn(len(live), "This lecture is still being recorded. It can be transcribed "
                                              "once Panopto has finished it.", "These lectures are still being recorded. "
                                              "They can be transcribed once Panopto has finished them.")}
-        n = self._s.jobs.enqueue([i for i in ids if i not in live])
+        todo = [i for i in ids if i not in live]
+        n = self._s.jobs.enqueue(todo, cpu=True) if cpu else self._s.jobs.enqueue(todo)
         self._courses_dirty.set()
         self._push(self._s.jobs.queue_event())
         return {"ok": True, "queued": n}

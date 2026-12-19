@@ -174,6 +174,12 @@ class ModelDamaged(RuntimeError):
     next lecture downloads it afresh. The message says so."""
 
 
+class MacGpuFailed(RuntimeError):
+    """A Mac's graphics processor (Metal) couldn't run the speech model: it failed to load it, also when tried again,
+    or Metal can't be reached at all. Nothing falls back on its own (the owner, Dec 2026: on a Mac always the GPU):
+    the lecture stops with this message, and its card offers to transcribe it once on the processor (jobs.py)."""
+
+
 def drop_damaged(model: str, path: Path, exc: BaseException) -> None:
     """The model at ``path`` didn't load on the processor: when it is IEUStudia's own download (not the shared Hugging
     Face cache, which other programs may use) and the error isn't about memory or a file another program holds, its
@@ -329,9 +335,10 @@ def resolve_device(preference: str) -> tuple[str, str]:
     """(device, compute_type) for a user preference of "auto" | "cuda" | "cpu". The GPU is used only when its
     libraries (cuBLAS) are on this PC: without them CTranslate2 loads the model and then fails mid-way."""
     pref = (preference or "auto").lower()
-    # an Apple silicon Mac: its GPU through Metal (CTranslate2 4.9.1+, device "mps"). On the processor a lecture took
-    # hours (an M3: 3 h 22 min for 65 minutes with Turbo); a failure to load there falls back to it
-    # (transcriber.Transcriber._load). Without Metal a Mac goes on below: no NVIDIA card there, so the processor.
+    # an Apple silicon Mac: its GPU through Metal (CTranslate2 4.9.4+, device "mps"). On the processor a lecture took
+    # hours (an M3: 3 h 22 min for 65 minutes with Turbo), so the speech model never falls back to it on its own
+    # (transcriber.Engine.ensure_model). Without Metal a Mac goes on below (no NVIDIA card there): the speech model
+    # refuses that unless "Processor only" is chosen (metal_missing); the offline AI and the rest use the processor.
     if pref != "cpu" and sys.platform == "darwin" and mps_available():
         return "mps", mps_compute_type()
     if pref != "cpu" and cublas_available() and detect_gpu()["available"] and (pref == "cuda" or not _card_unusable()):
@@ -339,7 +346,15 @@ def resolve_device(preference: str) -> tuple[str, str]:
     return "cpu", "int8"
 
 
-GPU_DEVICES = ("cuda", "mps")          # where a model runs on a graphics processor (a failure falls back to the CPU)
+# where a model runs on a graphics processor. An NVIDIA card that fails falls back to the processor; a Mac's GPU never
+# does on its own (transcriber.Engine.ensure_model)
+GPU_DEVICES = ("cuda", "mps")
+
+
+def metal_missing() -> bool:
+    """An Apple silicon Mac whose GPU the speech model can't reach (Metal: a damaged install, an old CTranslate2): its
+    lectures stop and say so instead of taking hours on the processor, unless "Processor only" is chosen."""
+    return sys.platform == "darwin" and platform.machine() == "arm64" and not mps_available()
 
 
 @functools.lru_cache(maxsize=1)
