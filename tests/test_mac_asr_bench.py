@@ -46,6 +46,15 @@ def test_turkish_normalised_like_the_reference():
     assert bench.normalise("on iki'yi 12'yi", "tr") == "on ikiyi on ikiyi"
 
 
+def test_turkish_km():
+    assert bench.normalise("2 saatte 160 km yol, 80km", "tr") == "iki saatte yüz altmış kilometre yol seksen kilometre"
+
+
+def test_broken_decodes_counted():
+    assert bench.garbage("ok [unclear] fine !!!!!!!! and !!!! [unclear, may be wrong: x] wow!") == \
+        {"unclear": 2, "bangs": 2}
+
+
 def test_unclear_marks_are_not_words():
     hyp = "we take [unclear] the [unclear, may be wrong: derivative now] here"
     assert bench.normalise(hyp, "en") == "we take the derivative now here"

@@ -311,6 +311,7 @@ def normalise(text: str, lang: str) -> str:
         s = s.replace("I", "ı").replace("İ", "i")
     s = s.lower().translate(str.maketrans("âîûʼ’‘`", "aiu''''"))
     if lang == "tr":
+        s = re.sub(r"(?<=\d)\s*km\b|\bkm\b", " kilometre", s)
         s = re.sub(r"%\s*(\d)", r"yüzde \1", s)
         s = re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", s)                 # 1.000 -> 1000
         s = re.sub(r"(\d+),(\d+)", lambda m: f"{_int_words(m[1], lang)} virgül {_int_words(m[2], lang)}", s)
@@ -349,6 +350,12 @@ def score(reference: str, hypothesis: str, lang: str) -> dict[str, Any]:
         cer = _edits(list(ref), list(hyp)) / len(ref)
     return {"wer": round(100 * wer, 2), "cer": round(100 * cer, 2), "ref_words": len(ref.split()),
             "hyp_words": len(hyp.split())}
+
+
+def garbage(text: str) -> dict[str, int]:
+    """Signs of a broken decode: the app's "[unclear]" marks (passages it found no sense in) and runs of "!!!!" (token
+    0 over and over: what float16 overflowing on the GPU gives)."""
+    return {"unclear": text.count("[unclear"), "bangs": len(re.findall(r"!{4,}", text))}
 
 
 def parse_time_l(text: str) -> dict[str, Any]:
@@ -631,10 +638,11 @@ def worker_fw(a: argparse.Namespace) -> int:
 
         res["ct2_version"] = ctranslate2.__version__
         t0 = time.monotonic()
-        wm = WhisperModel(str(local_model_path(APP_MODEL)), device=a.device, compute_type="float16"
-                          if a.device == "mps" else "int8", cpu_threads=1 if a.device == "mps" else 4)
+        compute = a.compute or ("float16" if a.device == "mps" else "int8")
+        wm = WhisperModel(str(local_model_path(APP_MODEL)), device=a.device, compute_type=compute,
+                          cpu_threads=1 if a.device == "mps" else 4)
         res["load_s"] = round(time.monotonic() - t0, 2)
-        res["device_used"] = f"{a.device}/{'float16' if a.device == 'mps' else 'int8'}"
+        res["device_used"] = f"{a.device}/{compute}"
         _save(a.out, res)
         plan = [("cold", a.excerpt)] + ([("warm", a.excerpt)] if a.warm else []) + ([("full", a.audio)] if a.audio
                                                                                      else [])
@@ -701,8 +709,11 @@ def worker_app(a: argparse.Namespace) -> int:
             res["mps_compute_types"] = f"error: {exc}"
         from studia.audio import decode_audio
         from studia.engine.models import GPU_DEVICES
+        import studia.engine.transcriber as transcriber
         from studia.engine.transcriber import Engine, cpu_threads
 
+        if a.compute and a.device != "cpu":          # another number format on Metal than the app's float16
+            transcriber.resolve_device = lambda pref: ("mps", a.compute)
         eng = Engine(APP_MODEL, a.device, a.languages.split(","))
 
         def no_small(path: Any, fetch: Any) -> Any:
@@ -720,7 +731,8 @@ def worker_app(a: argparse.Namespace) -> int:
             res["fix"] = a.fix
         info = eng.device_info
         res.update(device_used=f"{info['device']}/{info['compute_type']}", warning=info.get("warning", ""),
-                   batch=eng._batch_size(), beam=5 if eng.device in GPU_DEVICES else 2, model=eng.model_name,
+                   batch=eng._batch_size(), model=eng.model_name,
+                   beam=1 if a.fix == "beam1" else 5 if eng.device in GPU_DEVICES else 2,
                    languages=list(eng.languages), cpu_threads=1 if eng.device == "cuda" else cpu_threads())
         _save(a.out, res)
         plan = [("cold", a.excerpt)] + ([("warm", a.excerpt)] if a.warm else [])
@@ -797,9 +809,14 @@ def candidates(has_tr: bool) -> list[dict[str, Any]]:
         dict(name="ct2-probe", kind="probe", device="mps", **en),
         dict(name="app-mps-en", kind="app", device="auto", warm=True, **en),
         dict(name="app-mps-en-fixed", kind="app", device="auto", warm=True, fix="auto", only_if_fixed=True, **en),
-        dict(name="fw-mps-en-beam5", kind="fw", device="mps", beam=5, warm=True, **en),
+        # float16 overflowed in some windows on the runner's GPU ("!!!!" output, passages lost as [unclear]):
+        # bfloat16 has float32's range, float32 is the slow safe choice
+        dict(name="app-mps-en-bf16", kind="app", device="auto", compute="bfloat16", warm=True, fix="auto", **en),
+        dict(name="app-mps-en-fp32", kind="app", device="auto", compute="float32", fix="auto", **en),
+        dict(name="fw-mps-en-beam1-bf16", kind="fw", device="mps", beam=1, compute="bfloat16", **en),
         dict(name="mlx-en", kind="mlx", warm=True, **en),
         dict(name="app-cpu-en", kind="app", device="cpu", excerpt_only=True, **en),
+        dict(name="fw-mps-en-beam5", kind="fw", device="mps", beam=5, **en),
         dict(name="ct2-probe-4.9.3", kind="probe", device="mps", ct2="4.9.3", **en),
         dict(name="app-mps-en-ct2-4.9.3", kind="app", device="auto", ct2="4.9.3", **en),
         dict(name="app-mps-en-noisy", kind="app", device="auto", fix="auto", lecture="en", variant="noisy"),
@@ -807,7 +824,9 @@ def candidates(has_tr: bool) -> list[dict[str, Any]]:
     ]
     if has_tr:
         c += [dict(name="app-mps-tr", kind="app", device="auto", fix="auto", lecture="tr", variant="clean"),
-              dict(name="mlx-tr", kind="mlx", lecture="tr", variant="clean")]
+              dict(name="mlx-tr", kind="mlx", lecture="tr", variant="clean"),
+              dict(name="app-mps-tr-bf16", kind="app", device="auto", compute="bfloat16", fix="auto", lecture="tr",
+                   variant="clean")]
     c += [dict(name="app-mps-en-b8", kind="app", device="auto", batch=8, fix="auto", **en),
           dict(name="app-mps-en-b16", kind="app", device="auto", batch=16, fix="auto", **en),
           # one decoding pass, as mlx-whisper makes (the app decodes every passage in English and in Turkish)
@@ -836,12 +855,12 @@ def run_candidate(c: dict[str, Any], lec: dict[str, Any], models: dict[str, Any]
         env["PYTHONPATH"] = os.pathsep.join(x for x in ((ct2_dirs or {})[c["ct2"]], env.get("PYTHONPATH", "")) if x)
     if c["kind"] == "app":
         cmd = [sys.executable, str(SCRIPT), "_app", "--device", c["device"], "--languages", c.get("languages", "en,tr"),
-               "--batch", str(c.get("batch", 0)), "--fix", fix]
+               "--batch", str(c.get("batch", 0)), "--fix", fix, "--compute", c.get("compute", "")]
     elif c["kind"] == "probe":
         cmd = [sys.executable, str(SCRIPT), "_probe", "--device", c["device"]]
     elif c["kind"] == "fw":
         cmd = [sys.executable, str(SCRIPT), "_fw", "--device", c["device"], "--beam", str(c["beam"]),
-               "--lang", lec["lang"]]
+               "--lang", lec["lang"], "--compute", c.get("compute", "")]
     else:
         if mlx_py is None or "path" not in models.get("mlx", {}):
             return {"error": "mlx-whisper or its model could not be installed (see logs/setup.log)"}
@@ -872,7 +891,7 @@ def run_candidate(c: dict[str, Any], lec: dict[str, Any], models: dict[str, Any]
     for step, ref in (("cold", "reference_excerpt"), ("warm", "reference_excerpt"), ("full", "reference")):
         s = res.get("steps", {}).get(step)
         if s:
-            s.update(score(lec[ref], s.get("text", ""), lec["lang"]))
+            s.update(score(lec[ref], s.get("text", ""), lec["lang"]), **garbage(s.get("text", "")))
             (out / "text" / f"{c['name']}-{step}.txt").write_text(s.get("text", ""), encoding="utf-8")
     return res
 
@@ -903,11 +922,17 @@ def table(report: dict[str, Any]) -> str:
         st = r.get("steps", {})
         cold, warm, full = st.get("cold", {}), st.get("warm", {}), st.get("full", {})
         speed = full.get("speed") or warm.get("speed") or cold.get("speed")
-        which = "" if full.get("speed") else (" (2-min warm)" if warm.get("speed") else " (2-min cold)") if speed else ""
+        which = ("" if full.get("speed") or not speed else
+                 " (2-min warm)" if warm.get("speed") else " (2-min cold)")
         wer2 = warm.get("wer", cold.get("wer"))
         peak = r.get("peak_footprint_mb") or r.get("peak_rss_mb")
         note = r.get("skipped") or (r.get("error", "").strip().splitlines() or [""])[-1][:120] or r.get("note", "")
-        device = r.get("device_used", "") + (f" (fix: {r['fix']})" if r.get("fix") and r.get("kind") == "app" else "")
+        bad = full or warm or cold
+        if not note and (bad.get("unclear") or bad.get("bangs")):
+            note = f"{bad.get('unclear', 0)} [unclear], {bad.get('bangs', 0)} '!!!!' runs"
+        device = r.get("device_used", "")
+        if r.get("fix") and r.get("kind") == "app":
+            device += f" (fix: {r['fix']})"
         if r.get("ct2_version") and r["ct2_version"] != hw.get("ctranslate2"):
             device += f" (CT2 {r['ct2_version']})"
         lines.append(f"| {r['name']} | {device} | {_f(r.get('batch'), 0)} / {_f(r.get('beam'), 0)} "
@@ -921,8 +946,9 @@ def table(report: dict[str, Any]) -> str:
             lines += [f"- {k}: " + (f"ok, {v['seconds']} s" if v["ok"] else f"FAILED ({v.get('error', '')})")
                       for k, v in r["probe"].items()]
     lines += ["", "Ratios (same audio):"] + [f"- {x}" for x in report.get("ratios", [])] + [
-        "", "Notes: the app engine decodes each passage in English and in Turkish (two passes) and picks one, beam 5 on "
-        "the GPU and 2 on the processor, batches of the size shown; mlx-whisper makes one greedy pass in the language "
+        "", "Notes: the app engine decodes each passage in English and in Turkish (two passes) and picks one, beam 5 "
+        "on the GPU and 2 on the processor (1 with the fix beam1), batches of the size shown; mlx-whisper makes one "
+        "greedy pass in the language "
         "given, 30-second windows one after another. Cold: the first 2-minute run after loading (GPU kernels are built "
         "then); warm: the same again. Peak MB: the process's peak memory footprint (GPU memory included on a Mac)."]
     return "\n".join(lines) + "\n"
@@ -937,7 +963,7 @@ def ratios(results: list[dict[str, Any]]) -> list[str]:
     out = []
     cpu = secs("app-cpu-en", "cold")
     mlx_w = secs("mlx-en", "warm")
-    for mps in ("app-mps-en", "app-mps-en-fixed", "fw-mps-en-beam5"):
+    for mps in ("app-mps-en", "app-mps-en-fixed", "app-mps-en-bf16", "fw-mps-en-beam5"):
         mps_w, mps_c = secs(mps, "warm"), secs(mps, "cold")
         if cpu and (mps_w or mps_c):
             out.append(f"2-minute English excerpt: app engine on the processor {cpu:.0f} s, {mps} {mps_w or mps_c:.0f} "
@@ -948,8 +974,9 @@ def ratios(results: list[dict[str, Any]]) -> list[str]:
                        f"{mps_w / mlx_w:.2f}x {mps}'s speed")
     if mlx_w and cpu:
         out.append(f"MLX is {cpu / mlx_w:.2f}x the app engine's processor speed on the excerpt")
-    for a, b in (("app-mps-en", "mlx-en"), ("app-mps-en-fixed", "mlx-en"), ("fw-mps-en-beam5", "mlx-en"),
-                 ("app-mps-en-only", "mlx-en"), ("app-mps-en-noisy", "mlx-en-noisy"), ("app-mps-tr", "mlx-tr")):
+    for a, b in (("app-mps-en", "mlx-en"), ("app-mps-en-fixed", "mlx-en"), ("app-mps-en-bf16", "mlx-en"),
+                 ("app-mps-en-fp32", "mlx-en"), ("fw-mps-en-beam5", "mlx-en"), ("app-mps-en-only", "mlx-en"),
+                 ("app-mps-en-noisy", "mlx-en-noisy"), ("app-mps-tr", "mlx-tr"), ("app-mps-tr-bf16", "mlx-tr")):
         fa, fb = secs(a, "full"), secs(b, "full")
         if fa and fb:
             out.append(f"whole file: {a} {fa:.0f} s vs {b} {fb:.0f} s ({fa / fb:.2f}x)")
@@ -981,7 +1008,8 @@ def hardware() -> dict[str, Any]:
         hw["displays_text"] = sh(["system_profiler", "SPDisplaysDataType"])
         m = re.search(r"Chipset Model:\s*(.+)", hw["displays_text"])
         hw["gpu"] = m[1].strip() if m else ""
-    hw["paravirtual"] = "paravirtual" in json.dumps(hw.get("displays", "")).lower() or "paravirtual" in hw["gpu"].lower()
+    hw["paravirtual"] = ("paravirtual" in json.dumps(hw.get("displays", "")).lower()
+                         or "paravirtual" in hw["gpu"].lower())
     try:
         import ctranslate2
 
@@ -1116,6 +1144,7 @@ def worker_main(argv: list[str]) -> int:
     ap.add_argument("--batch", type=int, default=0)
     ap.add_argument("--beam", type=int, default=5)
     ap.add_argument("--fix", default="")
+    ap.add_argument("--compute", default="")
     ap.add_argument("--model-dir", default="")
     ap.add_argument("--lang", default="en")
     ap.add_argument("--excerpt", required=True)
