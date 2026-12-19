@@ -44,23 +44,25 @@ FAST_CPU_MODEL = "small"    # the model for the processor (engine.models.MODEL_P
 
 
 def speech_choice(settings: Any) -> tuple[str, str, str, str]:
-    """The speech model to listen with: (model, device preference, where it runs - "cuda" or "cpu", "") - or
-    ("", "", "", "no_model"). Owner's rule (15 Dec 2026): when this PC can use its NVIDIA card - the lectures' own
-    check (engine.models.resolve_device with Settings' device; "Processor only" means no) - the model the student
-    picked, on the card: the lectures' own engine, loaded once and shared with them (JobManager.lend_engine). Else the
-    small model on the processor (the picked one when it is Small). A picked model not on this PC yet: Small, and the
-    log says so. Each plan's log says which one it listened with (listen)."""
-    from .engine.models import model_is_downloaded, resolve_device
+    """The speech model to listen with: (model, device preference, where it runs - "cuda", "mps" or "cpu", "") - or
+    ("", "", "", "no_model"). Owner's rule (15 Dec 2026): when this PC can use its NVIDIA card or its Mac's GPU - the
+    lectures' own check (engine.models.resolve_device with Settings' device; "Processor only" means no) - the model the
+    student picked, there: the lectures' own engine, loaded once and shared with them (JobManager.lend_engine). Else
+    the small model on the processor (the picked one when it is Small). A picked model not on this PC yet: Small, and
+    the log says so. Each plan's log says which one it listened with (listen)."""
+    from .engine.models import GPU_DEVICES, model_is_downloaded, resolve_device
 
     model, device = str(getattr(settings, "model", "") or ""), str(getattr(settings, "device", "auto") or "auto")
     where, _ = resolve_device(device)
-    if model and model_is_downloaded(model):
-        if where == "cuda":
-            return model, device, "cuda", ""
+    gpu = where in GPU_DEVICES
+    # (a Mac's GPU has the model's MLX files, the processor CTranslate2's: models.mlx_model)
+    if model and model_is_downloaded(model, on_cpu=not gpu):
+        if gpu:
+            return model, device, where, ""
         if model == FAST_CPU_MODEL:
             return model, device, "cpu", ""                   # the lectures' own engine
-    small = model_is_downloaded(FAST_CPU_MODEL)
-    if model and not model_is_downloaded(model):
+    small = model_is_downloaded(FAST_CPU_MODEL, on_cpu=True)
+    if model and not model_is_downloaded(model, on_cpu=not gpu):
         log.info("Listening: the picked speech model %s isn't on this PC (yet)%s", model,
                  f": {FAST_CPU_MODEL} on the processor instead" if small else "")
     if small:
@@ -203,9 +205,9 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
                         samples = samples[:int(upto * _SAMPLE_RATE)]   # this video within them too
                         stack, engine = _borrow(jobs, model, device, loading, either)
                     used["model"] = model
-                    used["device"] = "cuda" if _on_card(engine) else "cpu"
+                    used["device"] = _where(engine)
                     log.info("Plan %s listens to its videos with %s on the %s", who or "?", model,
-                             "graphics card" if used["device"] == "cuda" else "processor")
+                             {"cuda": "graphics card", "mps": "Mac's GPU"}.get(used["device"], "processor"))
                 except Exception as exc:  # noqa: BLE001 - lectures came first, or the model doesn't load
                     if stack is not None:
                         stack.__exit__(None, None, None)
@@ -245,7 +247,7 @@ def listen(jobs: Any, settings: Any, todo: list[tuple[str, Any, str]], used: dic
                 out[vid] = {"skipped": "no_speech"}
                 continue
             lang = max(tr.language_seconds, key=tr.language_seconds.get) if tr.language_seconds else ""
-            where = "cuda" if str(getattr(engine, "device", "") or tr.device).startswith("cuda") else "cpu"
+            where = _where(engine, tr.device)
             videos.remember_heard(vid, cues, lang or languages_for(info, wanted)[0], model=tr.model or model,
                                   device=where, why=problem, seconds=round(took, 1),
                                   upto=upto if dur > upto else 0)
@@ -279,13 +281,21 @@ def _borrow(jobs: Any, model: str, device: str, progress: Callable, cancel: Any)
 
 
 def _on_card(engine: Any) -> bool:
-    return str(getattr(engine, "device", "") or "").startswith("cuda")
+    """The engine runs on a graphics processor: an NVIDIA card or a Mac's GPU."""
+    return _where(engine) != "cpu"
+
+
+def _where(engine: Any, fallback: str = "") -> str:
+    """Where the engine runs: "cuda", "mps" (a Mac's GPU) or "cpu"."""
+    device = str(getattr(engine, "device", "") or fallback or "")
+    return "cuda" if device.startswith("cuda") else "mps" if device == "mps" else "cpu"
 
 
 def _downloaded(model: str) -> bool:
+    """The model is on this PC for the processor (a Mac's GPU has MLX files of its own: models.mlx_model)."""
     from .engine.models import model_is_downloaded
 
-    return model_is_downloaded(model)
+    return model_is_downloaded(model, on_cpu=True)
 
 
 def _decode(path: Any, cancel: Any, upto: float = LISTEN_S) -> Any:

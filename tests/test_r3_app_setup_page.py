@@ -112,6 +112,10 @@ const out = {};
   U.step = 5; U.ch.speech = "large-v3-turbo";
   U.plan = { items: [{ id: "speech:large-v3-turbo", label: "Speech model", size_mb: 1620 }, { id: "cuda", label: "NVIDIA", size_mb: 560 }], total_mb: 2180, free_gb: 80, blockers: [] };
   out.otherHere = St.setupHTML();
+  // a Mac with Small here (5.0.1's): never offered, its GPU transcribes with Fast & accurate (5.0.2)
+  U.st.verdict.mac = true;
+  out.otherHereMac = St.setupHTML();
+  U.st.verdict.mac = false;
   // no speech model here at all: only Download, as before
   U.st.catalog.speech = SPEECH([]);
   out.modelMissing = St.setupHTML();
@@ -156,6 +160,7 @@ def test_first_start_setup(tmp_path):
     assert "su-other-here" not in out["modelHere"]
     assert 'data-act="su-skip-dl"' in out["otherHere"] and 'data-act="su-download"' in out["otherHere"]
     assert "Small is already on this PC" in out["otherHere"] and "go Back" in out["otherHere"]
+    assert "su-other-here" not in out["otherHereMac"] and "Small is already" not in out["otherHereMac"]
     assert "su-skip-dl" not in out["modelMissing"] and 'data-act="su-download"' in out["modelMissing"]
     assert "su-other-here" not in out["modelMissing"]
 

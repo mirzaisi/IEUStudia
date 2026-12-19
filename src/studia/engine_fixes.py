@@ -98,7 +98,7 @@ def _audio_fix() -> Fix:
     return [f for f in FIXES if f.how == "audio"][-1]
 
 
-def offer(lib: Any, settings: Any, course_id: str, busy: Any = (), gpu: bool = False) -> dict[str, Any]:
+def offer(lib: Any, settings: Any, course_id: str, busy: Any = (), gpu: Any = False) -> dict[str, Any]:
     """The course page's offer to transcribe again the lectures made before the newest "audio" fix: those of the
     student's own section (as Sync course picks them; none while it is unknown in a course of several sections) whose
     old transcript is here, whose recording Panopto still has, and where the fix can matter. ``busy``: lectures in

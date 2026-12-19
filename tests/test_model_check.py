@@ -148,7 +148,7 @@ def test_the_shared_hugging_face_copy_is_never_deleted(monkeypatch, tmp_path):
     shared = tmp_path / "hf" / "snapshot"
     shared.mkdir(parents=True)
     (shared / "model.bin").write_bytes(b"\0")
-    monkeypatch.setattr(tr, "local_model_path", lambda m: shared)
+    monkeypatch.setattr(tr, "local_model_path", lambda m, **k: shared)
     _loader(monkeypatch, RuntimeError("Invalid string length in model.bin"))
     with pytest.raises(RuntimeError) as err:
         tr.Engine("large-v3-turbo").ensure_model(lambda *a: None)

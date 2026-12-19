@@ -302,7 +302,7 @@ def test_which_speech_model_and_languages(monkeypatch):
     from studia.engine import models
 
     have = {"large-v3"}
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in have)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m in have)
     # a PC with an NVIDIA card it can use (the lectures' own check, with Settings' device: "Processor only" says no)
     monkeypatch.setattr(models, "resolve_device", lambda pref: ("cpu", "int8") if pref == "cpu" else ("cuda", "float16"))
     s = Settings(model="large-v3", device="auto")
@@ -488,7 +488,7 @@ class Logged:
 def test_a_picked_model_not_on_this_pc_listens_with_small_and_the_log_says_so(monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "small")
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m == "small")
     monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
     with Logged() as lines:
         assert listen.speech_choice(Settings(model="large-v3-turbo", device="auto")) == ("small", "cpu", "cpu", "")
@@ -524,7 +524,7 @@ def test_a_plan_listens_with_the_picked_model_on_the_card_and_logs_it(monkeypatc
 
     monkeypatch.setattr(videos, "download_audio", download)
     monkeypatch.setattr(listen, "_decode", lambda path, cancel, upto=listen.LISTEN_S: [0.0] * 16000)
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in ("large-v3", "small"))
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m in ("large-v3", "small"))
     monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
     jobs, used = LendingJobs(FakeEngine(), mic=2), {}
     with Logged() as lines:
@@ -635,7 +635,7 @@ def test_a_card_that_cant_load_the_picked_model_listens_with_small_on_the_proces
 
     monkeypatch.setattr(videos, "download_audio", download)
     monkeypatch.setattr(listen, "_decode", lambda path, cancel, upto=listen.LISTEN_S: Sound(upto))
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m in ("large-v3", "small"))
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m in ("large-v3", "small"))
     monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
     jobs, used = Jobs(None), {}
     jobs.back = []
@@ -656,7 +656,7 @@ def test_a_card_that_cant_load_the_picked_model_listens_with_small_on_the_proces
                         used, ("en",), threading.Event())
     assert out == {"full0000004": {"skipped": "time"}} and jobs.back == ["large-v3"] and used["sound_s"] == 35 * 60
     # without Small on this PC: nothing is listened to (not the big model on the processor)
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "large-v3")
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m == "large-v3")
     jobs, used = Jobs(None), {}
     jobs.back = []
     out = listen.listen(jobs, Settings(model="large-v3", device="auto"), [("full0000003", info("full0000003"), "none")],
@@ -730,7 +730,7 @@ def test_a_lecture_waits_for_a_plan_to_give_the_card_back_while_the_offline_ai_i
 def test_the_log_names_small_only_when_it_is_there(monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: False)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: False)
     monkeypatch.setattr(models, "resolve_device", lambda pref: ("cuda", "float16"))
     with Logged() as lines:
         assert listen.speech_choice(Settings(model="small")) == ("", "", "", "no_model")

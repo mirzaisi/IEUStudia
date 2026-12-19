@@ -157,7 +157,7 @@ def test_the_next_lecture_transcribes_while_the_last_ones_slides_are_finished(en
 def test_the_pane_says_loading_the_model_only_while_it_loads(env, monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: False)     # not loaded ahead: the first lecture loads it
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: False)     # not loaded ahead: the first lecture loads it
     class Engine(FakeEngine):
         loaded = False
 

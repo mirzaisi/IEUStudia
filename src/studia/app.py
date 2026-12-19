@@ -225,7 +225,7 @@ def main(argv: Optional[list[str]] = None) -> None:
 
         os.environ["PATH"] = usual_path(os.environ.get("PATH", ""))
     left = _unblock_bundle()                    # before anything loads .NET (the window, the self-test)
-    if "--agent" in args or args[:1] == ["--selftest"]:
+    if "--agent" in args or args[:1] in (["--selftest"], ["--speech-check"]):
         from .net import use_windows_certificates
 
         use_windows_certificates()               # before any connection is made (the window: in _main)
@@ -236,6 +236,10 @@ def main(argv: Optional[list[str]] = None) -> None:
         return
     if args[:1] == ["--selftest"]:               # checks a release build: imports and bundled files, no window
         sys.exit(_selftest(args[1] if len(args) > 1 else ""))
+    if args[:1] == ["--speech-check"]:           # a release build's speech engine on clips (mac.yml), no window
+        from .engine.selfcheck import main as speech_main
+
+        sys.exit(speech_main(args[1:]))
     try:
         if _main(args) in ("restart", "closed"):
             _end_now()
@@ -269,21 +273,29 @@ def main(argv: Optional[list[str]] = None) -> None:
 
 def _speech_check() -> dict[str, Any]:
     """For the self-test: the speech library's own code (CTranslate2's native library, not just its Python part) loads
-    and answers what this processor can run the speech model with. On a Mac also what its GPU (Metal, "mps") can: a
-    build machine without a GPU says none, which is fine; the engine must still know the device (4.9.1+)."""
+    and answers what this processor can run the speech model with. On a Mac also Apple's MLX, which runs the model on
+    its GPU: its library loads, finds Metal and computes a sum there (its GPU programs, mlx.metallib, are in the
+    bundle). A build machine without a GPU says so in "mlx", which mac.yml reads."""
     try:
         import ctranslate2
 
-        out = {"version": str(getattr(ctranslate2, "__version__", "")),
-               "cpu": sorted(ctranslate2.get_supported_compute_types("cpu"))}
-        if sys.platform == "darwin":
-            try:
-                out["mps"] = sorted(ctranslate2.get_supported_compute_types("mps"))
-            except Exception as exc:  # noqa: BLE001
-                out["mps"], out["mps_why"] = [], repr(exc)[:200]
-        return out
+        out: dict[str, Any] = {"version": str(getattr(ctranslate2, "__version__", "")),
+                               "cpu": sorted(ctranslate2.get_supported_compute_types("cpu"))}
     except Exception as exc:  # noqa: BLE001
         return {"why": repr(exc)[:300]}
+    if sys.platform == "darwin":
+        try:
+            import mlx.core as mx
+
+            mlx: dict[str, Any] = {"version": str(getattr(mx, "__version__", "")),
+                                   "metal": bool(mx.metal.is_available())}
+            if mlx["metal"]:
+                with mx.stream(mx.gpu):
+                    mlx["gpu_sum"] = float((mx.arange(4, dtype=mx.float32) + 1).sum().item())   # 10.0
+            out["mlx"] = mlx
+        except Exception as exc:  # noqa: BLE001
+            out["mlx"] = {"why": repr(exc)[:300]}
+    return out
 
 
 def _selftest(out: str) -> int:

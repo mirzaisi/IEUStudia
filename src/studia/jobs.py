@@ -77,6 +77,12 @@ SHARE_MIN_CPUS = 8    # logical processors
 SHARE_FREE_GB = 2.0   # free memory for the second lecture's audio (~345 MB for 90 minutes) and its features
 PENDING_KEY = "outputs_pending"     # library meta: recordings whose files in the output folder could not be written
 QUEUE_KEY = "transcribe_queue"      # library meta: the lectures still to transcribe, offered again after a restart
+# library meta: those of them asked for on the processor (Job.cpu). A list of its own, so QUEUE_KEY stays a plain list
+# of ids that every version reads
+QUEUE_CPU_KEY = "transcribe_queue_cpu"
+# library meta: lectures that failed on a Mac's GPU, whose card offers the processor (Job.cpu_offer), also after a
+# restart (views.recording_view)
+CPU_OFFER_KEY = "mac_gpu_offer"
 NOW, BATCH = 0, 1                   # queue ranks: asked for now, a full or course sync's batch ("Do next" goes below 0)
 _ETA = re.compile(r"\s*·\s*~(\d+)s left")      # the engine's time left: an untranslated marker (the page says it)
 _PASSAGES = re.compile(r"^\D*(\d+)\D+(\d+)\D*$")  # "Transcribing passage 40 of 600" (in either language): done, of
@@ -107,9 +113,17 @@ _CARD_FAILED = ("CUDA failed", "cuBLAS failed", "cuDNN failed")     # CTranslate
 
 def _card_stopped(engine: Any, exc: BaseException) -> bool:
     """The graphics card failed while the engine on it transcribed: an error of the card itself (a driver reset or
-    update, "unspecified launch failure", "illegal memory access"), or out of memory with one passage at a time."""
-    return (getattr(engine, "device", "") == "cuda" and isinstance(exc, RuntimeError)
-            and str(exc).lstrip().startswith(_CARD_FAILED))
+    update, "unspecified launch failure", "illegal memory access"), or out of memory with one passage at a time. On a
+    Mac's GPU only MLX's own failures count (engine.mlx_decoder.MlxError): a mistake in IEUStudia's code, a damaged
+    recording or no speech are other errors, said as they are. The lecture runs once more with a fresh model, then
+    stops and offers the processor (_transcribe_with)."""
+    device = getattr(engine, "device", "")
+    if not isinstance(exc, RuntimeError) or isinstance(exc, ModelFailed):
+        return False
+    if device == "mps":
+        mlx = sys.modules.get(f"{__package__}.engine.mlx_decoder")      # (not loaded: MLX raised nothing)
+        return mlx is not None and isinstance(exc, mlx.MlxError)
+    return device == "cuda" and str(exc).lstrip().startswith(_CARD_FAILED)
 
 
 def _out_of_memory(exc: BaseException) -> bool:
@@ -117,7 +131,13 @@ def _out_of_memory(exc: BaseException) -> bool:
     return "out of memory" in low or "alloc_failed" in low
 
 
-def _card_stopped_text(exc: BaseException) -> str:
+def _card_stopped_text(exc: BaseException, device: str = "cuda") -> str:
+    if device == "mps":
+        if _out_of_memory(exc):
+            return t("Your Mac's graphics processor ran out of memory while this lecture was transcribed. Close other "
+                     "apps, then transcribe the lecture again.")
+        return t("Your Mac's graphics processor stopped while this lecture was transcribed. Close IEUStudia, open it "
+                 "again and transcribe the lecture again.")
     if _out_of_memory(exc):
         return t("The graphics card ran out of memory while this lecture was transcribed: another program may be using "
                  "it. Close other programs (games, video editors), then transcribe the lecture again.")
@@ -152,26 +172,30 @@ class ModelFailed(RuntimeError):
     """The speech model couldn't be downloaded or loaded for a lecture; the message says why and what to do."""
 
 
-# The Mac's speed guard (JobManager._pace). On an M3's processor Turbo took 3 h 22 min for a 65-minute lecture (Small
-# about 8 minutes), and no real Mac has measured Turbo on its GPU. Once a lecture's first MAC_GUARD_AFTER_S seconds of
-# audio are transcribed with a model other than Small, one that would take more than MAC_SLOW_FACTOR times the
-# lecture's own length stops and is transcribed with Small instead (once per lecture), and Small becomes the model.
-MAC_SLOW_FACTOR = 1.5
-MAC_GUARD_AFTER_S = 180.0
-MAC_GUARD_UNTIL = 0.8             # past this share of the work, finishing costs less than starting again
+class MacGpuStopped(ModelFailed):
+    """A Mac's graphics processor couldn't transcribe the lecture (it couldn't load the speech model, Metal can't be
+    reached, or it stopped mid-way twice). Nothing falls back on its own: the lecture's card offers to transcribe it
+    once on the processor (Job.cpu_offer, enqueue's ``cpu``)."""
+
+
+# A Mac's speed (JobManager._pace): measured and logged once a lecture's first MAC_SPEED_AFTER_S seconds of audio are
+# transcribed; on its GPU, a lecture that would take longer than MAC_SLOW_NOTE times its own length says once what
+# helps (the charger, other apps; a MacBook Air slows down as it warms up). Nothing is stopped or switched.
+MAC_SPEED_AFTER_S = 180.0
+MAC_SLOW_NOTE = 1.0
 
 
 def _on_mac() -> bool:
     return sys.platform == "darwin"
 
 
-class TooSlow(Exception):
-    """A lecture on a Mac would take much longer than its own length with this model (see MAC_SLOW_FACTOR)."""
-
-    def __init__(self, model: str, device: str, speed: float, projected_s: float, audio_s: float) -> None:
-        super().__init__(f"{model} on {device}: {speed:.2f} s of audio a second, about {projected_s:.0f} s for "
-                         f"{audio_s:.0f} s of audio")
-        self.model, self.device, self.speed, self.projected_s, self.audio_s = model, device, speed, projected_s, audio_s
+def cpu_offer_ids(lib: Any) -> set[str]:
+    """The failed lectures whose card offers the processor (CPU_OFFER_KEY: they failed on a Mac's GPU)."""
+    try:
+        ids = json.loads(lib.get_meta(CPU_OFFER_KEY) or "[]")
+    except ValueError:
+        return set()
+    return {str(i) for i in ids} if isinstance(ids, list) else set()
 
 
 def _takes_pace(fn: Any) -> bool:
@@ -323,9 +347,10 @@ class Job:
     slides_read: float = 0.0         # how much of its screen recording the slide capture has gone through (0 to 1)
     speed: float = 0.0               # seconds of audio transcribed a second so far (JobManager._pace; 0: not yet known)
     pace_paused: float = 0.0         # paused_s when the engine's run began (its own seconds leave the pauses out)
-    switched: bool = False           # too slow on a Mac and transcribed again with Small (once: JobManager._switch_to_small)
-    pace_told: bool = False          # the Mac's speed for this run was logged (and checked: JobManager._pace)
-    slow_note: str = ""              # what the lecture's note says of that switch (kept with its transcript too)
+    pace_told: bool = False          # the Mac's speed for this run was logged (JobManager._pace)
+    slow_said: bool = False          # the Mac's GPU was slower than the lecture itself: said once (JobManager._pace)
+    cpu: bool = False                # transcribed once on the processor, as asked on its card (enqueue's ``cpu``)
+    cpu_offer: bool = False          # failed on a Mac's GPU: its card offers the processor once (MacGpuStopped)
 
     def spent(self, step: str) -> float:
         """Seconds it has spent in this step so far (all its times in it)."""
@@ -356,7 +381,7 @@ class Job:
                 "age_s": round(time.monotonic() - self.started, 1), "slides": self.slides is not None,
                 "dl": [self.dl_done, self.dl_total, round(self.dl_speed)] if self.dl_total else None,
                 "model": self.model, "device": self.device, "notes": list(self.notes),
-                "speed": round(self.speed, 2) if self.speed > 0 else None,
+                "speed": round(self.speed, 2) if self.speed > 0 else None, "cpu_offer": self.cpu_offer,
                 "anomalies": [dict(a) for a in self.anomalies]}
 
 
@@ -373,8 +398,6 @@ class JobManager:
         self.write_outputs = writer
         self.slides_task = slides_task
         self.log = log_ or log
-        # saves another speech model in the settings (services: update_settings), when Turbo was too slow on a Mac
-        self.choose_model: Optional[Callable[[str], None]] = None
         self._jobs: dict[str, Job] = {}
         self._lock = threading.RLock()
         # the queues (lock order: self._lock, then self._q): lectures waiting to download, in order of (rank, seq),
@@ -405,6 +428,8 @@ class JobManager:
         self._closing = False                            # the app closes: what is still waiting is kept
         self._waiting = ""                               # downloads wait: "offline" or "signin" (see _wait_for_net)
         self._saved: list[str] = self._load_saved()      # lectures still to transcribe (QUEUE_KEY), in order
+        self._stored_cpu: list[str] = self._load_saved(QUEUE_CPU_KEY)        # those on the processor (QUEUE_CPU_KEY)
+        self._saved_cpu: set[str] = set(self._stored_cpu) & set(self._saved)
         self._awake = KeepAwake("IEUStudia is transcribing lectures")
         self._started = False
         self._engine = None
@@ -441,9 +466,12 @@ class JobManager:
             spawn(self._gpu_loop, "transcribe" + (f"-{i + 1}" if i else ""), args=(i,))
         spawn(self._finish_loop, "finish")
 
-    def enqueue(self, ids: list[str], batch: bool = False) -> int:
+    def enqueue(self, ids: list[str], batch: bool = False, cpu: bool = False) -> int:
         """Queue lectures. ``batch``: a full or course sync's; lectures asked for one by one go before those (one
-        already waiting in such a batch moves ahead). Returns how many were queued or moved.
+        already waiting in such a batch moves ahead). ``cpu``: transcribed this once on the processor with the model
+        in Settings (a Mac's GPU couldn't: the card's "Transcribe on the processor"); Settings stay as they are. A
+        lecture asked for so before IEUStudia last closed still waits for the processor (QUEUE_CPU_KEY).
+        Returns how many were queued or moved.
 
         Newest lecture first: a batch is ordered by the recordings' start (a later sync's newer lecture goes before
         the older ones still waiting), and one request's lectures go newest first, after those asked for earlier."""
@@ -457,10 +485,15 @@ class JobManager:
             for did in sorted(recs, key=lambda d: recs[d].start if recs[d] else dt.datetime.min, reverse=True):
                 if did in self._jobs:
                     job = self._jobs[did]
+                    to_cpu = cpu and not job.cpu and job.where != "run" and not job.finished
+                    if to_cpu:                    # (still waiting: it goes to the processor now)
+                        job.cpu = True
                     if not batch and job.rank >= BATCH and not job.finished and job.where != "run":
                         with self._q:
                             job.rank, job.seq = NOW, next(self._seqs)
                             self._requeue(job)
+                        n += 1
+                    elif to_cpu:
                         n += 1
                     continue
                 rec = recs[did]
@@ -472,7 +505,7 @@ class JobManager:
                           course_id=rec.course_id, course_code=code, prev_status=rec.status,
                           duration_s=max(0.0, rec.duration_s), rank=BATCH if batch else NOW,
                           seq=-int(rec.start.timestamp()) if batch else next(self._seqs), day_key=rec.day_key,
-                          anomalies=odd.get(did, []))
+                          anomalies=odd.get(did, []), cpu=cpu or did in self._saved_cpu)
                 self._jobs[did] = job
                 self.lib.set_status(did, "queued")
                 self._put_dl(job)
@@ -601,26 +634,38 @@ class JobManager:
                 "left_s": eta}
 
     # ------------------------------------------------------------------ what is still to do, across restarts
-    def _load_saved(self) -> list[str]:
+    def _load_saved(self, key: str = QUEUE_KEY) -> list[str]:
         try:
-            ids = json.loads(self.lib.get_meta(QUEUE_KEY) or "[]")
+            ids = json.loads(self.lib.get_meta(key) or "[]")
         except ValueError:
             return []
         return [str(i) for i in ids] if isinstance(ids, list) else []
 
+    def _store_saved(self) -> None:
+        """The stored queue (QUEUE_KEY) and which of it goes to the processor (QUEUE_CPU_KEY), in its order."""
+        self._saved_cpu &= set(self._saved)
+        cpu = [i for i in self._saved if i in self._saved_cpu]
+        if cpu != self._stored_cpu:                       # (written only when it changes: rarely more than empty)
+            self.lib.set_meta(QUEUE_CPU_KEY, json.dumps(cpu))
+            self._stored_cpu = cpu
+        self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+
     def _remember(self) -> None:
         """Store the lectures still to transcribe: the queue in its order, then any left from an earlier start that
-        wasn't continued or forgotten yet (call with the lock held)."""
-        now = [j.id for j in sorted(self._jobs.values(), key=lambda j: (j.rank, j.seq))
-               if j.local_path is None and not j.finished]
+        wasn't continued or forgotten yet (call with the lock held). One asked for on the processor (Job.cpu) is
+        remembered so, and goes there again after a restart (enqueue)."""
+        jobs = [j for j in sorted(self._jobs.values(), key=lambda j: (j.rank, j.seq))
+                if j.local_path is None and not j.finished]
+        now = [j.id for j in jobs]
         self._saved = now + [i for i in self._saved if i not in now]
-        self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+        self._saved_cpu = {j.id for j in jobs if j.cpu} | {i for i in self._saved_cpu if i not in now}
+        self._store_saved()
 
     def _forget(self, did: str) -> None:
         with self._lock:
             if did in self._saved:
                 self._saved = [i for i in self._saved if i != did]
-                self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+                self._store_saved()
 
     def leftover(self) -> list[str]:
         """Lectures that were still waiting when IEUStudia last closed (or stopped), not transcribed since."""
@@ -649,7 +694,7 @@ class JobManager:
     def forget_leftover(self) -> None:
         with self._lock:
             self._saved = [i for i in self._saved if i in self._jobs]
-            self.lib.set_meta(QUEUE_KEY, json.dumps(self._saved))
+            self._store_saved()
 
     # ------------------------------------------------------------------ queues (call with self._q held)
     def _push_dl(self, job: Job) -> None:
@@ -1052,6 +1097,7 @@ class JobManager:
             try:
                 if status:
                     self.lib.set_status(job.id, status, why)
+                    self._keep_cpu_offer(job.id, status == "failed" and job.cpu_offer)
             except Exception:  # noqa: BLE001
                 self.log.warning("Saving how %s ended (%s) failed", job.id, status, exc_info=True)
         job.stage = stage
@@ -1402,6 +1448,16 @@ class JobManager:
             meta["source_path"] = str(job.local_path)
         return meta
 
+    def _keep_cpu_offer(self, did: str, on: bool) -> None:
+        """Whether a failed lecture's card offers the processor (it failed on a Mac's GPU: Job.cpu_offer), kept in the
+        library (CPU_OFFER_KEY) so the card still offers it after the page reloads or IEUStudia restarts. Any other
+        end (done, cancelled, failed otherwise) takes it away."""
+        offers = cpu_offer_ids(self.lib)
+        if on == (did in offers):
+            return
+        offers = offers | {did} if on else offers - {did}
+        self.lib.set_meta(CPU_OFFER_KEY, json.dumps(sorted(offers)))
+
     def _no_speech(self, job: Job, exc: NoSpeech) -> None:
         if job.local_path is None:
             job.no_sound = True
@@ -1566,6 +1622,8 @@ class JobManager:
                 self._no_speech(job, exc)
             except Exception as exc:  # noqa: BLE001
                 self.log.exception("Transcribing %s failed", job.id)
+                if isinstance(exc, MacGpuStopped):          # (its card offers the processor once)
+                    job.cpu_offer = True
                 self._finish(job, "failed", plain_error(exc))
             finally:
                 self._drop_audio(job)
@@ -1606,11 +1664,15 @@ class JobManager:
         it: its queue bar shows "Downloading the speech model" until "ready" or "failed", and a cancel, a lost
         connection or a model that won't load used to leave that bar spinning, with no button, over an empty
         queue. A download or load that fails says so, with what to do (model_failure)."""
+        from .engine.models import MacGpuFailed
+
         job.model_phase = ""
         try:
             engine.ensure_model(lambda st, f, d: self._engine_progress(job, st, f, d), job.cancel)
         except BaseException as exc:
             self.emit({"type": "engine", "phase": "failed", "progress": 0.0, "message": ""})
+            if isinstance(exc, MacGpuFailed):         # (the engine's own plain words; its card offers the processor)
+                raise MacGpuStopped(str(exc)) from exc
             if job.model_phase and isinstance(exc, Exception) and not isinstance(exc, Cancelled):
                 raise ModelFailed(model_failure(job.model_phase, exc)) from exc     # (_gpu_loop logs both)
             raise
@@ -1625,13 +1687,13 @@ class JobManager:
 
         err = getattr(engine, "gpu_error", "") or ""
         chosen = getattr(engine, "device_pref", "auto") == "cuda"        # "Graphics card" chosen: tried every time
-        if err and getattr(engine, "gpu_tried", "") == "mps":
-            # a Mac's GPU: the engine remembered it (hardware.remember_mac_gpu_failed) and said what took over (Small
-            # instead of a model that takes hours on the processor); said once at once, and in each such lecture
+        if getattr(engine, "device", "") == "mps":
+            # a Mac's GPU runs it (its failures stop the lecture: MacGpuStopped). Maximum accuracy that didn't fit in
+            # its memory ran as Fast & accurate (Engine._mac_again): said once at once, and in each such lecture
             note = (getattr(engine, "device_info", None) or {}).get("warning") or ""
             if note and not getattr(engine, "card_counted", False):
                 engine.card_counted = True
-                self.emit({"type": "toast", "level": "warning", "message": note})
+                self.emit({"type": "toast", "level": "info", "message": note})
             return note
         try:
             if getattr(engine, "device", "") == "cuda":
@@ -1676,8 +1738,6 @@ class JobManager:
         next engine would go to the processor at once), and while a study plan still uses it."""
         if not getattr(engine, "gpu_error", "") or getattr(engine, "device", "") == "cuda" or self._card_stopped:
             return                    # (a card that stopped working mid-batch can't work again before a restart)
-        if getattr(engine, "gpu_tried", "") == "mps":   # a Mac's GPU: tried again at the next start, not each lecture
-            return
         from . import hardware
 
         try:
@@ -1729,65 +1789,32 @@ class JobManager:
         return transcript
 
     def _pace(self, job: Job, engine: Any, length: float, ran: float, elapsed: float) -> None:
-        """After each batch (Engine.transcribe's ``pace``): ``ran`` of this run's work done in ``elapsed`` seconds. The
-        speed (seconds of the lecture a second) goes to the jobs pane; on a Mac, a model other than Small that would
-        take more than MAC_SLOW_FACTOR times the lecture's length stops the lecture (TooSlow), said in the log with its
-        numbers either way, so a tester's log shows what the GPU or processor really does."""
+        """After each batch (Engine.transcribe's ``pace``): ``ran``, the share of the whole lecture this run has
+        transcribed (after a checkpoint, not counting what was done before it), in ``elapsed`` seconds. The speed
+        (seconds of the lecture a second) goes to the jobs pane. On a Mac it is logged once per run with its numbers, so
+        a tester's log shows what the GPU or processor really does; on its GPU, a lecture that would take longer than
+        MAC_SLOW_NOTE times its own length says once what helps. That is checked after every batch once enough audio
+        ran (a MacBook Air that warms up slows down later in the lecture). Nothing is stopped or switched."""
         elapsed = max(0.0, elapsed - max(0.0, job.paused_s - job.pace_paused))       # (a pause is no work)
         if length <= 0 or ran <= 0 or elapsed <= 0:
             return
         job.speed = ran * length / elapsed
-        if not _on_mac():
+        if not _on_mac() or ran * length < MAC_SPEED_AFTER_S:
             return
         model = getattr(engine, "model_name", "") or job.model
         device = getattr(engine, "device", "") or job.device
-        if ran * length < MAC_GUARD_AFTER_S or job.pace_told:
-            return
-        job.pace_told = True
-        projected = elapsed / ran
-        self.log.info("Mac speed: %s on %s, %.2f s of audio a second after %.0f s of the lecture's %.0f s (about %.0f "
-                      "s in all, %.1fx its length)", model, device, job.speed, ran * length, length, projected,
-                      projected / length)
-        if (model != "small" and not job.switched and ran < MAC_GUARD_UNTIL
-                and projected > MAC_SLOW_FACTOR * length):
-            raise TooSlow(model, device, job.speed, projected, length)
-
-    def _switch_to_small(self, job: Job, slow: TooSlow, settings: Settings) -> Settings:
-        """A lecture on a Mac was going slower than its own length (TooSlow): it is transcribed again with Small, once.
-        That is remembered on this Mac (hardware.remember_mac_too_slow: the setup and Settings say so), Small becomes
-        the model in the settings (the page is told), and the lecture's note and a toast say it plainly."""
-        from . import hardware
-        from .engine.models import MODEL_PRESETS
-
-        self.log.warning("%s was too slow on this Mac (%s): transcribing it again with small", job.id, slow)
-        job.switched, job.own_speed, job.speed = True, False, 0.0
-        try:
-            hardware.remember_mac_too_slow(slow.model, slow.device, slow.speed)
-        except Exception:  # noqa: BLE001 - only what is recommended next time
-            self.log.debug("Remembering the slow model failed", exc_info=True)
-        label = lambda k: t(MODEL_PRESETS.get(k, {}).get("label") or k)      # noqa: E731
-        saved = False
-        if settings.model == slow.model and self.choose_model is not None:
-            try:
-                self.choose_model("small")
-                saved = True
-            except Exception:  # noqa: BLE001 - this lecture uses Small either way
-                self.log.warning("Saving Small as the speech model failed", exc_info=True)
-        try:                                      # the page: Settings' cards and the chosen model, without a restart
-            self.emit({"type": "settings", "patch": {"model": "small"} if saved else {}, "slow": hardware.mac_too_slow()})
-        except Exception:  # noqa: BLE001
-            self.log.debug("Telling the page about the slow model failed", exc_info=True)
-        said = dict(model=label(slow.model), x=num(slow.speed, 1, group=False), small=label("small"))
-        note = (t("{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped "
-                  "it and transcribed this lecture with {small} instead. {small} is now the speech model in Settings → "
-                  "Lectures; you can choose {model} there again.", **said) if saved else
-                t("{model} was going slower than the lecture itself on this Mac ({x}× real time), so IEUStudia stopped "
-                  "it and transcribed this lecture with {small} instead.", **said))
-        if note not in job.notes:
-            job.notes.append(note)
-        job.slow_note = note
-        self.emit({"type": "toast", "level": "warning", "message": note})
-        return dc.replace(settings, model="small")
+        projected = length / job.speed                    # the whole lecture at this speed
+        if not job.pace_told:                             # (logged once per run)
+            job.pace_told = True
+            self.log.info("Mac speed: %s on %s, %.2f s of audio a second after %.0f s of the lecture's %.0f s (about "
+                          "%.0f s in all, %.1fx its length)", model, device, job.speed, ran * length, length, projected,
+                          projected / length)
+        if device == "mps" and projected > MAC_SLOW_NOTE * length and not job.slow_said:
+            job.slow_said = True
+            note = t("This Mac is transcribing slower than the lecture plays ({x}× real time). Plug in the charger and "
+                     "close other apps; a MacBook Air also slows down as it warms up.", x=num(job.speed, 1, group=False))
+            if note not in job.notes:
+                job.notes.append(note)
 
     def _drop_engine(self, engine: Any) -> None:
         """An engine whose graphics card stopped working: the next lecture makes a new one, as after a change of the
@@ -1812,23 +1839,24 @@ class JobManager:
                 time.sleep(0.5)
         self._wait_for_lent(job)                  # a study plan listening with the model gives it back first
         settings = self.settings()
-        try:
-            engine, transcript = self._transcribe_with(job, settings)
-        except TooSlow as slow:                   # a Mac, slower than real time: once more with Small
-            engine, transcript = self._transcribe_with(job, self._switch_to_small(job, slow, settings))
+        if job.cpu:                               # this once on the processor, as asked on its card (Settings stay)
+            settings = dc.replace(settings, device="cpu")
+        engine, transcript = self._transcribe_with(job, settings)
         self._drop_audio(job)
         transcript.delivery_id = job.id
         self._save_transcript(job, engine, transcript)
 
     def _transcribe_with(self, job: Job, settings: Settings) -> tuple[Any, Any]:
         """The lecture's transcript with the engine for these settings, and that engine; once more with a fresh one
-        when the graphics card stopped working in the middle."""
+        when the graphics card (or a Mac's GPU) stopped working in the middle."""
         for again in (False, True):
             engine = self._use_engine(settings)
             stopped: Optional[BaseException] = None
+            device = ""
             try:
                 transcript = self._run_engine(engine, job, settings)
             except Exception as exc:
+                device = str(getattr(engine, "device", "") or "")
                 if not _card_stopped(engine, exc):
                     raise
                 stopped = exc
@@ -1839,13 +1867,17 @@ class JobManager:
                 break
             # the graphics card failed in the middle of the lecture (a driver reset or update, a fault): such an error
             # lasts until the app closes, so every later lecture would fail on that engine within seconds. The lecture
-            # is transcribed once more with a fresh one, which loads on the processor when the card stays broken.
+            # is transcribed once more with a fresh one (going on from its checkpoint), which loads on the processor
+            # when an NVIDIA card stays broken. A Mac's fresh one loads on its GPU again: never the processor on its own.
             self.log.warning("The graphics card stopped working while %s was transcribed (%s)%s", job.id, stopped,
                              "" if again else "; the speech model loads again")
-            self._card_stopped = self._card_stopped or not _out_of_memory(stopped)
+            if device == "cuda":          # (a Mac's GPU keeps no processor engine: nothing to hold on to)
+                self._card_stopped = self._card_stopped or not _out_of_memory(stopped)
             job.own_speed = False
             self._drop_engine(engine)
             if again:                     # in plain words, not CUDA's (it failed again with the fresh model)
+                if device == "mps":       # (its card offers the processor once)
+                    raise MacGpuStopped(_card_stopped_text(stopped, device)) from stopped
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
         return engine, transcript
 
@@ -1863,8 +1895,6 @@ class JobManager:
         quality = (transcript.meta or {}).get("quality") or {}
         warnings = list(quality.get("warnings") or [])
         job.notes += [w["message"] for w in warnings if isinstance(w, dict) and w.get("message")]
-        if job.slow_note:                         # (Small instead of a model too slow on this Mac: the lecture says so)
-            warnings.append({"code": "mac_slow", "level": "warning", "message": job.slow_note})
         if job.local_path is None:
             self.lib.save_transcript(transcript, path, quality=quality.get("stats"))
             self.lib.set_warnings(job.id, warnings)

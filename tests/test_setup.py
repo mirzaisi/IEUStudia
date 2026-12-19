@@ -107,7 +107,7 @@ def test_hardware_check_runs_on_this_pc(tmp_path):
 def test_download_plan(monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: m == "small")
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: m == "small")
     monkeypatch.setattr(components, "cuda_ready", lambda: False)
     monkeypatch.setattr(components, "llm_ready", lambda k: False)
     items = components.plan("large-v3-turbo", "qwen3-1.7b", gpu=True)

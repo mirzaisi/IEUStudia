@@ -18,7 +18,12 @@ _NO_SOUND = re.compile(r"no sound|no speech", re.I)     # one that failed so und
 # rough real-time factors (minutes of audio per minute of work), English + Turkish decoding included; large-v3 on an
 # RTX 4070 measured ~13x
 SPEED = {"gpu": {"large-v3-turbo": 22.0, "large-v3": 12.0, "medium": 16.0, "small": 25.0},
-         "cpu": {"large-v3-turbo": 1.0, "large-v3": 0.4, "medium": 0.2, "small": 2.0}}     # measured on a laptop CPU
+         "cpu": {"large-v3-turbo": 1.0, "large-v3": 0.4, "medium": 0.2, "small": 2.0},      # measured on a laptop CPU
+         # a Mac's GPU (MLX): a conservative GUESS, not measured on a student's Mac yet. GitHub's virtual M1 ran
+         # mlx-whisper's Turbo at about 9x real time in one language (Dec 2026); the app decodes English and Turkish, and
+         # large-v3 and medium have a far bigger decoder. Kept low so the estimate errs long; replace with the "Mac
+         # speed:" lines of real Macs' logs
+         "mps": {"large-v3-turbo": 4.0, "large-v3": 1.2, "medium": 1.5, "small": 6.0}}
 
 
 @dc.dataclass
@@ -113,16 +118,19 @@ def course_needs(lib: Any, settings: Settings, course_ids: Optional[Iterable[str
     return out
 
 
-def speed(gpu: bool, model: str) -> float:
+def speed(gpu: Any, model: str) -> float:
+    """Minutes of audio a minute of work. ``gpu``: "mps" (a Mac's GPU), else true for an NVIDIA card (or "cuda")."""
+    if gpu == "mps":
+        return SPEED["mps"].get(model, 0.6)
     return SPEED["gpu" if gpu else "cpu"].get(model, 12.0 if gpu else 0.6)
 
 
-def summary(needs: list[CourseNeeds], gpu: bool, model: str = "large-v3-turbo") -> dict[str, Any]:
+def summary(needs: list[CourseNeeds], gpu: Any, model: str = "large-v3-turbo") -> dict[str, Any]:
     audio = sum(n.audio_s for n in needs)
     return {"courses": [n.view() for n in needs], "lectures": sum(len(n.lectures) for n in needs),
             "days": sum(n.days for n in needs),
             "audio_s": round(audio), "materials": sum(len(n.materials) for n in needs),
-            "work_s": round(audio / speed(gpu, model)), "speed": speed(gpu, model), "gpu": gpu,
+            "work_s": round(audio / speed(gpu, model)), "speed": speed(gpu, model), "gpu": bool(gpu),
             "audio_mb": round(audio / 60 * 0.75),            # audio-only streams: ~0.75 MB a minute, deleted afterwards
             "needs_section": [n.code for n in needs if n.needs_section and n.waiting],
             "unknown": sum(len(n.unknown) for n in needs)}           # left out: not matched to your section

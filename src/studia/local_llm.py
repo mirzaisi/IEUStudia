@@ -119,7 +119,7 @@ def _load(key: str, cpu: bool = False) -> dict[str, Any]:
             raise _load_failure(key, exc if isinstance(exc, ImportError) else ImportError(str(exc))) from exc
 
         _loaded.clear()                      # one model at a time (also frees the one on the graphics card)
-        device = "cpu" if cpu else resolve_device("auto")[0]
+        device = "cpu" if cpu else _llm_device(resolve_device("auto")[0])
         threads = max(1, (os.cpu_count() or 4) // 2)
         started = time.monotonic()
 
@@ -319,7 +319,14 @@ def _device(key: str) -> str:
     """Where the model writes: where it is loaded, or else where it will be."""
     from .engine.models import resolve_device
 
-    return device_of(key) or resolve_device("auto")[0]
+    return device_of(key) or _llm_device(resolve_device("auto")[0])
+
+
+def _llm_device(device: str) -> str:
+    """Where the offline AI loads for the speech model's ``device``. On a Mac the processor: its GPU runs the speech
+    model with MLX, and CTranslate2's own Metal ("mps"), the only way the offline AI could use it, wrote broken text on
+    GitHub's Mac runner (Dec 2026)."""
+    return "cpu" if device == "mps" else device
 
 
 def _sizes(key: str) -> tuple[int, int]:

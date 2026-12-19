@@ -25,8 +25,9 @@ from ..quality import NoSpeech, analyze_audio, analyze_transcript
 from .core import (SR, UNCLEAR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_writing, choose, clean_text,
                    hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai,
                    without_made_up_lines)
-from .models import (GPU_DEVICES, MODEL_PRESETS, delete_model, detect_gpu, download_model, drop_damaged,
-                     local_model_path, model_is_downloaded, resolve_device, setup_cuda_dlls)
+from . import models as _models
+from .models import (GPU_DEVICES, MODEL_PRESETS, MacGpuFailed, delete_model, detect_gpu, download_model, drop_damaged,
+                     local_model_path, model_is_downloaded, model_size_mb, resolve_device, setup_cuda_dlls)
 
 __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "model_is_downloaded",
            "delete_model", "ENGINE_VERSION", "Speech", "find_speech"]
@@ -53,7 +54,7 @@ RELISTEN_SURE = 0.55                # a second listen this sure keeps its words 
 # in every window. Those 12 were microphone-off recordings (quality.NEAR_SILENT_DBFS).
 VAD_THRESHOLD = 0.5
 Progress = Callable[[str, float, str], None]
-Pace = Callable[[float, float], None]     # (share of this run's work done, seconds it took): see Engine.transcribe
+Pace = Callable[[float, float], None]     # (share of the whole work this run did, seconds it took): Engine.transcribe
 
 
 def _work(u: Unit) -> float:
@@ -232,7 +233,8 @@ class Engine:
     @property
     def whisper(self) -> Any:
         """The loaded faster-whisper model (None before ensure_model): the chat's mic turns a short clip into text with
-        it (dictate.py), between a lecture's own batches when one is being transcribed."""
+        it (dictate.py), between a lecture's own batches when one is being transcribed. On a Mac's GPU the MLX model
+        (mlx_decoder.MlxWhisper), which the mic doesn't use (it is live only on an NVIDIA card)."""
         return self._wm
 
     @property
@@ -242,7 +244,7 @@ class Engine:
 
     @property
     def device(self) -> str:
-        """Where the loaded model runs ("cuda" or "cpu"); "" before it is loaded."""
+        """Where the loaded model runs ("cuda", "mps": a Mac's GPU with MLX, or "cpu"); "" before it is loaded."""
         return self._device if self._wm is not None else ""
 
     @property
@@ -255,11 +257,14 @@ class Engine:
         with self._lock:
             if self._wm is not None:
                 return
+            # a Mac's GPU runs the model with MLX (its own files: models.mlx_model); everything else with CTranslate2
+            mlx = self.device_pref != "cpu" and _models.mps_available()
+
             def fetch(name: str) -> Any:
-                found = local_model_path(name)
+                found = local_model_path(name, on_cpu=not mlx)
                 if found is not None:
                     return found
-                size = MODEL_PRESETS[name]["size_mb"]
+                size = model_size_mb(name, on_cpu=not mlx)
                 progress("model-download", 0.0, t("Downloading the {model} model (~{size} MB, one time)",
                                                   model=name, size=size))
 
@@ -268,11 +273,26 @@ class Engine:
                     progress("model-download", frac,
                              t("Downloading model {done} / {total} MB", done=num(done / 1e6), total=num(total / 1e6)))
 
-                return download_model(name, cb, cancel)
+                return download_model(name, cb, cancel, on_cpu=not mlx)
 
+            if self.device_pref != "cpu" and _models.metal_missing():
+                # a Mac whose GPU can't be reached: hours per lecture on the processor, never started on its own (the
+                # lecture's card offers the processor once: jobs.py)
+                self.gpu_tried = "mps"
+                self.gpu_error = "Metal is not available"
+                if _models.intel_mac():
+                    raise MacGpuFailed(t("IEUStudia transcribes quickly only on a Mac with Apple silicon (M1 or "
+                                         "newer). This Mac has an Intel processor, so this lecture wasn't "
+                                         "transcribed."))
+                raise MacGpuFailed(t("IEUStudia can't reach your Mac's graphics processor (Metal), so this lecture "
+                                     "wasn't transcribed. Updating macOS or installing IEUStudia again usually fixes "
+                                     "this."))
             path = fetch(self.model_name)
             check(cancel)
             progress("model-load", 0.0, t("Loading the speech model"))
+            if mlx:
+                self._load_mlx(path, fetch, progress, cancel)
+                return
             # the speech search's onnxruntime first, then the card's libraries: the two loading at the same time held
             # up the whole app (nativeload)
             import_onnxruntime()
@@ -287,11 +307,12 @@ class Engine:
                 t0 = time.monotonic()
                 t_read = 0.0
                 before = native_thread_ids() if device == "cuda" and RAISE_CARD_THREADS else set()
+                wm: Any = None
                 try:
                     wm = WhisperModel(str(path), device=device, compute_type=compute, cpu_threads=threads,
                                       num_workers=CARD_REPLICAS if device == "cuda" else 1)
                     t_read = time.monotonic() - t0
-                    if device in GPU_DEVICES:  # surface missing cuBLAS/cuDNN (or Metal's failure) now, not mid-job
+                    if device == "cuda":       # surface missing cuBLAS/cuDNN now, not mid-job
                         wm.encode(np.zeros((1, wm.model.n_mels, 3000), dtype=np.float32))
                         if before:
                             # CTranslate2's worker (and the driver's threads), started by this load: Python's own
@@ -300,15 +321,13 @@ class Engine:
                                                  - {t.native_id for t in threading.enumerate()})
                             drive_card(self.card_threads)
                 except Exception as exc:  # noqa: BLE001
-                    if device not in GPU_DEVICES:
+                    if device != "cuda":
                         drop_damaged(self.model_name, path, exc)        # its files damaged: downloaded afresh next
                         raise
                     self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
                     self.gpu_error = str(exc) or exc.__class__.__name__     # (jobs.py remembers a card that can't)
                     self.gpu_tried = device
                     self._warning = t("The GPU could not be used, so transcription runs on the CPU (slower).")
-                    if device == "mps":
-                        path = self._mac_fallback(path, fetch)
                     device, compute = "cpu", "int8"
                     drive_card(self.card_threads, False)
                     self.card_threads = set()
@@ -319,9 +338,7 @@ class Engine:
                         drop_damaged(self.model_name, path, cpu_exc)
                         raise
             self._wm, self._device, self._compute = wm, device, compute
-            if device == "mps":                  # a Mac's GPU runs it (again): its failure is forgotten
-                self._mac_ok()
-            self._oom_batch = 0            # a batch that ran out of GPU memory stays smaller until the model unloads
+            self._oom_batch = 0          # a batch that ran out of GPU memory stays smaller until the model unloads
             self._decoder = UnitDecoder(wm)
             supported = set(getattr(wm, "supported_languages", []) or [])
             if supported:
@@ -332,44 +349,91 @@ class Engine:
                           len(self.card_threads))
             progress("model-load", 1.0, t("Model ready (GPU)") if device in GPU_DEVICES else t("Model ready (CPU)"))
 
-    CPU_MODEL = "small"         # the model a Mac's processor transcribes with when its GPU fails (Turbo: hours)
+    MAC_SMALLER = {"large-v3": "large-v3-turbo"}     # a Mac's GPU that couldn't load this tries that one instead
 
-    def _mac_fallback(self, path: Any, fetch: Callable[[str], Any]) -> Any:
-        """A Mac's GPU (Metal) failed to load the model: that is remembered (hardware.remember_mac_gpu_failed: Turbo
-        is no longer recommended there), and a model other than Small loads as Small on the processor instead, the
-        student told: Turbo took 3 h 22 min for a 65-minute lecture on an M3's processor, Small about 8 minutes.
-        Returns the path of the model to load."""
-        try:
-            from ..hardware import remember_mac_gpu_failed
+    def _load_mlx(self, path: Any, fetch: Callable[[str], Any], progress: Progress,
+                  cancel: Optional[threading.Event]) -> None:
+        """The model on a Mac's GPU with MLX (engine/mlx_decoder.py): loaded and tried once; one that fails is loaded
+        afresh once more (_mac_again). Never the processor or Small on its own (the owner, Dec 2026)."""
+        from . import mlx_decoder
 
-            remember_mac_gpu_failed(self.gpu_error, self.model_name)
-        except Exception:  # noqa: BLE001 - only what is recommended next time
-            self.log.debug("Remembering the Mac's GPU failure failed", exc_info=True)
-        if self.model_name == self.CPU_MODEL:
-            return path
-        self.log.warning("The Mac's GPU couldn't load %s: the processor transcribes with %s instead", self.model_name,
-                         self.CPU_MODEL)
-        self._warning = t("Your Mac's graphics processor couldn't run the speech model, so the processor transcribed "
-                          "this lecture with the Small model ({model} would take hours per lecture on it). Choose "
-                          "Small in Settings → Lectures to keep it so.",
-                          model=t(MODEL_PRESETS[self.model_name].get("label") or self.model_name))
-        self.model_name = self.CPU_MODEL
-        return fetch(self.CPU_MODEL)
+        t0 = time.monotonic()
+        wm: Any = None
+        error = ""
+        with LOAD_LOCK:
+            try:
+                wm = mlx_decoder.load(path)
+            except Exception as exc:  # noqa: BLE001 - tried again below, outside LOAD_LOCK
+                error = str(exc) or exc.__class__.__name__
+        if error:
+            wm = self._mac_again(path, fetch, error, cancel)
+        self._wm, self._device, self._compute = wm, "mps", "float16"
+        self.gpu_error = self.gpu_tried = ""          # a Mac's GPU runs it (again): an earlier failure is over
+        self._oom_batch = 0
+        self._decoder = mlx_decoder.MlxDecoder(wm)
+        supported = set(getattr(wm, "supported_languages", []) or [])
+        if supported:
+            self.languages = tuple(l for l in self.languages if l in supported) or ("en",)
+        budget = int(getattr(wm, "budget", 0) or 0)
+        self.log.info("Model %s loaded on the Mac's GPU (MLX %s, float16) in %.1fs; GPU memory budget %.1f GB, %d "
+                      "passages a batch", self.model_name, mlx_decoder.version(), time.monotonic() - t0, budget / 1e9,
+                      self._batch_size())
+        progress("model-load", 1.0, t("Model ready (GPU)"))
 
-    def _mac_ok(self) -> None:
-        try:
-            from ..hardware import forget_mac_gpu_failed
+    def _mac_again(self, path: Any, fetch: Callable[[str], Any], error: str, cancel: Optional[threading.Event]) -> Any:
+        """A Mac's GPU failed to load the model (``error``): loaded afresh once more there, after what the failed try
+        held is freed; Maximum accuracy (large-v3, 3 GB on the GPU) is tried as Fast & accurate instead, which the
+        lecture's note says. If that fails too and the error isn't about memory, the model's files are checked against
+        their SHA-256: damaged ones are deleted (ModelDamaged: downloaded afresh next time). Never the processor or Small
+        on its own (the owner, Dec 2026): MacGpuFailed, in plain words. Returns the loaded model."""
+        import gc
 
-            forget_mac_gpu_failed()
-        except Exception:  # noqa: BLE001
-            self.log.debug("Forgetting the Mac's GPU failure failed", exc_info=True)
+        from . import mlx_decoder
+
+        name = self.MAC_SMALLER.get(self.model_name, self.model_name)
+        self.log.warning("The Mac's GPU couldn't load %s (%s): trying %s on it once more", self.model_name, error, name)
+        gc.collect()
+        mlx_decoder.clear_cache()
+        if name != self.model_name:
+            path = fetch(name)               # (outside LOAD_LOCK: it may download)
+            check(cancel)
+        with LOAD_LOCK:
+            try:
+                wm = mlx_decoder.load(path)
+            except Exception as exc:  # noqa: BLE001
+                again = str(exc) or exc.__class__.__name__
+                self.gpu_error, self.gpu_tried = again, "mps"
+                self.log.warning("The Mac's GPU couldn't load %s again: %s", name, again)
+                memory = isinstance(exc, MemoryError) or mlx_decoder.memory_error(again)
+                wm = None
+                mlx_decoder.clear_cache()
+                if not memory:
+                    _models.check_mlx_files(name, path)      # raises ModelDamaged when its files are damaged
+                if memory:
+                    raise MacGpuFailed(t("Your Mac's graphics processor didn't have enough free memory for the speech "
+                                         "model. Close other apps, then transcribe the lecture again.")) from exc
+                raise MacGpuFailed(t("Your Mac's graphics processor couldn't load the speech model ({error}). Close "
+                                     "other apps or restart your Mac, then transcribe the lecture again.",
+                                     error=again[:160].rstrip("."))) from exc
+        if name != self.model_name:          # (said by why the first try failed: its memory, or something else)
+            from .mlx_decoder import memory_error
+
+            self._warning = (t("Maximum accuracy didn't fit in this Mac's memory, so Fast & accurate transcribed this "
+                               "lecture.") if memory_error(error) else
+                             t("Maximum accuracy couldn't be loaded on this Mac's graphics processor, so Fast & "
+                               "accurate transcribed this lecture."))
+            self.model_name = name
+        return wm
 
     def unload(self) -> None:
         """Release the model (and its GPU memory)."""
         with self._lock:
             if self._wm is not None:
                 try:
-                    self._wm.model.unload_model()
+                    if hasattr(self._wm, "unload"):          # MLX's (a Mac's GPU): its cached memory goes too
+                        self._wm.unload()
+                    else:
+                        self._wm.model.unload_model()
                 except Exception:  # noqa: BLE001 - dropping the reference frees it anyway
                     pass
             self._wm = None
@@ -386,8 +450,9 @@ class Engine:
         """``speech``: find_speech's result for this audio, when a download thread found it already. ``languages``:
         the languages to decode this recording in (of those the model knows), instead of the engine's own - e.g. one
         for a YouTube video spoken in it (a study plan listening to it): each one more costs a decoding pass.
-        ``pace``: told after each batch how far this run is (its share of the passages' work) and the seconds it took
-        (waits for the offline AI left out); what it raises stops the lecture (jobs.TooSlow: slower than real time)."""
+        ``pace``: told after each batch the share of the whole recording's work this run has done (after a checkpoint,
+        not what was done before it) and the seconds it took (waits for the offline AI left out): jobs.JobManager._pace,
+        the speed the jobs pane shows."""
         if self._wm is None or self._decoder is None:
             self.ensure_model(progress, cancel)
         assert self._wm is not None and self._decoder is not None
@@ -410,7 +475,13 @@ class Engine:
 
         t0 = time.monotonic()
         resume = self._checkpoint(str(meta.get("delivery_id") or ""), audio, units, speech.gain)
-        decoded, best_conf = self._decode_units(audio, units, progress, cancel, resume)
+        try:
+            decoded, best_conf = self._decode_units(audio, units, progress, cancel, resume)
+        finally:
+            if self._device == "mps":        # a Mac's GPU: what MLX cached for this lecture goes back to the Mac
+                from .mlx_decoder import clear_cache
+
+                clear_cache()
         timings["decode"] = time.monotonic() - t0
         # the speed per model and device, in every log (a Mac tester's too: what the GPU or processor really did)
         self.log.info("Decoded %.0f s of audio (%.0f s of speech) in %.1f s with %s on %s/%s: %.2f s of audio a "
@@ -488,6 +559,11 @@ class Engine:
         return getattr(self._mine, "languages", None) or self.languages
 
     def _batch_size(self) -> int:
+        if self._device == "mps":
+            # a Mac's GPU: 4, or fewer when the model leaves less of its memory (mlx_decoder.MlxWhisper.max_batch;
+            # Metal running out of memory stops the whole app, not only the batch)
+            fit = getattr(self._wm, "max_batch", None)
+            return max(1, int(fit(4))) if callable(fit) else 4
         if self._device != "cuda":
             return 4
         vram = detect_gpu().get("vram_mb") or 8000
@@ -532,8 +608,9 @@ class Engine:
         return passes
 
     def _make_way_for_ai(self, frac: float, progress: Progress, cancel: Optional[threading.Event]) -> float:
-        """Before a batch: while the offline AI writes on the processor, it goes first. The seconds waited."""
-        if self._device == "cuda" or not ai_writing():
+        """Before a batch: while the offline AI writes on the processor, it goes first (not when a graphics card or a
+        Mac's GPU transcribes: they don't share the processor's work). The seconds waited."""
+        if self._device in GPU_DEVICES or not ai_writing():
             return 0.0
         progress("transcribe", frac, t("Waiting while the offline AI writes"))
         return wait_for_ai(cancel)
@@ -552,12 +629,18 @@ class Engine:
         try:
             t0 = time.monotonic()
             ct2 = sys.modules.get("ctranslate2")
+            if self._device == "mps":      # MLX on a Mac's GPU (not CTranslate2's Metal: its passages were broken)
+                from .mlx_decoder import version
+
+                lib = f"mlx {version()}"
+            else:
+                lib = getattr(ct2, "__version__", "")
             key = checkpoint.make_key(
                 v=checkpoint.VERSION, id=delivery_id, audio=checkpoint.audio_digest(audio), gain=gain,
                 units=[(u.start, u.end) for u in units], model=self.model_name, engine=DECODE_VERSION, prompts=PROMPTS,
                 device=self._device, compute=self._compute, languages=list(self._languages()),
                 card_workers=CARD_REPLICAS if self._device == "cuda" else 1,     # (how the card's batches run)
-                ct2=getattr(ct2, "__version__", ""),       # the processor's threads, or the graphics card itself
+                ct2=lib,                                    # the processor's threads, or the graphics card itself
                 where=detect_gpu().get("name", "") if self._device == "cuda" else cpu_threads())
             self.log.debug("Checkpoint key made in %.2fs", time.monotonic() - t0)
             return checkpoint.Checkpoint(delivery_id, key)
@@ -653,8 +736,8 @@ class Engine:
                 ran = (work_done - work_before) / max(1e-9, work_total - work_before)
                 eta = elapsed / ran * (1 - ran) if ran > 0.05 else None
                 pace = getattr(self._mine, "pace", None)
-                if pace is not None:          # (jobs.JobManager._pace: the speed shown, and the Mac's speed guard)
-                    pace(ran, elapsed)
+                if pace is not None:          # (jobs.JobManager._pace: the speed shown, of the whole lecture's length)
+                    pace((work_done - work_before) / work_total, elapsed)
                 # the time left is an untranslated marker that jobs.py takes off (the page says it in its language)
                 progress("transcribe", 0.05 + 0.88 * frac, t("Transcribing passage {done} of {n}", done=done, n=n)
                          + (f" · ~{int(eta)}s left" if eta else ""))

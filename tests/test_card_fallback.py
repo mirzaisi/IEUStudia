@@ -38,7 +38,7 @@ class _Card(FakeEngine):
 def card(env, monkeypatch):
     """A JobManager whose every engine is a new _Card (as the app makes one), with no model loaded ahead."""
     _smi(monkeypatch, GTX1650)
-    monkeypatch.setattr("studia.engine.models.model_is_downloaded", lambda m: False)
+    monkeypatch.setattr("studia.engine.models.model_is_downloaded", lambda m, **k: False)
 
     def make(fails, device_pref="auto"):
         jm = env["make"]()

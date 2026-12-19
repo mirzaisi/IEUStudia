@@ -377,7 +377,7 @@ def test_a_card_too_slow_for_live_typing_turns_the_mic_off_for_that_model(quick,
     assert dictate.live_available(jobs, Settings(model="small"))           # another model: tried
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: True)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: True)
     r = dictate.ready(jobs, Settings(model="large-v3-turbo"))
     assert not r["ready"] and r["why"] == "slow" and r["error"] == dictate._too_slow_now() and "start" not in jobs.log
     # a week later it is tried again
@@ -437,7 +437,7 @@ def test_the_mic_is_offered_only_where_its_words_come_live(monkeypatch):
 def test_without_a_card_the_mic_is_not_ready_and_nothing_is_held(monkeypatch):
     from studia.engine import models
 
-    monkeypatch.setattr(models, "model_is_downloaded", lambda m: True)
+    monkeypatch.setattr(models, "model_is_downloaded", lambda m, **k: True)
     monkeypatch.setattr(dictate, "live_available", lambda j, s: False)
     jobs = fake_jobs(None, device="cpu")
     r = dictate.ready(jobs, Settings())

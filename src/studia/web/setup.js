@@ -166,20 +166,23 @@
       ${v.blockers.length ? `<div class="callout error su-block">${I("x-circle")}<div><b>${t("IEUStudia cannot run on this PC.")}</b><ul>${v.blockers.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>
         <div class="dim">${window.LS_LINUX ? t("Nothing was installed or changed. You can close IEUStudia.") : t("Nothing was installed or changed. You can close IEUStudia and uninstall it from Windows Settings → Apps.")}</div></div></div>` : ""}
       ${v.warnings.length ? `<div class="callout warning">${I("alert")}<div><ul>${v.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div></div>` : ""}
-      ${!v.blockers.length ? `<div class="callout info">${I("check-circle")}<div>${v.gpu ? t("Your NVIDIA graphics card will transcribe lectures quickly.") : v.apple_gpu ? t("Everything works. Your Mac's graphics processor helps transcribe, and {model} takes minutes per lecture.", { model: ((U.st.catalog.speech || []).find((m) => m.id === "small") || { label: "Small" }).label }) : t("Everything works; transcription runs on the processor, so it is slower.")}</div></div>` : ""}`;
+      ${!v.blockers.length && !(v.mac && !v.apple_gpu) ? `<div class="callout info">${I("check-circle")}<div>${v.gpu ? t("Your NVIDIA graphics card will transcribe lectures quickly.") : v.apple_gpu ? t("Everything works. Your Mac's graphics processor transcribes lectures.") : t("Everything works; transcription runs on the processor, so it is slower.")}</div></div>` : ""}`;
   }
   function stepSpeech() {
     const v = U.st.verdict, gpu = v.gpu;
     const cards = U.st.catalog.speech.map((m) => {
       const ok = (v.models[m.id] || {}).ok !== false, note = (v.models[m.id] || {}).note;
-      // a Mac: Small's time as an M3 measured it (about 8 min for a 65-minute lecture); the others say they may be slow
-      const hint = note ? `${I("alert", "xs")} ${esc(note)}` : `${I("clock", "xs")} ${v.mac && m.id === "small" ? t("about {m} min per lecture hour", { m: 8 }) : speedHint(m.id, gpu)}`;
+      // a Mac: every model on its graphics processor, no time per lecture until a real Mac measures one (a Mac whose
+      // GPU can't be reached: the warning on This PC says so); never pointed to Small
+      const hint = note ? `${I("alert", "xs")} ${esc(note)}` : v.mac ? (v.apple_gpu ? `${I("cpu", "xs")} ${t("on the Mac's graphics processor")}` : "")
+        : `${I("clock", "xs")} ${speedHint(m.id, gpu)}`;
       return `<button class="preset su-pick ${U.ch.speech === m.id ? "on" : ""}" data-act="su-speech" data-id="${m.id}" ${ok ? "" : "disabled"}>
         <div class="n">${esc(m.label)} ${m.id === v.recommended_model ? `<span class="pill now">${t("Recommended")}</span>` : ""}<span class="sz">${gb(m.size_mb)}${m.ready ? ` · ${t("on this PC")}` : ""}</span></div>
         <div class="d">${esc(m.description)}</div><div class="d su-speed${note ? " warn-txt" : ""}">${ok ? hint : esc(v.models[m.id].why)}</div></button>`;
     }).join("");
     return `${head("speech", t("Transcription"), t("Lectures become text on this PC. Recommended suits it best."))}
       <div class="presets su-presets">${cards}</div>
+      ${v.mac && !v.apple_gpu ? `<div class="callout warning">${I("alert")}<div>${t("IEUStudia can't reach your Mac's graphics processor (Metal), so lectures can't be transcribed quickly. Updating macOS or installing IEUStudia again usually fixes this.")}</div></div>` : ""}
       ${gpu && !U.st.catalog.cuda.ready ? `<div class="callout info">${I("cpu")}<div>${t("To use your NVIDIA graphics card, IEUStudia also downloads the support files it needs ({size}, from NVIDIA's official CUDA package).", { size: gb(U.st.catalog.cuda.size_mb) })}</div></div>` : ""}
       <div class="set-row"><div class="txt"><div class="t">${t("Save transcripts and notes in")}</div><div class="d"><span class="path">${esc(S.settings.output_dir || U.st.output_dir)}</span></div></div>
         <button class="btn sm" data-act="pick-folder">${t("Change…")}</button></div>`;
@@ -593,11 +596,13 @@
   // the chosen speech model is on this PC already: what is left (the graphics card's files, the offline AI) can wait
   const speechHere = () => !!U.plan && !U.plan.failed && !U.plan.items.some((it) => it.id === `speech:${U.ch.speech}`);
   // the chosen one isn't here, but another model this PC can run is (only Small, and Fast & accurate was suggested):
-  // said on the Download step, and it can be skipped, not only after going back
+  // said on the Download step, and it can be skipped, not only after going back. Never Small on a Mac: it transcribes
+  // with Fast & accurate on its graphics processor (hardware.assess)
   const otherSpeech = () => {
     if (!U.st || !U.plan || U.plan.failed || speechHere()) return null;
     const v = U.st.verdict || {};
-    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && ((v.models || {})[m.id] || {}).ok !== false) || null;
+    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && !(v.mac && m.id === "small")
+      && ((v.models || {})[m.id] || {}).ok !== false) || null;
   };
   function stepSignin() {
     const ai = { chatgpt: "ChatGPT", claude: "Claude", codex: "ChatGPT (Codex CLI)", local: t("Offline model"), none: t("No AI"), "": t("No AI") }[U.ch.ai];
@@ -1164,7 +1169,9 @@
       // (plain text: the row shows it escaped, and the question before removing it names it)
       // (a speech model only in the shared Hugging Face folder, another program's download: used from there, never removed)
       const shared = st ? st.catalog.speech.filter((m) => m.ready && m.own === false) : [];
-      const removable = st ? [...st.catalog.speech.filter((m) => m.ready && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.size_mb]),
+      // (on a Mac a model with only the processor's copy counts too, e.g. Small from before 5.0.2: its size is what
+      // its copies take, both of them, which removing it frees)
+      const removable = st ? [...st.catalog.speech.filter((m) => (m.ready || m.own) && m.own !== false && m.id !== S.settings.model).map((m) => [`speech:${m.id}`, t("Speech model “{name}”", { name: m.label }), m.disk_mb || m.size_mb]),
         ...st.catalog.llm.filter((m) => m.ready && !(app.ai_provider === "local" && app.local_model === m.id)).map((m) => [`llm:${m.id}`, t("Offline model “{name}”", { name: m.label }), m.size_mb]),
         // the Codex CLI IEUStudia installed, when the AI chosen isn't ChatGPT through it (api.py's storage: codex)
         ...(st.codex && st.codex.bytes > 0 && !st.codex.in_use && app.ai_provider !== "codex" ? [["codex", t("Codex CLI (for ChatGPT)"), st.codex.bytes / 1048576,

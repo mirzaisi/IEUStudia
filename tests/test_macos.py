@@ -347,15 +347,50 @@ def test_the_self_test_reports_a_mac_s_blas_without_failing_on_it(tmp_path, monk
     assert app._selftest(str(out)) == 1
 
 
-@pytest.mark.mac_gpu                         # (its own platform: conftest leaves the Mac default alone)
-def test_a_mac_transcribes_with_small_and_windows_keeps_turbo(monkeypatch):
-    """The Mac tester (PR #19): Turbo on an M3's processor took 3 h 22 min for a 65-minute lecture, Small ~8 min."""
+@pytest.mark.mac_gpu                         # (its own platform: conftest leaves the Mac alone)
+def test_a_mac_transcribes_with_turbo_like_windows(monkeypatch):
+    """The owner (Dec 2026): a Mac always transcribes on its graphics processor, with Fast & accurate by default."""
     import sys
 
     from studia.config import Settings
 
     monkeypatch.setattr(sys, "platform", "darwin")
-    assert Settings().model == "small"
-    assert Settings(model="large-v3-turbo").model == "large-v3-turbo"          # (one picked in Settings stays)
+    assert Settings().model == "large-v3-turbo"
+    assert Settings(model="small").model == "small"                            # (one picked in Settings stays)
     monkeypatch.setattr(sys, "platform", "win32")
     assert Settings().model == "large-v3-turbo"
+
+
+@pytest.mark.mac_gpu
+def test_a_mac_on_small_from_5_0_1_moves_to_turbo_once_and_says_so(monkeypatch, tmp_path):
+    """5.0.1 recommended Small on a Mac: the update moves it to Fast & accurate once (the page says it until "Got it");
+    Small chosen again later stays, a Mac on another model or on "Processor only" only gets the mark, and Windows and
+    Linux are left alone."""
+    import json
+    import sys
+
+    from studia import config
+
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "settings_path", lambda: path)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    path.write_text(json.dumps({"model": "small", "output_dir": str(tmp_path)}), encoding="utf-8")
+    s = config.load_settings()
+    assert (s.model, s.mac_model_raised) == ("large-v3-turbo", "new")
+    assert config.replaced_model() == ""                                       # (not "a model it doesn't know")
+    config.save_settings(s)
+    assert config.load_settings().mac_model_raised == "new"                    # said until the page's "Got it"
+    s = config.apply_patch(s, {"mac_model_raised": "done"})
+    s = config.apply_patch(s, {"model": "small"})                              # chosen by hand afterwards: stays
+    config.save_settings(s)
+    assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("small", "done")
+    # a Mac on another model: nothing moves, nothing to say
+    path.write_text(json.dumps({"model": "large-v3", "output_dir": str(tmp_path)}), encoding="utf-8")
+    assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("large-v3", "done")
+    # a Mac set to "Processor only": Small stays (Turbo would take hours there), nothing to say
+    path.write_text(json.dumps({"model": "small", "device": "cpu", "output_dir": str(tmp_path)}), encoding="utf-8")
+    assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("small", "done")
+    # Windows (and Linux): Small stays Small, no mark
+    monkeypatch.setattr(sys, "platform", "win32")
+    path.write_text(json.dumps({"model": "small", "output_dir": str(tmp_path)}), encoding="utf-8")
+    assert (config.load_settings().model, config.load_settings().mac_model_raised) == ("small", "")

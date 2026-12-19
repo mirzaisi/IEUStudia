@@ -424,8 +424,6 @@ class Services:
 
         self.jobs = JobManager(self.lib, self.sync, lambda: self.settings, self._make_engine, self.emit,
                                self.write_outputs, self.slides_task, self.log)
-        # (a Mac where Turbo ran slower than the lecture itself: Small becomes the model, jobs.JobManager._switch_to_small)
-        self.jobs.choose_model = lambda model: self.update_settings({"model": model}) and None
         self.chat = ChatService(self)
         self.materials = MaterialStore(self)
         from .plans import PlanRunner

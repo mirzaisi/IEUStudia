@@ -146,16 +146,20 @@ class UnitDecoder:
 
         self.wm = whisper_model
         self.ct2 = whisper_model.model
-        self._pad = pad_or_trim
-        self._tok = {}
-        self._Tokenizer = Tokenizer
-        base = self.tokenizer("en")
-        self.suppress = list(get_suppressed_tokens(base, [-1]))
+        self._setup(pad_or_trim, Tokenizer, self.ct2.is_multilingual)
+        self.suppress = list(get_suppressed_tokens(self.tokenizer("en"), [-1]))
         self.max_length = whisper_model.max_length
+
+    def _setup(self, pad: Callable, tokenizer: type, multilingual: bool) -> None:
+        """What the features and the prompts need (a Mac's MLX decoder too: engine/mlx_decoder.py)."""
+        self._pad = pad
+        self._tok: dict[str, object] = {}
+        self._Tokenizer = tokenizer
+        self.multilingual = multilingual
 
     def tokenizer(self, lang: str):
         if lang not in self._tok:
-            self._tok[lang] = self._Tokenizer(self.wm.hf_tokenizer, self.ct2.is_multilingual,
+            self._tok[lang] = self._Tokenizer(self.wm.hf_tokenizer, self.multilingual,
                                               task="transcribe", language=lang)
         return self._tok[lang]
 

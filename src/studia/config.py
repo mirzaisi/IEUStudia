@@ -19,8 +19,26 @@ CHAT_PANEL_W, CHAT_PANEL_MIN, CHAT_PANEL_MAX = 400, 320, 2400    # Ask beside a 
 
 
 def default_model() -> str:
-    """The speech model before the setup picks one: Small on a Mac, Turbo elsewhere (see Settings.model)."""
-    return "small" if sys.platform == "darwin" else "large-v3-turbo"
+    """The speech model before the setup picks one: Fast & accurate (Turbo) everywhere (see Settings.model)."""
+    return "large-v3-turbo"
+
+
+MAC_RAISED = ("new", "done")       # Settings.mac_model_raised: the page hasn't said it yet / said (or nothing moved)
+
+
+def raise_mac_model(raw: dict[str, Any]) -> tuple[str, str]:
+    """5.0.2's one move of a Mac's speech model: 5.0.1 recommended Small there (and switched to it when Turbo seemed
+    slow); now a Mac transcribes with Fast & accurate on its graphics processor. Small in a Mac's settings file without
+    the mark (``mac_model_raised``) becomes Turbo, once, and the page says so ("new"); a file with the mark is left
+    alone, so Small chosen later stays. A Mac set to "Processor only" keeps Small (Turbo would take hours there), and
+    nothing is said. Returns (the model to use, "" for the saved one; the mark). Windows and Linux are left as they
+    are."""
+    mark = str(raw.get("mac_model_raised") or "")
+    if mark in MAC_RAISED or sys.platform != "darwin":
+        return "", mark
+    if raw.get("model") == "small" and str(raw.get("device") or "auto").lower() != "cpu":
+        return "large-v3-turbo", "new"
+    return "", "done"
 
 
 @dc.dataclass
@@ -33,13 +51,10 @@ class CoursePrefs:
 @dc.dataclass
 class Settings:
     output_dir: str = ""
-    # a Mac starts with Small: on its processor Turbo took 3 h 22 min for a 65-minute lecture on an M3 MacBook Pro, Small
-    # about 8 minutes (Mac tester, PR #19, Dec 2026). Since 5.0.1 an Apple silicon Mac's GPU transcribes (Metal,
-    # engine.models.mps_available), but the setup still recommends Small there until a real Mac measures Turbo on its
-    # GPU (hardware.assess); if the GPU fails to load the model, the processor transcribes with Small instead
-    # (hardware.remember_mac_gpu_failed), and a lecture that goes slower than its own length with a bigger model is
-    # finished with Small, which then becomes the model here (jobs.JobManager._switch_to_small). Windows and Linux keep
-    # Turbo.
+    # Fast & accurate (Turbo) everywhere. A Mac runs it on its graphics processor (Metal, engine.models.mps_available):
+    # on its processor Turbo took 3 h 22 min for a 65-minute lecture on an M3 (Mac tester, PR #19), so a Mac never
+    # falls back there on its own; a lecture whose GPU fails stops and offers the processor once (jobs.py). Small stays
+    # selectable but is never chosen for a Mac (5.0.1's Small moved once: raise_mac_model).
     model: str = dc.field(default_factory=lambda: default_model())
     device: str = "auto"               # auto | cuda | cpu
     languages: list[str] = dc.field(default_factory=lambda: ["en", "tr"])
@@ -58,6 +73,7 @@ class Settings:
     ai_model_light: str = "haiku"      # weekly digest
     ai_effort: dict[str, str] = dc.field(default_factory=dict)   # reasoning level per "provider.use" (effort.py)
     claude_raised: str = ""            # 5.0 moved Claude's low to medium: "new" (to say once) | "done" (effort.py)
+    mac_model_raised: str = ""         # 5.0.2 moved a Mac's Small to Turbo: "new" (to say once) | "done" (raise_mac_model)
     doc_language: str = "course"       # study documents in: "course" (its own language) | "en" | "tr" (doclang.py)
     quiz_questions: int = 10           # a new practice quiz starts with this many questions (QUIZ_SIZES)
     cards_per_day: int = 20            # new flashcards a day per course at most (CARDS_PER_DAY; cards.py)
@@ -118,6 +134,9 @@ def _from_dict(raw: dict[str, Any]) -> Settings:
     # instead, and said (load_settings, Services.notes)
     if s.model not in MODEL_PRESETS:
         s.model = Settings().model
+    moved_model, s.mac_model_raised = raise_mac_model(raw)
+    if moved_model:
+        s.model = moved_model
     for key, fallback in (("ai_model", "sonnet"), ("plan_model", ""), ("verify_model", "haiku"), ("ai_model_light", "haiku")):
         if getattr(s, key) not in ("haiku", "sonnet", "opus") and not (key == "plan_model" and getattr(s, key) == ""):
             setattr(s, key, fallback)
@@ -168,7 +187,9 @@ def load_settings() -> Settings:
     raw = raw if isinstance(raw, dict) else {}
     s = _from_dict(raw)
     stored = str(raw.get("model", s.model) or "")
-    if stored != s.model:
+    from .engine.models import MODEL_PRESETS
+
+    if stored != s.model and stored not in MODEL_PRESETS:     # (not a Mac's Small moved on purpose: raise_mac_model)
         log.warning("settings.json names a speech model IEUStudia doesn't know (%s): %s is used", stored[:40], s.model)
         _model_replaced[str(path)] = stored
     else:

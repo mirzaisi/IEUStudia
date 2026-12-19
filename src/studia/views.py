@@ -44,7 +44,8 @@ def replaced_ids(lib: Any, course_id: Optional[str] = None) -> set[str]:
 
 def recording_view(rec: Recording, settings: Settings, mine: Optional[bool], part: Optional[int], parts: int,
                    job: Optional[dict[str, Any]], warnings: list[dict[str, Any]], has_slides: bool,
-                   anomalies: Optional[list[dict[str, str]]] = None, replaced: bool = False) -> dict[str, Any]:
+                   anomalies: Optional[list[dict[str, str]]] = None, replaced: bool = False,
+                   cpu_offer: bool = False) -> dict[str, Any]:
     status = "live" if rec.live else rec.status            # (live: still being recorded)
     progress = detail = None
     error = rec.error or None
@@ -63,6 +64,8 @@ def recording_view(rec: Recording, settings: Settings, mine: Optional[bool], par
         "warn_level": worst_level(warnings), "has_slides": has_slides,
         "no_sound": no_sound(rec, warnings),         # (also one that failed so before 2.3: only its error says it)
         "anomalies": anomalies or [], "replaced": replaced,
+        # failed on a Mac's GPU: its card offers the processor once (jobs.cpu_offer_ids), also after a restart
+        "cpu_offer": cpu_offer and status == "failed",
     }
 
 
@@ -121,7 +124,7 @@ def todo_days(days: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def course_view(course: Course, recs: list[Recording], settings: Settings, jobs: dict[str, dict[str, Any]],
                 warnings: dict[str, list[dict[str, Any]]], slides_ids: Collection[str],
-                replaced: Collection[str] = ()) -> dict[str, Any]:
+                replaced: Collection[str] = (), offers: Collection[str] = ()) -> dict[str, Any]:
     prefs = settings.prefs(course.id)
     my_section = prefs.my_section or guess_my_section(course)
     sections = available_sections(recs)
@@ -138,7 +141,7 @@ def course_view(course: Course, recs: list[Recording], settings: Settings, jobs:
         part_no = {r.delivery_id: i for i, r in enumerate(countable, start=1)}
         rviews = [recording_view(r, settings, mine_map.get(r.delivery_id), part_no.get(r.delivery_id), len(countable),
                                  jobs.get(r.delivery_id), warnings.get(r.delivery_id, []), r.delivery_id in slides_ids,
-                                 found.get(r.delivery_id), r.delivery_id in replaced)
+                                 found.get(r.delivery_id), r.delivery_id in replaced, r.delivery_id in offers)
                   for r in rs]
         flags = [mine_map.get(r.delivery_id) for r in countable] or [None]
         mine = True if any(f is True for f in flags) else (False if all(f is False for f in flags) else None)
@@ -200,6 +203,16 @@ def course_view(course: Course, recs: list[Recording], settings: Settings, jobs:
     }
 
 
+def _cpu_offers(lib: Any) -> set[str]:
+    """The failed lectures whose card offers the processor (jobs.cpu_offer_ids); none from a library without them."""
+    from .jobs import cpu_offer_ids
+
+    try:
+        return cpu_offer_ids(lib)
+    except Exception:  # noqa: BLE001 - only a button
+        return set()
+
+
 def all_course_views(lib: Any, settings: Settings, jobs: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     job_map = {j["id"]: j for j in jobs}
     warnings = lib.all_warnings()
@@ -218,8 +231,9 @@ def all_course_views(lib: Any, settings: Settings, jobs: Iterable[dict[str, Any]
     ids = {c.id for c in active}
     earlier = [c for c in lib.courses(True) if c.id not in ids and c.id in yours]
     replaced = replaced_ids(lib)
+    offers = _cpu_offers(lib)
     for c in active + earlier:
-        v = course_view(c, by_course.get(c.id, []), settings, job_map, warnings, slides_ids, replaced)
+        v = course_view(c, by_course.get(c.id, []), settings, job_map, warnings, slides_ids, replaced, offers)
         v["inactive"] = c.id not in ids
         v["past"] = v["inactive"] and c.status == "past"           # (IEULearn lists it under Past courses)
         n = counts.get(c.id, {})
@@ -336,7 +350,7 @@ def course_detail(lib: Any, settings: Settings, course_id: str, jobs: Iterable[d
         mats[m["unit_id"]].append(material_view(m))
     recs = lib.recordings(course_id)
     cv = course_view(course, recs, settings, {j["id"]: j for j in jobs}, lib.all_warnings(), store.slide_ids(),
-                     replaced_ids(lib, course_id))
+                     replaced_ids(lib, course_id), _cpu_offers(lib))
     first = week_starts(units)
     if first is None and course.term:      # no dates in this plan: the term's calendar from the other courses
         start = lib.term_start(course.term)

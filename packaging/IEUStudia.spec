@@ -31,6 +31,8 @@ nums = [int(x) for x in re.findall(r"\d+", version)][:3] + [0]
 datas = []
 for pkg in ("studia", "faster_whisper", "pypdfium2_raw", "pypdfium2", "onnxruntime"):
     datas += collect_data_files(pkg)
+# (engine/mlx_model.py, copied from mlx-whisper, is among the app's modules here too: its licence goes along)
+datas += [(str(ROOT / "THIRD-PARTY-NOTICES.txt"), ".")]
 binaries = []
 for pkg in ("ctranslate2", "pypdfium2_raw", "onnxruntime", "av"):
     binaries += collect_dynamic_libs(pkg)
