@@ -18,11 +18,15 @@ What it does
 ------------
 1. Notes the hardware: macOS, chip, memory, the GPU (GitHub's runner has an "Apple Paravirtual device", not a real M
    chip, so its times only show the order of things, not a student's Mac).
-2. Makes about 10 minutes of an English lecture (two voices taking turns) and about 8 of a Turkish one (when a Turkish
-   voice is installed) with ``say``, 16 kHz mono, plus a copy with noise at 15 dB SNR (fixed seed). The texts are
-   also the reference transcripts.
+2. Makes about 10 minutes of an English lecture (two voices taking turns) and about as much of a Turkish one (when a
+   Turkish voice is installed) with ``say``, 16 kHz mono, plus a copy with noise at 15 dB SNR (fixed seed). The texts
+   are also the reference transcripts.
 3. Runs each candidate in its own process under ``/usr/bin/time -l`` (peak memory): the model loads, a 2-minute
    excerpt is transcribed (cold: the GPU's kernels are built then), often once more (warm), then the whole file.
+   The candidates: a probe of CTranslate2's generate() on Metal with the app's arguments one at a time (if the app's
+   own fails, the change that works is used for the app's later candidates and named in the table); the app's engine
+   on Metal (also with batches of 8 and 16, English only, and CTranslate2 4.9.3); plain faster-whisper on Metal; the
+   app's engine on the processor (the 2-minute excerpt only); mlx-whisper.
 4. Scores the words (WER, and CER for Turkish, with jiwer after the same normalising on both sides: case,
    punctuation, numbers written as digits) and writes results.json and results.md (also to GitHub's job summary).
 
@@ -65,7 +69,7 @@ EXCERPT_S = 120.0
 NOISE_SNR_DB = 15.0
 NOISE_SEED = 15
 GAP_S = 0.7                       # silence between two paragraphs
-SAY_RATE = 165                    # words a minute (a calm lecturer)
+SAY_RATE = 150                   # words a minute (a calm lecturer)
 RUN_CAP_S = 45 * 60               # one candidate's process at most
 
 # ---------------------------------------------------------------------------------------------------- the lectures
@@ -520,7 +524,160 @@ def mlx_python(work: Path, log: Path) -> Path:
     return py
 
 
+def ct2_target(version: str, work: Path, log: Path) -> Path:
+    """Another CTranslate2 in a folder of its own, put first on PYTHONPATH for a candidate (the rest of the app's
+    environment stays as it is)."""
+    target = work / f"ct2-{version}"
+    if (target / "ctranslate2").is_dir():
+        return target
+    spec = f"ctranslate2=={version}"
+    uv = shutil.which("uv")
+    cmd = ([uv, "pip", "install", "--python", sys.executable, "--target", str(target), "--no-deps", spec] if uv else
+           [sys.executable, "-m", "pip", "install", "--target", str(target), "--no-deps", spec])
+    with open(log, "a", encoding="utf-8") as f:
+        subprocess.run(cmd, check=True, stdout=f, stderr=f, timeout=900)
+    return target
+
+
 # ---------------------------------------------------------------------------------------------------- workers
+# What the probe (worker_probe) tries on one 30-second window: CTranslate2's generate() with the app's arguments
+# (engine/core.py UnitDecoder.generate), and with one thing at a time left out. A variant that works where the app's own
+# fails names a change for the app's other candidates (FIXES), so that the app's pipeline is still measured on Metal.
+FIXES = {"app_b4_no_no_speech_prob": "drop:return_no_speech_prob", "app_b4_no_suppress": "drop:suppress_tokens",
+         "app_b4_no_scores": "drop:return_scores", "app_b4_plain_prompt": "noprev", "app_b4_beam1": "beam1",
+         "app_b1": "batch1"}
+
+
+def worker_probe(a: argparse.Namespace) -> int:
+    import numpy as np
+
+    sys.path.insert(0, str(SRC))
+    res: dict[str, Any] = {"steps": {}, "probe": {}}
+    try:
+        import ctranslate2
+        from faster_whisper import WhisperModel
+
+        from studia.engine.core import UnitDecoder
+        from studia.engine.models import local_model_path
+
+        res["ct2_version"] = ctranslate2.__version__
+        t0 = time.monotonic()
+        wm = WhisperModel(str(local_model_path(APP_MODEL)), device=a.device, compute_type="float16", cpu_threads=1)
+        res["load_s"] = round(time.monotonic() - t0, 2)
+        res["device_used"] = f"{a.device}/float16"
+        dec = UnitDecoder(wm)
+        audio = read_wav(Path(a.excerpt)).astype(np.float32) / 32768.0
+        win = 30 * SR
+        feats = np.stack([dec._pad(wm.feature_extractor(audio[i * win:(i + 1) * win])[..., :-1])
+                          for i in range(4)]).astype(np.float32)
+        enc = {1: wm.encode(feats[:1]), 4: wm.encode(feats)}
+        tok = dec.tokenizer("en")
+        plain, prev = [tok.sot, tok.language, tok.transcribe, tok.no_timestamps], dec.prompt("en")
+        app = dict(max_length=min(dec.max_length, len(prev) + 30 * 14 + 24), suppress_blank=True,
+                   suppress_tokens=dec.suppress, return_scores=True, return_no_speech_prob=True,
+                   repetition_penalty=1.0, no_repeat_ngram_size=0, length_penalty=1.0, beam_size=5, patience=1.0)
+
+        def without(*keys: str, **change: Any) -> dict[str, Any]:
+            return {**{k: v for k, v in app.items() if k not in keys}, **change}
+
+        variants = [
+            ("minimal", 1, plain, dict(max_length=150, beam_size=1)),
+            ("beam5", 1, plain, dict(max_length=150, beam_size=5)),
+            ("scores", 1, plain, dict(max_length=150, beam_size=1, return_scores=True)),
+            ("no_speech_prob", 1, plain, dict(max_length=150, beam_size=1, return_no_speech_prob=True)),
+            ("suppress", 1, plain, dict(max_length=150, beam_size=1, suppress_blank=True,
+                                        suppress_tokens=dec.suppress)),
+            ("previous_text_prompt", 1, prev, dict(max_length=len(prev) + 150, beam_size=1)),
+            ("minimal_b4", 4, plain, dict(max_length=150, beam_size=1)),
+            ("app_b1", 1, prev, app),
+            ("app_b4", 4, prev, app),
+            ("app_b4_no_no_speech_prob", 4, prev, without("return_no_speech_prob")),
+            ("app_b4_no_suppress", 4, prev, without("suppress_tokens")),
+            ("app_b4_no_scores", 4, prev, without("return_scores")),
+            ("app_b4_plain_prompt", 4, plain, app),
+            ("app_b4_beam1", 4, prev, without(beam_size=1)),
+        ]
+        for name, n, prompt, kw in variants:
+            t0 = time.monotonic()
+            try:
+                out = wm.model.generate(enc[n], [prompt] * n, **kw)
+                res["probe"][name] = {"ok": True, "seconds": round(time.monotonic() - t0, 2),
+                                      "text": tok.decode(out[0].sequences_ids[0]).strip()[:100]}
+            except Exception as exc:  # noqa: BLE001
+                res["probe"][name] = {"ok": False, "seconds": round(time.monotonic() - t0, 2),
+                                      "error": f"{type(exc).__name__}: {exc}"[:300]}
+            _save(a.out, res)
+        p = res["probe"]
+        if not p["app_b4"]["ok"]:
+            res["fix"] = next((FIXES[k] for k in FIXES if p.get(k, {}).get("ok")), "")
+        res["note"] = ("generate() failed in: " + ", ".join(k for k, v in p.items() if not v["ok"])
+                       if not all(v["ok"] for v in p.values()) else "every generate() variant worked")
+    except Exception:  # noqa: BLE001
+        res["error"] = traceback.format_exc()[-2000:]
+    _save(a.out, res)
+    return 1 if "error" in res else 0
+
+
+def worker_fw(a: argparse.Namespace) -> int:
+    """Plain faster-whisper (its own transcribe(): 30-second windows, no batches, no VAD) on the app's model files."""
+    sys.path.insert(0, str(SRC))
+    res: dict[str, Any] = {"steps": {}, "batch": 1, "beam": a.beam}
+    try:
+        import ctranslate2
+        from faster_whisper import WhisperModel
+
+        from studia.audio import decode_audio
+        from studia.engine.models import local_model_path
+
+        res["ct2_version"] = ctranslate2.__version__
+        t0 = time.monotonic()
+        wm = WhisperModel(str(local_model_path(APP_MODEL)), device=a.device, compute_type="float16"
+                          if a.device == "mps" else "int8", cpu_threads=1 if a.device == "mps" else 4)
+        res["load_s"] = round(time.monotonic() - t0, 2)
+        res["device_used"] = f"{a.device}/{'float16' if a.device == 'mps' else 'int8'}"
+        _save(a.out, res)
+        plan = [("cold", a.excerpt)] + ([("warm", a.excerpt)] if a.warm else []) + ([("full", a.audio)] if a.audio
+                                                                                     else [])
+        for step, path in plan:
+            audio = decode_audio(path)
+            t0 = time.monotonic()
+            segs, _ = wm.transcribe(audio, language=a.lang, beam_size=a.beam)
+            text = " ".join(s.text.strip() for s in segs)
+            took = time.monotonic() - t0
+            res["steps"][step] = {"seconds": round(took, 2), "audio_s": round(len(audio) / SR, 1),
+                                  "speed": round(len(audio) / SR / max(took, 1e-6), 2), "text": text}
+            _save(a.out, res)
+    except Exception:  # noqa: BLE001
+        res["error"] = traceback.format_exc()[-2000:]
+    _save(a.out, res)
+    return 1 if "error" in res else 0
+
+
+def apply_fix(eng: Any, fix: str) -> None:
+    """A change found by the probe (FIXES), so the app's pipeline runs on Metal: an argument of generate() left out,
+    the "previous text" prompt off, beam 1, or batches of one."""
+    import studia.engine.core as core
+
+    if fix == "noprev":
+        core.PROMPTS.clear()
+        return
+    if fix == "batch1":
+        eng._batch_size = lambda: 1
+        return
+    drop = set(fix[5:].split(",")) if fix.startswith("drop:") else set()
+    if "suppress_tokens" in drop:
+        drop.add("suppress_blank")
+    force = {"beam_size": 1} if fix == "beam1" else {}
+    real = eng._decoder.ct2
+
+    class Model:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(real, name)
+
+        def generate(self, *args: Any, **kw: Any) -> Any:
+            return real.generate(*args, **{**{k: v for k, v in kw.items() if k not in drop}, **force})
+
+    eng._decoder.ct2 = Model()
 def _save(path: str, res: dict[str, Any]) -> None:
     Path(path).write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
 
@@ -558,6 +715,9 @@ def worker_app(a: argparse.Namespace) -> int:
         t0 = time.monotonic()
         eng.ensure_model(lambda *_: None)
         res["load_s"] = round(time.monotonic() - t0, 2)
+        if a.fix:
+            apply_fix(eng, a.fix)
+            res["fix"] = a.fix
         info = eng.device_info
         res.update(device_used=f"{info['device']}/{info['compute_type']}", warning=info.get("warning", ""),
                    batch=eng._batch_size(), beam=5 if eng.device in GPU_DEVICES else 2, model=eng.model_name,
@@ -630,45 +790,63 @@ def worker_mlx(a: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------------------------------- orchestration
 def candidates(has_tr: bool) -> list[dict[str, Any]]:
     """In order of importance (the time budget may stop the last ones). ``excerpt_only``: the processor's baseline
-    (a whole file would take too long there)."""
+    (a whole file would take too long there). ``fix``: "auto" takes the probe's change (FIXES) when the app's own
+    generate() fails on Metal. ``ct2``: another CTranslate2 version for this candidate."""
+    en = dict(lecture="en", variant="clean")
     c: list[dict[str, Any]] = [
-        dict(name="app-mps-en", kind="app", device="auto", lecture="en", variant="clean", warm=True),
-        dict(name="mlx-en", kind="mlx", lecture="en", variant="clean", warm=True),
-        dict(name="app-cpu-en", kind="app", device="cpu", lecture="en", variant="clean", excerpt_only=True),
-        dict(name="app-mps-en-noisy", kind="app", device="auto", lecture="en", variant="noisy"),
+        dict(name="ct2-probe", kind="probe", device="mps", **en),
+        dict(name="app-mps-en", kind="app", device="auto", warm=True, **en),
+        dict(name="app-mps-en-fixed", kind="app", device="auto", warm=True, fix="auto", only_if_fixed=True, **en),
+        dict(name="fw-mps-en-beam5", kind="fw", device="mps", beam=5, warm=True, **en),
+        dict(name="mlx-en", kind="mlx", warm=True, **en),
+        dict(name="app-cpu-en", kind="app", device="cpu", excerpt_only=True, **en),
+        dict(name="ct2-probe-4.9.3", kind="probe", device="mps", ct2="4.9.3", **en),
+        dict(name="app-mps-en-ct2-4.9.3", kind="app", device="auto", ct2="4.9.3", **en),
+        dict(name="app-mps-en-noisy", kind="app", device="auto", fix="auto", lecture="en", variant="noisy"),
         dict(name="mlx-en-noisy", kind="mlx", lecture="en", variant="noisy"),
     ]
     if has_tr:
-        c += [dict(name="app-mps-tr", kind="app", device="auto", lecture="tr", variant="clean"),
+        c += [dict(name="app-mps-tr", kind="app", device="auto", fix="auto", lecture="tr", variant="clean"),
               dict(name="mlx-tr", kind="mlx", lecture="tr", variant="clean")]
-    c += [dict(name="app-mps-en-b8", kind="app", device="auto", lecture="en", variant="clean", batch=8),
-          dict(name="app-mps-en-b16", kind="app", device="auto", lecture="en", variant="clean", batch=16),
+    c += [dict(name="app-mps-en-b8", kind="app", device="auto", batch=8, fix="auto", **en),
+          dict(name="app-mps-en-b16", kind="app", device="auto", batch=16, fix="auto", **en),
           # one decoding pass, as mlx-whisper makes (the app decodes every passage in English and in Turkish)
-          dict(name="app-mps-en-only", kind="app", device="auto", lecture="en", variant="clean", languages="en")]
+          dict(name="app-mps-en-only", kind="app", device="auto", languages="en", fix="auto", **en),
+          dict(name="fw-mps-en-beam1", kind="fw", device="mps", beam=1, **en)]
     if has_tr:
-        c += [dict(name="app-cpu-tr", kind="app", device="cpu", lecture="tr", variant="clean", excerpt_only=True),
-              dict(name="app-mps-tr-noisy", kind="app", device="auto", lecture="tr", variant="noisy"),
+        c += [dict(name="app-cpu-tr", kind="app", device="cpu", excerpt_only=True, lecture="tr", variant="clean"),
+              dict(name="app-mps-tr-noisy", kind="app", device="auto", fix="auto", lecture="tr", variant="noisy"),
               dict(name="mlx-tr-noisy", kind="mlx", lecture="tr", variant="noisy")]
     return c
 
 
 def run_candidate(c: dict[str, Any], lec: dict[str, Any], models: dict[str, Any], out: Path, work: Path,
-                  timeout: float, mlx_py: Optional[Path]) -> dict[str, Any]:
+                  timeout: float, mlx_py: Optional[Path], fix: str = "",
+                  ct2_dirs: Optional[dict[str, str]] = None) -> dict[str, Any]:
     files = lec["files"]
     res_path = out / "raw" / f"{c['name']}.json"
     log_path = out / "logs" / f"{c['name']}.log"
     excerpt = files[f"{c['variant']}_excerpt"]
-    audio = "" if c.get("excerpt_only") else files[c["variant"]]
+    audio = "" if c.get("excerpt_only") or c["kind"] == "probe" else files[c["variant"]]
+    env = dict(os.environ, STUDIA_HOME=str(work / "studia-home"), PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1",
+               PYTHONIOENCODING="utf-8")
+    if c.get("ct2"):
+        if c["ct2"] not in (ct2_dirs or {}):
+            return {"error": f"ctranslate2 {c['ct2']} could not be installed (see logs/setup.log)"}
+        env["PYTHONPATH"] = os.pathsep.join(x for x in ((ct2_dirs or {})[c["ct2"]], env.get("PYTHONPATH", "")) if x)
     if c["kind"] == "app":
         cmd = [sys.executable, str(SCRIPT), "_app", "--device", c["device"], "--languages", c.get("languages", "en,tr"),
-               "--batch", str(c.get("batch", 0))]
+               "--batch", str(c.get("batch", 0)), "--fix", fix]
+    elif c["kind"] == "probe":
+        cmd = [sys.executable, str(SCRIPT), "_probe", "--device", c["device"]]
+    elif c["kind"] == "fw":
+        cmd = [sys.executable, str(SCRIPT), "_fw", "--device", c["device"], "--beam", str(c["beam"]),
+               "--lang", lec["lang"]]
     else:
         if mlx_py is None or "path" not in models.get("mlx", {}):
             return {"error": "mlx-whisper or its model could not be installed (see logs/setup.log)"}
         cmd = [str(mlx_py), str(SCRIPT), "_mlx", "--model-dir", models["mlx"]["path"], "--lang", lec["lang"]]
     cmd += ["--excerpt", excerpt, "--audio", audio, "--out", str(res_path)] + (["--warm"] if c.get("warm") else [])
-    env = dict(os.environ, STUDIA_HOME=str(work / "studia-home"), PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1",
-               PYTHONIOENCODING="utf-8")
     res_path.unlink(missing_ok=True)
     t0 = time.monotonic()
     timed_out = False
@@ -729,11 +907,19 @@ def table(report: dict[str, Any]) -> str:
         wer2 = warm.get("wer", cold.get("wer"))
         peak = r.get("peak_footprint_mb") or r.get("peak_rss_mb")
         note = r.get("skipped") or (r.get("error", "").strip().splitlines() or [""])[-1][:120] or r.get("note", "")
-        lines.append(f"| {r['name']} | {r.get('device_used', '')} | {_f(r.get('batch'), 0)} / {_f(r.get('beam'), 0)} "
+        device = r.get("device_used", "") + (f" (fix: {r['fix']})" if r.get("fix") and r.get("kind") == "app" else "")
+        if r.get("ct2_version") and r["ct2_version"] != hw.get("ctranslate2"):
+            device += f" (CT2 {r['ct2_version']})"
+        lines.append(f"| {r['name']} | {device} | {_f(r.get('batch'), 0)} / {_f(r.get('beam'), 0)} "
                      f"| {_f(r.get('load_s'))} | {_f(cold.get('seconds'))} | {_f(warm.get('seconds'))} "
                      f"| {_f(full.get('seconds'))} | {_f(speed, 2)}{which} | {_f(wer2)} | {_f(full.get('wer'))} "
                      f"| {_f(full.get('cer')) if r.get('lecture') == 'tr' else ''} | {_f(peak, 0)} "
                      f"| {note.replace('|', '/')} |")
+    for r in report["results"]:
+        if r.get("probe"):
+            lines += ["", f"generate() on Metal, one thing at a time ({r['name']}, CT2 {r.get('ct2_version', '')}):"]
+            lines += [f"- {k}: " + (f"ok, {v['seconds']} s" if v["ok"] else f"FAILED ({v.get('error', '')})")
+                      for k, v in r["probe"].items()]
     lines += ["", "Ratios (same audio):"] + [f"- {x}" for x in report.get("ratios", [])] + [
         "", "Notes: the app engine decodes each passage in English and in Turkish (two passes) and picks one, beam 5 on "
         "the GPU and 2 on the processor, batches of the size shown; mlx-whisper makes one greedy pass in the language "
@@ -749,18 +935,21 @@ def ratios(results: list[dict[str, Any]]) -> list[str]:
         return by.get(name, {}).get("steps", {}).get(step, {}).get("seconds")
 
     out = []
-    cpu, mps_w, mps_c = secs("app-cpu-en", "cold"), secs("app-mps-en", "warm"), secs("app-mps-en", "cold")
-    if cpu and (mps_w or mps_c):
-        out.append(f"2-minute English excerpt: CT2 processor {cpu:.0f} s, CT2 Metal {mps_w or mps_c:.0f} s "
-                   f"({'warm' if mps_w else 'cold'}): Metal is {cpu / (mps_w or mps_c):.2f}x the processor's speed")
+    cpu = secs("app-cpu-en", "cold")
     mlx_w = secs("mlx-en", "warm")
-    if mlx_w and mps_w:
-        out.append(f"2-minute English excerpt, warm: MLX {mlx_w:.0f} s vs CT2 Metal {mps_w:.0f} s: MLX is "
-                   f"{mps_w / mlx_w:.2f}x CT2 Metal's speed")
+    for mps in ("app-mps-en", "app-mps-en-fixed", "fw-mps-en-beam5"):
+        mps_w, mps_c = secs(mps, "warm"), secs(mps, "cold")
+        if cpu and (mps_w or mps_c):
+            out.append(f"2-minute English excerpt: app engine on the processor {cpu:.0f} s, {mps} {mps_w or mps_c:.0f} "
+                       f"s ({'warm' if mps_w else 'cold'}): {mps} is {cpu / (mps_w or mps_c):.2f}x the processor's "
+                       "speed")
+        if mlx_w and mps_w:
+            out.append(f"2-minute English excerpt, warm: MLX {mlx_w:.0f} s vs {mps} {mps_w:.0f} s: MLX is "
+                       f"{mps_w / mlx_w:.2f}x {mps}'s speed")
     if mlx_w and cpu:
-        out.append(f"MLX is {cpu / mlx_w:.2f}x the CT2 processor's speed on the excerpt")
-    for a, b in (("app-mps-en", "mlx-en"), ("app-mps-en-only", "mlx-en"), ("app-mps-en-noisy", "mlx-en-noisy"),
-                 ("app-mps-tr", "mlx-tr")):
+        out.append(f"MLX is {cpu / mlx_w:.2f}x the app engine's processor speed on the excerpt")
+    for a, b in (("app-mps-en", "mlx-en"), ("app-mps-en-fixed", "mlx-en"), ("fw-mps-en-beam5", "mlx-en"),
+                 ("app-mps-en-only", "mlx-en"), ("app-mps-en-noisy", "mlx-en-noisy"), ("app-mps-tr", "mlx-tr")):
         fa, fb = secs(a, "full"), secs(b, "full")
         if fa and fb:
             out.append(f"whole file: {a} {fa:.0f} s vs {b} {fb:.0f} s ({fa / fb:.2f}x)")
@@ -788,6 +977,10 @@ def hardware() -> dict[str, Any]:
                                               g.get("spdisplays_mtlgpufamilysupport", "")) if x)
     except Exception as exc:  # noqa: BLE001
         hw["gpu"] = f"(unknown: {exc})"
+    if not hw.get("gpu"):                 # (a runner without a screen lists no display: its JSON is empty)
+        hw["displays_text"] = sh(["system_profiler", "SPDisplaysDataType"])
+        m = re.search(r"Chipset Model:\s*(.+)", hw["displays_text"])
+        hw["gpu"] = m[1].strip() if m else ""
     hw["paravirtual"] = "paravirtual" in json.dumps(hw.get("displays", "")).lower() or "paravirtual" in hw["gpu"].lower()
     try:
         import ctranslate2
@@ -853,12 +1046,28 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"{MLX_WHISPER} in its own environment ...", flush=True)
         try:
             mlx_py = mlx_python(work, out / "logs" / "setup.log")
+            # Metal's own name for the GPU (a runner lists no display, so system_profiler may not say)
+            info = sh([str(mlx_py), "-c", "import json, mlx.core as mx; f = getattr(mx, 'device_info', None) or "
+                       "mx.metal.device_info; print(json.dumps(f(), default=str))"])
+            hw["metal_device"] = json.loads(info) if info.startswith("{") else info
+            name = hw["metal_device"].get("device_name", "") if isinstance(hw["metal_device"], dict) else ""
+            if name and not hw.get("gpu"):
+                hw["gpu"] = f"{name} (Metal)"
+            hw["paravirtual"] = hw["paravirtual"] or "paravirtual" in name.lower()
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"mlx-whisper could not be installed: {exc!r}"[:400])
+            print("::warning::" + warnings[-1], flush=True)
+    ct2_dirs: dict[str, str] = {}
+    for v in sorted({c["ct2"] for c in todo if c.get("ct2")}):
+        try:
+            ct2_dirs[v] = str(ct2_target(v, work, out / "logs" / "setup.log"))
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"ctranslate2 {v} could not be installed: {exc!r}"[:400])
             print("::warning::" + warnings[-1], flush=True)
 
     deadline = time.monotonic() + a.budget_min * 60
     results: list[dict[str, Any]] = []
+    probe_fix = ""
     report: dict[str, Any] = {"started": started, "hardware": hw, "lectures": {k: {x: y for x, y in v.items()
                               if not x.startswith("reference")} for k, v in lectures.items()},
                               "models": {k: v for k, v in models.items() if "repo" in v}, "warnings": warnings,
@@ -869,8 +1078,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         if left < 4 * 60:
             results.append({**base, "skipped": "not started: the time budget was used up"})
             continue
-        print(f"== {c['name']} ({left / 60:.0f} minutes left)", flush=True)
-        res = run_candidate(c, lectures[c["lecture"]], models, out, work, min(left, RUN_CAP_S), mlx_py)
+        fix = probe_fix if c.get("fix") == "auto" else ""
+        if c.get("only_if_fixed") and not fix:
+            results.append({**base, "skipped": "not needed (the probe found no generate() failure with a fix)"})
+            continue
+        print(f"== {c['name']} ({left / 60:.0f} minutes left)" + (f", with {fix}" if fix else ""), flush=True)
+        res = run_candidate(c, lectures[c["lecture"]], models, out, work, min(left, RUN_CAP_S), mlx_py, fix,
+                            ct2_dirs)
+        if c["name"] == "ct2-probe":
+            probe_fix = res.get("fix", "")
         results.append({**base, **res})
         brief = {k: v for k, v in res.items() if k != "steps"}
         brief["steps"] = {k: {x: y for x, y in v.items() if x not in ("text", "timings")} for k, v in
@@ -894,10 +1110,12 @@ def main(argv: Optional[list[str]] = None) -> int:
 
 def worker_main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=["_app", "_mlx"])
+    ap.add_argument("kind", choices=list(WORKERS))
     ap.add_argument("--device", default="auto")
     ap.add_argument("--languages", default="en,tr")
     ap.add_argument("--batch", type=int, default=0)
+    ap.add_argument("--beam", type=int, default=5)
+    ap.add_argument("--fix", default="")
     ap.add_argument("--model-dir", default="")
     ap.add_argument("--lang", default="en")
     ap.add_argument("--excerpt", required=True)
@@ -905,10 +1123,12 @@ def worker_main(argv: list[str]) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--warm", action="store_true")
     a = ap.parse_args(argv)
-    return worker_app(a) if a.kind == "_app" else worker_mlx(a)
+    return WORKERS[a.kind](a)
 
+
+WORKERS = {"_app": worker_app, "_mlx": worker_mlx, "_probe": worker_probe, "_fw": worker_fw}
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] in ("_app", "_mlx"):
+    if len(sys.argv) > 1 and sys.argv[1] in WORKERS:
         sys.exit(worker_main(sys.argv[1:]))
     sys.exit(main())

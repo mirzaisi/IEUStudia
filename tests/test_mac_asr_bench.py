@@ -98,23 +98,65 @@ def test_results_table_and_ratios():
                                                                                                "speed": 0.8}}},
         {"name": "app-mps-tr", "lecture": "tr", "error": "Traceback ...\nRuntimeError: Metal | failed"},
         {"name": "mlx-tr", "lecture": "tr", "skipped": "not started: the time budget was used up"},
+        {"name": "ct2-probe", "kind": "probe", "ct2_version": "4.9.3", "device_used": "mps/float16",
+         "probe": {"minimal": {"ok": True, "seconds": 1.5}, "app_b4": {"ok": False, "seconds": 0.2,
+                                                                     "error": "IndexError: vector"}}},
     ]
-    report = {"hardware": {"gpu": "Apple Paravirtual device", "paravirtual": True}, "results": results,
+    report = {"hardware": {"gpu": "Apple Paravirtual device", "paravirtual": True, "ctranslate2": "4.9.4"},
+              "results": results,
               "models": {"ct2": {"repo": "a/b", "revision": "0123456789"}, "mlx": {"repo": "c/d", "error": "x"}},
               "lectures": {"en": {"seconds": 600.0, "words": 1488, "voices": ["Samantha", "Daniel"],
                                   "excerpt_seconds": 125.0}}}
     report["ratios"] = bench.ratios(results)
-    assert any("Metal is 4.00x the processor" in r for r in report["ratios"])
-    assert any("MLX is 4.00x CT2 Metal" in r for r in report["ratios"])
+    assert any("app-mps-en is 4.00x the processor's speed" in r for r in report["ratios"])
+    assert any("MLX is 4.00x app-mps-en's speed" in r for r in report["ratios"])
+    assert any("whole file: app-mps-en 200 s vs mlx-en 50 s (4.00x)" in r for r in report["ratios"])
     md = bench.table(report)
     assert "| app-mps-en | mps/float16 | 4 / 5 | 9.5 | 60.0 | 40.0 | 200.0 | 3.00 | 5.0 | 4.5 |  | 3100 |" in md
     assert "| app-cpu-en | cpu/int8 |" in md and "0.80 (2-min cold)" in md
     assert "RuntimeError: Metal / failed" in md and "time budget was used up" in md
     assert "a/b@01234567" in md and "virtual GPU" in md
+    assert "| ct2-probe | mps/float16 (CT2 4.9.3) |" in md
+    assert "- minimal: ok, 1.5 s" in md and "- app_b4: FAILED (IndexError: vector)" in md
+
+
+def test_fix_changes_only_what_it_names():
+    """The probe's change for the app's candidates (apply_fix): one argument of generate() left out, or beam 1; the
+    rest of the model is the real one."""
+    calls = []
+
+    class Real:
+        is_multilingual = True
+
+        def generate(self, enc, prompts, **kw):
+            calls.append(kw)
+            return ["result"]
+
+    class Eng:
+        def __init__(self):
+            self._decoder = type("Dec", (), {})()
+            self._decoder.ct2 = Real()
+
+    kw = dict(beam_size=5, return_scores=True, return_no_speech_prob=True, suppress_blank=True, suppress_tokens=[1])
+    eng = Eng()
+    bench.apply_fix(eng, "drop:return_no_speech_prob")
+    assert eng._decoder.ct2.generate("enc", [[1]], **kw) == ["result"] and eng._decoder.ct2.is_multilingual
+    assert calls[-1] == dict(beam_size=5, return_scores=True, suppress_blank=True, suppress_tokens=[1])
+    eng = Eng()
+    bench.apply_fix(eng, "drop:suppress_tokens")
+    eng._decoder.ct2.generate("enc", [[1]], **kw)
+    assert calls[-1] == dict(beam_size=5, return_scores=True, return_no_speech_prob=True)
+    eng = Eng()
+    bench.apply_fix(eng, "beam1")
+    eng._decoder.ct2.generate("enc", [[1]], **kw)
+    assert calls[-1]["beam_size"] == 1
+    eng = Eng()
+    bench.apply_fix(eng, "batch1")
+    assert eng._batch_size() == 1
 
 
 def test_lectures_are_long_enough():
-    """About 10 minutes of English at 165 words a minute, and about 7 of Turkish."""
+    """About 10 minutes of English at 150 words a minute, and about as long in Turkish."""
     en = sum(len(p.split()) for p in bench.EN_PARAGRAPHS)
     tr = sum(len(p.split()) for p in bench.TR_PARAGRAPHS)
     assert en >= 1400 and tr >= 900
