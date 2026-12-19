@@ -1,0 +1,62 @@
+name: Mac speech benchmark
+
+# How fast and how well large-v3-turbo transcribes on a Mac: the app's engine on Apple's GPU (CTranslate2 4.9.4,
+# Metal), the same on the processor, and mlx-whisper (packaging/mac_asr_bench.py, which also runs on a real Mac).
+# GitHub's runner has a virtual GPU ("Apple Paravirtual device"): its times show the order of things, not a student's
+# Mac. A candidate that fails is written down in the results; it never fails the run.
+on:
+  push:
+    branches: [mac-bench]
+    paths:
+      - .github/workflows/mac-asr-bench.yml
+      - packaging/mac_asr_bench.py
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Minutes the candidates may take in all
+        default: "115"
+      only:
+        description: Only these candidates (comma-separated names; empty for all)
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-asr-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install (the app's environment, CTranslate2 4.9.4, jiwer)
+        run: |
+          uv sync
+          uv pip install ctranslate2==4.9.4 jiwer
+          .venv/bin/python -c "import ctranslate2 as c; print('ctranslate2', c.__version__, 'mps:', c.get_supported_compute_types('mps'))" || true
+      - name: Model cache key (the pinned revisions)
+        id: key
+        run: echo "key=$(.venv/bin/python packaging/mac_asr_bench.py --print-cache-key)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: ${{ steps.key.outputs.key }}
+      - name: Benchmark
+        env:
+          BUDGET: ${{ github.event.inputs.budget || '115' }}
+          ONLY: ${{ github.event.inputs.only || '' }}
+        run: |
+          .venv/bin/python packaging/mac_asr_bench.py --out "$RUNNER_TEMP/mac-asr-bench" \
+            --work "$RUNNER_TEMP/mac-asr-bench-work" --budget-min "$BUDGET" --only "$ONLY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-asr-bench
+          path: ${{ runner.temp }}/mac-asr-bench
+          if-no-files-found: warn
