@@ -214,11 +214,15 @@ def env(tmp_path, monkeypatch):
     return types.SimpleNamespace(lib=lib, svc=svc, events=events, calls=calls, tmp=tmp_path)
 
 
-def wait_done(lib, pid, timeout=10):
+def wait_done(lib, pid, timeout=10, events=None):
+    """The plan once it has ended. ``events``: also wait for the run's last event, the one without a wait (PlanRunner
+    saves the end first and emits it a moment later, after the run's wait is gone)."""
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout:
         p = lib.plan_brief(pid)
-        if p["status"] in ("done", "error", "paused"):
+        last = [e for e in (events or []) if e.get("type") == "plan" and e.get("id") == pid][-1:]
+        if p["status"] in ("done", "error", "paused") and (
+                events is None or (last and last[0]["status"] == p["status"] and "wait" not in last[0])):
             return p
         time.sleep(0.02)
     raise AssertionError("plan did not finish")
@@ -237,7 +241,7 @@ def test_plan_pipeline_end_to_end(env):
     runner = PlanRunner(env.svc, ask=fake_ask(asked))
     pid = runner.create("c", {"weeks": [1], "focus": "Quiz 2", "los": [3], "minutes": 60, "difficulties": "Bayes"})
     runner.start(pid)
-    p = wait_done(env.lib, pid)
+    p = wait_done(env.lib, pid, events=env.events)
     assert p["status"] == "done", p
     full = env.lib.plan(pid)
     r = full["result"]
