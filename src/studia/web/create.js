@@ -373,7 +373,7 @@
       const now = p && p.mode === "weak" ? "weak" : p && p.mode === "lecture" ? `day:${p.day}` : "";
       if (from.length > 1 && !(p && p.mode === "stressed")) out.push(row(t("Questions from"), select("from", from, now)));
     }
-    if (!St.isChatGPT()) out.push(row(t("Model"), select("model", [["sonnet", t("Sonnet (recommended)")], ["haiku", t("Haiku (lightest)")], ["opus", t("Opus (best, heavy)")]], k.model)));
+    if (!St.isChatGPT()) out.push(row(t("Model"), select("model", [["sonnet", t("Sonnet (recommended)")], ["haiku", t("Haiku (lightest)")], ["opus", t("Opus (best, uses the most)")]], k.model)));
     if (St.effortField) {
       out.push(St.effortField("mk", "plan", k.parent ? k.effort : "", { attrs: 'data-mk="effort"', why: kind === "quiz" ? "" : undefined }));
       if (kind === "videos") out.push(St.effortField("mkv", "verify", k.parent ? k.verify : "", { attrs: 'data-mk="verify_effort"' }));

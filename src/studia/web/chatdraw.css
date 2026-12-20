@@ -1,4 +1,4 @@
-/* IEUStudia: a drawing in a chat answer (chatdraw.js): its bar, its frame (a white sheet; dark for a drawing that follows the theme), its code, Open larger. */
+/* IEUStudia: a drawing in a chat answer (chatdraw.js): its bar (Save as picture, Open larger, ⋯), its frame (a white sheet; dark for a drawing that follows the theme), its code, Open larger. */
 .chat-draw { margin: 8px 0 14px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
 .cd-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--text) 3%, transparent); }
@@ -8,10 +8,14 @@
 .md .chat-draw .cd-code { display: none; margin: 0; border: 0; border-radius: 0; max-height: 560px; overflow: auto; }
 .md .chat-draw.show-code .cd-code { display: block; }
 .chat-draw.show-code .cd-frame { display: none; }
+/* with its code shown (from its ⋯ menu), Show drawing takes it back; Save as picture waits for the drawing (5.1.0) */
+.cd-bar .cd-back { display: none; }
+.chat-draw.show-code .cd-bar .cd-back { display: inline-flex; }
+.chat-draw.show-code .cd-bar .cd-save { display: none; }
 .chat-draw-wait { display: flex; align-items: center; gap: 8px; margin: 8px 0 14px; padding: 12px 14px; border: 1px dashed var(--border);
   border-radius: 10px; color: var(--text-3); font-size: 12.5px; }
 /* too big to draw (over 200 KB), or a PC where drawings can't be shown: a line with its button, never a wall of code
-   (5.1.0, D2/D3; the code stays hidden in the page, and below the line once Show code is pressed) */
+   (5.1.0, D2/D3; the code stays hidden in the page, and below the line once See how it's made is picked in its ⋯ menu) */
 .chat-draw .chat-draw-big { margin: 0; padding: 8px 10px; flex-wrap: wrap; row-gap: 6px; }
 .chat-draw .chat-draw-big .spacer { flex: 1; }
 .chat-draw.show-code .chat-draw-big { border-bottom: 1px solid var(--border); }

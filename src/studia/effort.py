@@ -35,6 +35,19 @@ LEGACY = {"haiku": "low", "sonnet": "medium", "opus": "high"}   # ChatGPT's old 
 SAFE = ("low", "medium", "high")                           # an OpenAI model whose levels aren't known: these always work
 LABELS = {"low": N_("Low"), "medium": N_("Medium"), "high": N_("High"), "xhigh": N_("Extra high"), "max": N_("Max"),
           "off": N_("Thinking off"), "on": N_("Thinking on")}
+
+
+def level_name(level: str) -> str:
+    """A level as the page names it (web/effort.js name): a cloud level in the context "level" (5.1.0: in Turkish
+    "Orta düşünme", not a bare "Orta" beside a model's name, and not the speech model's "Medium"); the offline
+    model's own words as they are. "" for a level it doesn't know."""
+    from .i18n import t, tc
+
+    if level not in LABELS:
+        return ""
+    return tc("level", LABELS[level]) if level in LEVELS else t(LABELS[level])
+
+
 OPENAI = ("chatgpt", "codex")
 # Claude's models that take fewer levels: Haiku takes no --effort, only the thinking budget ai._thinking_env gives it
 # at Low and Medium (High and above all run alike: Claude Code's own budget)

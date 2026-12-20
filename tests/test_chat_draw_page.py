@@ -1,6 +1,7 @@
 """Drawings in chat answers (chatdraw.js with app.js, in node): an AI answer's ```svg or ```html block is drawn in a
 sandboxed frame once it is closed (a line while it is still being written, code when the answer stopped in it), with
-Show code / Show drawing, Copy code and Open larger, only where the window keeps drawings off the network (S.boot.draw;
+Save as picture (an SVG drawing), Open larger and its code behind a ⋯ menu (5.1.0: See how it's made, Copy its code,
+then Show drawing), only where the window keeps drawings off the network (S.boot.draw;
 elsewhere a line says it can't be shown here), and a drawing too big to draw offers to ask for a simpler one (5.1.0);
 the frame is sandboxed (allow-scripts only) and its document starts with a CSP that loads nothing from anywhere; the
 AI's code is read inertly and can't end that early; the page takes only a number from that very frame for its height,
@@ -31,7 +32,7 @@ let frames = [];                                         // what document.queryS
 const els = {};                                          // the page's elements a test reads (by selector)
 globalThis.document = new Proxy({}, { get: (t, k) => k === "compatMode" ? "CSS1Compat"
   : k === "querySelector" ? (s) => els[s] || stub()
-  : k === "querySelectorAll" ? (s) => (s === "iframe.cd-frame" ? frames : [])
+  : k === "querySelectorAll" ? (s) => (s.startsWith("iframe.cd-frame") ? frames : [])
   : k === "addEventListener" ? () => {} : stub() });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.navigator = { userAgent: "node", platform: "Win32" };
@@ -85,21 +86,22 @@ def test_a_closed_svg_block_is_drawn_in_a_sandboxed_frame_and_its_code_is_kept(t
         assert bad not in html
     assert attrs["referrerpolicy"] == "no-referrer" and "src" not in attrs
     assert SVG in doc                                          # the AI's code, as written, inside the template
-    # the code under the drawing (Show code), escaped: the page never gets the AI's markup as its own
+    # the code under the drawing (See how it's made), escaped: the page never gets the AI's markup as its own
     assert "<svg viewBox=\"0 0 100" not in html.replace(attrs["srcdoc"], "") and "R1 &amp;amp; &quot;R2&quot;&lt;/text&gt;" in html
     assert '<pre class="cd-code"><code>&lt;svg viewBox=' in html
-    for name in ("Show code", "Copy code", "Open larger", "Drawing"):
+    for name in ("Save as picture", "Open larger", "Drawing", 'data-act="draw-more"'):
         assert name in html
+    assert "Show code" not in html and "Copy code" not in html          # (5.1.0: behind its ⋯ menu)
     assert "<iframe" not in out["user"] and "<iframe" not in out["notes"] and "<iframe" not in out["other"]
     assert "<pre><code>&lt;svg" in out["user"] and "<pre><code>&lt;b&gt;" in out["notes"]
 
 
 @node
-def test_without_the_window_s_guards_a_drawing_is_a_line_with_its_code_behind_show_code(tmp_path):
+def test_without_the_window_s_guards_a_drawing_is_a_line_with_its_code_behind_its_menu(tmp_path):
     """Linux, or a guard that could not be hooked in (S.boot.draw not true): a drawing would be able to navigate its
     frame to the web, so it is never drawn. 5.1.0 (D3): not a wall of its code either, but a line that says a drawing
-    is here and can't be shown on this PC, its code only behind Show code (Hide code puts it away); one still being
-    written shows the short line as anywhere."""
+    is here and can't be shown on this PC, its code only behind its ⋯ menu (See how it's made, then Hide code); one
+    still being written shows the short line as anywhere."""
     out = run(tmp_path, """
   for (const boot of [null, {}, { draw: false }, { draw: "yes" }]) {
     St.S.boot = boot;
@@ -110,11 +112,16 @@ def test_without_the_window_s_guards_a_drawing_is_a_line_with_its_code_behind_sh
   const key = /data-key="([^"]+)"/.exec(out.off[0])[1];
   const classes = new Set(["chat-draw", "no-draw"]);
   const box = { classList: { contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
-  const btn = { dataset: { key }, closest: () => box, innerHTML: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
-  A["draw-code"](btn);
-  out.shown = { cls: classes.has("show-code"), label: btn.innerHTML, again: St.mdToHtml(answer("svg", SVG), { draw: true }) };
-  A["draw-code"](btn);
-  out.hidden = { cls: classes.has("show-code"), label: btn.innerHTML };
+  const btn = { dataset: { key }, closest: () => box };
+  let items = [];
+  const menu = St.menu; St.menu = (el, list) => { items = list; };
+  const labels = () => { A["draw-more"](btn); return items.map((i) => i.label); };
+  out.menu1 = labels();
+  items[0].run();
+  out.shown = { cls: classes.has("show-code"), menu: labels(), again: St.mdToHtml(answer("svg", SVG), { draw: true }) };
+  items[0].run();
+  out.hidden = { cls: classes.has("show-code"), menu: labels() };
+  St.menu = menu;
   St.S.boot = { draw: true };
   out.on = St.mdToHtml(answer("svg", SVG), { cites: true, draw: true });
 """)
@@ -122,14 +129,15 @@ def test_without_the_window_s_guards_a_drawing_is_a_line_with_its_code_behind_sh
         assert "<iframe" not in html and 'class="chat-draw no-draw"' in html
         assert "A drawing is here, but it can&#39;t be shown on this PC." in html or \
             "A drawing is here, but it can't be shown on this PC." in html
-        assert 'data-act="draw-code"' in html and "Show code" in html
+        assert 'data-act="draw-more"' in html and "Show code" not in html and "Save as picture" not in html
         # its code is in the page, hidden (Copy as Markdown of a selection gives it), never as a bare code block
         assert '<pre class="cd-code"><code>&lt;svg viewBox=' in html and "<pre><code>" not in html
     for html in out["wait"]:
         assert "chat-draw-wait" in html and "<pre><code>" not in html
-    assert out["shown"]["cls"] is True and "Hide code" in out["shown"]["label"]
+    assert out["menu1"] == ["See how it's made (code)", "Copy its code"]
+    assert out["shown"]["cls"] is True and out["shown"]["menu"] == ["Hide code", "Copy its code"]
     assert 'class="chat-draw no-draw show-code"' in out["shown"]["again"]           # kept when drawn again
-    assert out["hidden"]["cls"] is False and "Show code" in out["hidden"]["label"]
+    assert out["hidden"]["cls"] is False and out["hidden"]["menu"][0] == "See how it's made (code)"
     assert "<iframe" in out["on"] and "no-draw" not in out["on"]
 
 
@@ -163,7 +171,11 @@ def test_its_document_starts_with_a_csp_that_loads_nothing_and_cleans_the_code_b
     assert "meta[http-equiv],base,link,script[type=\\\"speculationrules\\\" i]" in run_js or \
         'meta[http-equiv],base,link,script[type="speculationrules" i]' in run_js
     assert run_js.index("e.remove()") < run_js.index("appendChild(f)")
-    assert "parent.postMessage(h,'*')" in run_js and "postMessage(" not in run_js.replace("parent.postMessage(h,'*')", "")
+    # (and, first, its own channel to the page, on which it answers Save as picture: picture)
+    port = "parent.postMessage({studiaPort:1},'*',[pc.port2])"
+    assert "parent.postMessage(h,'*')" in run_js and port in run_js and run_js.index(port) < run_js.index("appendChild(f)")
+    assert "parent.postMessage(" not in run_js.replace("parent.postMessage(h,'*')", "").replace(port, "")
+    assert "pc.port1.postMessage(m)" in run_js and 'send({ studiaPicture: id, png: png || "" })' in run_js
 
 
 @node
@@ -231,7 +243,7 @@ def test_a_drawing_too_big_offers_to_ask_for_a_simpler_one_in_the_same_chat(tmp_
     assert "<iframe" not in big and "This drawing is too large to show. Ask for a simpler one." in big
     assert "KB" not in big and 'data-act="draw-simpler"' in big and "Ask for a simpler drawing" in big
     assert '<div class="chat-draw too-big" data-key="' in big and 'data-lang="svg"' in big
-    # its code stays in the page, hidden (chatdraw.css shows a .cd-code only with Show code): Copy as Markdown keeps it
+    # its code stays in the page, hidden (chatdraw.css shows a .cd-code only once See how it's made is picked): Copy as Markdown keeps it
     assert '<pre class="cd-code"><code>&lt;svg&gt;xxx' in big and "draw-code" not in big
     assert out["sent"] == ["Please draw that again more simply, with fewer parts, so it can be shown here."]
     css = (WEB / "chatdraw.css").read_text(encoding="utf-8")
@@ -259,20 +271,31 @@ def test_the_drawing_s_bar_says_only_drawing(tmp_path):
 
 
 @node
-def test_show_code_and_show_drawing_switch_in_place_and_are_kept_when_drawn_again(tmp_path):
+def test_its_code_is_behind_a_menu_worded_for_students_and_kept_when_drawn_again(tmp_path):
+    """5.1.0, the owner: a student who wanted a picture never meets its code on the drawing's bar. Its ⋯ menu has
+    See how it's made (code) and Copy its code; with its code shown, Show drawing (on the bar and in the menu) takes
+    it back."""
     out = run(tmp_path, """
   const html = () => St.mdToHtml(answer("svg", SVG), { draw: true });
+  out.bar = html();
   const key = /data-key="([^"]+)"/.exec(html())[1];
   const classes = new Set(["chat-draw"]);
   const box = { classList: { contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
-  const btn = { dataset: { key }, closest: () => box, innerHTML: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
-  A["draw-code"](btn);
-  out.on = { cls: classes.has("show-code"), label: btn.innerHTML, pressed: btn.attrs["aria-pressed"], again: html() };
-  A["draw-code"](btn);
-  out.off = { cls: classes.has("show-code"), label: btn.innerHTML, pressed: btn.attrs["aria-pressed"], again: html() };
+  const btn = { dataset: { key }, closest: () => box };
+  let items = [];
+  const menu = St.menu; St.menu = (el, list) => { items = list; };
+  A["draw-more"](btn);
+  out.menu = items.map((i) => [i.id, i.label]);
+  items[0].run();
+  A["draw-more"](btn);
+  out.on = { cls: classes.has("show-code"), menu: items.map((i) => i.label), again: html() };
+  A["draw-code"](btn);                                       // the bar's Show drawing
+  out.off = { cls: classes.has("show-code"), again: html() };
+  St.menu = menu;
   let copied = null;
   const call = St.call; St.call = (name, s) => { copied = [name, s]; return Promise.resolve({ ok: true }); };
-  await A["draw-copy"](btn);
+  St.menu = (el, list) => { items = list; }; A["draw-more"](btn); St.menu = menu;
+  await items[1].run();
   St.call = call;
   out.copied = copied;
   let shown = "";
@@ -281,15 +304,116 @@ def test_show_code_and_show_drawing_switch_in_place_and_are_kept_when_drawn_agai
   St.modal = modal;
   out.big = shown;
 """)
-    assert out["on"]["cls"] is True and "Show drawing" in out["on"]["label"] and out["on"]["pressed"] == "true"
-    assert 'class="chat-draw show-code"' in out["on"]["again"] and 'aria-pressed="true"' in out["on"]["again"]
-    assert out["off"]["cls"] is False and "Show code" in out["off"]["label"] and out["off"]["pressed"] == "false"
-    assert 'class="chat-draw"' in out["off"]["again"]
+    bar = re.search(r'<div class="cd-bar">(.*?)</div>', out["bar"], re.S).group(1)
+    acts = re.findall(r'data-act="([\w-]+)"', bar)
+    assert acts == ["draw-code", "draw-save", "draw-big", "draw-more"]       # (draw-code: Show drawing, with the code shown)
+    assert 'class="btn ghost sm cd-back"' in bar and "terminal" not in bar and "Copy" not in bar
+    assert out["menu"] == [["draw-code", "See how it's made (code)"], ["draw-copy", "Copy its code"]]
+    assert out["on"]["cls"] is True and out["on"]["menu"] == ["Show drawing", "Copy its code"]
+    assert 'class="chat-draw show-code"' in out["on"]["again"]
+    assert out["off"]["cls"] is False and 'class="chat-draw"' in out["off"]["again"]
     assert out["copied"] == ["copy_text", SVG]
+    css = (WEB / "chatdraw.css").read_text(encoding="utf-8")         # Show drawing only with the code shown
+    assert ".cd-bar .cd-back { display: none; }" in css and ".chat-draw.show-code .cd-bar .cd-back { display: inline-flex; }" in css
     big = out["big"]                                         # Open larger: the same drawing, in the same sandbox
     m = re.search(r'<iframe class="cd-big-frame"([^>]*)>', big)
     assert m and 'sandbox="allow-scripts"' in m.group(1) and "Content-Security-Policy" in unescape(m.group(1))
     assert "Close" in big
+
+
+PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+
+@node
+def test_save_as_picture_takes_only_a_png_from_that_very_frame_while_it_waits(tmp_path):
+    """Save as picture (5.1.0, D1): the page asks the drawing's own frame for its picture (the frame makes it, where
+    the drawing's look is: picture), on the channel that frame gave it (the first one from a drawing frame's window
+    only), and takes back only a PNG's data: URL, only on that channel, only for the id it asked with and only once;
+    anything else is not saved. An HTML demo has no Save as picture."""
+    out = run(tmp_path, """
+  const PNG = %s;
+  const posted = [], calls = [];
+  const mkPort = (log) => ({ postMessage: (m) => log.push(m), onmessage: null });
+  const win = {}, other = {}, port = mkPort(posted), otherLog = [], otherPort = mkPort(otherLog);
+  const frame = { contentWindow: win }, frame2 = { contentWindow: other };
+  frames = [frame, frame2];
+  out.ports = [
+    D.onMessage({ source: { stranger: 1 }, data: { studiaPort: 1 }, ports: [mkPort([])] }),    // not a drawing's frame
+    D.onMessage({ source: win, data: { studiaPort: 1 }, ports: [] }),                          // no channel
+    D.onMessage({ source: win, data: { studiaPort: 1 }, ports: [port] }),
+    D.onMessage({ source: win, data: { studiaPort: 1 }, ports: [mkPort([])] }),                // a second one: the first stays
+    D.onMessage({ source: other, data: { studiaPort: 1 }, ports: [otherPort] }),
+  ];
+  const box = { querySelector: (s) => (s === "iframe.cd-frame" ? frame : null) };
+  const btn = { dataset: {}, closest: () => box, disabled: false };
+  St.call = (name, ...a) => { calls.push([name, ...a]); return Promise.resolve({ ok: true, path: "C:/x/Drawing.png", name: "Drawing.png" }); };
+  St.S.chat.data = { id: "c7", messages: [] }; St.S.chat.draft = null;
+  const p = A["draw-save"](btn);
+  out.busy = btn.disabled;
+  out.asked = posted.map((m) => Object.keys(m));
+  const id = posted[0].studiaPicture;
+  const reply = (pt, data) => pt.onmessage({ data });
+  out.r = [
+    reply(otherPort, { studiaPicture: id, png: PNG }),               // another frame's channel
+    reply(port, { studiaPicture: "not-asked", png: PNG }),           // an id not asked
+    reply(port, { studiaPicture: id, png: PNG }),
+    reply(port, { studiaPicture: id, png: PNG }),                    // once only
+  ];
+  await p;
+  out.calls = calls.map((c) => [c[0], c[1], c[2].slice(0, 22)]); out.after = btn.disabled;
+  // not a PNG (an SVG, a page, a PNG with something after it): nothing is saved
+  const bad = ["data:image/svg+xml;base64,PHN2Zz4=", "data:text/html,<script>x</script>", PNG + "<", 42, ""];
+  out.bad = [];
+  for (const b of bad) {
+    calls.length = 0; posted.length = 0;
+    const q = A["draw-save"](btn), at = posted[0].studiaPicture;
+    reply(port, { studiaPicture: at, png: b });
+    await q;
+    out.bad.push(calls.length);
+  }
+  out.waiting = D.pictures.size;
+  // a frame that gave no channel: nothing to ask, nothing saved
+  calls.length = 0;
+  await A["draw-save"]({ dataset: {}, closest: () => ({ querySelector: () => ({ contentWindow: {} }) }), disabled: false });
+  out.none = calls.length;
+  out.html = St.mdToHtml(answer("html", "<b>x</b>"), { draw: true });
+""" % json.dumps(PNG))
+    assert out["ports"] == [False, False, True, False, True]
+    assert out["busy"] is True and out["after"] is False
+    assert out["asked"] == [["studiaPicture"]]
+    assert out["r"] == [False, False, True, False]
+    assert out["calls"] == [["chat_save_picture", "c7", "data:image/png;base64,"]]
+    assert out["bad"] == [0, 0, 0, 0, 0] and out["waiting"] == 0 and out["none"] == 0
+    assert 'data-act="draw-save"' not in out["html"] and "Save as picture" not in out["html"]
+
+
+def test_the_app_saves_only_a_png_where_the_student_picks(tmp_path, monkeypatch):
+    """api.chat_save_picture: the PNG's bytes, checked by their first bytes, saved where the save dialog says (the
+    chat's course folder, named after the chat); cancelled, nothing is written; anything but a PNG is refused."""
+    import base64
+    import types
+
+    from studia.api import Api
+    from studia.library import Library
+
+    lib = Library(tmp_path / "lib.db")
+    lib.create_chat("c1", "", {}, "sonnet", title="Ohm's law")
+    asked = []
+    target = tmp_path / "out" / "Ohm's law - Drawing.png"
+    target.parent.mkdir()
+    me = types.SimpleNamespace(_s=types.SimpleNamespace(lib=lib), PICTURE_MAX=Api.PICTURE_MAX,
+                               _save_course_file=lambda cid, stem, ext: asked.append((cid, stem, ext)) or str(target))
+    r = Api.chat_save_picture(me, "c1", PNG)
+    assert r == {"ok": True, "path": str(target), "name": target.name}
+    assert target.read_bytes() == base64.b64decode(PNG.split(",", 1)[1]) and not list(target.parent.glob("*.tmp"))
+    assert asked == [("", "Ohm's law - Drawing", ".png")]
+    assert str(target) in me._xp_saved                                 # (its Show in folder: export_open)
+    assert Api.chat_save_picture(me, "", PNG)["ok"] is True and asked[-1] == ("", "Drawing", ".png")   # in no chat
+    me._save_course_file = lambda cid, stem, ext: ""                 # cancelled
+    assert Api.chat_save_picture(me, "c1", PNG) == {"ok": True, "path": ""}
+    for bad in ("data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,PHN2Zz4=", "not base64!", "", None):
+        r = Api.chat_save_picture(me, "c1", bad)
+        assert r == {"ok": False, "error": "This drawing couldn't be saved as a picture."}, bad
 
 
 @node

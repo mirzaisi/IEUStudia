@@ -63,7 +63,7 @@ def test_claude_codex_and_the_offline_model(tmp_path):
     as("codex"); await open();
     out.codex = [text($("#ca-model")), await menu(), $$("#menu [data-menu] .d").map(text)[0]]; key("Escape"); await tick(60);
     as("local"); await open();
-    out.local = [text($("#ca-model")), await menu()]; key("Escape"); await tick(60);
+    out.local = [text($("#ca-model")), await menu(), $$("#menu .ca-menu-h").map(text)]; key("Escape"); await tick(60);
     // one offline model on this PC: nothing to pick, the level chip alone
     S.system.ai.chat_models = { default: "qwen3-1.7b", models: [St.mockModels("local").models[0]] };
     await open();
@@ -74,6 +74,7 @@ def test_claude_codex_and_the_offline_model(tmp_path):
     assert out["codex"][0] == "Default · Medium" and out["codex"][1][:3] == ["m-default", "m-gpt-6.1-sol", "m-gpt-6-luna"]
     assert out["codex"][2] == "ChatGPT picks it"
     assert out["local"][0] == "Basic · Thinking off" and out["local"][1] == ["m-qwen3-1.7b", "m-qwen3-4b", "e-off", "e-on"]
+    assert out["local"][2] == ["Model", "Thinking"]                  # (5.1.0: no "Reasoning" over Thinking off / on)
     assert out["one"] == [False, True]
 
 

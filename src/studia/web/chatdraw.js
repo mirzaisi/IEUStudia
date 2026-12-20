@@ -1,7 +1,9 @@
 /* IEUStudia: drawings in chat answers. The chat's AI may answer with one ```svg or ```html block (a circuit, a graph,
- * a diagram, a small demo with a slider: chat.py DRAW_LINE); the answer shows it drawn, with "Show code", "Copy code"
- * and "Open larger". A block still being written shows a short line instead, and is drawn once it is closed; an answer
- * stopped in the middle of one keeps it as code.
+ * a diagram, a small demo with a slider: chat.py DRAW_LINE); the answer shows it drawn, with "Save as picture" (an SVG
+ * drawing: a PNG, picture), "Open larger" and a small ⋯ menu where its code is, worded for students ("See how it's
+ * made", "Copy its code": 5.1.0, the owner: a student who wanted a picture never meets its code on the bar). A block
+ * still being written shows a short line instead, and is drawn once it is closed; an answer stopped in the middle of
+ * one keeps it as code.
  *
  * What the AI writes is not trusted (a file the student added could steer it). Each drawing runs in its own frame:
  *   - <iframe sandbox="allow-scripts" srcdoc="…">: an opaque origin, so it can't reach this page, window.pywebview or
@@ -14,8 +16,13 @@
  *     the window keeps it off the network (app.py: nothing but the app's few picture servers is reached, no page is
  *     fetched, a frame stays on its own document, and frames inside a drawing never get one). So drawings are shown
  *     only where those guards are in: S.boot.draw (WebView2 on Windows); elsewhere a drawing is a line that says it
- *     can't be shown on this PC, its code behind Show code.
- * The page only takes one thing from a frame: its height, a number posted by that frame (onMessage).
+ *     can't be shown on this PC, its code behind its ⋯ menu.
+ * The page only takes three things from a frame, each checked to come from that very frame (onMessage): its height, a
+ * number; its own channel to the page, the first one it gives (gotPort: the page's own messages don't reach a
+ * sandboxed frame from the app's file: page); and on that channel, only while the page waits for it after Save as
+ * picture, a PNG's data: URL (nothing else is taken, and the app checks again that it is a PNG before it saves it:
+ * api.chat_save_picture). The frame's sandbox is as it was: the picture is made inside it and handed over, nothing is
+ * loaded or saved from in there.
  * Plugs into app.js through window.Studia (mdRender calls drawBlock; renderChatMsg calls drawKeep). */
 (function () {
   "use strict";
@@ -368,10 +375,55 @@
     }
     return changed ? tpl.innerHTML : code;
   }
+  /** Save as picture (5.1.0, D1): the drawing as the student sees it, made into a PNG here in its frame, where its look
+   * is (the sheet's classes and colours, the tidy, the typeset formulas, the arrowheads): its outer <svg> copied with
+   * the frame's styles and the sheet's colours of now (light or dark) in it, drawn as an image on a canvas at twice its
+   * size (at most 4000 px a side) on the sheet's paper, and posted to the page as a data: URL ("" when it can't be
+   * made). Only an SVG drawing has it: an HTML demo is a live page (its canvases, sliders and the state its script
+   * keeps), which an image made of its code would not give back. Runs in the frame (RUN), when the page asks; ``send``
+   * answers on the frame's own channel to the page. */
+  function picture(id, send) {
+    var done = function (png) { send({ studiaPicture: id, png: png || "" }); };
+    try {
+      var svg = null, all = document.body.querySelectorAll("svg");
+      for (var i = 0; i < all.length && !svg; i++) if (!(all[i].parentNode && all[i].parentNode.closest && all[i].parentNode.closest("svg"))) svg = all[i];
+      var box = svg ? svg.getBoundingClientRect() : null, w = box ? Math.ceil(box.width) : 0, h = box ? Math.ceil(box.height) : 0;
+      if (!(w > 0 && h > 0)) return done("");
+      var root = getComputedStyle(document.documentElement), own = getComputedStyle(svg), copy = svg.cloneNode(true);
+      var vars = ["--paper", "--ink", "--ink-2", "--muted", "--grid", "--mix", "--blue", "--orange", "--green", "--red", "--purple", "--teal", "--gray", "--h", "--c", "--lift"];
+      var look = vars.map(function (v) { return v + ":" + root.getPropertyValue(v).trim(); }).join(";");
+      copy.setAttribute("width", String(w)); copy.setAttribute("height", String(h));
+      copy.setAttribute("style", (copy.getAttribute("style") || "") + ";" + look + ";width:" + w + "px;height:" + h + "px;max-width:none;color:" + own.color +
+        ";font-family:" + own.fontFamily + ";font-size:" + own.fontSize + ";line-height:" + own.lineHeight);
+      // the frame's sheet and any style the drawing has outside its <svg> (its own inside it came with the copy)
+      var css = Array.prototype.map.call(document.querySelectorAll("style"), function (s) { return s.closest("svg") ? "" : s.textContent; }).join("\n");
+      var sheet = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      sheet.textContent = css; copy.insertBefore(sheet, copy.firstChild);
+      var bg = root.backgroundColor;
+      if (!bg || bg === "transparent" || /^rgba\(.*,\s*0\)$/.test(bg)) bg = root.getPropertyValue("--paper").trim() || "#fff";
+      var img = new Image(), k = Math.min(2, 4000 / Math.max(w, h));
+      img.onload = function () {
+        try {
+          var cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+          var cx = cv.getContext("2d");
+          cx.fillStyle = bg; cx.fillRect(0, 0, cv.width, cv.height);
+          cx.drawImage(img, 0, 0, cv.width, cv.height);
+          done(cv.toDataURL("image/png"));
+        } catch (e) { done(""); }
+      };
+      img.onerror = function () { done(""); };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+    } catch (e) { done(""); }
+  }
   const RUN = "(function(){" +
     // WebRTC reaches the network past any CSP: gone before the drawing's own code runs
     "['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCSctpTransport'].forEach(function(k){" +
     "try{Object.defineProperty(window,k,{value:undefined,writable:false,configurable:false});}catch(e){}});" +
+    // the frame's own channel to the page (5.1.0), handed over before the drawing's code runs (the page keeps the first
+    // one a frame gives it): the page's own messages don't reach a sandboxed frame from the app's file: page, a
+    // channel's do (the theme, Save as picture). Its end here stays in this function, out of the drawing's reach
+    "var pc=null;try{pc=new MessageChannel();parent.postMessage({studiaPort:1},'*',[pc.port2]);}catch(e){pc=null;}" +
     "var tp=document.getElementById('studia-drawing'),f=document.importNode(tp.content,true),bd=document.body;tp.remove();" +
     "f.querySelectorAll('meta[http-equiv],base,link,script[type=\"speculationrules\" i]').forEach(function(e){e.remove();});" +
     // the AI's own <body> (a div in the template, see inert): its attributes (onload, a style) go on this page's body
@@ -392,8 +444,13 @@
     // formulas' boxes sized to them, and arrowheads in their lines' colours (both again once laid out, below); the
     // sheet follows the app's theme when the page says it changed (a themable drawing only: doc)
     "var fit=" + fitMath.toString() + ",hd=" + heads.toString() + ";function look(){try{fit(bd);}catch(e){}try{hd(bd);}catch(e){}}look();" +
-    "addEventListener('message',function(e){var c=document.documentElement.classList,v=e.data&&e.data.studiaTheme;" +
-    "if(e.source!==parent||typeof v!=='string'||!c.contains('themable'))return;c.toggle('dark',v==='dark');look();});" +
+    "function theme(v){var c=document.documentElement.classList;if(typeof v!=='string'||!c.contains('themable'))return;" +
+    "c.toggle('dark',v==='dark');look();}" +
+    "addEventListener('message',function(e){if(e.source===parent&&e.data)theme(e.data.studiaTheme);});" +
+    // on its channel: the theme, and Save as picture (the drawing as a PNG: picture, answered with the id it asked with)
+    "var pic=" + picture.toString() + ";if(pc)pc.port1.onmessage=function(e){var d=e.data||{};" +
+    "if(typeof d.studiaTheme==='string')theme(d.studiaTheme);" +
+    "if(typeof d.studiaPicture==='string')pic(d.studiaPicture,function(m){pc.port1.postMessage(m);});};" +
     // (once the frame is laid out: measured while its document is still being read, labels have no size yet)
     "var unc=" + unclutter.toString() + ";function tid(){try{unc(bd);}catch(e){}look();}" +
     // its height for the page (a number, nothing else), with room for a scrollbar across its foot; a height that keeps
@@ -432,14 +489,13 @@
 
   const frameHTML = (cls, code, lang, height, big) => `<iframe class="${cls}"${themable(code) ? " data-themed" : ""} sandbox="allow-scripts" referrerpolicy="no-referrer"` +
     ` title="${esc(t("A drawing from the answer"))}"${height ? ` style="height:${height}px"` : ""} srcdoc="${esc(doc(lang, code, big))}"></iframe>`;
-  // (a drawing that can't be shown here, D3: its code is behind Show code / Hide code, as nothing else is there)
-  const codeLabel = (code, alone) => (code ? (alone ? `${I("eye-off", "sm")} ${esc(t("Hide code"))}` : `${I("eye", "sm")} ${esc(t("Show drawing"))}`)
-    : `${I("terminal", "sm")} ${esc(t("Show code"))}`);
+  // its ⋯ menu (draw-more): where its code is, for the few who want it (5.1.0, the owner: never on the bar)
+  const moreBtn = (key) => `<button type="button" class="btn ghost icon sm cd-more" data-act="draw-more" data-key="${key}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>`;
   /** Drawings are shown: the window keeps them off the network (app.py; get_bootstrap's "draw"). */
   const allowed = () => ((St.S || {}).boot || {}).draw === true;
   // (5.1.0, the owner's finals list, D2/D3: a student who wanted a picture never gets a wall of SVG or HTML) a drawing
   // too big to draw says so and offers to ask for a simpler one in the same chat; a drawing on a PC where drawings
-  // can't be shown safely (old chats on a Mac or Linux) is a short line, its code only behind Show code. Their code is
+  // can't be shown safely (old chats on a Mac or Linux) is a short line, its code only behind its ⋯ menu. Their code is
   // in the page all the same, hidden (.cd-code): Copy as Markdown of a selection still gives the fenced block (math.js).
   const SIMPLER = () => t("Please draw that again more simply, with fewer parts, so it can be shown here.");
 
@@ -455,10 +511,9 @@
     }
     if (!code.trim()) return null;
     const key = lang[0] + hash(lang + "\n" + code), code_on = !!shown.get(key);
-    if (!allowed()) {                     // no window guards here (S.boot.draw): a line, its code behind Show code
+    if (!allowed()) {                     // no window guards here (S.boot.draw): a line, its code behind its ⋯ menu
       return `<div class="chat-draw no-draw${code_on ? " show-code" : ""}" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("presentation", "sm")}<span>${esc(t("A drawing is here, but it can't be shown on this PC."))}</span><span class="spacer"></span>` +
-        `<button type="button" class="btn ghost sm" data-act="draw-code" data-key="${key}" aria-pressed="${code_on}">${codeLabel(code_on, true)}</button></div>` +
-        `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
+        `${moreBtn(key)}</div><pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
     }
     if (code.length > MAX_CHARS) {           // a note and a button (its code hidden: copied as its fenced code, math.js)
       return `<div class="chat-draw too-big" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("info", "sm")}<span>${esc(t("This drawing is too large to show. Ask for a simpler one."))}</span><span class="spacer"></span>` +
@@ -466,12 +521,13 @@
         `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
     }
     remember(codes, key, { lang, code });
-    // (its bar says only "Drawing": "SVG" and "HTML" mean nothing to most students, D1)
+    // (its bar says only "Drawing": "SVG" and "HTML" mean nothing to most students, D1; then Save as picture for an SVG
+    // drawing, Open larger and its ⋯ menu; with its code shown, Show drawing takes it back)
     return `<div class="chat-draw${code_on ? " show-code" : ""}" data-key="${key}" data-lang="${lang}">` +
       `<div class="cd-bar"><span class="cd-name" title="${esc(t("It runs apart from IEUStudia, without the internet."))}">${I("presentation", "sm")} ${esc(t("Drawing"))}</span><span class="spacer"></span>` +
-      `<button type="button" class="btn ghost sm" data-act="draw-code" data-key="${key}" aria-pressed="${code_on}">${codeLabel(code_on)}</button>` +
-      `<button type="button" class="btn ghost sm" data-act="draw-copy" data-key="${key}">${I("copy", "sm")} ${esc(t("Copy code"))}</button>` +
-      `<button type="button" class="btn ghost icon sm" data-act="draw-big" data-key="${key}" title="${esc(t("Open larger"))}" aria-label="${esc(t("Open larger"))}">${I("expand", "sm")}</button></div>` +
+      `<button type="button" class="btn ghost sm cd-back" data-act="draw-code" data-key="${key}">${I("eye", "sm")} ${esc(t("Show drawing"))}</button>` +
+      (lang === "svg" ? `<button type="button" class="btn ghost sm cd-save" data-act="draw-save" data-key="${key}">${I("download", "sm")} ${esc(t("Save as picture"))}</button>` : "") +
+      `<button type="button" class="btn ghost icon sm" data-act="draw-big" data-key="${key}" title="${esc(t("Open larger"))}" aria-label="${esc(t("Open larger"))}">${I("expand", "sm")}</button>${moreBtn(key)}</div>` +
       frameHTML("cd-frame", code, lang, heights.get(key) || FIRST_H) +
       `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
   }
@@ -481,6 +537,7 @@
   const PER_S = 20, posted = new WeakMap();        // a frame's window -> {at, n}: its messages this second
   function onMessage(e) {
     const h = e ? e.data : null;
+    if (h && typeof h === "object" && h.studiaPort === 1 && e.source) return gotPort(e);
     if (typeof h !== "number" || !Number.isFinite(h) || !e.source) return false;
     const now = Date.now(), seen = posted.get(e.source);
     if (seen && now - seen.at < 1000 && ++seen.n > PER_S) return false;
@@ -496,14 +553,49 @@
     }
     return false;
   }
+  // ---- each frame's own channel (5.1.0): the page's messages to a sandboxed frame don't arrive from the app's file:
+  // page (checked in Edge: test_chat_draw_picture_page), a channel's do. The frame hands its end over before the
+  // drawing's code runs; the page keeps the first one from each drawing frame's window (by that window: a drawing
+  // can't give one for another frame) and talks to the frame on it: the theme, Save as picture
+  const ports = new WeakMap();            // a frame's window -> its channel's end
+  function gotPort(e) {
+    const port = e.ports && e.ports[0];
+    if (!port || typeof port.postMessage !== "function") return false;
+    const frames = document.querySelectorAll ? document.querySelectorAll("iframe.cd-frame, iframe.cd-big-frame") : [];
+    if (!Array.from(frames || []).some((f) => f && f.contentWindow === e.source)) return false;
+    try { if (ports.has(e.source)) return false; ports.set(e.source, port); } catch (err) { return false; }
+    port.onmessage = (m) => gotPicture(port, m.data);
+    return true;
+  }
+  // Save as picture: the page asks a drawing's frame (on its channel) for its picture, and takes back only a PNG's
+  // data: URL, only on that channel, only while it waits for that id (15 s at most)
+  const PNG = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/, PNG_MAX = 56 * 1024 * 1024;   // (api.PICTURE_MAX as base64)
+  const pictures = new Map();             // id asked -> {port, done, timer}
+  function askPicture(frame) {
+    return new Promise((done) => {
+      const port = frame && frame.contentWindow ? ports.get(frame.contentWindow) : null;
+      if (!port) { done(""); return; }
+      const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const timer = setTimeout(() => { if (pictures.delete(id)) done(""); }, St.draw.wait);
+      pictures.set(id, { port, done, timer });
+      try { port.postMessage({ studiaPicture: id }); } catch (err) { clearTimeout(timer); pictures.delete(id); done(""); }
+    });
+  }
+  function gotPicture(port, d) {
+    const p = d && typeof d === "object" && typeof d.studiaPicture === "string" ? pictures.get(d.studiaPicture) : null;
+    if (!p || p.port !== port) return false;
+    pictures.delete(d.studiaPicture); clearTimeout(p.timer);
+    p.done(typeof d.png === "string" && d.png.length <= PNG_MAX && PNG.test(d.png) ? d.png : "");
+    return true;
+  }
   if (typeof window.addEventListener === "function") window.addEventListener("message", onMessage);
-  /** The app's theme changed: each drawing that follows it is told (its frame isn't made again). */
+  /** The app's theme changed: each drawing that follows it is told (its frame isn't made again), on its channel. */
   function watchTheme() {
     if (typeof MutationObserver !== "function" || !document.documentElement || !document.documentElement.nodeType) return;
     new MutationObserver(() => {
       const theme = darkNow() ? "dark" : "light";
       for (const f of Array.from(document.querySelectorAll("iframe[data-themed]"))) {
-        try { f.contentWindow.postMessage({ studiaTheme: theme }, "*"); } catch (e) { /* not loaded yet */ }
+        try { const p = ports.get(f.contentWindow); if (p) p.postMessage({ studiaTheme: theme }); else f.contentWindow.postMessage({ studiaTheme: theme }, "*"); } catch (e) { /* not loaded yet */ }
       }
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   }
@@ -542,18 +634,41 @@
     const box = el && el.closest ? el.closest(".chat-draw") : null, pre = box && box.querySelector(".cd-code");
     return pre ? { lang: box.getAttribute("data-lang") || "html", code: pre.textContent || "" } : null;
   }
+  // its code shown in the drawing's place, or the drawing again (kept when the answer is drawn again: shown)
   A["draw-code"] = (el) => {
     const box = el.closest(".chat-draw"); if (!box) return;
     const on = !box.classList.contains("show-code");
     box.classList.toggle("show-code", on);
     if (on) shown.set(el.dataset.key, true); else shown.delete(el.dataset.key);
-    el.innerHTML = codeLabel(on, box.classList.contains("no-draw"));
-    el.setAttribute("aria-pressed", String(on));
   };
   A["draw-copy"] = async (el) => {
     const c = codeOf(el); if (!c) return;
     const r = await St.call("copy_text", c.code);
     toast(r && r.ok ? t("Code copied.") : (r && r.error) || t("Copy failed"), r && r.ok ? "success" : "error");
+  };
+  // the ⋯ menu: its code, worded for a student ("See how it's made"), and Copy its code
+  A["draw-more"] = (el) => {
+    const box = el.closest(".chat-draw"); if (!box) return;
+    const on = box.classList.contains("show-code"), alone = box.classList.contains("no-draw");
+    St.menu(el, [
+      { id: "draw-code", icon: on ? (alone ? "eye-off" : "eye") : "terminal",
+        label: on ? (alone ? t("Hide code") : t("Show drawing")) : t("See how it's made (code)"), run: () => A["draw-code"](el) },
+      { id: "draw-copy", icon: "copy", label: t("Copy its code"), run: () => A["draw-copy"](el) },
+    ]);
+  };
+  // Save as picture (an SVG drawing): its frame makes the PNG (picture), the app saves it where the student picks
+  A["draw-save"] = async (el) => {
+    const box = el.closest(".chat-draw"), frame = box && box.querySelector("iframe.cd-frame");
+    if (!frame || el.disabled) return;
+    const failed = () => t("This drawing couldn't be saved as a picture.");
+    el.disabled = true;
+    try {
+      const png = await askPicture(frame);
+      if (!png) { toast(failed(), "error"); return; }
+      const c = (St.S.chat || {}).data, r = await St.call("chat_save_picture", c && !St.S.chat.draft ? c.id : "", png);
+      if (!r || !r.ok) { toast((r && r.error) || failed(), "error"); return; }
+      if (r.path) toast(t("Picture saved: {name}", { name: r.name }), "success", { label: t("Show in folder"), act: "xp-show", data: { path: r.path } });
+    } finally { el.disabled = false; }
   };
   // a drawing too big to draw: the same chat is asked for a simpler one (sent as the student's next message; while an
   // answer is still being written it waits for it, as any message does: app.js sendChat)
@@ -567,5 +682,5 @@
 
   St.drawBlock = drawBlock;
   St.drawKeep = drawKeep;
-  St.draw = { doc, inert, typeset, tidy, unclutter, fitMath, heads, themable, css: BASE_CSS, drawBlock, drawKeep, morph, onMessage, paintDefaults, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
+  St.draw = { doc, inert, typeset, tidy, unclutter, fitMath, heads, themable, css: BASE_CSS, drawBlock, drawKeep, morph, onMessage, paintDefaults, picture, askPicture, pictures, ports, wait: 15000, CSP, MAX_CHARS, MAX_H, MIN_H, heights, shown, codes };
 })();

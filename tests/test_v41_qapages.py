@@ -262,9 +262,10 @@ def test_the_ai_that_wrote_a_summary_is_named_in_the_page_s_language(tmp_path):
 """ % TR)
     assert out["en"] == ["Claude Haiku, low effort", "Claude Sonnet", "Claude Opus, extra high effort", "ChatGPT, medium reasoning",
                          "ChatGPT, max reasoning", "Offline model", "AI", ""]
-    assert out["tr"] == ["Claude Haiku, akıl yürütme: düşük", "Claude Sonnet", "Claude Opus, akıl yürütme: ekstra yüksek",
-                         "ChatGPT, akıl yürütme: orta", "ChatGPT, akıl yürütme: maksimum", "Çevrimdışı model", "AI", ""]
-    assert out["digest"] == "Claude Haiku, akıl yürütme: düşük yazdı"           # "Written by {model}" (rs-plan)
+    # (5.1.0: a level is said as how long it thinks, in the context "level": effort.js name)
+    assert out["tr"] == ["Claude Haiku, kısa düşünme", "Claude Sonnet", "Claude Opus, çok uzun düşünme",
+                         "ChatGPT, orta düşünme", "ChatGPT, en uzun düşünme", "Çevrimdışı model", "AI", ""]
+    assert out["digest"] == "Claude Haiku, kısa düşünme yazdı"           # "Written by {model}" (rs-plan)
 
 
 # ------------------------------------------------------------------ PG-1: a chat's unsent question stays with it

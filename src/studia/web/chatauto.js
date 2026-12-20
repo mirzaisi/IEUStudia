@@ -118,6 +118,8 @@
   // models on this PC (ai.chat_models); with only one there is nothing to pick: effort.js's chip stays on its own
   const effortOf = () => (St.effortChat ? St.effortChat() : null);
   const isClaude = () => (S.system.ai || {}).provider === "claude";
+  // the levels' heading: the offline model's are "Thinking off / on" (not a "Reasoning" with no reasoning in it)
+  const levelsHead = () => ((S.system.ai || {}).provider === "local" ? t("Thinking") : t("Reasoning"));
   // [[id, name, hint, levels]], the one this chat uses and Settings' (a chat's own: x.model for Claude, else x.pick)
   // (the open chat's list is the newest, but only while it is for the AI chosen now: Settings may have changed it)
   St.chatModelsListed = () => {
@@ -152,7 +154,7 @@
     if (!x || m.list.length < 2) return `<span id="ca-model"></span>`;
     const [, name, hint] = m.list.find(([v]) => v === m.now) || ["", m.now || t("Default"), ""];
     const e = effortOf(), level = e ? e.name(e.level) : "";
-    const tip = `${t("Model")}: ${name}${hint ? ` · ${hint}` : ""}${level ? `\n${t("Reasoning")}: ${level}` : ""}`;
+    const tip = `${t("Model")}: ${name}${hint ? ` · ${hint}` : ""}${level ? `\n${levelsHead()}: ${level}` : ""}`;
     return `<button type="button" id="ca-model" class="btn ghost sm ca-model ${level ? "both" : ""} ${e && ["high", "xhigh", "max"].includes(e.level) ? "hot" : ""}" data-act="ca-model" aria-haspopup="menu" title="${esc(tip)}">${I(St.isChatGPT() || isClaude() ? "settings" : "cpu", "sm")}<span>${esc(name)}${level ? ` · ${esc(level)}` : ""}</span>${I("chevron-down", "xs")}</button>`;
   };
   function modelMenu(el) {
@@ -175,7 +177,7 @@
     m.classList.add("ca-menu");
     const r = el.getBoundingClientRect(), above = m.getBoundingClientRect().top < r.top;
     m.insertAdjacentHTML("afterbegin", `<div class="ca-menu-h" aria-hidden="true">${esc(t("Model"))}</div>`);
-    const hr = m.querySelector("hr"); if (hr) hr.insertAdjacentHTML("afterend", `<div class="ca-menu-h" aria-hidden="true">${esc(t("Reasoning"))}</div>`);
+    const hr = m.querySelector("hr"); if (hr) hr.insertAdjacentHTML("afterend", `<div class="ca-menu-h" aria-hidden="true">${esc(levelsHead())}</div>`);
     if (e) e.levels.forEach((v) => { const b = m.querySelector(`[data-menu="e-${v}"]`); if (b) b.title = e.about(v); });
     if (above) m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + "px";
   }

@@ -2418,7 +2418,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             folder = documents_dir()
         kinds = {".pdf": t("PDF document"), ".docx": t("Word document"), ".md": t("Markdown file"),
                  ".txt": t("Text file"), ".srt": t("Subtitles"), ".vtt": t("Subtitles"), ".zip": t("Zip file"),
-                 ".apkg": t("Anki deck")}
+                 ".apkg": t("Anki deck"), ".png": t("Picture")}
         kind = re.sub(r"[^\w ]+", "", kinds.get(ext, "")).strip() or "File"   # (pywebview takes letters and spaces)
         save = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
         res = self._window.create_file_dialog(save, directory=str(folder), save_filename=name,
@@ -2493,6 +2493,44 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             return {"ok": False, "error": str(exc)}
         ok = set_clipboard(text)
         return {"ok": ok, "text": text, "error": None if ok else t("Could not access the clipboard.")}
+
+    PICTURE_MAX = 40 * 1024 * 1024          # bytes: a drawing's picture saved at most (the page makes it at most 4000 px)
+
+    @safe
+    def chat_save_picture(self, chat_id: str, png: str) -> dict[str, Any]:
+        """Save as picture on a chat drawing (5.1.0, D1): the PNG the drawing's frame made of itself (chatdraw.js
+        picture), saved where the student picks: Windows' save dialog in the chat's course folder (Documents for a
+        chat in no course), named after the chat. Only a PNG is ever written: ``png`` (its data: URL, or its base64) is
+        checked to be one by its first bytes, and not too big. Cancelled: ok with no path. Show in folder afterwards
+        is export_open's (the path is remembered as an export's)."""
+        import base64
+        import binascii
+
+        raw = str(png or "")
+        raw = raw[len("data:image/png;base64,"):] if raw.startswith("data:image/png;base64,") else raw
+        try:
+            data = base64.b64decode(raw, validate=True) if len(raw) <= self.PICTURE_MAX * 4 // 3 + 4 else b""
+        except (binascii.Error, ValueError):
+            data = b""
+        if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > self.PICTURE_MAX:
+            return {"ok": False, "error": t("This drawing couldn't be saved as a picture.")}
+        chat = self._s.lib.get_chat(str(chat_id or "")) if chat_id else None
+        title = str((chat or {}).get("title") or "").strip()
+        stem = f"{title} - {t('Drawing')}" if title else t("Drawing")
+        path = self._save_course_file(str((chat or {}).get("course_id") or ""), stem, ".png")
+        if not path:
+            return {"ok": True, "path": ""}
+        out = Path(path)
+        tmp = out.with_name(out.name + ".tmp")
+        try:
+            tmp.write_bytes(data)
+            tmp.replace(out)
+        except OSError as exc:
+            tmp.unlink(missing_ok=True)
+            log.warning("A drawing's picture could not be saved", exc_info=True)
+            return {"ok": False, "error": t("Could not save the picture: {error}", error=exc.strerror or str(exc))}
+        self.__dict__.setdefault("_xp_saved", set()).add(str(out))
+        return {"ok": True, "path": str(out), "name": out.name}
 
     @safe
     def export_open(self, path: str, show: bool = False) -> dict[str, Any]:

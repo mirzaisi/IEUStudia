@@ -171,10 +171,10 @@ def model_shown(model: str, level: str = "") -> str:
     Settings with its reasoning level ("GPT-6.1-Sol · Extra high"), or the offline model - never a Claude model name
     while the AI is ChatGPT (``model`` is the app's Claude model level, which ChatGPT doesn't use)."""
     from .ai import _codex_model, provider
-    from .effort import LABELS
+    from .effort import level_name
 
     p = provider()
-    lv = t(LABELS[level]) if level in LABELS else ""
+    lv = level_name(level)
     if p == "chatgpt":
         from . import appconfig
         from .chatgpt import _models_path

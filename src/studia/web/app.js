@@ -1859,6 +1859,12 @@
       : t("Your Claude subscription usage, as last reported by Claude Code");
     return `<span class="limits" title="${esc(tip)}">${I("zap", "sm")}${parts.join("")}</span>`;
   }
+  // (5.1.0, the owner's yes to ux.md D6) how much an answer read and wrote shows under it only when it was heavy: it
+  // read about 92 pages or more (a whole course, many lectures: the amount the new chat's dialog already calls "a lot
+  // to read", effort.js BIG_CHAT) or wrote about 12 pages or more. Under every answer it was noise and a cost worry
+  // each time; a chat's total stays in its ⋯ menu, all of them in Settings
+  const HEAVY_READ = 60000, HEAVY_WROTE = 8000;          // tokens (a usual answer: a lecture or two read, a page written)
+  const heavyAnswer = (u) => { const x = tokSplit(u || {}); return x.read >= HEAVY_READ || x.wrote >= HEAVY_WROTE; };
   function tokensText(u) {
     const read = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
     if (!read && !u.output_tokens) return "";
@@ -1970,7 +1976,7 @@
       const pen = Studia.chatEditBtn ? Studia.chatEditBtn(m) : "", bubble = `<div class="bubble md">${mdToHtml(m.text, { cites: true, files: true, user: true })}</div>`;
       return `<div class="msg user" data-seq="${m.seq}">${sent.top}${pen ? `<div class="ce-line">${pen}${bubble}</div>` : bubble}${sent.foot}</div>`;
     }
-    const u = m.usage || {}, streaming = m.status === "streaming", tok = tokensText(u);
+    const u = m.usage || {}, streaming = m.status === "streaming", tok = heavyAnswer(u) ? tokensText(u) : "";
     const acts = Studia.actionCards ? Studia.actionCards(m.text, m.seq, streaming, m) : { text: m.text, html: "" };   // buttons the AI suggested, a quiz
     const reading = Studia.chatReadingHTML ? Studia.chatReadingHTML(m) : { body: "", foot: "" };   // "Read everything" (chatfiles.js)
     // before its words come: the reading's progress, else what the AI does now (sending, thinking: waits.js)
@@ -3470,7 +3476,7 @@
   Object.assign(Studia, { S, call, esc, I, SPIN, fmtDur, rel, pct, toast, modal, modalOpen, costLine, closeModal, chatGo, chatHeld: () => heldAt != null, ask, menu, go, render,
     renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, dayCardHTML,
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
-    aiName, aiPlan, aiHint, isChatGPT, modelsFor, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
+    aiName, aiPlan, aiHint, isChatGPT, modelsFor, heavyAnswer, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
     otherSection, oddMark, topNotes, warnText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
@@ -3955,6 +3961,8 @@
       queue_pause: (on) => { paused = !!on; emit({ type: "queue", jobs: S.queue, batch: S.batch, paused }); return { ok: true, paused }; },
       queue_first: () => ({ ok: true }), queue_resume: () => ({ ok: true, queued: 3 }), queue_forget: () => ({ ok: true }),
       copy_text: () => ({ ok: true }),
+      // (Save as picture on a drawing: the preview has no save dialog, it says where it would be)
+      chat_save_picture: (id, png) => (/^data:image\/png;base64,/.test(png || "") ? { ok: true, path: "C:\\Users\\you\\Documents\\IEUStudia\\Drawing.png", name: "Drawing.png" } : { ok: false, error: t("This drawing couldn't be saved as a picture.") }),
       open_file: () => ({ ok: true }), open_output: () => ({ ok: true }), open_course_folder: () => ({ ok: true }),
       open_url: () => ({ ok: true }), open_logs: () => ({ ok: true }), usage_used: () => ({ ok: true }),
       update_check: () => ({ ok: true, current: "2.3.0", available: location.hash.includes("update"), version: "2.4.0", can_install: true,

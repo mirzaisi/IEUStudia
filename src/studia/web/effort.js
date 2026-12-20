@@ -15,8 +15,12 @@
   const BIG_CHAT = 60000, BIG_NOTES = 40000, BIG_PLAN = 100000, BIG_READ = 60000;       // tokens: "this reads a lot"
   const HUGE_READ = 150000;          // a question waits for a yes only above this (about 230 pages read first)
 
-  const name = (v) => ({ low: t("Low"), medium: t("Medium"), high: t("High"), xhigh: t("Extra high"), max: t("Max"),
-    off: t("Thinking off"), on: t("Thinking on") }[v] || v);
+  // (5.1.0, the owner: the model and the level stay two choices, by their real names, in words that can't be mixed up)
+  // a cloud level in the context "level": in Turkish it says it is how long it thinks ("Orta düşünme", as the offline
+  // model's "Düşünme kapalı"), so "Sonnet · Orta düşünme" can't read as a medium Sonnet, and High and Extra high don't
+  // read alike; nor is it the speech model's "Medium" (effort.py level_name says them the same way)
+  const name = (v) => ({ low: t.c("level", "Low"), medium: t.c("level", "Medium"), high: t.c("level", "High"),
+    xhigh: t.c("level", "Extra high"), max: t.c("level", "Max"), off: t("Thinking off"), on: t("Thinking on") }[v] || v);
   const about = (v) => ({
     low: t("Quick answers. Uses the least of your plan."),
     medium: t("Thinks a little longer. A good balance for most questions."),
@@ -74,7 +78,8 @@
     ["plan", t("Videos, study guides and cheatsheets"), t("What you make with Make."), "plan_model"],
     ["verify", t("Checking videos"), t("Many small checks: a light setting is plenty."), "verify_model"],
     ["digest", t("Weekly digest"), t("The short written summary of your week."), "ai_model_light"]];
-  const MODELS = () => [["haiku", t("Haiku (lightest)")], ["sonnet", t("Sonnet (recommended)")], ["opus", t("Opus (best, heavy)")]];
+  // (the same words as the chat's model menu, app.js MODELS: "heavy" was also what the warnings call a level)
+  const MODELS = () => [["haiku", t("Haiku (lightest)")], ["sonnet", t("Sonnet (recommended)")], ["opus", t("Opus (best, uses the most)")]];
   const levelSel = (use, value, attrs) => `<select class="input eff-sel" ${attrs} title="${esc(t("Reasoning: how long the AI thinks before it answers"))}">${offered().map((v) =>
     `<option value="${v}" ${v === value ? "selected" : ""}>${esc(name(v))}</option>`).join("")}</select>`;
   // ``part``: "main" the chat's row (Settings → AI), "adv" the other uses (its Advanced), none all of them
@@ -116,7 +121,8 @@
     if (fresh) picks[ctx] = initial && offered().includes(initial) ? initial : "";
     info[ctx] = { use, ...(more || {}) };
     const v = picks[ctx] || setting(use), def = setting(use);
-    const label = use === "verify" ? t("Reasoning for checking videos") : isLocal() ? t("Thinking") : t("Reasoning");
+    // (M6, 5.1.0: the video checks' own level stays, said as what it is for, beside the plan's)
+    const label = use === "verify" ? t("Reasoning while it checks the videos it found") : isLocal() ? t("Thinking") : t("Reasoning");
     return `<div class="cp-opt eff-opt" data-eff-ctx="${ctx}"><div class="t">${label}</div>
       <select class="input eff-sel" data-act="eff-pick" data-ctx="${ctx}" ${(more || {}).attrs || ""} title="${esc(about(v))}">${offered().map((x) =>
         `<option value="${x}" ${x === v ? "selected" : ""}>${esc(x === def ? t("{level} (default)", { level: name(x) }) : name(x))}</option>`).join("")}</select>

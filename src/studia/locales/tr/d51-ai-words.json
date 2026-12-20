@@ -1,0 +1,11 @@
+{
+  "_unit": "d51 (5.1): the owner's 20 Dec choices: the model and the level stay two pickers in clearer words (effort.js, chatauto.js, create.js), and a chat drawing's Save as picture with its code behind a ⋯ menu (chatdraw.js, api.chat_save_picture)",
+  "Opus (best, uses the most)": "Opus (en iyi sonuç, en çok kullanım)",
+  "Save as picture": "Resim olarak kaydet",
+  "See how it's made (code)": "Nasıl yapıldığını gör (kod)",
+  "Copy its code": "Kodunu kopyala",
+  "This drawing couldn't be saved as a picture.": "Bu çizim resim olarak kaydedilemedi.",
+  "Picture saved: {name}": "Resim kaydedildi: {name}",
+  "Picture": "Resim",
+  "Could not save the picture: {error}": "Resim kaydedilemedi: {error}"
+}
