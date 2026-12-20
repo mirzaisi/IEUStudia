@@ -57,6 +57,11 @@ class Failed(RuntimeError):
     says it in the language of the moment (practice.js), not in the one it was made in."""
 
 
+# A set that failed before 5.1 keeps the old English words ("…(it was not valid JSON)…"): kept as a key so its Turkish,
+# the new plain sentence, still reads in the Practice tab.
+_BEFORE_51 = N_("{ai}'s answer could not be read (it was not valid JSON). Try again.")
+
+
 def norm(text: str) -> str:
     return re.sub(r"[\W_]+", " ", str(text or "").lower()).strip()
 
@@ -809,7 +814,7 @@ def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usa
             _usage_add(usage, "write", again)
             rows = read_cards(again.get("text") or "")
             if not rows:
-                raise Failed(N_("{ai}'s answer could not be read (it was not valid JSON). Try again."))
+                raise Failed(N_("{ai} answered in a form IEUStudia couldn't use. Try again."))
         written[str(i)] = rows[:most]
         s.lib.update_plan(pid, data=data, usage=usage)
         check()

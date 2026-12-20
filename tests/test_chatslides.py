@@ -230,7 +230,8 @@ def test_the_slides_chooser_and_a_new_chat_count_the_student_s_files(env, tmp_pa
     assert (env.svc.slide_options("c", [DAY], uploads="draft-0123456789abcdef")["tokens"]
             > env.svc.slide_options("c", [DAY])["tokens"] + 1500)
     monkeypatch.setattr(chat_mod, "MAX_CONTEXT_TOKENS", 300)
-    with pytest.raises(RuntimeError, match=r"too much for one chat.*Your files take ~\dk of it: book\.txt\."):
+    with pytest.raises(RuntimeError, match=r"too much for one chat: about \d+ pages.*Your files take about \d+ pages? "
+                                           r"of it: book\.txt\."):
         env.svc.create("c", [DAY], uploads="0123456789abcdef")
 
 

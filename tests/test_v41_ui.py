@@ -64,7 +64,7 @@ PAGE = """
   const P = S.practice;
   P.course.m = { deck: {}, quizzes: [], stressed: null, card_sets: [{ id: "s1", status: "error", message: "Bir sorun çıktı",
     error: "None of the picked files is on this PC yet. Download them on the course page first." },
-    { id: "s2", status: "error", error: "{ai}'s answer could not be read (it was not valid JSON). Try again." },
+    { id: "s2", status: "error", error: "{ai} answered in a form IEUStudia couldn't use. Try again." },
     { id: "s3", status: "error", error: "ChatGPT'nin kullanım sınırına ulaştın." }] };
   S.view = { name: "course", courseId: "m", tab: "practice" };
   out.cardsEn = plain(St.views.course(S.view));
@@ -100,11 +100,11 @@ def test_the_interface_leftovers_on_the_page(tmp_path):
     assert "Transcribed Replaced on Panopto" in out["dayCard"] and out["dayCard"].count("Replaced on Panopto") == 1
     assert 'class="pill replaced"' in out["tag"][0] and "Panopto put a new copy" in out["tag"][0] and out["tag"][1] == ""
     assert "Cards from files: None of the picked files is on this PC yet. Download them on the course page first." in out["cardsEn"]
-    assert "Cards from files: Claude's answer could not be read (it was not valid JSON). Try again." in out["cardsEn"]
+    assert "Cards from files: Claude answered in a form IEUStudia couldn't use. Try again." in out["cardsEn"]
     assert "Cards from files: ChatGPT'nin kullanım sınırına ulaştın." in out["cardsEn"]          # (an AI's own: as said)
     tr = i18n.table("tr")
     assert tr["None of the picked files is on this PC yet. Download them on the course page first."] in out["cardsTr"]
-    assert tr["{ai}'s answer could not be read (it was not valid JSON). Try again."].replace("{ai}", "Claude") in out["cardsTr"]
+    assert tr["{ai} answered in a form IEUStudia couldn't use. Try again."].replace("{ai}", "Claude") in out["cardsTr"]
     assert "yazıya dök" not in out["askTr"]
     assert out["tagTr"] == tr["Replaced on Panopto"]
     assert out["quizToasts"] == [] and out["quizRow"] == ["q1"]

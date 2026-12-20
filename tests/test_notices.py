@@ -276,7 +276,7 @@ AI_ERRORS = [
     ("Claude did not return a result.", {}, "other"),
     ("Claude Code stopped unexpectedly. Try again.", {}, "other"),
     ("ChatGPT did not return an answer.", {}, "other"),
-    ("{ai}'s answer could not be read (it was not valid JSON). Try again.", {"ai": "ChatGPT"}, "other"),
+    ("{ai} answered in a form IEUStudia couldn't use. Try again.", {"ai": "ChatGPT"}, "other"),
     ("Your Claude plan doesn't include Claude Code. You need Claude Pro or Max.", {}, "other"),
     ("OpenAI doesn't let apps use the ChatGPT plan of this account or workspace. Plus and Pro can be used (for Free and "
      "Go, OpenAI decides). If you have Plus or Pro in another account or workspace, switch to it: Settings → AI → Use "

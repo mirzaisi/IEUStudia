@@ -114,8 +114,9 @@ def test_a_chat_too_big_for_a_smaller_model_keeps_its_model(env):
     """Sonnet to Haiku to save usage: refused as a new chat that big would be, and the chat keeps Sonnet."""
     chat = env.svc.create("c", [DAY1, DAY2], model="sonnet")
     small(env, "haiku", 600)
-    with pytest.raises(RuntimeError, match=r"This chat is too big for Haiku \(~\dk tokens, its limit is 0k\)\. Keep "
-                                           r"Sonnet, or start a new chat"):
+    # (in pages, the unit the page shows sizes in: 5.1, the "~1k tokens, its limit is 0k" of before said nothing)
+    with pytest.raises(RuntimeError, match=r"This chat is too big for Haiku: about \d+ pages?, and Haiku reads about "
+                                           r"1 page at once\. Keep Sonnet, or start a new chat"):
         env.svc.update(chat["id"], {"model": "haiku"})
     assert env.lib.get_chat(chat["id"])["model"] == "sonnet"
     assert env.svc.update(chat["id"], {"model": "opus"})["model"] == "opus"        # a model as big: always fine
@@ -133,9 +134,12 @@ def test_a_chat_that_no_longer_fits_its_model_says_what_to_do_before_asking(env)
     assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
     e = final(env.events, chat["id"], seq)
     assert e["state"] == "error" and not started
-    assert "This chat no longer fits in Sonnet" in e["error"] and "Pick a bigger model in the chat's model menu" in e["error"]
+    assert "This chat no longer fits in Sonnet" in e["error"]
+    assert "Pick a model that reads more in the chat's model menu" in e["error"]
     ctx = {"tokens": 300_000, "lim": dc.replace(chatlimits.of("claude", "sonnet"), provider="chatgpt", window=272_000)}
-    assert "ChatGPT model chosen in Settings → AI (~300k tokens, it holds 272k)" in env.svc._too_big(ctx, "")
+    said = env.svc._too_big(ctx, "")                # 300,000 / 650 and 272,000 / 650 tokens a page; no tokens said
+    assert "ChatGPT model chosen in Settings → AI: about 462 pages, and that model reads about 418 pages at once" in said
+    assert "token" not in said and "window" not in said
     assert env.svc._too_big({**ctx, "tokens": 271_000}, "") is None         # over the app's margin only: it still works
 
 

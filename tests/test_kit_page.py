@@ -227,7 +227,8 @@ def test_a_quiz_or_cards_pasted_on_the_practice_tab(tmp_path):
     assert out["more"] == ["Paste from ChatGPT or Claude"]
     assert "From ChatGPT or Claude" in tab                                           # an imported quiz says so
     d = out["dialog"]
-    assert 'id="kit-text"' in d and 'data-act="kit-add"' in d and "A code block, JSON or plain text all work." in d
+    assert 'id="kit-text"' in d and 'data-act="kit-add"' in d and "whole answer here (Ctrl+V)." in d
+    assert "JSON" not in d and "code block" not in d                                # (5.1: no developer words in the box)
     assert 'data-act="cx-open" data-id="c"' in d                                     # (no quiz yet: the export's way)
     assert "Paste the answer first." in out["empty"]
     # Ctrl+V: never a paste meant for a text field, another tab or another dialog
