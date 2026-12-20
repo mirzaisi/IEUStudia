@@ -84,7 +84,9 @@
       ${row(t("New flashcards a day"), t("For each course."),
         `<select class="input" style="width:110px" data-act="set-sel" data-key="cards_per_day" aria-label="${esc(t("New flashcards a day"))}">${days.map((n) => `<option value="${n}" ${per === n ? "selected" : ""}>${n}</option>`).join("")}</select>`)}
       ${row(t("Add missed questions to my cards"), "",
-        `<input type="checkbox" class="switch" data-act="set-bool" data-key="mistake_cards" ${s.mistake_cards === false ? "" : "checked"} aria-label="${esc(t("Add missed questions to my cards"))}">`)}</div>`;
+        `<input type="checkbox" class="switch" data-act="set-bool" data-key="mistake_cards" ${s.mistake_cards === false ? "" : "checked"} aria-label="${esc(t("Add missed questions to my cards"))}">`)}
+      ${row(t("Show my study streak"), "",
+        `<input type="checkbox" class="switch" data-act="set-bool" data-key="show_streak" ${s.show_streak === false ? "" : "checked"} aria-label="${esc(t("Show my study streak"))}">`, "set-streak")}</div>`;
   };
 
   // ---- Notifications: how often the background checks look, and when the reminders come
@@ -185,7 +187,7 @@
     transcription: { settings: { device: "auto", capture_slides: true, min_duration_s: 60 } },
     files: { settings: { write_srt: true, keep_audio: false } },
     ai: { settings: { ai_model: "sonnet", plan_model: "", verify_model: "haiku", ai_model_light: "haiku", ai_effort: {}, doc_language: "course" } },
-    practice: { settings: { quiz_questions: 10, cards_per_day: 20, mistake_cards: true } },
+    practice: { settings: { quiz_questions: 10, cards_per_day: 20, mistake_cards: true, show_streak: true } },
     notifications: { app: { notify_recordings: true, notify_announcements: true, notify_materials: false, notify_reminders: true },
       reminders: { exams: 2, due_days: 1, due_hours: 3 } },
     appearance: { settings: { theme: "system", text_size: 100 } } } });

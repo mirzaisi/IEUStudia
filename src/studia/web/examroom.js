@@ -463,7 +463,9 @@
     if (!r || r.course.id !== v.courseId) return `<div class="view-inner er-page">${skeleton()}</div>`;
     const k = r.taught || {}, suggest = !!(k.suggest || (k.spoken || []).some((s) => s.use));      // (a better guess at its weeks: open)
     const los = (r.assessment.los || []).map((l) => `<div class="er-lo"><span title="LO${l.no}">${esc(l.en || l.tr || "")}</span></div>`).join("");
-    const vp = videoPlan(r), side = leftHTML(c, r, vp, true) + saidHTML(c, r) + madeHTML(c, r);
+    // (a final's page: What do I need on the final?, finals.js; the grades typed there stay on this PC)
+    const grade = r.assessment.kind === "final" && !isOver(r.when) && St.finals ? `<div class="card xm-grade noprint">${St.finals.gradeBtn(c.id)}</div>` : "";
+    const vp = videoPlan(r), side = leftHTML(c, r, vp, true) + grade + saidHTML(c, r) + madeHTML(c, r);
     // (the page is in the course's tone: its cover, its week cards and bars take the course's colour; side: what the
     // lecturer said and what was made, beside the page on a wide window, under its kinds on a narrower one)
     return `<div class="view-inner er-page xm-page tone" style="--h:${St.hue ? St.hue(c) : 220}">

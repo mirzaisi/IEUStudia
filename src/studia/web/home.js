@@ -387,14 +387,16 @@
       : S.sync.running || (!S.lastSync && !S.sync.error) ? `<div class="h-grid">${St.skeleton()}</div>`
       : `${St.emptyHTML("book", t("No courses yet"), t("IEUStudia lists the courses on your IEULearn dashboard after a sync."))}
         <div style="text-align:center;margin:-8px 0 20px"><button class="btn sm" data-act="sync">${I("refresh", "sm")} ${t("Check for new")}</button></div>`;
-    return `<div class="view-inner home home5">${noticesHTML()}<div class="h5-grid">${top}${comingBlock}<div class="h5-side">${daysBlock(wk)}${weekHTML()}</div>
+    // (5.1, finals.js: in the finals fortnight, each exam's countdown and Today's plan, under the next exam)
+    const finals = St.finalsBlock ? St.finalsBlock() : "";
+    return `<div class="view-inner home home5">${noticesHTML()}<div class="h5-grid">${top}${finals}${comingBlock}<div class="h5-side">${daysBlock(wk)}${weekHTML()}</div>
       <section class="h-block h-courses">${head(t("Courses"))}${grid}</section></div></div>`;
   }
   // the top bar says hello, with today's date (in place of "Home")
   function hello() {
     const hr = new Date().getHours(), first = ((S.profile || {}).name || "").split(" ")[0];
     const greet = hr < 5 ? t("Good night") : hr < 12 ? t("Good morning") : hr < 18 ? t("Good afternoon") : t("Good evening");
-    return `<h1 class="h5-hello">${greet}${first ? `, ${esc(first)}` : ""}</h1> <span class="dim">${esc(t.date(new Date(), "long"))}</span>`;     // (Home's h1)
+    return `<h1 class="h5-hello">${greet}${first ? `, ${esc(first)}` : ""}</h1> <span class="dim">${esc(t.date(new Date(), "long"))}</span>${St.streakChip ? St.streakChip() : ""}`;     // (Home's h1; the study streak: finals.js)
   }
 
   // a wide window's right column (This week, New this week) follows the page down past the courses (home5.css: sticky);

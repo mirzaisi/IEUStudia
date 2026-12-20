@@ -1,0 +1,211 @@
+/* IEUStudia: finals week (5.1). Python's side: finals.py (made by code, no AI).
+ *  - Finals on Home, once the first final is two weeks away or nearer: each midterm and final still ahead with its
+ *    countdown and its readiness as three counts (lectures transcribed, practised, made; never one percentage), and
+ *    "Set the day" for one the app knows only by its week (the exam schedule on IEULearn has the day). Beside them,
+ *    Today's plan: at most one of each, its lectures to transcribe, the flashcards for today, the missed questions to
+ *    redo, one practice on the weakest week; each opens the tool that does it, and a done one is gone the next time.
+ *  - The study streak, quietly in Home's top bar beside the date (only from its first day; no lives, no guilt):
+ *    pressed, what counts, the freezes left, and Hide (also Settings → Study).
+ *  - What do I need on the final? (the course page's Grading, and a final's page): the parts of the grade with their
+ *    weights, the student types the grades they have, and each letter of IEU's standard scale says the final score it
+ *    needs. The grades stay on this PC (the library) and never go to the AI.
+ * Plugs into home.js (St.finalsBlock, St.streakChip), examroom.js and course.js (St.finals.gradeBtn). */
+(function () {
+  "use strict";
+  const St = window.Studia;
+  const { S, call, esc, I, toast, renderView, A } = St;
+  const F = S.finals = { data: null, streak: null, seq: 0, g: null, gcid: "", gseq: 0 };
+  const $ = (s) => document.querySelector(s);
+  const dmw = (iso) => (iso ? t.date(String(iso).slice(0, 10), "dmw") : "");
+  const hue = (c) => (c && St.hue ? ` style="--h:${St.hue(c)}"` : "");
+
+  // ------------------------------------------------------------------ data: asked on every visit to Home, and after study
+  async function load() {
+    const n = ++F.seq;
+    const [f, s] = await Promise.all([call("finals"), call("study_streak")]);
+    if (n !== F.seq) return;
+    if (f && f.ok) F.data = f;
+    if (s && s.ok) F.streak = s;
+    if (S.view.name === "home") { renderView(); if (St.renderTop) St.renderTop(); }
+  }
+
+  // ------------------------------------------------------------------ Home: Finals, with Today's plan
+  function countHTML(x) {
+    const w = x.when;
+    if (x.needs_day) {
+      return `<button class="fn-count set" data-act="fn-day" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" data-from="${esc(w.date || "")}" data-to="${esc(w.end || "")}">
+        ${I("calendar", "sm")}<small>${esc(t("Set the day"))}</small></button>`;
+    }
+    if (!w.days) return `<span class="fn-count"><b class="word">${esc(t("Today"))}</b></span>`;
+    return `<span class="fn-count"><b>${w.days}</b><small>${esc(t.n(w.days, "day left", "days left"))}</small></span>`;
+  }
+  function numsHTML(k) {
+    if (!k) return "";
+    const done = k.practised.answers + k.practised.reviews;
+    const tip = t("{answers} quiz answers, {reviews} flashcard reviews", { answers: k.practised.answers, reviews: k.practised.reviews });
+    const one = (icon, name, val, title) => `<span class="fn-num"${title ? ` title="${esc(title)}"` : ""}>${I(icon, "xs")}<small>${esc(name)}</small><b>${esc(val)}</b></span>`;
+    return `<span class="fn-nums">${one("video", t.c("home", "Lectures"), k.lectures.of ? `${k.lectures.done} / ${k.lectures.of}` : "–")}${one("target", t("Practised"), String(done), tip)}${one("book", t("Made"), String(k.made.done))}</span>`;
+  }
+  function examHTML(x) {
+    const c = St.findCourse(x.course_id), w = x.when;
+    const day = x.needs_day ? t("Week of {day}", { day: dmw(w.date) }) : dmw(w.date) + (w.time ? `, ${w.time}` : "");
+    return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small>${esc(x.code)} · ${esc(day)}</small></span>
+      ${numsHTML(x.counts)}<button class="btn ghost sm" data-act="ready-open" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}">${t("Open")}</button></div>`;
+  }
+  // a plan item: [icon, what to do, its course and exam, its button]
+  function planItem(p) {
+    const ex = `data-cid="${esc(p.course_id)}" data-key="${esc(p.key)}" data-name="${esc(p.name)}"`;
+    const it = {
+      transcribe: () => ["video", t.n(p.n, "Transcribe {n} lecture", "Transcribe {n} lectures"), `<button class="btn sm" data-act="ready-open" ${ex}>${t("Open")}</button>`],
+      cards: () => ["layers", t.n(p.n, "Study {n} flashcard", "Study {n} flashcards"), `<button class="btn sm" data-act="fc-study" data-cid="${esc(p.course_id)}">${t("Start")}</button>`],
+      mistakes: () => ["retry", t.n(p.n, "Redo {n} missed question", "Redo {n} missed questions"), `<button class="btn sm" data-act="er-practice" data-cid="${esc(p.course_id)}">${t("Start")}</button>`],
+      weak: () => ["target", p.why === "missed" ? t("Practise week {n}: the most missed", { n: p.week }) : t("Practise week {n}: not practised yet", { n: p.week }),
+        p.quiz ? `<button class="btn sm" data-act="qz-play" data-id="${esc(p.quiz)}">${t("Start")}</button>`
+          : `<button class="btn sm" data-act="pg-make" data-kind="quiz" ${ex} data-weeks="${esc(p.week)}">${t("Make a quiz")}</button>`],
+    }[p.kind];
+    if (!it) return "";
+    const [icon, what, btn] = it();
+    return `<div class="fn-item" data-kind="${esc(p.kind)}"><span class="fn-ico">${I(icon, "sm")}</span><span class="fn-text"><b>${esc(what)}</b><small>${esc(p.code)} · ${esc(p.name)}</small></span>${btn}</div>`;
+  }
+  St.finalsBlock = () => {
+    const d = F.data;
+    if (!d || !d.on || !(d.exams || []).length) return "";
+    const plan = (d.plan || []).map(planItem).join("");
+    return `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
+      <div class="fn-wrap"><div class="card fn-exams">${d.exams.map(examHTML).join("")}</div>
+        <div class="card fn-plan"><h3>${I("list-checks", "sm")} ${t("Today's plan")}</h3>${plan || `<p class="dim">${esc(t("Nothing left for today."))}</p>`}</div></div></section>`;
+  };
+
+  // ------------------------------------------------------------------ the study streak (Home's top bar)
+  const shown = () => { const s = F.streak; return !!s && s.show !== false && (S.settings || {}).show_streak !== false && s.days > 0; };
+  St.streakChip = () => {
+    if (!shown()) return "";
+    const s = F.streak, label = t.n(s.days, "{n} day in a row", "{n} days in a row");
+    return ` <button class="fn-streak" data-act="fn-streak" title="${esc(t("Study streak"))}" aria-label="${esc(t("Study streak") + ": " + label)}">${I("zap", "sm")}<b>${s.days}</b></button>`;
+  };
+  function streakDialog() {
+    const s = F.streak; if (!s) return;
+    const last = (s.frozen || []).slice(-1)[0];
+    const dots = Array.from({ length: s.max || 2 }, (_, i) => `<i class="${i < s.freezes ? "on" : ""}"></i>`).join("");
+    St.modal(`<h2>${I("zap")} ${esc(t.n(s.days, "{n} day in a row", "{n} days in a row"))}</h2>
+      <p class="lead">${esc(t("A day counts when you review a flashcard or answer a quiz question."))}</p>
+      <div class="fn-freezes"><span class="fn-dots">${dots}</span><b>${esc(t("Freezes: {n} of {all}", { n: s.freezes, all: s.max || 2 }))}</b></div>
+      <p class="dim sm">${esc(t("A freeze keeps your streak on a day you miss. Seven days in a row give one back."))}</p>
+      ${last ? `<p class="dim sm">${esc(t("A freeze covered {day}.", { day: dmw(last) }))}</p>` : ""}
+      <div class="actions"><button class="btn ghost" data-act="fn-streak-hide">${t("Hide the streak")}</button><span class="spacer"></span><button class="btn" data-act="modal-close">${t("Close")}</button></div>`);
+  }
+
+  // ------------------------------------------------------------------ What do I need on the final?
+  // the button (the course page's Grading card, a final's page); the dialog reads and saves the parts through Python
+  St.finals = {
+    gradeBtn: (cid) => `<button class="btn sm fn-grade-btn" data-act="fn-grades" data-cid="${esc(cid)}">${I("cap", "sm")} ${t("What do I need on the final?")}</button>`,
+    load, state: F,
+  };
+  const num = (v) => (v == null || v === "" ? "" : String(v));
+  function partsHTML(parts) {
+    return parts.map((p, i) => `<div class="fn-part${p.final ? " final" : ""}" data-i="${i}">
+        <input class="input sm fn-name" data-act="fn-in" value="${esc(p.name || "")}" aria-label="${esc(t("Part"))}" maxlength="80" autocomplete="off" spellcheck="false">
+        <label class="fn-w"><input class="input sm" data-act="fn-in" data-f="weight" inputmode="decimal" value="${esc(num(p.weight))}" aria-label="${esc(t("Weight"))}" placeholder="0"><span>%</span></label>
+        ${p.final ? `<span class="fn-q pill">${esc(t("Final"))}</span>`
+          : `<input class="input sm fn-g" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(t("Your grade"))}" placeholder="${esc(t("grade"))}">`}
+        ${p.final ? "<span></span>" : `<button class="btn ghost icon sm" data-act="fn-del" data-i="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${I("x", "sm")}</button>`}</div>`).join("");
+  }
+  function resultHTML(res) {
+    if (!res) return "";
+    if (!res.ok) return `<p class="dim">${esc(res.why === "no_final" ? t("No part is the final.") : t("Type the final's weight."))}</p>`;
+    const cell = (x) => `<div class="fn-letter ${x.state}"><b>${esc(x.letter)}</b><span>${esc(x.state === "any" ? t("any score") : x.state === "out" ? t("out of reach") : String(x.need))}</span></div>`;
+    const notes = [res.total !== 100 ? t("The weights add up to {n}%, not 100%.", { n: t.num(res.total, res.total % 1 ? 1 : 0) }) : "",
+      res.empty ? t("Empty grades count as 0.") : ""].filter(Boolean);
+    return `<div class="fn-letters">${res.letters.map(cell).join("")}</div>${notes.map((x) => `<p class="fn-note sm">${I("info", "xs")} ${esc(x)}</p>`).join("")}`;
+  }
+  function gradesDialog() {
+    const g = F.g; if (!g) return;
+    const c = St.findCourse(F.gcid);
+    St.modal(`<div class="fn-calc"><h2>${I("cap")} ${t("What do I need on the final?")}</h2>
+      <p class="lead">${esc(c ? `${c.code}: ` : "")}${esc(t("Type your grades so far. They stay on this PC and never go to the AI."))}</p>
+      <div class="fn-parts" id="fn-parts">${partsHTML(g.parts || [])}</div>
+      <button class="link" data-act="fn-add">${I("plus", "xs")} ${t("Add a part")}</button>
+      <h3 class="fn-h">${esc(t("The final score you need"))}</h3><div id="fn-result">${resultHTML(g.result)}</div>
+      <p class="dim sm fn-scale">${esc(t("IEU's standard letter scale: AA from 90, DD from 60. Some courses use a curve or a minimum final score: check your syllabus."))}</p>
+      <div class="actions">${g.saved ? `<button class="btn ghost" data-act="fn-reset">${t("Back to the syllabus's parts")}</button><span class="spacer"></span>` : ""}
+        <button class="btn" data-act="modal-close">${t("Close")}</button></div></div>`);
+  }
+  // the parts as typed now (the boxes), for Python to keep and work out
+  function typed() {
+    return [...document.querySelectorAll("#fn-parts .fn-part")].map((row) => {
+      const p = (F.g.parts || [])[+row.dataset.i] || {}, v = (f) => { const el = row.querySelector(`[data-f="${f}"]`); return el ? el.value : null; };
+      return { name: (row.querySelector(".fn-name") || {}).value || "", weight: v("weight"), grade: p.final ? null : v("grade"), final: !!p.final };
+    });
+  }
+  async function save(parts, redraw) {
+    const n = ++F.gseq, r = await call("final_grades_set", F.gcid, parts);
+    if (n !== F.gseq) return;
+    if (!r.ok) { toast(r.error, "error"); return; }
+    F.g = r;
+    if (redraw) gradesDialog();
+    else { const box = $("#fn-result"); if (box) box.innerHTML = resultHTML(r.result); }
+  }
+  let typing = 0;
+  (St.inputs = St.inputs || {})["fn-in"] = () => { clearTimeout(typing); typing = setTimeout(() => save(typed(), false), 250); };
+
+  // ------------------------------------------------------------------ wiring
+  const goHome = St.onGo.home;
+  St.onGo.home = (v) => { if (goHome) goHome(v); load(); };
+  const onPracticed = St.onPracticed;
+  St.onPracticed = (cid) => { if (onPracticed) onPracticed(cid); load(); };      // (a flashcard sitting or a quiz try: the streak, the plan)
+  Object.assign(A, {
+    "fn-day": (el) => {
+      const d = el.dataset;
+      St.modal(`<h2>${I("calendar")} ${t.html("When is {name}?", { name: d.name })}</h2>
+        <p class="lead">${esc(t("IEULearn's exam schedule has midterm and final days."))}</p>
+        <div class="field"><label for="fn-day-in">${t("Day")}</label><input class="input" type="date" id="fn-day-in" ${d.from ? `min="${esc(d.from)}"` : ""} ${d.to ? `max="${esc(d.to)}"` : ""} value=""></div>
+        <div class="actions"><button class="btn" data-act="modal-close">${t("Cancel")}</button><button class="btn primary" data-act="fn-day-save" data-cid="${esc(d.cid)}" data-key="${esc(d.key)}">${t("Save")}</button></div>`);
+    },
+    "fn-day-save": async (el) => {
+      const v = ($("#fn-day-in") || {}).value || "";
+      if (!v) { toast(t("Pick a day first."), "info"); return; }
+      const r = await call("exam_set_day", el.dataset.cid, el.dataset.key, v);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      St.closeModal();
+      if (St.reloadCourse) St.reloadCourse(el.dataset.cid);       // (Coming up and the course page: the new day)
+      load();
+    },
+    "fn-streak": streakDialog,
+    "fn-streak-hide": async () => {
+      const r = await call("update_settings", { show_streak: false });
+      if (!r.ok) { toast(r.error, "error"); return; }
+      S.settings = r.settings; St.closeModal();
+      toast(t("Hidden. Settings → Study shows it again."), "info");
+      renderView(); if (St.renderTop) St.renderTop();
+    },
+    "fn-grades": async (el) => {
+      const cid = el.dataset.cid, r = await call("final_grades", cid);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      F.gcid = cid; F.g = r; gradesDialog();
+    },
+    "fn-add": () => { const parts = typed(), at = parts.findIndex((p) => p.final); parts.splice(at < 0 ? parts.length : at, 0, { name: "", weight: "", grade: "", final: false }); save(parts, true); },
+    "fn-del": (el) => { const parts = typed(); parts.splice(+el.dataset.i, 1); save(parts, true); },
+    "fn-reset": () => save([], true),
+  });
+
+  // ------------------------------------------------------------------ browser preview (mock): the made-up term's finals are weeks away (off)
+  St.mocks.finals = () => ({ ok: true, on: false, exams: [], plan: [] });
+  St.mocks.study_streak = () => ({ ok: true, show: true, days: 0, freezes: 2, max: 2, today: false, frozen: [], best: 0 });
+  let mockParts = null;
+  const LETTERS = [["AA", 90], ["BA", 85], ["BB", 80], ["CB", 75], ["CC", 70], ["DC", 65], ["DD", 60]];
+  function mockNeed(parts) {           // (finals.needed, for the preview only)
+    const fin = parts.find((p) => p.final), total = parts.reduce((n, p) => n + (+p.weight || 0), 0);
+    if (!fin) return { ok: false, why: "no_final", letters: [] };
+    if (!(+fin.weight > 0)) return { ok: false, why: "no_weight", letters: [] };
+    const others = parts.filter((p) => p !== fin && +p.weight > 0), pts = others.reduce((n, p) => n + (+p.weight * (+p.grade || 0)) / 100, 0);
+    return { ok: true, total, final_weight: +fin.weight, points: pts, empty: others.filter((p) => p.grade === "" || p.grade == null).length,
+      letters: LETTERS.map(([letter, low]) => { const need = Math.ceil(+(((low * total) / 100 - pts) / +fin.weight * 100).toFixed(6)); return { letter, from: low, need: Math.max(0, need), state: need <= 0 ? "any" : need > 100 ? "out" : "need" }; }) };
+  }
+  St.mocks.final_grades = (cid) => {
+    const g = ((S.cd || {})[cid] || {}).grading || [];
+    const parts = mockParts || [...g.map((x) => ({ name: x.activity, weight: x.weight, grade: null, final: /final/i.test(x.activity) && !/project/i.test(x.activity) }))];
+    if (!parts.some((p) => p.final)) parts.push({ name: "Final exam", weight: null, grade: null, final: true });
+    return { ok: true, parts, saved: !!mockParts, result: mockNeed(parts) };
+  };
+  St.mocks.final_grades_set = (cid, parts) => { mockParts = parts && parts.length ? parts : null; return St.mocks.final_grades(cid); };
+})();
