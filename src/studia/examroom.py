@@ -405,9 +405,10 @@ def practice_part(svc: Any, course_id: str, d: dict[str, Any], e: dict[str, Any]
     deck: dict[str, Any] = {"total": 0, "due": 0, "new": 0, "learnt": 0, "reviews": 0}
     try:
         cards = cards_mod.picked(cards_mod.deck(svc, course_id), set(e["weeks"]) or {-1})
-        # (5.1: a card that would come back after its exam is due before it, as the Study tab counts it)
+        # (5.1: a card that would come back after its exam is due before it, as the Study tab counts it; the course's
+        # details are at hand, so the kept exams are worked out again here: a day set or announced since counts now)
         st = cards_mod.states_before_exams(cards_mod.states(lib, course_id), cards,
-                                           cards_mod.exams_ahead(lib, course_id))
+                                           cards_mod.remember_exams(lib, course_id, d, now.date()))
         end = cards_mod.study_day(now)[1].isoformat(timespec="seconds")
         deck.update(total=len(cards), due=sum(1 for c in cards if c["id"] in st and (st[c["id"]]["due"] or "") < end),
                     new=sum(1 for c in cards if c["id"] not in st),

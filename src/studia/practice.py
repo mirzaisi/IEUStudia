@@ -653,6 +653,20 @@ class PracticeApi:
             log.warning("The exams ahead of %s could not be read for the cards", course_id, exc_info=True)
             return exams_ahead(lib, course_id)
 
+    def _kept_exams(self, course_id: str) -> list[dict[str, Any]]:
+        """The exams ahead as they were kept, for the counts that don't read the course's details (Home, My study);
+        never kept yet (just updated to 5.1, the course's Practice tab not opened since): worked out once now, so
+        these counts pull the same cards as the session Start opens."""
+        from .cards import _exams_meta, exams_ahead
+
+        lib = self._s.lib
+        if lib.get_meta(_exams_meta(course_id)) is None:
+            got = self._exams(course_id, fresh=True)
+            if lib.get_meta(_exams_meta(course_id)) is None:      # (a course with no details: not read again each time)
+                lib.set_meta(_exams_meta(course_id), "[]")
+            return got
+        return exams_ahead(lib, course_id)
+
     def _stressed(self, course_id: str, d: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         from . import stressed
         from .views import course_detail
@@ -682,7 +696,7 @@ class PracticeApi:
         """Each course's flashcards today (due, new, in all) and quizzes (how many, the last try); ``full``: also how
         many moments the lecturer stressed (the Practice page)."""
         from . import stressed
-        from .cards import exams_ahead, summary
+        from .cards import summary
 
         lib, out = self._s.lib, []
         done = lib.transcribed_ids()
@@ -692,7 +706,7 @@ class PracticeApi:
             try:
                 cards = self._deck(c.id)
                 deck = summary(lib, cards, c.id, new_per_day=self._s.settings.cards_per_day,
-                               exams=exams_ahead(lib, c.id))
+                               exams=self._kept_exams(c.id))
             except Exception:  # noqa: BLE001 - one course's deck that can't be read leaves the others
                 log.warning("The flashcards of %s could not be read", c.code, exc_info=True)
                 deck = {"total": 0, "due": 0, "new": 0, "today": 0}
@@ -717,7 +731,7 @@ class PracticeApi:
         """My study (5.0): everything made in every course, newest first, as plain rows (video plans, review sheets,
         study packs, cheatsheets, quizzes with their best whole try, card sets), and each course's cards for today and
         the questions missed in its quizzes that are still open."""
-        from .cards import exams_ahead, summary
+        from .cards import summary
 
         lib = self._s.lib
         # every course, a dropped or last term's one too: what was made for it keeps opening (as on Study plans)
@@ -755,7 +769,7 @@ class PracticeApi:
                 continue
             try:
                 deck = summary(lib, self._deck(cid), cid, new_per_day=self._s.settings.cards_per_day,
-                               exams=exams_ahead(lib, cid))
+                               exams=self._kept_exams(cid))
             except Exception:  # noqa: BLE001 - one course's deck that can't be read leaves the others
                 log.warning("The flashcards of %s could not be read", code, exc_info=True)
                 deck = {"total": 0, "due": 0, "new": 0, "today": 0}

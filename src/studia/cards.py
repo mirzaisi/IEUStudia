@@ -374,12 +374,16 @@ def schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime,
              by: Optional[dt.datetime] = None) -> dict[str, Any]:
     """The card's state after a review: {"due", "interval" (days), "ease", "reps", "lapses", "step" (a learning
     step, -1 once learnt), "relearn", "first", "last"}. ``by``: the start of the day before an exam that covers the
-    card (exam_cap): a learnt card that would come back later comes back then, its interval the days until then (so
-    the next one grows from the spacing it really had). Not when that day is today or past: it was just seen."""
+    card (exam_cap): a learnt card that would come back later comes back then. Only its day is brought forward: its
+    interval stays the one it had earned before this answer (at least the days until then), so a card spaced 60 days
+    apart and pulled before a weekly quiz goes on from 60 afterwards, not from the 2 days it waited (5.1 review: with
+    quizzes most weeks the spacing would otherwise never grow). Not when that day is today or past: it was just
+    seen."""
     s = _schedule(state, grade, now)
     if by is not None and int(s["step"]) < 0 and s["due"] > by.isoformat(timespec="seconds") \
             and by > study_day(now)[0]:
-        s["interval"] = float(max(1, (by.date() - study_day(now)[0].date()).days))
+        s["interval"] = max(float((state or {}).get("interval") or 0),
+                            float(max(1, (by.date() - study_day(now)[0].date()).days)))
         s["due"] = by.isoformat(timespec="seconds")
     return s
 
@@ -428,12 +432,13 @@ def _schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime) -> 
 def preview(state: Optional[dict[str, Any]], now: dt.datetime, by: Optional[dt.datetime] = None) -> dict[str, int]:
     """In how many seconds each answer would bring the card back (for the buttons: "Good · 3 days"): a learning step's
     minutes, or a learnt card's days, as Anki says them (learnt at 23:50, it is due at 04:00: "1 day"); ``by``: as
-    schedule's (an exam ahead brings it back before it)."""
+    schedule's (an exam ahead brings it back before it: the days until its due day, as its interval keeps the
+    spacing it had earned)."""
     out = {}
     for g in GRADES:
         s = schedule(state, g, now, by)
         due = dt.datetime.fromisoformat(s["due"])
-        out[g] = max(1, round(s["interval"])) * 86400 if int(s["step"]) < 0 else \
+        out[g] = max(1, (due.date() - study_day(now)[0].date()).days) * 86400 if int(s["step"]) < 0 else \
             max(60, int((due - now).total_seconds()))
     return out
 

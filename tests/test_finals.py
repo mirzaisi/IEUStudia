@@ -118,6 +118,37 @@ def test_todays_plan_has_one_of_each_for_the_nearest_exam(api, monkeypatch):
     assert (by["weak"]["week"], by["weak"]["why"], by["weak"]["n"], by["weak"]["quiz"]) == (2, "missed", 3, "q2")
 
 
+def test_todays_plan_counts_the_cards_pulled_before_the_exam_as_the_session_does(api, monkeypatch):
+    lib = api._s.lib
+    deck = [{"id": "x1", "q": "q1", "a": "a", "origin": "files", "source": {}, "week": 3, "stressed": False}]
+    monkeypatch.setattr(cards, "deck", lambda svc, cid: deck)
+    with lib._lock:     # learnt, waiting until February: after the final, so it is pulled to the day before it
+        lib.db.execute("INSERT INTO card_state(card_id, course_id, due, interval, ease, reps, lapses, step, relearn, "
+                       "first, last) VALUES('x1','c','2027-02-01T04:00:00',40,2.5,4,0,-1,0,'2026-10-01T10:00:00',"
+                       "'2026-12-01T10:00:00')")
+        lib.db.commit()
+    eve = dt.datetime(2026, 12, 27, 10, 0)                               # the day before the final's week starts
+    plan = {p["kind"]: p for p in _finals(api, eve)["plan"]}
+    kept = cards.exams_ahead(lib, "c", eve.date())                       # (the list read the course: kept fresh)
+    assert [e["name"] for e in kept] == ["Final Exam"]
+    assert plan["cards"]["n"] == cards.summary(lib, deck, "c", eve, exams=kept)["today"] == 1
+    assert cards.summary(lib, deck, "c", eve)["today"] == 0              # (without the exam: nothing due today)
+
+
+def test_home_works_out_the_exams_ahead_once_when_none_were_kept_yet(api, monkeypatch):
+    # just updated to 5.1, the course's Practice tab not opened yet: Home's counts work them out once
+    from studia import views
+
+    lib, read = api._s.lib, []
+    real = views.course_detail
+    monkeypatch.setattr(views, "course_detail", lambda lib_, s, cid, *a, **k: read.append(cid) or real(lib_, s, cid, *a, **k))
+    assert lib.get_meta("card-exams:c") is None
+    assert api.practice_summary()["ok"]
+    assert read == ["c"] and isinstance(json.loads(lib.get_meta("card-exams:c")), list)
+    # from then on read as kept (Practice, the Exam room and Finals keep them fresh)
+    assert api.practice_summary()["ok"] and read == ["c"]
+
+
 def test_with_no_mistakes_the_weak_week_is_the_first_one_not_practised_yet(api):
     lib = api._s.lib
     _quiz(lib, "q2", [2], [_q(1, 2)])

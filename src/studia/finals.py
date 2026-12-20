@@ -73,6 +73,7 @@ def exam_rows(lib: Any, settings: Any, jobs: Iterable[dict[str, Any]] = (),
     "key", "name", "kind", "when" (examroom.when, with "days"), "needs_day" (only its week or its classes are known),
     "d", "e" (the course and the assessment, for the readiness counts)}."""
     from . import quizzes
+    from .cards import remember_exams
     from .examroom import days_left, when
     from .views import course_detail
 
@@ -89,6 +90,10 @@ def exam_rows(lib: Any, settings: Any, jobs: Iterable[dict[str, Any]] = (),
             continue
         if d is None:
             continue
+        try:        # (the course's details are at hand: the exams ahead its cards come before are kept fresh too)
+            remember_exams(lib, c.id, d, today)
+        except Exception:  # noqa: BLE001 - the list without them
+            log.debug("Finals: the exams ahead of %s could not be kept", c.code, exc_info=True)
         for e in quizzes.of(d):
             if e.get("kind") not in EXAM_KINDS:
                 continue
@@ -177,10 +182,11 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
                now: Optional[dt.datetime] = None) -> list[dict[str, Any]]:
     """At most one item of each kind, for the nearest exam that has it, in this order: "transcribe" (its lectures
     still to transcribe: they take a while, so they start first), "cards" (its course's flashcards for today:
-    cards.summary's due and new), "mistakes" (its missed questions still open) and "weak" (one practice on its
-    weakest week). Each: {"kind", "course_id", "code", "key", "name" (the exam's), "n", and "week", "why", "quiz"
-    for "weak"}. ``ready``: each row's readiness, by "<course id>|<key>"."""
-    from .cards import deck, summary
+    cards.summary's due and new, the cards pulled before an exam ahead among them, as the session Start opens counts
+    them), "mistakes" (its missed questions still open) and "weak" (one practice on its weakest week). Each: {"kind",
+    "course_id", "code", "key", "name" (the exam's), "n", and "week", "why", "quiz" for "weak"}. ``ready``: each row's
+    readiness, by "<course id>|<key>"."""
+    from .cards import deck, remember_exams, summary
 
     lib, now = svc.lib, now or dt.datetime.now()
     out: dict[str, dict[str, Any]] = {}
@@ -200,7 +206,9 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
             if r["course_id"] not in decks:
                 try:
                     decks[r["course_id"]] = summary(lib, deck(svc, r["course_id"]), r["course_id"], now,
-                                                    new_per_day=svc.settings.cards_per_day)["today"]
+                                                    new_per_day=svc.settings.cards_per_day,
+                                                    exams=remember_exams(lib, r["course_id"], r.get("d"),
+                                                                         now.date()))["today"]
                 except Exception:  # noqa: BLE001 - the plan without that course's cards
                     log.warning("Finals: the flashcards of %s could not be read", r["code"], exc_info=True)
                     decks[r["course_id"]] = 0

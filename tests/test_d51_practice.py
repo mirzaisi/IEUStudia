@@ -51,7 +51,7 @@ def test_an_answer_never_sends_a_card_past_the_day_before_its_exam():
     plain = cards.schedule(LEARNT, "good", NOW)
     assert plain["due"].startswith("2027-01-15") and plain["interval"] == 25
     s = cards.schedule(LEARNT, "good", NOW, by)
-    assert s["due"] == "2026-12-24T04:00:00" and s["interval"] == 3     # its interval: the days it really waits
+    assert s["due"] == "2026-12-24T04:00:00" and s["interval"] == 10    # only its day comes forward: 10 kept
     assert cards.preview(LEARNT, NOW, by)["good"] == 3 * 86400          # the button says "3 days", not "25 days"
     # a learning step stays as it was (minutes), and so does a card already due before the exam
     assert cards.schedule(None, "good", NOW, by)["due"] == "2026-12-21T10:10:00"
@@ -60,6 +60,19 @@ def test_an_answer_never_sends_a_card_past_the_day_before_its_exam():
     # the exam tomorrow: the card was just seen today, so it isn't brought back today again
     eve = dt.datetime(2026, 12, 24, 12, 0)
     assert cards.schedule(LEARNT, "good", eve, by)["due"].startswith("2027-01-18")
+
+
+def test_a_card_pulled_before_an_exam_keeps_the_spacing_it_had_earned():
+    # 60 days apart, answered Good two days before an exam: back the day before it, but its interval stays 60, so
+    # the next Good after the exam goes on from there (60 x 2.5 = 150), not from the 2 days it waited
+    far = {**LEARNT, "interval": 60.0}
+    now = dt.datetime(2026, 12, 20, 10, 0)
+    by = cards.exam_cap({"date": "2026-12-23"})
+    s = cards.schedule(far, "good", now, by)
+    assert s["due"] == "2026-12-22T04:00:00" and s["interval"] >= 60
+    assert cards.preview(far, now, by)["good"] == 2 * 86400              # the button: "2 days"
+    after = cards.schedule(s, "good", dt.datetime(2026, 12, 22, 10, 0))
+    assert after["interval"] == 150
 
 
 def test_a_card_waiting_past_its_exam_is_due_the_day_before_and_counted_so(lib):
@@ -89,7 +102,7 @@ def test_a_card_waiting_past_its_exam_is_due_the_day_before_and_counted_so(lib):
     assert one["state"]["pulled"] == "Midterm 2" and one["exam"] == "Midterm 2" and one["by"] == "2026-12-24T04:00:00"
     # its answer, with "by" sent back, keeps it before the exam (here: the exam is tomorrow, so it waits as it would)
     g = cards.grade(lib, "c", "x1", "good", NOW, by=one["by"])
-    assert g["due"] == "2026-12-24T04:00:00" and g["interval"] == 3
+    assert g["due"] == "2026-12-24T04:00:00" and g["interval"] == 10
     assert cards.grade(lib, "c", "x2", "good", NOW, by="not a date")["due"] > "2027"   # (a bad one: none)
 
 
