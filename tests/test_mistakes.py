@@ -98,7 +98,7 @@ FIRST = [{"n": 1, "got": 0, "chose": 2, "mark": "app"}, {"n": 2, "got": 0, "chos
 
 
 def tomorrow():
-    return cards.study_day(dt.datetime.now())[1] + dt.timedelta(hours=2)
+    return cards.study_day(cards.dt.datetime.now())[1] + dt.timedelta(hours=2)     # (the cards' clock: see conftest)
 
 
 # ------------------------------------------------------------------ the try, its cards and the Mistakes
@@ -114,7 +114,7 @@ def test_a_try_keeps_its_answers_and_the_missed_questions_join_the_cards(api):
     st = cards.states(lib, "c")
     first = st[r["carded"][0]]
     assert first["step"] == -1 and first["interval"] == 1 and first["first"] == ""
-    assert first["due"] == cards.study_day(dt.datetime.now())[1].isoformat(timespec="seconds")     # tomorrow 04:00
+    assert first["due"] == cards.study_day(cards.dt.datetime.now())[1].isoformat(timespec="seconds")     # tomorrow 04:00
     # in the deck; not due today (the answer was just seen), due tomorrow; new cards today not used up by them
     deck = cards.deck(api._s, "c")
     mine = [c for c in deck if c["origin"] == "quiz"]
