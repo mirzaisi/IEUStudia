@@ -208,7 +208,8 @@ def test_copy_buttons_outside_the_connection_steps_show_the_text_to_copy_by_hand
     moment, answer, for_ai, nothing = out["shown"]
     assert moment["ok"] is False and moment["text"] == "MATH 240 · Wed 14 Oct, 01:15: https://panopto.ieu.edu.tr/v?id=x&start=75"
     assert moment["done"] == "Link copied. Classmates open it on Panopto with their own IEU login."
-    assert answer == {"ok": False, "text": "**Bayes**", "done": "Answer copied (as Markdown)."}
+    # (the answer as plain text comes from the app, chat_copy_answer; the preview has no such call: as written)
+    assert answer == {"ok": False, "text": "**Bayes**", "done": "Answer copied."}
     assert for_ai["text"] == "Transcript text" and for_ai["done"].startswith("Copied 12 characters")
     assert nothing["text"] == ""                                          # (the dialog then shows the error)
     assert out["toasts"] == []                                            # not a red toast that leaves it nowhere

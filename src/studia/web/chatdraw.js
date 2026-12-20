@@ -13,7 +13,8 @@
  *   - a frame can always navigate itself (a link, its script setting location), and nothing in a page can stop that:
  *     the window keeps it off the network (app.py: nothing but the app's few picture servers is reached, no page is
  *     fetched, a frame stays on its own document, and frames inside a drawing never get one). So drawings are shown
- *     only where those guards are in: S.boot.draw (WebView2 on Windows); elsewhere a drawing's code shows as code.
+ *     only where those guards are in: S.boot.draw (WebView2 on Windows); elsewhere a drawing is a line that says it
+ *     can't be shown on this PC, its code behind Show code.
  * The page only takes one thing from a frame: its height, a number posted by that frame (onMessage).
  * Plugs into app.js through window.Studia (mdRender calls drawBlock; renderChatMsg calls drawKeep). */
 (function () {
@@ -431,29 +432,43 @@
 
   const frameHTML = (cls, code, lang, height, big) => `<iframe class="${cls}"${themable(code) ? " data-themed" : ""} sandbox="allow-scripts" referrerpolicy="no-referrer"` +
     ` title="${esc(t("A drawing from the answer"))}"${height ? ` style="height:${height}px"` : ""} srcdoc="${esc(doc(lang, code, big))}"></iframe>`;
-  const codeLabel = (code) => (code ? `${I("eye", "sm")} ${esc(t("Show drawing"))}` : `${I("terminal", "sm")} ${esc(t("Show code"))}`);
+  // (a drawing that can't be shown here, D3: its code is behind Show code / Hide code, as nothing else is there)
+  const codeLabel = (code, alone) => (code ? (alone ? `${I("eye-off", "sm")} ${esc(t("Hide code"))}` : `${I("eye", "sm")} ${esc(t("Show drawing"))}`)
+    : `${I("terminal", "sm")} ${esc(t("Show code"))}`);
   /** Drawings are shown: the window keeps them off the network (app.py; get_bootstrap's "draw"). */
   const allowed = () => ((St.S || {}).boot || {}).draw === true;
+  // (5.1.0, the owner's finals list, D2/D3: a student who wanted a picture never gets a wall of SVG or HTML) a drawing
+  // too big to draw says so and offers to ask for a simpler one in the same chat; a drawing on a PC where drawings
+  // can't be shown safely (old chats on a Mac or Linux) is a short line, its code only behind Show code. Their code is
+  // in the page all the same, hidden (.cd-code): Copy as Markdown of a selection still gives the fenced block (math.js).
+  const SIMPLER = () => t("Please draw that again more simply, with fewer parts, so it can be shown here.");
 
   /** A fenced block of an AI answer (app.js mdRender): its HTML when it is a drawing (``lang`` svg or html), else null
    * (it is shown as code, as any other). ``closed``: its closing fence has come; ``streaming``: the answer is still
    * being written. */
   function drawBlock(lang, code, closed, streaming) {
     lang = String(lang || "").toLowerCase();
-    if (!LANGS[lang] || !allowed()) return null;
+    if (!LANGS[lang]) return null;
     code = String(code || "");
     if (!closed) {                        // still being written: drawn once it is closed (no frame for every word)
       return streaming ? `<div class="chat-draw-wait">${St.SPIN ? St.SPIN() : ""}<span>${esc(t("Drawing… it shows here once it is written."))}</span></div>` : null;
     }
     if (!code.trim()) return null;
     const key = lang[0] + hash(lang + "\n" + code), code_on = !!shown.get(key);
-    if (code.length > MAX_CHARS) {           // its code, with a note (copied as its fenced code all the same: math.js)
-      return `<div class="chat-draw too-big" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("info", "sm")}<span>${esc(t("This drawing is too big to show here (over {kb} KB), so here is its code.", { kb: Math.round(MAX_CHARS / 1000) }))}</span></div>` +
+    if (!allowed()) {                     // no window guards here (S.boot.draw): a line, its code behind Show code
+      return `<div class="chat-draw no-draw${code_on ? " show-code" : ""}" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("presentation", "sm")}<span>${esc(t("A drawing is here, but it can't be shown on this PC."))}</span><span class="spacer"></span>` +
+        `<button type="button" class="btn ghost sm" data-act="draw-code" data-key="${key}" aria-pressed="${code_on}">${codeLabel(code_on, true)}</button></div>` +
+        `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
+    }
+    if (code.length > MAX_CHARS) {           // a note and a button (its code hidden: copied as its fenced code, math.js)
+      return `<div class="chat-draw too-big" data-key="${key}" data-lang="${lang}"><div class="note-sm chat-draw-big">${I("info", "sm")}<span>${esc(t("This drawing is too large to show. Ask for a simpler one."))}</span><span class="spacer"></span>` +
+        `<button type="button" class="btn ghost sm" data-act="draw-simpler">${I("refresh", "sm")} ${esc(t("Ask for a simpler drawing"))}</button></div>` +
         `<pre class="cd-code"><code>${esc(code)}</code></pre></div>`;
     }
     remember(codes, key, { lang, code });
+    // (its bar says only "Drawing": "SVG" and "HTML" mean nothing to most students, D1)
     return `<div class="chat-draw${code_on ? " show-code" : ""}" data-key="${key}" data-lang="${lang}">` +
-      `<div class="cd-bar"><span class="cd-name" title="${esc(t("It runs apart from IEUStudia, without the internet."))}">${I("presentation", "sm")} ${esc(t("Drawing"))} · ${LANGS[lang]}</span><span class="spacer"></span>` +
+      `<div class="cd-bar"><span class="cd-name" title="${esc(t("It runs apart from IEUStudia, without the internet."))}">${I("presentation", "sm")} ${esc(t("Drawing"))}</span><span class="spacer"></span>` +
       `<button type="button" class="btn ghost sm" data-act="draw-code" data-key="${key}" aria-pressed="${code_on}">${codeLabel(code_on)}</button>` +
       `<button type="button" class="btn ghost sm" data-act="draw-copy" data-key="${key}">${I("copy", "sm")} ${esc(t("Copy code"))}</button>` +
       `<button type="button" class="btn ghost icon sm" data-act="draw-big" data-key="${key}" title="${esc(t("Open larger"))}" aria-label="${esc(t("Open larger"))}">${I("expand", "sm")}</button></div>` +
@@ -532,7 +547,7 @@
     const on = !box.classList.contains("show-code");
     box.classList.toggle("show-code", on);
     if (on) shown.set(el.dataset.key, true); else shown.delete(el.dataset.key);
-    el.innerHTML = codeLabel(on);
+    el.innerHTML = codeLabel(on, box.classList.contains("no-draw"));
     el.setAttribute("aria-pressed", String(on));
   };
   A["draw-copy"] = async (el) => {
@@ -540,9 +555,12 @@
     const r = await St.call("copy_text", c.code);
     toast(r && r.ok ? t("Code copied.") : (r && r.error) || t("Copy failed"), r && r.ok ? "success" : "error");
   };
+  // a drawing too big to draw: the same chat is asked for a simpler one (sent as the student's next message; while an
+  // answer is still being written it waits for it, as any message does: app.js sendChat)
+  A["draw-simpler"] = () => A["chat-suggest"]({ dataset: { text: SIMPLER() } });
   A["draw-big"] = (el) => {
     const c = codeOf(el); if (!c) return;
-    St.modal(`<div class="cd-big"><div class="cd-big-head"><b>${esc(t("Drawing"))} · ${LANGS[c.lang] || ""}</b><span class="spacer"></span>
+    St.modal(`<div class="cd-big"><div class="cd-big-head"><b>${esc(t("Drawing"))}</b><span class="spacer"></span>
       <button type="button" class="btn ghost sm" data-act="modal-close" autofocus>${I("x", "sm")} ${esc(t("Close"))}</button></div>
       ${frameHTML("cd-big-frame", c.code, c.lang, 0, true)}</div>`);
   };

@@ -2470,6 +2470,19 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi):
                 **({} if ok else {"text": text})}
 
     @safe
+    def chat_copy_answer(self, chat_id: str, seq: int) -> dict[str, Any]:
+        """Copy under a chat answer (5.1.0, D4): the answer as clean plain text on the clipboard (exports.answer_text),
+        and the text with it when the clipboard refuses (the page then shows it to copy by hand)."""
+        from . import exports
+
+        try:
+            text = exports.answer_text(self._s, str(chat_id or ""), int(seq))
+        except (exports.ExportError, TypeError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        ok = set_clipboard(text)
+        return {"ok": ok, "text": text, "error": None if ok else t("Could not access the clipboard.")}
+
+    @safe
     def export_open(self, path: str, show: bool = False) -> dict[str, Any]:
         """A file saved from the Export menu (only one of those): opened, or (``show``) selected in its folder."""
         p = Path(path or "")

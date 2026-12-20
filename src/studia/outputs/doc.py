@@ -1016,6 +1016,14 @@ def to_text(doc: Doc) -> str:
         return _to_text(doc)
 
 
+def md_text(md: str, lang: str = "en") -> str:
+    """Markdown the AI wrote as plain text, without a document's title and lines around it (a chat answer's Copy:
+    exports.answer_text): headings underlined, lists with bullets, formulas as readable text, no "**" or "$$"."""
+    with writing_in(lang):
+        lines = _text_blocks(read_markdown(md, top=1))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(x.rstrip() for x in lines)).strip()
+
+
 def _to_text(doc: Doc) -> str:
     lines = [doc.title, "=" * min(72, len(doc.title))]
     under = " · ".join(x for x in (doc.course, doc.kicker, doc.subtitle) if x)
