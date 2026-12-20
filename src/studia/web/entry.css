@@ -127,6 +127,10 @@
 .su-ai-body .su-row { padding: 6px 0; }
 .su-ai-body .presets { padding: 2px 0 6px; }
 .su-ai-note { margin-top: 14px; }
+/* "Other ways to connect": the Codex card folded under the main choices (setup.js otherWays) */
+.su-other { margin: 4px 0 12px; }
+.su-other > summary { cursor: pointer; color: var(--text-3); font-size: 13px; width: fit-content; margin-bottom: 10px; }
+.su-other > summary:hover { color: var(--text); }
 /* the step's one black button is Continue below: a provider's own buttons are plain ones here (Settings keeps them black) */
 .setup .su-body .btn.primary { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-1, none); }
 .setup .su-body .btn.primary:hover:not(:disabled) { background: var(--soft); }

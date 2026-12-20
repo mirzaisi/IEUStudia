@@ -297,6 +297,30 @@
 
   // ------------------------------------------------------------------ start-up screen (markup lives in index.html)
   function setSplash(msg) { const el = $("#splash-status"); if (el) el.textContent = msg; }
+  // "Report a problem" (5.1, in place of Open logs, a folder of log files that led nowhere): a short report with
+  // nothing personal goes on the clipboard (api.problem_report), to paste into a message to whoever helps; the log
+  // folder stays one click away. On the start-up screen it is said under its buttons; in Settings → About, in a
+  // dialog that shows the report, so the student sees what they would send.
+  async function reportProblem() {
+    const r = await call("problem_report");
+    const said = !r.ok ? r.error || t("Something went wrong")
+      : r.copied ? t("Details copied. Paste them into your message when you ask for help.")
+      : t("The report couldn't be copied. Copy it from the box yourself (Ctrl+A, then Ctrl+C).");
+    const folder = `<button class="link" data-act="logs">${t("Open the log folder")}</button>`;
+    const box = (rows) => (r.text ? `<textarea class="input report-text" rows="${rows}" readonly spellcheck="false" aria-label="${esc(t("Report a problem"))}">${esc(r.text)}</textarea>` : "");
+    const acts = $("#splash .splash-actions");
+    if (acts) {                                  // (the box only when it couldn't be copied: the card is small)
+      const old = $("#splash .splash-said"); if (old) old.remove();
+      acts.insertAdjacentHTML("afterend", `<div class="splash-said">${esc(said)} ${folder}${r.ok && !r.copied ? box(5) : ""}</div>`);
+      return;
+    }
+    modal(`<h2>${I("alert-circle")} ${t("Report a problem")}</h2>
+      <p class="lead">${esc(said)}</p>
+      ${box(9)}
+      <div class="dim sm">${t("It says which version runs on this PC and its last errors. Your user name, email addresses and long numbers such as a student number are left out: read it before you send it.")}</div>
+      <div class="actions"><button class="btn" data-act="logs">${I("folder-open", "sm")} ${t("Open the log folder")}</button><button class="btn primary" data-act="modal-close">${t("OK")}</button></div>`);
+  }
+  Studia.mocks.problem_report = () => ({ ok: true, copied: true, text: "IEUStudia (preview), Windows\nStart-up: fine" });   // (the browser preview)
   function dismissSplash() {   // keep it on top of the freshly rendered app while it fades out
     const sp = $("#splash");
     if (!sp || sp.classList.contains("out")) return;
@@ -309,7 +333,7 @@
     sp.querySelector(".splash-bar").remove();
     setSplash("");
     sp.insertAdjacentHTML("beforeend", `<div class="splash-error">${esc(msg)}</div>
-      <div class="splash-actions"><button class="btn primary" data-act="${logs ? "start-again" : "reload"}">${I("retry", "sm")} ${t("Try again")}</button>${logs ? `<button class="btn" data-act="logs">${I("terminal", "sm")} ${t("Open logs")}</button>` : ""}</div>`);
+      <div class="splash-actions"><button class="btn primary" data-act="${logs ? "start-again" : "reload"}">${I("retry", "sm")} ${t("Try again")}</button>${logs ? `<button class="btn" data-act="problem-report">${I("alert-circle", "sm")} ${t("Report a problem")}</button>` : ""}</div>`);
     if (!logs) return;
     // Try again starts the app's library again (not only the page); another profile on this PC still opens
     A["start-again"] = () => call("start_again").then(() => location.reload());
@@ -449,7 +473,10 @@
     if (app.onboarded && app.tray === false && S.view.name !== "settings")
       notes.push({ id: "bg", icon: "info", label: t("Background checks off"), desc: t("You get no notifications about new lectures, announcements or coming quizzes. Click to turn them on again in Settings."), run: () => A["bg-settings"]() });
     if (g != null && !gpuUsed(g) && gpuFits(g) && !g.libraries && S.settings.device !== "cpu")
-      notes.push({ id: "gpu", icon: "cpu", label: t("Graphics card not set up"), desc: t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA: Settings → About → Run setup again."), run: () => go({ name: "settings" }) });
+      // (5.1: a click starts that download, in the Downloads dialog with its progress and Cancel; it used to send
+      // students to Settings → About → Run setup again)
+      notes.push({ id: "gpu", icon: "cpu", label: t("Graphics card not set up"), desc: g.cuda_mb ? t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA ({size}). Click to download it now.", { size: g.cuda_mb >= 1024 ? `${t.num(g.cuda_mb / 1024, 1, false)} GB` : `${t.num(g.cuda_mb, 0, false)} MB` })
+        : t("Your NVIDIA graphics card could transcribe much faster after a one-time download from NVIDIA. Click to download it now."), run: () => (A["gpu-download"] ? A["gpu-download"]() : go({ name: "settings" })) });
     return notes;
   }
   function renderTopStatus() {           // (the queue's events: only the status changes, the buttons stay)
@@ -616,6 +643,9 @@
     const said = t("No speech was found in this recording (only noise or music). Check it on Panopto.");
     return [r.error, ...(r.warnings || []).map((w) => w.message)].some((m) => m && (m === said || /only noise or music/i.test(m)));
   }
+  // a recording's quality note (quality.py) in the language of now: a quiet one by its code, so a lecture transcribed
+  // before 5.1 loses its stored "very quiet (−38 dBFS); boosted ×3.2" too; any other as it was written
+  const warnText = (w) => (w && w.code === "quiet" ? t("The recording was very quiet, so IEUStudia made it louder before transcribing.") : (w && w.message) || "");
   function selectable(r) { return !r.duplicate && !r.too_short && !["queued", "downloading", "transcribing", "live"].includes(r.status); }
   // what looks off about a recording (anomalies.py): a small mark, its texts shown on hover and focus
   function oddMark(texts) {
@@ -629,7 +659,7 @@
     const dim = r.duplicate || r.too_short || r.hidden;
     const silent = r.status === "failed" && r.no_sound;     // its pill says so, and holds the whole note: no marks saying it again
     const warn = !silent && r.warn_level && r.warn_level !== "info"
-      ? `<span class="warn-icon ${r.warn_level === "error" ? "error" : ""}" title="${esc(r.warnings.map((w) => w.message).join("\n"))}">${I("alert", "sm")}</span>` : "";
+      ? `<span class="warn-icon ${r.warn_level === "error" ? "error" : ""}" title="${esc(r.warnings.map(warnText).join("\n"))}">${I("alert", "sm")}</span>` : "";
     const odd = (r.anomalies || []).filter((a) => !(silent && a.kind === "no_sound")).map((a) => a.text);
     const busy = ["queued", "downloading", "transcribing"].includes(r.status);
     const acts = [
@@ -862,7 +892,7 @@
     const partsLabel = (ns) => ns.length === 1 ? t("Part {n}", { n: ns[0] })
       : ns.every((n, i) => !i || n === ns[i - 1] + 1) ? t("Parts {a}–{b}", { a: ns[0], b: ns[ns.length - 1] }) : t("Parts {list}", { list: t.list(ns) });
     // the transcript's quality warnings and the odd things about its recordings: one quiet box (5.0), each line kept
-    const checks = [...warns.map((w) => `<li>${t("Part {n}", { n: w.part })}: ${esc(w.message)}</li>`), ...[...odd].map(([text, ns]) => `<li>${partsLabel(ns)}: ${esc(text)}</li>`)];
+    const checks = [...warns.map((w) => `<li>${t("Part {n}", { n: w.part })}: ${esc(warnText(w))}</li>`),...[...odd].map(([text, ns]) => `<li>${partsLabel(ns)}: ${esc(text)}</li>`)];
     if (checks.length) h += `<div class="callout warning rl-check">${I("alert")}<div><b>${warns.some((w) => w.code === "not_written" || w.code === "mac_slow") ? t("Notes") : t("Worth checking")}</b><ul>${checks.join("")}</ul></div></div>`;
     h += `<div id="notes-slot">${notesHTML()}</div><div id="marks-slot">${marksHTML()}</div>`;
     h += `<div id="hl-slot">${highlightsHTML()}</div>`;
@@ -1717,7 +1747,8 @@
             : gpuUsed(g) ? t.html("Your NVIDIA graphics card: {name} ({mb} MB)", { name: g.name, mb: g.vram_mb })
             : g.available && g.old ? t.html("Your {name} is too old a graphics card for the speech recognition (it needs a GeForce GTX 10 series or newer): the processor transcribes, slower.", { name: g.name || t("NVIDIA graphics card") })
             : g.available && g.failed ? t.html("Your {name} couldn't run the speech model when IEUStudia tried it, so the processor transcribes, slower. After an NVIDIA driver update the card is tried again; to try it now, choose Graphics card here.", { name: g.name || t("NVIDIA graphics card") })
-            : gpuFits(g) && !g.libraries ? t.html("Your {name} needs a one-time download from NVIDIA before it can transcribe (About → Run setup again, below). Until then the processor does it, more slowly.", { name: g.name || t("NVIDIA graphics card") })
+            // (5.1: with its download button here, not "About → Run setup again", the whole setup for one download)
+            : gpuFits(g) && !g.libraries ? `${t.html("Your {name} needs a one-time download from NVIDIA before it can transcribe. Until then the processor does it, more slowly.", { name: g.name || t("NVIDIA graphics card") })}${Studia.gpuDownloadButton ? `<div class="set-gpu-dl">${Studia.gpuDownloadButton()}</div>` : ""}`
             : g.available ? t.html("Your {name} can't transcribe (too little graphics memory or an old driver): the processor does it, slower.", { name: g.name || t("NVIDIA graphics card") })
             : t("No NVIDIA graphics card found: the processor transcribes (slower)."),
           `<select class="input" style="width:170px" data-act="set-sel" data-key="device">${["auto", "cuda", "cpu"].map((v) => `<option value="${v}" ${s.device === v ? "selected" : ""}>${{ auto: t("Automatic"), cuda: t("Graphics card"), cpu: t("Processor only") }[v]}</option>`).join("")}</select>`)}
@@ -3424,6 +3455,7 @@
       renderSidebar();
     },
     logs: () => Studia.said(call("open_logs")),
+    "problem-report": () => reportProblem(),
     reload: () => location.reload(),
     peek: (el) => { const p = $("#" + (el.dataset.for || "si-pass")); if (p) p.type = p.type === "password" ? "text" : "password"; },
     "modal-close": () => closeModal(),
@@ -3434,7 +3466,7 @@
     renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, dayCardHTML,
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
-    otherSection, oddMark, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
+    otherSection, oddMark, topNotes, warnText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
@@ -3749,7 +3781,7 @@
         if (started) return;
         started = late = true;
         if (document.documentElement.lang === "tr") {    // no table from Python yet: the start-up screen's Turkish
-          t.load({ lang: "tr", table: { "IEUStudia's window could not connect to the app. Try again; if it keeps happening, close IEUStudia and open it again.": "IEUStudia'nın penceresi uygulamaya bağlanamadı. Tekrar dene; yine olursa IEUStudia'yı kapatıp yeniden aç.", "Try again": "Tekrar dene", "Open logs": "Günlükleri aç" } });
+          t.load({ lang: "tr", table: { "IEUStudia's window could not connect to the app. Try again; if it keeps happening, close IEUStudia and open it again.": "IEUStudia'nın penceresi uygulamaya bağlanamadı. Tekrar dene; yine olursa IEUStudia'yı kapatıp yeniden aç.", "Try again": "Tekrar dene" } });
         }
         startupError(t("IEUStudia's window could not connect to the app. Try again; if it keeps happening, close IEUStudia and open it again."), false);   // (no app to open the logs)
       }, 25000);

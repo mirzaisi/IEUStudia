@@ -75,6 +75,9 @@ def test_quiet_audio_is_boosted_and_gaps_reported():
     warnings, stats, gain = analyze_audio(audio, speech, expected_duration=1200)
     codes = {w["code"] for w in warnings}
     assert gain > 1.0 and "quiet" in codes and "gap" in codes and "truncated" in codes
+    quiet = next(w["message"] for w in warnings if w["code"] == "quiet")       # (5.1: plain words, no dBFS or gain)
+    assert quiet == "The recording was very quiet, so IEUStudia made it louder before transcribing."
+    assert stats["speech_rms_dbfs"] < -38                                       # (the numbers stay in the stats)
 
 
 PLAYLIST = """#EXTM3U

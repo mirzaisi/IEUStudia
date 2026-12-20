@@ -194,6 +194,14 @@ class Plain(RuntimeError):
     """A failure already said in words for the student, with what to do: shown as it is."""
 
 
+class ByHand(Plain):
+    """A Plain failure whose words send the student to "Rather do it yourself?" (the commands to type): the page shows
+    that part after this one failure, not only after the second (MANUAL_AFTER)."""
+
+
+MANUAL_AFTER = 2              # failed installs of one tool before the page shows the commands to type in PowerShell
+
+
 class TookTooLong(RuntimeError):
     """A program the set-up ran was stopped at its time limit."""
 
@@ -286,7 +294,14 @@ def start_install(which: str, emit: Emit) -> dict[str, Any]:
         if (_jobs.get(which) or {}).get("state") == "running":
             return dict(_jobs[which])
         cancel = _cancels[which] = threading.Event()
-        _jobs[which] = {"state": "running", "line": t("Starting…"), "error": "", "started": time.time()}
+        # "failed": how many installs of it failed since IEUStudia started; "manual": the page offers the commands to
+        # type in PowerShell ("Rather do it yourself?"), after MANUAL_AFTER failures or one whose words point there
+        # (5.1: one click away from the first card, they looked like the way to install it, and a student can't tell
+        # a terminal command from a trap). Kept while it runs again: the part doesn't vanish under the student.
+        before = _jobs.get(which) or {}
+        failed = int(before.get("failed") or 0)
+        _jobs[which] = {"state": "running", "line": t("Starting…"), "error": "", "started": time.time(),
+                        "failed": failed, "manual": bool(before.get("manual"))}
     log.info("Installing %s", which)
 
     def run() -> None:
@@ -328,7 +343,9 @@ def start_install(which: str, emit: Emit) -> dict[str, Any]:
                 return
             log.warning("Installing %s failed: %r", which, exc)
             # (kept for the page: said again in the language of the moment, also after a language switch)
-            _update(which, emit, state="error", error=Retold(lambda e=exc: _install_error(which, e)), stopping=False)
+            manual = failed + 1 >= MANUAL_AFTER or isinstance(exc, ByHand) or bool(before.get("manual"))
+            _update(which, emit, state="error", error=Retold(lambda e=exc: _install_error(which, e)), stopping=False,
+                    failed=failed + 1, manual=manual)
 
     threading.Thread(target=run, name=f"install-{which}", daemon=True).start()
     return job(which)
@@ -562,7 +579,7 @@ def claude_release(session: Any) -> dict[str, Any]:
     version = (r.content or b"").decode("utf-8", "replace").strip()     # (r.text guesses: "9.9.9" read as UTF-16)
     if not re.match(r"^\d+\.\d+\.\d+\S*$", version):
         log.warning("downloads.claude.ai answered %r instead of a version", version[:200])
-        raise Plain(t("downloads.claude.ai did not answer with a Claude Code version: it may be blocked on this "
+        raise ByHand(t("downloads.claude.ai did not answer with a Claude Code version: it may be blocked on this "
                       "network. Try another connection, or install Claude Code yourself (Rather do it yourself? "
                       "below)."))
     r = session.get(f"{CLAUDE_DOWNLOADS}/{version}/manifest.json", timeout=30)
