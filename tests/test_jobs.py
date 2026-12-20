@@ -110,6 +110,10 @@ def env(tmp_path, monkeypatch):
     FakePanopto.no_sound_header = set()
     monkeypatch.setattr(jobs_mod, "Panopto", FakePanopto)
     monkeypatch.setattr(jobs_mod, "_memory_gb", lambda: 8.0)     # DECODED_MAX places, whatever this PC has
+    # (the count of a finished lecture comes after its "done": a test that ended there had it made in the next one)
+    from studia import usage
+
+    monkeypatch.setattr(usage, "used", lambda *a, **k: None)
     monkeypatch.setattr(jobs_mod, "decode_audio", lambda p, cancel=None: np.full(
         16000, 0.0 if open(p).read() == "silent" else 0.5, dtype=np.float32))
     events, written = [], []

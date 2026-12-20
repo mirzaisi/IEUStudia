@@ -1,10 +1,12 @@
 import functools
 import os
 import sys
+import threading
 
 import pytest
 
 _ended: dict[str, int] = {}
+_TIMER = threading.Timer
 
 
 def _speech_engine_loaded_first() -> None:
@@ -78,11 +80,44 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
         monkeypatch.setattr(launch, "RUN_KEY", GUARD_KEY + r"\Run")
         monkeypatch.setattr(launch, "APPROVED_KEY", GUARD_KEY + r"\StartupApproved\Run")
     paths.set_profile_dir("")
+    # an Api's hooks go with its test: left set, a later test's graphics card check called an old Api's _system_info,
+    # which made that test's app folder (5.0.2 CI: a "home" folder in test_slide_capture's own files)
+    from studia import hardware, health
+
+    monkeypatch.setattr(hardware, "on_card_change", None)
+    monkeypatch.setattr(health, "on_change", lambda: None)
     yield tmp_path / "home"
+    _end_late_calls()
     _wait_for_answers()
     paths.set_profile_dir("")
     if windows:
         _forget_guard_key()
+
+
+def _end_late_calls(seconds: float = 10.0) -> None:
+    """What a test leaves to run later ends with it, while its folder is still set: timers not yet run are cancelled
+    (Api.get_bootstrap's _system_info six seconds after the start), and the setup's download thread and the
+    _system_info threads are waited for. Before, they ran in a later test and made its app folder."""
+    import time
+
+    end, me = time.monotonic() + seconds, threading.current_thread()
+    while True:
+        late = []
+        for th in threading.enumerate():
+            if th is me:
+                continue
+            if isinstance(th, _TIMER):           # (the real class: some tests put a fake in threading.Timer)
+                th.cancel()
+                late.append(th)
+            elif th.name == "setup-download" or th.name.endswith("(_system_info)"):
+                late.append(th)
+        if not late or time.monotonic() >= end:
+            return
+        for th in late:
+            try:
+                th.join(max(0.0, end - time.monotonic()))
+            except RuntimeError:             # still starting (threading.enumerate lists those too): the next look
+                time.sleep(0.01)
 
 
 def _wait_for_answers(seconds: float = 10.0) -> None:
