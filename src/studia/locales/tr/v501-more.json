@@ -1,6 +1,6 @@
 {
   "_unit": "v501-more: the chat's lookups in the course (lookups.py, chatactions.js): what it looked up, under the answer; the student's memory in Make (memory.js)",
-  "Short notes about how you like to learn, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.": "Nasıl öğrenmeyi sevdiğin, hedeflerin ve zorlandığın şeyler hakkında kısa notlar; sohbetler ve Hazırla bunları kullanır. Bu bilgisayarda kalırlar ve yalnızca kendi yapay zeka isteklerinin içinde gönderilirler.",
+  "Short notes about your preferences, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.": "Tercihlerin, hedeflerin ve zorlandığın şeyler hakkında kısa notlar; sohbetler ve Hazırla bunları kullanır. Bu bilgisayarda kalırlar ve yalnızca kendi yapay zeka isteklerinin içinde gönderilirler.",
   "Looking it up in the course…": "Derste aranıyor…",
   "Couldn't look it up just now.": "Şu an bakılamadı.",
   "Searched the course for “{q}”: {n} passage": "Derste “{q}” arandı: {n} bölüm bulundu",

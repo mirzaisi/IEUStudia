@@ -1,5 +1,5 @@
 /* IEUStudia — the student's memory (w-chat; memory.py): Settings → Memory lists the short notes the chat keeps about
- * them (how they like to learn, goals, what they find hard, exam habits), each editable and deletable, with an Add box
+ * them (their preferences, goals, what they find hard, exam habits), each editable and deletable, with an Add box
  * (their words, written into a short note by their AI) and a switch that turns it off; an answer that kept a note says
  * so under it, with Undo. Notes stay on this PC and go only inside the student's own AI requests. Plugs into app.js
  * and chatactions.js through window.Studia. */
@@ -11,7 +11,10 @@
   // and when each was first drawn (a new one: asked again); draft: what is typed in the Add box (kept over redraws and
   // a failed Add); undone: the notes Undo took back under an answer
   const M = S.memory5 = { data: null, loading: false, editing: "", adding: false, at: 0, asked: 0, seen: new Map(), draft: "", undone: new Set() };
-  const KIND = () => ({ preference: t("How you learn"), goal: t("Goal"), struggle: t("Finds hard"), habit: t("Exam habit") });
+  // (5.1.0, item 12) a "preference" note is shown as Preferences, no longer "How you learn": the memory keeps what the
+  // student wants (a diagram with each explanation, short answers), never a learning-style label (memory.py). The
+  // kind kept is the same, so older notes read as they were.
+  const KIND = () => ({ preference: t("Preferences"), goal: t("Goal"), struggle: t("Finds hard"), habit: t("Exam habit") });
   const FRESH_MS = 3000;
 
   // asked again in the background each time the section is drawn (at most every few seconds: its answer draws it once
@@ -84,11 +87,11 @@
     const sw = `<input type="checkbox" class="switch" data-act="mem-on" ${on ? "checked" : ""} aria-label="${esc(t("Remember things about me"))}">`;
     const list = !d ? `<div class="dim sm">${St.SPIN ? St.SPIN() : ""}</div>`
       : items.length ? `<div class="mem-list">${items.map(itemHTML).join("")}</div>`
-      : `<div class="dim sm">${esc(t("Nothing yet. The chat adds a note when you tell it how you like to learn, a goal, or what you find hard, or when you say “remember…”."))}</div>`;
+      : `<div class="dim sm">${esc(t("Nothing yet. The chat adds a note when you tell it how you like your answers, a goal, or what you find hard, or when you say “remember…”."))}</div>`;
     const add = `<div class="mem-add"><input class="input" id="mem-new" maxlength="400" value="${esc(M.draft)}" placeholder="${esc(t("Tell the chat something to remember, in your own words…"))}" aria-label="${esc(t("Add a note"))}" ${on ? "" : "disabled"}>
       <button class="btn sm" data-act="mem-add" ${on && !M.adding ? "" : "disabled"}>${M.adding ? (St.SPIN ? St.SPIN() : "") : I("plus", "sm")} ${esc(t("Add"))}</button></div>`;
     return { id: "sec-memory", icon: "bookmark", label: t("Chat memory"),
-      main: `<div id="set-memory">${row(esc(t("Remember things about me")), esc(t("Short notes about how you like to learn, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.")), sw)}
+      main: `<div id="set-memory">${row(esc(t("Remember things about me")), esc(t("Short notes about your preferences, your goals and what you find hard, used by chats and Make. They stay on this PC and go only inside your own AI requests.")), sw)}
         ${on ? list + add : ""}</div>` };
   };
 
