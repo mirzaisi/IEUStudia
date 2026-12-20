@@ -14,7 +14,16 @@ off): each comes back the next day, then a few days later. A multiple-choice one
 options in another order each time, and the app marks it (right is Good, wrong is Again). Its front is the question
 (in the course's language, as the quiz asked it), its back the answer and why (the explanation in the document's
 language, as the quiz wrote it). A card can be edited, set aside (kept, but not studied) or deleted: kept per course
-in the library's meta ("card-edits:<course>")."""
+in the library's meta ("card-edits:<course>").
+
+Before an exam (5.1): a learnt card of a week a quiz or exam still ahead covers is seen before it. A review that would
+bring it back after the exam's day brings it back on the day before instead (``by``: that day's start), and a card
+already waiting past it comes now (states_before_exams); the earliest such exam counts. The exams ahead and their
+days are the Exam room's (examroom.when: announced, the student's own, its week's class, else its week's first day,
+the earliest it can be), kept in the library's meta ("card-exams:<course>") for the counts that don't read the
+course's details. Only ever earlier, never later: a wrong day at worst brings a card back sooner. The student can
+also say how sure they were before the answer showed (``sure``: "sure", "unsure", "guess", kept with the review): a
+learnt card they were sure of and still forgot comes back the next day, not after half its old interval."""
 
 from __future__ import annotations
 
@@ -34,6 +43,7 @@ from .i18n import N_, t, tn
 log = logging.getLogger("studia")
 
 GRADES = ("again", "hard", "good", "easy")
+SURE = ("sure", "unsure", "guess")      # how sure the student was before the answer showed (5.1)
 NEW_PER_DAY = 20
 LEARN_MIN = (1, 10)             # a new card's steps (minutes), then it graduates to a day
 RELEARN_MIN = 10                # a forgotten card comes back after 10 minutes
@@ -355,9 +365,21 @@ def _due_day(now: dt.datetime, days: float) -> dt.datetime:
     return study_day(now)[0] + dt.timedelta(days=max(1, round(days)))
 
 
-def schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime) -> dict[str, Any]:
+def schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime,
+             by: Optional[dt.datetime] = None) -> dict[str, Any]:
     """The card's state after a review: {"due", "interval" (days), "ease", "reps", "lapses", "step" (a learning
-    step, -1 once learnt), "relearn", "first", "last"}."""
+    step, -1 once learnt), "relearn", "first", "last"}. ``by``: the start of the day before an exam that covers the
+    card (exam_cap): a learnt card that would come back later comes back then, its interval the days until then (so
+    the next one grows from the spacing it really had). Not when that day is today or past: it was just seen."""
+    s = _schedule(state, grade, now)
+    if by is not None and int(s["step"]) < 0 and s["due"] > by.isoformat(timespec="seconds") \
+            and by > study_day(now)[0]:
+        s["interval"] = float(max(1, (by.date() - study_day(now)[0].date()).days))
+        s["due"] = by.isoformat(timespec="seconds")
+    return s
+
+
+def _schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime) -> dict[str, Any]:
     if grade not in GRADES:
         raise ValueError(grade)
     s = {"interval": 0.0, "ease": 2.5, "reps": 0, "lapses": 0, "step": 0, "relearn": False,
@@ -398,12 +420,13 @@ def schedule(state: Optional[dict[str, Any]], grade: str, now: dt.datetime) -> d
     return s
 
 
-def preview(state: Optional[dict[str, Any]], now: dt.datetime) -> dict[str, int]:
+def preview(state: Optional[dict[str, Any]], now: dt.datetime, by: Optional[dt.datetime] = None) -> dict[str, int]:
     """In how many seconds each answer would bring the card back (for the buttons: "Good · 3 days"): a learning step's
-    minutes, or a learnt card's days, as Anki says them (learnt at 23:50, it is due at 04:00: "1 day")."""
+    minutes, or a learnt card's days, as Anki says them (learnt at 23:50, it is due at 04:00: "1 day"); ``by``: as
+    schedule's (an exam ahead brings it back before it)."""
     out = {}
     for g in GRADES:
-        s = schedule(state, g, now)
+        s = schedule(state, g, now, by)
         due = dt.datetime.fromisoformat(s["due"])
         out[g] = max(1, round(s["interval"])) * 86400 if int(s["step"]) < 0 else \
             max(60, int((due - now).total_seconds()))
@@ -424,16 +447,113 @@ def learnt(s: Optional[dict[str, Any]]) -> bool:
     return bool(s) and int(s["step"]) < 0 and int(s.get("reps") or 0) > 0
 
 
+# ------------------------------------------------------------------ the exams ahead (5.1): cards seen before them
+def _exams_meta(course_id: str) -> str:
+    return f"card-exams:{course_id}"
+
+
+def remember_exams(lib: Any, course_id: str, d: Optional[dict[str, Any]],
+                   today: Optional[dt.date] = None) -> list[dict[str, Any]]:
+    """The course's quizzes and exams still ahead that cover weeks, each with its day (examroom.when: announced, the
+    student's own, its week's class, else its week's first day: the earliest it can be): [{"key", "name", "date",
+    "weeks"}], the soonest first. Kept in the library's meta, for the counts that don't read the course's details
+    (Home, My study: exams_ahead). ``d``: views.course_detail's; None keeps what was kept."""
+    from . import quizzes
+    from .examroom import when
+
+    if d is None:
+        return exams_ahead(lib, course_id, today)
+    today = today or dt.date.today()
+    out = []
+    for e in quizzes.of(d):
+        weeks = sorted({int(w) for w in e.get("weeks") or [] if str(w).isdigit()})
+        day = str((when(d, e, lib, today) or {}).get("date") or "")[:10]
+        try:
+            ok = bool(weeks) and dt.date.fromisoformat(day) >= today
+        except ValueError:
+            ok = False
+        if ok:
+            out.append({"key": str(e.get("key") or ""), "name": str(e.get("name") or ""), "date": day, "weeks": weeks})
+    out.sort(key=lambda x: x["date"])
+    text = json.dumps(out, ensure_ascii=False)
+    try:
+        if (lib.get_meta(_exams_meta(course_id)) or "") != text:
+            lib.set_meta(_exams_meta(course_id), text)
+    except Exception:  # noqa: BLE001 - the cards go on without them being kept
+        log.debug("the exams ahead couldn't be kept", exc_info=True)
+    return out
+
+
+def exams_ahead(lib: Any, course_id: str, today: Optional[dt.date] = None) -> list[dict[str, Any]]:
+    """The exams ahead remember_exams kept (the ones past by now left out), the soonest first."""
+    try:
+        got = json.loads(lib.get_meta(_exams_meta(course_id)) or "[]")
+    except (ValueError, TypeError, AttributeError):
+        return []
+    day = (today or dt.date.today()).isoformat()
+    return sorted((e for e in got if isinstance(e, dict) and isinstance(e.get("weeks"), list)
+                   and str(e.get("date") or "") >= day), key=lambda e: e["date"]) if isinstance(got, list) else []
+
+
+def exam_for(card: dict[str, Any], exams: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """The soonest exam ahead that covers the card: its week among the exam's, or (a missed question with no week of
+    its own) every week its quiz was on (as picked has it)."""
+    week, weeks = card.get("week"), card.get("weeks")
+    for e in exams or []:
+        on = set(e.get("weeks") or [])
+        if (week in on) if week else (bool(weeks) and set(weeks) <= on):
+            return e
+    return None
+
+
+def exam_cap(e: Optional[dict[str, Any]]) -> Optional[dt.datetime]:
+    """The start of the study day before an exam's day: a card of its weeks is due by then at the latest."""
+    try:
+        return dt.datetime.combine(dt.date.fromisoformat(e["date"]) - dt.timedelta(days=1), dt.time(DAY_STARTS)) \
+            if e else None
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def states_before_exams(st: dict[str, dict[str, Any]], cards: list[dict[str, Any]],
+                        exams: Optional[list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    """The cards' states with each learnt card waiting past the day before its exam (exam_for) due on that day
+    instead, "pulled" saying for which exam; not one already seen on that day or since. Nothing is written: the next
+    review writes its own (schedule's ``by``)."""
+    if not exams:
+        return st
+    out = dict(st)
+    for c in cards:
+        s = st.get(c["id"])
+        if not s or int(s.get("step") or 0) >= 0:
+            continue
+        e = exam_for(c, exams)
+        cap = exam_cap(e)
+        if cap is None:
+            continue
+        by = cap.isoformat(timespec="seconds")
+        if (s.get("due") or "") > by and (s.get("last") or "") < by:
+            out[c["id"]] = {**s, "due": by, "pulled": e["name"]}
+    return out
+
+
 def summary(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional[dt.datetime] = None,
-            new_per_day: Optional[int] = None) -> dict[str, Any]:
+            new_per_day: Optional[int] = None, exams: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     """How the course's deck stands today (the study day: from 04:00): cards due now and later today, new ones to
     learn today (``new_per_day`` at most: Settings → Practice), how many are learnt, and how many were reviewed
-    today. Cards set aside count only as "aside"."""
+    today. Cards set aside count only as "aside". ``exams``: the exams ahead (remember_exams): a card that would come
+    back after its exam is due before it ("pulled": how many of today's are, "pulled_for": the exam most of them are
+    for)."""
     now = now or dt.datetime.now()
     aside = sum(1 for c in cards if c.get("aside"))
     cards = [c for c in cards if not c.get("aside")]
-    st = states(lib, course_id)
+    st = states_before_exams(states(lib, course_id), cards, exams)
     start, end = (x.isoformat(timespec="seconds") for x in study_day(now))
+    pulled: dict[str, int] = {}
+    for c in cards:
+        s = st.get(c["id"])
+        if s and s.get("pulled") and (s["due"] or "") < end:
+            pulled[s["pulled"]] = pulled.get(s["pulled"], 0) + 1
     ids = {c["id"] for c in cards}
     due = sum(1 for c in cards if c["id"] in st and (st[c["id"]]["due"] or "") < end)
     fresh = sum(1 for c in cards if c["id"] not in st)
@@ -447,7 +567,8 @@ def summary(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional
             "reviewed_today": int(reviewed), "lecture": sum(1 for c in cards if c["origin"] == "lecture"),
             "files": sum(1 for c in cards if c["origin"] == "files"),
             "quiz": sum(1 for c in cards if c["origin"] == "quiz"), "aside": aside,
-            "lecture_days": len({c["source"].get("day_key") for c in cards if c["origin"] == "lecture"})}
+            "lecture_days": len({c["source"].get("day_key") for c in cards if c["origin"] == "lecture"}),
+            "pulled": sum(pulled.values()), "pulled_for": max(pulled, key=pulled.get) if pulled else ""}
 
 
 def _asked_again(c: dict[str, Any], state: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -495,11 +616,12 @@ def picked(cards: list[dict[str, Any]], weeks: Optional[set[int]] = None,
 
 
 def week_counts(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional[dt.datetime] = None,
-                new_per_day: Optional[int] = None) -> dict[int, dict[str, int]]:
+                new_per_day: Optional[int] = None,
+                exams: Optional[list[dict[str, Any]]] = None) -> dict[int, dict[str, int]]:
     """Each week's cards: {week: {"total", "today"}} ("today": its cards due today and the new ones today's limit
-    still takes), for the Practice tab's "Study one week"."""
+    still takes), for the Practice tab's "Study one week". ``exams``: as summary's."""
     now = now or dt.datetime.now()
-    st = states(lib, course_id)
+    st = states_before_exams(states(lib, course_id), cards, exams)
     end = study_day(now)[1].isoformat(timespec="seconds")
     left = summary(lib, cards, course_id, now, new_per_day)["new"]
     out: dict[int, dict[str, int]] = {}
@@ -519,7 +641,8 @@ def week_counts(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Opti
 def session(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional[dt.datetime] = None,
             weeks: Optional[set[int]] = None, new_per_day: Optional[int] = None,
             days: Optional[set[str]] = None, cram: bool = False,
-            fronts: Optional[set[str]] = None, whole: bool = False) -> list[dict[str, Any]]:
+            fronts: Optional[set[str]] = None, whole: bool = False,
+            exams: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:
     """The cards to study now, in order: the ones in learning that are due, the reviews due today (the most overdue
     first), then today's new cards; each with its state and what each answer would do. ``weeks``, ``days``: only the
     cards of those weeks, or of those lectures (picked: their own flashcards, ``fronts``, and the questions missed
@@ -529,14 +652,27 @@ def session(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional
     A lecture's cards (``days``, its page's "Practise N cards") always come, all of them: the ones due and all its new
     ones (the student asked for this lecture, so the day's new-card limit doesn't hold them back), then the ones not
     due yet, each "cram" (its answer leaves its schedule as it is). So do ``cards`` given as a set of their own
-    (``whole``: the flashcards just pasted, their "Study now")."""
+    (``whole``: the flashcards just pasted, their "Study now").
+    ``exams`` (the exams ahead: remember_exams): a learnt card that would come back after its exam is due on the day
+    before it (states_before_exams; its state's "pulled" says for which), and each card of an exam's weeks says the
+    exam ("exam") and when it is due by at the latest ("by", for grade), so an answer never sends it past it."""
     now = now or dt.datetime.now()
-    st = states(lib, course_id)
+    st = states_before_exams(states(lib, course_id), cards, exams)
     end = study_day(now)[1].isoformat(timespec="seconds")
     pick = picked(cards, weeks, days, fronts)
     early = lambda c: {**_asked_again(c, st.get(c["id"])), "state": st.get(c["id"]), "next": {}, "cram": True}  # noqa: E731
     if cram:
         return [early(c) for c in pick]
+    caps: dict[str, tuple[str, dt.datetime]] = {}
+    for c in pick if exams else []:
+        e = exam_for(c, exams)
+        cap = exam_cap(e)
+        if cap is not None:
+            caps[c["id"]] = (e["name"], cap)
+
+    def ahead(c: dict[str, Any]) -> dict[str, Any]:
+        hit = caps.get(c["id"])
+        return {"exam": hit[0], "by": hit[1].isoformat(timespec="seconds")} if hit else {}
     due = sorted((c for c in pick if c["id"] in st and (st[c["id"]]["due"] or "") < end),
                  key=lambda c: (int(st[c["id"]]["step"]) < 0, st[c["id"]]["due"]))
     fresh = [c for c in pick if c["id"] not in st]
@@ -546,15 +682,28 @@ def session(lib: Any, cards: list[dict[str, Any]], course_id: str, now: Optional
         rest = [early(c) for c in pick if c["id"] not in taken]
     else:
         fresh = fresh[:summary(lib, cards, course_id, now, new_per_day)["new"]]
-    return [{**_asked_again(c, st.get(c["id"])), "state": st.get(c["id"]), "next": preview(st.get(c["id"]), now)}
+    return [{**_asked_again(c, st.get(c["id"])), "state": st.get(c["id"]), **ahead(c),
+             "next": preview(st.get(c["id"]), now, caps[c["id"]][1] if c["id"] in caps else None)}
             for c in due + fresh] + rest
 
 
+def _by(value: Any) -> Optional[dt.datetime]:
+    """A session card's "by" (the start of the day before its exam), read back from the page; None for none."""
+    try:
+        return dt.datetime.fromisoformat(str(value)[:19]) if value else None
+    except ValueError:
+        return None
+
+
 def grade(lib: Any, course_id: str, card_id: str, how: str, now: Optional[dt.datetime] = None,
-          cram: bool = False) -> dict[str, Any]:
+          cram: bool = False, sure: str = "", by: Any = None) -> dict[str, Any]:
     """Keep a review: the card's new state (in this profile's library) and the review in its log. ``cram``: only the
-    review, marked so (card_state stays as it was); "again" brings the card back in a minute, in the same sitting."""
+    review, marked so (card_state stays as it was); "again" brings the card back in a minute, in the same sitting.
+    ``sure``: how sure the student was before the answer showed (SURE, kept with the review): a learnt card forgotten
+    when they were sure of it comes back the next day once relearnt, whatever its interval was. ``by``: the session
+    card's (an exam ahead: it comes back before it, schedule's)."""
     now = now or dt.datetime.now()
+    sure = sure if sure in SURE else ""
     with lib._lock:
         row = lib.db.execute("SELECT * FROM card_state WHERE card_id=?", (card_id,)).fetchone()
     old = None if row is None else {"due": row["due"], "interval": row["interval"], "ease": row["ease"],
@@ -564,14 +713,17 @@ def grade(lib: Any, course_id: str, card_id: str, how: str, now: Optional[dt.dat
         if how not in GRADES:
             raise ValueError(how)
         with lib._lock:
-            lib.db.execute("INSERT INTO card_reviews(card_id, course_id, at, grade, interval, cram) VALUES(?,?,?,?,?,1)",
+            lib.db.execute("INSERT INTO card_reviews(card_id, course_id, at, grade, interval, cram, sure) "
+                           "VALUES(?,?,?,?,?,1,?)",
                            (card_id, course_id, now.isoformat(timespec="seconds"), how,
-                            float((old or {}).get("interval") or 0)))
+                            float((old or {}).get("interval") or 0), sure))
             lib.db.commit()
         again = how == "again"
         return {"due": (now + dt.timedelta(minutes=1) if again else study_day(now)[1]).isoformat(timespec="seconds"),
                 "step": 0 if again else -1, "cram": True, "next": {}}
-    s = schedule(old, how, now)
+    s = schedule(old, how, now, _by(by))
+    if sure == "sure" and how == "again" and old is not None and int(old["step"]) < 0:
+        s["interval"] = min(float(s["interval"] or 1), 1.0)      # (relearnt: back the next day)
     with lib._lock:
         lib.db.execute("INSERT INTO card_state(card_id, course_id, due, interval, ease, reps, lapses, step, relearn, "
                        "first, last) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(card_id) DO UPDATE SET "
@@ -580,10 +732,10 @@ def grade(lib: Any, course_id: str, card_id: str, how: str, now: Optional[dt.dat
                        "first=excluded.first, last=excluded.last",
                        (card_id, course_id, s["due"], s["interval"], s["ease"], s["reps"], s["lapses"], s["step"],
                         int(s["relearn"]), s["first"], s["last"]))
-        lib.db.execute("INSERT INTO card_reviews(card_id, course_id, at, grade, interval) VALUES(?,?,?,?,?)",
-                       (card_id, course_id, now.isoformat(timespec="seconds"), how, s["interval"]))
+        lib.db.execute("INSERT INTO card_reviews(card_id, course_id, at, grade, interval, sure) VALUES(?,?,?,?,?,?)",
+                       (card_id, course_id, now.isoformat(timespec="seconds"), how, s["interval"], sure))
         lib.db.commit()
-    return {**s, "next": preview(s, now)}
+    return {**s, "next": preview(s, now, _by(by))}
 
 
 # ------------------------------------------------------------------ Anki

@@ -41,6 +41,9 @@ SHAKY, SOLID = 0.6, 0.8         # under SHAKY with 2 questions or more: shaky; S
 GRADUATED_DAYS = 4              # a missed question whose card is spaced out this far leaves the Mistakes list
 CLIP_BEFORE, CLIP_AFTER, CLIP_MOST = 20, 70, 150      # a replay's clip around a moment with no slide on screen (s)
 NEAR_S = 180                    # a weak-spot quiz reads a lecture this close to where a missed question was taught
+SURE = ("sure", "unsure", "guess")      # how sure the student said they were before an answer showed (5.1)
+CALIBRATION_DAYS = 30           # "When you were sure…" counts the answers and reviews of this many days
+MIX_MOST = 20                   # a mixed practice's questions at most
 
 
 def _safe(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -76,6 +79,9 @@ def kept_answer(a: dict[str, Any]) -> dict[str, Any]:
     out["text"] = str(a.get("text") or "")[:4000]
     if "final" in out:                     # (a worked problem's result, typed in its box: checks.py)
         out["final"] = str(out["final"] or "")[:300]
+    if "sure" in out and out["sure"] not in SURE:        # (how sure, said before the answer showed: 5.1)
+        out.pop("sure")
+    out.pop("from", None)                  # (a mixed practice's own: mixed_attempt kept it apart)
     if out.get("mark") not in MARKS:
         out["mark"] = "app" if out["chose"] is not None else "self"
     return out
@@ -504,6 +510,108 @@ def weak_scope(lib: Any, course_id: str, scope: dict[str, Any]) -> dict[str, Any
             "avoid": list(dict.fromkeys([*(scope.get("avoid") or []), *w["avoid"]]))[:60]}
 
 
+# ------------------------------------------------------------------ how sure, and how often right then (5.1)
+def calibration(lib: Any, course_id: str, now: Optional[dt.datetime] = None,
+                days: int = CALIBRATION_DAYS) -> dict[str, Any]:
+    """How sure the student said they were before an answer showed, and how often they were right then: the quiz
+    answers and card reviews of the last ``days`` that say it. {"sure": {"n", "right"}, "unsure": …, "guess": …,
+    "n": all of them}. Right: a quiz answer fully right, a card not forgotten (anything but Again). Counts only,
+    never one percentage, as mastery's."""
+    since = ((now or dt.datetime.now()) - dt.timedelta(days=days)).isoformat(timespec="seconds")
+    out: dict[str, Any] = {k: {"n": 0, "right": 0} for k in SURE}
+
+    def add(level: Any, right: bool) -> None:
+        if level in SURE:
+            out[level]["n"] += 1
+            out[level]["right"] += int(right)
+
+    for a in attempts(lib, course_id=course_id):
+        if (a.get("finished_at") or "") >= since:
+            for ans in a["answers"]:
+                if isinstance(ans, dict):
+                    add(ans.get("sure"), float(ans.get("got") or 0) >= 1)
+    with lib._lock:
+        rows = lib.db.execute("SELECT sure, grade FROM card_reviews WHERE course_id=? AND at>=? AND sure!=''",
+                              (course_id, since)).fetchall()
+    for level, grade in rows:
+        add(level, grade != "again")
+    out["n"] = sum(out[k]["n"] for k in SURE)
+    return out
+
+
+# ------------------------------------------------------------------ mixed practice (5.1)
+def _q_week(q: dict[str, Any], brief: dict[str, Any]) -> Optional[int]:
+    """A quiz question's week: its source's, else its quiz's when the quiz was on one week."""
+    src = q.get("source") or {}
+    if str(src.get("week") or "").isdigit():
+        return int(src["week"])
+    weeks = sorted({int(w) for w in (brief.get("scope") or {}).get("weeks") or [] if str(w).isdigit()})
+    return weeks[0] if len(weeks) == 1 else None
+
+
+def mixed(lib: Any, course_id: str, weeks: Optional[set[int]] = None, most: int = MIX_MOST, seed: str = "",
+          topics: Optional[dict[int, str]] = None) -> dict[str, Any]:
+    """Mixed practice: the questions of the course's finished quizzes, from every week they come from (``weeks``: only
+    those), mixed so that the next question is from another week wherever it can be (interleaving: telling which
+    method fits is half of what an exam asks, Brunmair & Richter 2019). The next question is from the week with the
+    most left other than the last one's, a tie by chance (``seed``: the same order for the same seed); each week gives
+    its own in turn: the ones last answered wrong first, then the ones never answered, then the ones right longest
+    ago. A question asked in two quizzes once; not the removed ones; ``most`` at
+    most. {"quiz": as quiz_get gives one ("id" "mix:<course>"; each question's "n" its place here and "from": {"plan_id",
+    "n", "title"} its own quiz's), "weeks": how many weeks it mixes, "questions": how many it could take}. ``topics``:
+    each week's topic, for its intro."""
+    import random
+
+    from .cards import norm
+
+    found = quiz_results(lib, course_id)
+    last: dict[tuple[str, int], tuple[str, float]] = {}
+    for a in reversed(attempts(lib, course_id=course_id)):           # oldest first: the latest answer stays
+        for ans in a["answers"]:
+            if isinstance(ans, dict) and isinstance(ans.get("n"), int):
+                last[(a["plan_id"], ans["n"])] = (a["finished_at"] or "", float(ans.get("got") or 0))
+    pools: dict[int, list[tuple[tuple[int, str], str, dict[str, Any], dict[str, Any]]]] = {}
+    seen: set[str] = set()
+    for pid, x in sorted(found.items(), key=lambda kv: kv[1]["brief"].get("created_at") or ""):
+        res, brief = x["result"], x["brief"]
+        removed = set(res.get("removed") or [])
+        for q in res.get("questions") or []:
+            if not isinstance(q, dict) or q.get("n") in removed or not norm(q.get("q")) or norm(q["q"]) in seen:
+                continue
+            w = _q_week(q, brief)
+            if w is None or (weeks and w not in weeks):
+                continue
+            seen.add(norm(q["q"]))
+            at, got = last.get((pid, q.get("n")), ("", None))
+            rank = (0 if got is not None and got < 1 else 1 if got is None else 2, at)
+            pools.setdefault(w, []).append((rank, pid, brief, q))
+    for p in pools.values():
+        p.sort(key=lambda r: r[0])
+    rng = random.Random(f"{course_id}|{seed}")
+    order: list[tuple[int, tuple[Any, str, dict[str, Any], dict[str, Any]]]] = []
+    left = {w: list(p) for w, p in pools.items()}
+    while left and len(order) < most:
+        # the week with the most left that isn't the last one's (so the weeks last as long as they can), a tie by
+        # chance: the next week can't be guessed
+        ws = [w for w in sorted(left) if not order or w != order[-1][0]] or sorted(left)
+        w = max(ws, key=lambda x: (len(left[x]), rng.random()))
+        order.append((w, left[w].pop(0)))
+        if not left[w]:
+            del left[w]
+    qs = [{**q, "n": i, "from": {"plan_id": pid, "n": q.get("n"), "title": brief.get("title") or ""}}
+          for i, (w, (_, pid, brief, q)) in enumerate(order, 1)]
+    used = sorted({w for w, _ in order})
+    kinds: dict[str, int] = {}
+    for q in qs:
+        kinds[str(q.get("type") or "")] = kinds.get(str(q.get("type") or ""), 0) + 1
+    quiz = {"id": f"mix:{course_id}", "course_id": course_id, "title": t("Mixed practice"), "status": "done",
+            "mixed": True, "scope": {"kind": "quiz", "weeks": used},
+            "result": {"title": t("Mixed practice"), "questions": qs, "removed": [], "not_here": [],
+                       "coverage": {"weeks": [{"no": w, "topic": (topics or {}).get(w) or ""} for w in used],
+                                    "kinds": kinds, "mixed": True}}}
+    return {"quiz": quiz, "weeks": len(pools), "questions": sum(len(p) for p in pools.values())}
+
+
 def _watched(plan: dict[str, Any], prefs: Any = None) -> list[int]:
     """[ticked, all] of a video plan's videos as its page lists them (plans.js resultHTML), in its order: a blocked
     channel's videos left out first (prefs: ytprefs.Prefs), then a second explanation that hangs under a video still
@@ -528,6 +636,22 @@ class PracticeApi:
         from .cards import deck
 
         return deck(self._s, course_id)
+
+    def _exams(self, course_id: str, d: Optional[dict[str, Any]] = None, fresh: bool = False) -> list[dict[str, Any]]:
+        """The course's exams ahead with their days, for the cards seen before them (cards.remember_exams): worked out
+        again from the course's details (``d``, or read now with ``fresh``), else as they were kept."""
+        from .cards import exams_ahead, remember_exams
+
+        lib = self._s.lib
+        try:
+            if d is None and fresh:
+                from .views import course_detail
+
+                d = course_detail(lib, self._s.settings, course_id)
+            return remember_exams(lib, course_id, d) if d is not None else exams_ahead(lib, course_id)
+        except Exception:  # noqa: BLE001 - the cards as they are, without an exam's day
+            log.warning("The exams ahead of %s could not be read for the cards", course_id, exc_info=True)
+            return exams_ahead(lib, course_id)
 
     def _stressed(self, course_id: str, d: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         from . import stressed
@@ -558,7 +682,7 @@ class PracticeApi:
         """Each course's flashcards today (due, new, in all) and quizzes (how many, the last try); ``full``: also how
         many moments the lecturer stressed (the Practice page)."""
         from . import stressed
-        from .cards import summary
+        from .cards import exams_ahead, summary
 
         lib, out = self._s.lib, []
         done = lib.transcribed_ids()
@@ -567,7 +691,8 @@ class PracticeApi:
                 continue
             try:
                 cards = self._deck(c.id)
-                deck = summary(lib, cards, c.id, new_per_day=self._s.settings.cards_per_day)
+                deck = summary(lib, cards, c.id, new_per_day=self._s.settings.cards_per_day,
+                               exams=exams_ahead(lib, c.id))
             except Exception:  # noqa: BLE001 - one course's deck that can't be read leaves the others
                 log.warning("The flashcards of %s could not be read", c.code, exc_info=True)
                 deck = {"total": 0, "due": 0, "new": 0, "today": 0}
@@ -592,7 +717,7 @@ class PracticeApi:
         """My study (5.0): everything made in every course, newest first, as plain rows (video plans, review sheets,
         study packs, cheatsheets, quizzes with their best whole try, card sets), and each course's cards for today and
         the questions missed in its quizzes that are still open."""
-        from .cards import summary
+        from .cards import exams_ahead, summary
 
         lib = self._s.lib
         # every course, a dropped or last term's one too: what was made for it keeps opening (as on Study plans)
@@ -629,7 +754,8 @@ class PracticeApi:
             if cid not in active and cid not in held:
                 continue
             try:
-                deck = summary(lib, self._deck(cid), cid, new_per_day=self._s.settings.cards_per_day)
+                deck = summary(lib, self._deck(cid), cid, new_per_day=self._s.settings.cards_per_day,
+                               exams=exams_ahead(lib, cid))
             except Exception:  # noqa: BLE001 - one course's deck that can't be read leaves the others
                 log.warning("The flashcards of %s could not be read", code, exc_info=True)
                 deck = {"total": 0, "due": 0, "new": 0, "today": 0}
@@ -643,7 +769,11 @@ class PracticeApi:
     @_safe
     def practice_course(self, course_id: str) -> dict[str, Any]:
         """A course's Practice tab: its deck today, its quizzes (newest first, with their tries), the card sets being
-        made from files, and what the lecturer stressed (by week, with the AI's summary if one was made)."""
+        made from files, and what the lecturer stressed (by week, with the AI's summary if one was made). 5.1: the
+        cards of an exam ahead seen before it (the exams kept for the other counts too), how sure the student was and
+        how often right then ("calibration"), and whether a mixed practice can be made ("mix": the weeks it would mix;
+        "quant": a course of problems, where it is offered first)."""
+        from . import quizzes as quizzes_mod
         from .cards import summary, week_counts
         from .views import course_detail
 
@@ -651,6 +781,7 @@ class PracticeApi:
         d = course_detail(lib, self._s.settings, course_id)
         if d is None:
             return {"ok": False, "error": t("This course is no longer in your list.")}
+        exams = self._exams(course_id, d)
         cards = self._deck(course_id)
         plans = lib.plans(course_id)
         tries = attempts(lib, course_id=course_id)
@@ -663,13 +794,18 @@ class PracticeApi:
                  "progress": p.get("progress", 0), "error": p.get("error", ""), "created_at": p.get("created_at", "")}
                 for p in plans if (p.get("scope") or {}).get("kind") == "cards"]
         weeks = sorted({c["week"] for c in cards if c.get("week")})
-        each = week_counts(lib, cards, course_id, new_per_day=self._s.settings.cards_per_day)    # ("Study one week")
-        return {"ok": True, "deck": {**summary(lib, cards, course_id, new_per_day=self._s.settings.cards_per_day),
+        each = week_counts(lib, cards, course_id, new_per_day=self._s.settings.cards_per_day,
+                           exams=exams)                                                     # ("Study one week")
+        mix = mixed(lib, course_id)
+        return {"ok": True, "deck": {**summary(lib, cards, course_id, new_per_day=self._s.settings.cards_per_day,
+                                               exams=exams),
                                      "weeks": weeks, "week_counts": {str(w): n for w, n in each.items()}},
                 "quizzes": quizzes,
                 "card_sets": sets, "stressed": self._stressed(course_id, d),
                 "mistakes": mistakes(lib, course_id)[:40],
-                "weak": mastery(lib, course_id, outcomes=d.get("outcomes_en") or d.get("outcomes_tr") or [])}
+                "weak": mastery(lib, course_id, outcomes=d.get("outcomes_en") or d.get("outcomes_tr") or []),
+                "calibration": calibration(lib, course_id),
+                "mix": {"weeks": mix["weeks"], "questions": mix["questions"]}, "quant": quizzes_mod.quantitative(d)}
 
     # ---- what the lecturer stressed: the AI's "Know this for the exam"
     @_safe
@@ -826,6 +962,57 @@ class PracticeApi:
                 log.debug("the deck couldn't be read after a try", exc_info=True)
         return {"ok": True, "attempt": row, "attempts": attempts(lib, plan_id), "carded": carded}
 
+    # ---- mixed practice (5.1): the course's quiz questions, mixed across its weeks
+    @_safe
+    def quiz_mixed(self, course_id: str, weeks: Optional[list[int]] = None, most: int = MIX_MOST) -> dict[str, Any]:
+        """A mixed practice to play as a quiz (mixed: the questions of every finished quiz, the next one from another
+        week), or why there is none: it needs questions from two weeks or more."""
+        from .views import course_detail
+
+        d = course_detail(self._s.lib, self._s.settings, course_id)
+        if d is None:
+            return {"ok": False, "error": t("This course is no longer in your list.")}
+        topics = {w["no"]: w.get("topic_en") or w.get("topic_tr") or "" for w in d.get("weeks") or [] if w.get("no")}
+        nos = {int(w) for w in weeks or [] if str(w).isdigit()} or None
+        m = mixed(self._s.lib, course_id, nos, max(2, min(60, int(most or MIX_MOST))),
+                  seed=dt.date.today().isoformat(), topics=topics)
+        if m["weeks"] < 2:
+            return {"ok": False, "error": t("Mixed practice needs quiz questions from two weeks or more. Make a quiz on another week first.")}
+        return {"ok": True, "quiz": m["quiz"], "attempts": []}
+
+    @_safe
+    def mixed_attempt(self, course_id: str, attempt: dict[str, Any]) -> dict[str, Any]:
+        """A mixed practice's try, kept as one try of each quiz its questions come from (only those questions, as a
+        retry of the missed ones is), so the Mistakes, the cards and how each outcome went count it as any try; their
+        missed questions join the cards ("carded", for the page's Undo)."""
+        from .cards import add_missed
+
+        lib, groups = self._s.lib, {}
+        for a in (attempt or {}).get("answers") or []:
+            src = a.get("from") if isinstance(a, dict) else None
+            if isinstance(src, dict) and src.get("plan_id") and isinstance(src.get("n"), int):
+                groups.setdefault(str(src["plan_id"]), []).append({**a, "n": src["n"]})
+        rows, carded = [], []
+        for pid, answers in groups.items():
+            p = lib.plan(pid)
+            if p is None or p.get("course_id") != course_id or (p.get("scope") or {}).get("kind") != "quiz":
+                continue
+            row = save_attempt(lib, pid, course_id, {"answers": answers, "only": [a["n"] for a in answers],
+                                                     "started_at": (attempt or {}).get("started_at")})
+            rows.append(row)
+            if getattr(self._s.settings, "mistake_cards", True) and p.get("status") == "done":
+                carded += add_missed(lib, course_id, pid, p.get("result") or {}, row["answers"])
+        if not rows:
+            return {"ok": False, "error": t("These quizzes no longer exist.")}
+        usage.used("quiz-taken")
+        if carded:            # (a question the deck has already stays one card: not new)
+            try:
+                shown = {c["id"] for c in self._deck(course_id)}
+                carded = [i for i in carded if i in shown]
+            except Exception:  # noqa: BLE001 - the count as it was
+                log.debug("the deck couldn't be read after a mixed try", exc_info=True)
+        return {"ok": True, "attempts": rows, "carded": carded}
+
     @_safe
     def quiz_delete(self, plan_id: str) -> dict[str, Any]:
         """The quiz, its tries and the cards its missed questions became."""
@@ -917,14 +1104,17 @@ class PracticeApi:
 
     # ---- flashcards
     def _lecture_session(self, course_id: str, days: set[str], deck: Optional[list[dict[str, Any]]] = None,
-                         weeks: Optional[set[int]] = None, cram: bool = False) -> tuple[list[dict[str, Any]], Any]:
-        """A lecture's cards to study now (cards.session with its fronts), and the deck they come from."""
-        from .cards import lecture_fronts, session
+                         weeks: Optional[set[int]] = None, cram: bool = False,
+                         exams: Optional[list[dict[str, Any]]] = None) -> tuple[list[dict[str, Any]], Any]:
+        """A lecture's cards to study now (cards.session with its fronts), and the deck they come from. ``exams``: the
+        exams ahead (none given: as they were kept)."""
+        from .cards import exams_ahead, lecture_fronts, session
 
         deck = self._deck(course_id) if deck is None else deck
         fronts = lecture_fronts(self._s, days)
+        exams = exams_ahead(self._s.lib, course_id) if exams is None and not cram else exams
         return session(self._s.lib, deck, course_id, weeks=weeks, new_per_day=self._s.settings.cards_per_day,
-                       days=days, cram=cram, fronts=fronts), (deck, fronts)
+                       days=days, cram=cram, fronts=fronts, exams=exams), (deck, fronts)
 
     def _lecture_cards(self, day_key: str) -> int:
         """How many cards the lecture page's "Practise N cards" opens (its session's); -1 when they can't be read
@@ -941,10 +1131,12 @@ class PracticeApi:
         """The cards to study now (``weeks``: only those weeks'; ``day_keys``: only those lectures' cards, all of
         them: cards.session; ``set_id``: only the cards of that card set, all of them too: the paste's "Study now"),
         how many such cards there are in all (``total``) and how many are set aside (``aside``); ``cram``: the run
-        leaves the schedule alone (the Exam room's, or a lecture whose cards are all learnt and not due yet)."""
+        leaves the schedule alone (the Exam room's, or a lecture whose cards are all learnt and not due yet). A card
+        of an exam ahead comes before it (cards.session's ``exams``, read again now: the day may have been set)."""
         from .cards import picked, session
 
         deck = self._deck(course_id)
+        exams = [] if cram else self._exams(course_id, fresh=True)
         weeks_ = {int(w) for w in weeks or [] if str(w).isdigit()} or None
         days = {str(k) for k in day_keys or [] if k} or None
         fronts = None
@@ -952,24 +1144,28 @@ class PracticeApi:
             ids = {c.get("id") for c in ((self._s.lib.plan(str(set_id)) or {}).get("result") or {}).get("cards") or []}
             deck = [c for c in deck if c["id"] in ids]
             cards = session(self._s.lib, deck, course_id, weeks=weeks_, new_per_day=self._s.settings.cards_per_day,
-                            cram=bool(cram), whole=True)
+                            cram=bool(cram), whole=True, exams=exams)
         elif days:
-            cards, (_, fronts) = self._lecture_session(course_id, days, deck, weeks_, bool(cram))
+            cards, (_, fronts) = self._lecture_session(course_id, days, deck, weeks_, bool(cram), exams)
         else:
             cards = session(self._s.lib, deck, course_id, weeks=weeks_, new_per_day=self._s.settings.cards_per_day,
-                            cram=bool(cram))
+                            cram=bool(cram), exams=exams)
         return {"ok": True, "cards": cards, "total": len(picked(deck, weeks_, days, fronts)),
                 "aside": len(picked(deck, weeks_, days, fronts, aside=True)),
                 "cram": bool(cram) or bool(cards) and all(c.get("cram") for c in cards)}
 
     @_safe
-    def cards_grade(self, course_id: str, card_id: str, grade: str, cram: bool = False) -> dict[str, Any]:
+    def cards_grade(self, course_id: str, card_id: str, grade: str, cram: bool = False, sure: str = "",
+                    by: str = "") -> dict[str, Any]:
+        """A card's answer kept; ``sure``: how sure the student said they were before it showed; ``by``: its session
+        card's (an exam ahead: it comes back before it)."""
         from .cards import GRADES, grade as keep
 
         if grade not in GRADES:
             return {"ok": False, "error": "grade"}
         usage.used("cards-studied")
-        return {"ok": True, "state": keep(self._s.lib, course_id, str(card_id), grade, cram=bool(cram))}
+        return {"ok": True, "state": keep(self._s.lib, course_id, str(card_id), grade, cram=bool(cram),
+                                          sure=str(sure or ""), by=str(by or ""))}
 
     @_safe
     def cards_edit(self, course_id: str, card_id: str, changes: dict[str, Any]) -> dict[str, Any]:

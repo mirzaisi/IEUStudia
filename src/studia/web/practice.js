@@ -22,6 +22,16 @@
     return h == null ? { cls: "", style: "" } : { cls: " tone", style: ` style="--h:${h}"` };
   };
   const kbd = (k) => `<kbd class="st-key" aria-hidden="true">${esc(k)}</kbd>`;
+  // how sure the student is, said before the answer shows (5.1): in a quiz the chips only mark it (the check comes
+  // after); on a card each one shows the answer at once. Kept with the answer and the review (practice.py, cards.py)
+  const SURE = () => [["sure", t("Sure")], ["unsure", t("Not sure")], ["guess", t("Guessing")]];
+  const sureHTML = (on, act) => `<div class="qz-sure" role="group" aria-label="${esc(t("How sure are you?"))}"><span class="dim sm">${esc(t("How sure are you?"))}</span>${SURE().map(([k, label]) =>
+    `<button type="button" class="fchip${on === k ? " on" : ""}" data-act="${act}" data-sure="${k}" aria-pressed="${on === k}">${esc(label)}</button>`).join("")}</div>`;
+  // how sure against how it went, as counts ({sure: {n, right}, unsure, guess}), never one percentage
+  function calibHTML(cal) {
+    const parts = SURE().filter(([k]) => ((cal || {})[k] || {}).n).map(([k, label]) => t("{level}: {right} of {n} right", { level: label, right: cal[k].right, n: cal[k].n }));
+    return parts.length ? `<p class="qz-cal sm">${I("target", "sm")}<span><b>${esc(t("How sure you were"))}</b> · ${esc(parts.join(" · "))}</span></p>` : "";
+  }
   // the window's moves: a new question or card comes in (st-in), an answer opens under it (st-open); drawn again
   // for anything else (a pick, a mark come back), it stays still. The bar grows from where it was (--from); a new
   // quiz or sitting starts it at 0
@@ -183,13 +193,23 @@
       <div class="pr-qacts"><button class="btn sm" data-act="qz-play" data-id="${esc(q.id)}">${I("play", "sm")} ${goingOn ? t("Continue") : q.tries ? t("Practise again") : t("Practise")}</button>
         <button class="btn ghost icon sm" data-act="menu-qz" data-id="${esc(q.id)}" data-cid="${esc(q.course_id)}" title="${esc(t("More"))}">${I("more", "sm")}</button></div></div>`;
   }
+  // mixed practice (5.1): the course's quiz questions from two weeks or more, the next one from another week. A course
+  // of problems (quizzes.quantitative) shows it beside New quiz; the others have it in the ⋯ menu
+  const mixable = (p) => ((p || {}).mix || {}).weeks >= 2;
+  const MIX_TIP = () => t("Questions from your quizzes, mixed across the weeks as the exam mixes them, so you practise telling which method fits.");
+  // "When you said Sure…": once there are a few, on the course tab (practice.calibration, the last 30 days)
+  function sureLine(p) {
+    const s = ((p || {}).calibration || {}).sure || {};
+    return s.n >= 5 ? `<p class="dim sm qz-cal-tab" title="${esc(t("Saying how sure you are before the answer shows tells you where you only feel you know it."))}">${I("target", "xs")} ${esc(t("When you said Sure, you were right {right} of {n} times in the last 30 days.", { right: s.right, n: s.n }))}</p>` : "";
+  }
   function quizzesHTML(c, p) {
     const list = p.quizzes.map(quizRow).join("");
-    return `<div class="card pr-card"><div class="pr-h"><span class="pr-ki">${I("list-checks", "sm")}</span><b>${t("Quizzes")}</b><span class="spacer"></span>
-      <button class="btn sm" data-act="qz-new" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("New quiz")}</button>${St.kit ? `<button class="btn ghost icon sm" data-act="menu-qz-more" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : ""}</div>
-      ${list ? `<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty" title="${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}">${esc(t("No quizzes yet."))}</p>`
+    const mix = mixable(p) && p.quant ? `<button class="btn ghost sm" data-act="qz-mix" data-cid="${esc(c.id)}" title="${esc(MIX_TIP())}">${I("chevrons-up-down", "sm")} ${t("Mixed practice")}</button>` : "";
+    return `<div class="card pr-card"><div class="pr-h"><span class="pr-ki">${I("list-checks", "sm")}</span><b>${t("Quizzes")}</b><span class="spacer"></span>${mix}
+      <button class="btn sm" data-act="qz-new" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("New quiz")}</button>${St.kit || (mixable(p) && !p.quant) ? `<button class="btn ghost icon sm" data-act="menu-qz-more" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : ""}</div>
+      ${list ?`<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty" title="${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}">${esc(t("No quizzes yet."))}</p>`
         // (no AI here: the way that works without it, ChatGPT or Claude on the web)
-        : `<p class="pr-empty" title="${esc(t("No quizzes yet. No AI on this PC? Export for AI chat gives you a zip with ready prompts for ChatGPT or Claude on the web. Paste their answer here and the quiz plays on this tab."))}">${esc(t("No quizzes yet. Without AI here, use ChatGPT or Claude on the web."))} <button class="link" data-act="cx-open" data-id="${esc(c.id)}">${t("Export for AI chat")}</button></p>`}</div>`;
+        : `<p class="pr-empty" title="${esc(t("No quizzes yet. No AI on this PC? Export for AI chat gives you a zip with ready prompts for ChatGPT or Claude on the web. Paste their answer here and the quiz plays on this tab."))}">${esc(t("No quizzes yet. Without AI here, use ChatGPT or Claude on the web."))} <button class="link" data-act="cx-open" data-id="${esc(c.id)}">${t("Export for AI chat")}</button></p>`}${sureLine(p)}</div>`;
   }
   // why a card set failed, in the language of now: cards.py keeps its own reasons as the English words t() looks up,
   // with {ai} to fill in (any other reason, such as the AI's own, stays as it was said)
@@ -216,6 +236,7 @@
     return `<div class="card pr-card pr-cards"><div class="pr-h"><span class="pr-ki">${I("layers", "sm")}</span><b>${t("Flashcards")}</b>${d.total ? `<span class="dim" title="${esc(from + missed)}">${esc(t.n(d.total, "{n} card", "{n} cards"))}${d.learnt ? ` · ${esc(t.n(d.learnt, "{n} learnt", "{n} learnt"))}` : ""}</span>` : ""}<span class="spacer"></span>
         ${d.today ? `<span class="pill due">${esc(t.n(d.today, "{n} to study today", "{n} to study today"))}</span>` : d.total ? `<span class="pill done">${I("check")}${t("Done for today")}</span>` : none ? make + more(true) : ""}</div>
       ${d.total ? "" : empty}
+      ${d.pulled && d.pulled_for ? `<p class="dim sm pr-pulled" title="${esc(t("They would have come back after {exam}, so they come before it. Set the exam's day in its Exam room if the app has it wrong.", { exam: d.pulled_for }))}">${I("calendar", "xs")} ${esc(t.n(d.pulled, "{n} card comes now so you see it before {exam}.", "{n} cards come now so you see them before {exam}.", { exam: d.pulled_for }))}</p>` : ""}
       ${making}${St.mistakes ? St.mistakes.asideLine(c, d) : ""}
       ${none ? "" : `<div class="pr-acts"><button class="btn" data-act="fc-study" data-cid="${esc(c.id)}" ${d.today ? "" : "disabled"}>${I("play", "sm")} ${d.today ? esc(t.n(d.today, "Study {n} card", "Study {n} cards")) : t("Nothing to study today")}</button>
         ${more(false)}</div>`}</div>`;
@@ -330,8 +351,9 @@
   }
 
   // ------------------------------------------------------------------ practising a quiz
-  async function playQuiz(id, only) {
-    const r = await call("quiz_get", id);
+  // (pre: the quiz already read: a mixed practice's, quiz_mixed; o.timed: straight to the timed exam's start)
+  async function playQuiz(id, only, pre, o = {}) {
+    const r = pre || await call("quiz_get", id);
     if (!r.ok) { toast(r.error, "error"); return; }
     const quiz = r.quiz, all = ((quiz.result || {}).questions) || [], off = new Set((quiz.result || {}).removed || []);
     const qs = all.filter((q) => !off.has(q.n));                 // (not the ones removed: mistakes.js)
@@ -341,13 +363,15 @@
     const kept = runOf(id), resume = kept && !kept.saved && !only;
     if (P.run && P.run.id !== id && inProgress(P.run)) P.runs[P.run.id] = P.run;     // the one left: kept for its Continue
     delete P.runs[id];
-    if (resume) P.run = kept;
+    if (resume) { P.run = kept; if (o.timed && kept.pos === -1) kept.pos = -2; }
     else {
       const pick = only && only.length ? qs.filter((q) => only.includes(q.n)) : qs;
-      P.run = { id, cid: quiz.course_id, order: pick.map((q) => all.indexOf(q)), pos: only && only.length ? 0 : -1, answers: {},
-        picked: null, checked: false, text: "", only: only || [], started: new Date().toISOString(), saved: false };
+      P.run = { id, cid: quiz.course_id, order: pick.map((q) => all.indexOf(q)), pos: only && only.length ? 0 : o.timed ? -2 : -1, answers: {},
+        picked: null, checked: false, text: "", only: only || [], started: new Date().toISOString(), saved: false,
+        sure: {}, mixed: !!quiz.mixed };        // (sure: how sure, by question; mixed: a mixed practice's, kept per quiz)
     }
-    P.run.quiz = quiz; P.run.attempts = r.attempts || [];
+    if (!(resume && kept.mixed)) P.run.quiz = quiz;          // (a mixed practice goes on with the questions it had)
+    P.run.attempts = r.attempts || [];
     restart();
     drawRun();
     St.onModalClose = () => { if (onTab(quiz.course_id)) renderView(); };     // closed: its row says Continue
@@ -385,11 +409,105 @@
     return `<div class="qz qz-intro rl-intro${tn.cls}"${tn.style}><div class="rl-intro-h">${window.Covers ? Covers.kind("quiz", St.findCourse(R.cid)) : ""}<div class="grow"><h2>${esc(R.quiz.title || t("Practice quiz"))}</h2>
       <p class="lead">${esc(t.n(R.order.length, "{n} question", "{n} questions"))}${kinds ? ` · ${esc(kinds)}` : ""}</p></div></div>
       <p class="rl-assume">${I("calendar", "sm")}<span>${esc(covers[0])}</span></p>
+      ${R.mixed ? `<p class="dim sm">${esc(t("The next question comes from another week wherever it can, as in the exam."))}</p>` : ""}
       <details class="rl-fold"><summary>${t("What it covers")}${left.length ? ` · <span class="rl-left">${esc(t.n(left.length, "{n} left out", "{n} left out"))}</span>` : ""}</summary>
         <div class="qz-cover"><div class="qz-cover-h">${I("check", "sm")}<b>${t("What it covers")}</b></div><ul>${covers.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
         ${left.length ? `<div class="qz-cover left"><div class="qz-cover-h">${I("info", "sm")}<b>${t("What it left out")}</b></div><ul>${left.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}</details>
       ${tries ? `<div class="qz-tries rl-tries"><span class="dim sm">${t("Your tries")}</span><ul>${tries}</ul></div>` : ""}
-      <div class="actions"><button class="btn" data-act="modal-close">${t("Close")}</button><button class="btn primary" data-act="qz-start" autofocus>${I("play", "sm")} ${t("Start")}</button></div></div>`;
+      <div class="actions"><button class="btn" data-act="modal-close">${t("Close")}</button><span class="spacer"></span>
+        <button class="btn" data-act="qz-timed" title="${esc(t("Against the clock, with no answers until you hand it in, as in the exam."))}">${I("timer", "sm")} ${t("Timed exam")}</button>
+        <button class="btn primary" data-act="qz-start" autofocus>${I("play", "sm")} ${t("Start")}</button></div></div>`;
+  }
+
+  // ------------------------------------------------------------------ a timed exam (5.1): the same quiz, a clock, no
+  // answers until it is handed in; then the written answers are marked one by one (by the student, as in practice)
+  // and the end screen shows the score. The clock keeps running if the window is closed; when it ends, the exam is
+  // handed in as it stands. Nothing of it is kept but the try (with how sure each answer was)
+  const MINUTES = [10, 15, 20, 30, 45, 60, 90, 120];
+  function suggestMinutes(R) {           // about the time an exam gives: 1.5 min a choice, 4 a short answer, 10 a problem
+    const qs = R.order.map((i) => R.quiz.result.questions[i]);
+    const need = qs.reduce((s, q) => s + ({ mc: 1.5, short: 4, problem: 10 }[q.type] || 3), 0);
+    return MINUTES.find((m) => m >= need) || MINUTES[MINUTES.length - 1];
+  }
+  function timedHTML(R) {
+    const tn = tone(R.cid), pick = R.timedPick || suggestMinutes(R);
+    return `<div class="qz qz-intro qz-timed${tn.cls}"${tn.style}><div class="fc-top"><b>${I("timer", "sm")} ${esc(t("Timed exam"))}</b><span class="dim sm">${esc(R.quiz.title || t("Practice quiz"))}</span></div>
+      <p class="lead">${esc(t.n(R.order.length, "{n} question. No answers or hints until you hand it in, then you mark your written answers and see your score.", "{n} questions. No answers or hints until you hand them in, then you mark your written answers and see your score.", {}))}</p>
+      <div class="field"><label class="cp-label">${esc(t("Time"))}</label><div class="fchips">${MINUTES.map((m) => `<button type="button" class="fchip${m === pick ? " on" : ""}" data-act="qz-min" data-min="${m}" aria-pressed="${m === pick}">${esc(t("{n} min", { n: m }))}</button>`).join("")}</div>
+        <p class="dim sm">${esc(t("Pick your real exam's time if you know it."))}</p></div>
+      <div class="actions"><button class="btn" data-act="qz-untimed">${t("Back")}</button><button class="btn primary" data-act="qz-clock" autofocus>${I("play", "sm")} ${t("Start the clock")}</button></div></div>`;
+  }
+  const secsLeft = (R) => Math.max(0, Math.round((R.mock.ends - Date.now()) / 1000));
+  const clockText = (R) => { const s = secsLeft(R); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  let clockTimer = null;
+  function clockTick() {            // every second: the clock shown, and an exam whose time is up handed in
+    const all = [P.run, ...Object.values(P.runs)].filter((R) => R && R.mock && !R.mock.handed);
+    if (!all.length) { clearInterval(clockTimer); clockTimer = null; return; }
+    all.forEach((R) => {
+      if (secsLeft(R) <= 0) { timeUp(R); return; }
+      if (P.run !== R) return;
+      document.querySelectorAll("[data-clock]").forEach((el) => { el.textContent = clockText(R); if (secsLeft(R) <= 300) el.classList.add("low"); });
+    });
+  }
+  const startClock = () => { if (!clockTimer) clockTimer = setInterval(clockTick, 1000); };
+  function timeUp(R) {
+    const open = P.run === R && $("#overlay .qz");
+    handIn(R, true);
+    if (open) drawRun();
+    else toast(t("Time is up: your timed exam was handed in."), "info", { label: t("See my results"), act: "qz-resume", data: {} });
+  }
+  // the answer on screen kept in its draft (a choice, or what was typed), before moving or handing in
+  function keepDraft(R) {
+    const q = R.pos >= 0 && R.pos < R.order.length ? R.quiz.result.questions[R.order[R.pos]] : null;
+    if (!q) return;
+    const box = $("#qz-text");
+    R.draft[q.n] = q.type === "mc" ? { chose: R.picked } : { text: box ? box.value : R.text };
+  }
+  function goTo(R, pos) {
+    keepDraft(R);
+    R.pos = Math.max(0, Math.min(R.order.length - 1, pos));
+    const q = R.quiz.result.questions[R.order[R.pos]], d = R.draft[q.n] || {};
+    R.picked = d.chose ?? null; R.text = d.text || ""; R.checked = false;
+  }
+  const unanswered = (R) => R.order.map((i) => R.quiz.result.questions[i]).filter((q) => {
+    const d = R.draft[q.n] || {};
+    return q.type === "mc" ? d.chose == null : !String(d.text || "").trim();
+  }).length;
+  // handed in: the choices marked by the app, the empty ones skipped, the written ones left to mark (R.review)
+  function handIn(R, timeUpNow) {
+    if (P.run === R) keepDraft(R);
+    R.mock.handed = true;
+    R.mock.out = !!timeUpNow;
+    R.mock.used = Math.min(R.mock.minutes * 60, Math.round((Date.now() - R.mock.at) / 1000));
+    R.review = [];
+    R.order.forEach((i, pos) => {
+      const q = R.quiz.result.questions[i], d = R.draft[q.n] || {};
+      if (q.type === "mc") R.answers[q.n] = d.chose == null ? { got: 0, skipped: true, chose: null } : { got: d.chose === q.answer ? 1 : 0, chose: d.chose, mark: "app" };
+      else if (!String(d.text || "").trim()) R.answers[q.n] = { got: 0, skipped: true, chose: null };
+      else R.review.push(pos);
+    });
+    R.rpos = 0;
+    reviewAt(R);
+  }
+  function reviewAt(R) {              // the next written answer to mark, or the end
+    const pos = R.review[R.rpos];
+    if (pos == null) { R.pos = R.order.length; R.checked = false; return; }
+    const q = R.quiz.result.questions[R.order[pos]];
+    R.pos = pos; R.checked = true; R.picked = null; R.text = String((R.draft[q.n] || {}).text || "").trim();
+  }
+  // a question while the clock runs: the choices or the box, how sure, Previous and Next (or Hand in), the clock
+  function mockHTML(R, q) {
+    const n = R.pos + 1, total = R.order.length, tn = tone(R.cid), last = R.pos + 1 >= total;
+    const head = `<div class="fc-top"><b>${I("timer", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${t("Question {n} of {total}", { n, total })}</span>
+        <span class="qz-clock${secsLeft(R) <= 300 ? " low" : ""}" data-clock role="timer" aria-label="${esc(t("Time left"))}">${esc(clockText(R))}</span></div>
+      <div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
+    const body = q.type === "mc" ? `<div class="qz-opts" role="radiogroup">${q.options.map((o, i) => `<button type="button" class="qz-opt ${R.picked === i ? "picked" : ""}" data-act="qz-pick" data-i="${i}" role="radio" aria-checked="${R.picked === i}"><span class="qz-l">${LETTERS[i]}</span><span class="md grow">${md(o)}</span></button>`).join("")}</div>`
+      : `<textarea class="input qz-input" id="qz-text" rows="${q.type === "problem" ? 6 : 4}" placeholder="${esc(q.type === "problem" ? t("Your working and your result.") : t("Your answer."))}">${esc(R.text)}</textarea>`;
+    return `<div class="qz qz-q qz-mock${tn.cls}"${tn.style}>${head}<div class="st-q"><div class="qz-kind">${esc(KINDS()[q.type] || "")}</div>
+      <div class="qz-text md">${md(q.q)}</div>${body}${sureHTML(R.sure[q.n], "qz-sure")}</div>
+      <div class="actions">${R.pos > 0 ? `<button class="btn ghost" data-act="qz-mprev">${I("chevron-left", "sm")} ${t("Previous")}</button>` : ""}<span class="spacer"></span>
+        ${last ? "" : `<button class="btn" data-act="qz-handin">${t("Hand in")}</button>`}
+        <button class="btn primary" data-act="${last ? "qz-handin" : "qz-mnext"}">${last ? t("Hand in") : t("Next question")}${kbd("Enter")}</button></div></div>`;
   }
   function feedbackMC(q, picked) {
     const right = picked === q.answer;
@@ -410,8 +528,11 @@
       ${q.why ? `<div class="md">${md(q.why)}</div>` : ""}</div>`;
   }
   function questionHTML(R, q) {
+    if (R.mock && !R.mock.handed) return mockHTML(R, q);
     const n = R.pos + 1, total = R.order.length, tn = tone(R.cid);
-    const head = `<div class="fc-top"><b>${I("list-checks", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${t("Question {n} of {total}", { n, total })}</span></div>
+    // (a timed exam handed in: its written answers marked one by one)
+    const marking = R.mock && R.review ? t("Mark your answer {n} of {total}", { n: R.rpos + 1, total: R.review.length }) : "";
+    const head = `<div class="fc-top"><b>${I(R.mock ? "timer" : "list-checks", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${esc(marking) || t("Question {n} of {total}", { n, total })}</span></div>
       <div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
     const done = R.answers[q.n];
     let body = "", acts = "";
@@ -433,7 +554,7 @@
     }
     const level = { easy: t("easy"), medium: t("medium"), hard: t("hard") }[q.level] || "";
     return `<div class="qz qz-q${tn.cls}"${tn.style}>${head}<div class="st-q"><div class="qz-kind">${esc(KINDS()[q.type] || "")}${level ? ` · ${esc(level)}` : ""}</div>
-      <div class="qz-text md">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : ""}</div>
+      <div class="qz-text md">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : sureHTML(R.sure[q.n], "qz-sure")}</div>
       <div class="actions">${acts}</div></div>`;
   }
   function endHTML(R) {
@@ -452,6 +573,17 @@
         : t("Try these {n} again", { n: missed.length });
     const say = share >= 0.9 ? t("Excellent: you know this well.") : share >= 0.6 ? t("Good. Go over the ones you missed, then try them again.")
       : t("Keep going: read the sources of the ones you missed, then try them again.");
+    // (5.1) how sure against how it went; the ones the student was sure of and missed said apart (they come back in
+    // the cards tomorrow, cards.add_missed, unless Settings → Practice keeps missed questions out); a timed exam's time
+    const sure = R.sure || {}, cal = {};
+    on.forEach((n) => { const k = sure[n]; if (!k) return; cal[k] = cal[k] || { n: 0, right: 0 }; cal[k].n++; if (g(n) >= 1) cal[k].right++; });
+    const sureWrong = on.filter((n) => sure[n] === "sure" && g(n) < 1).length;
+    const carded = (S.settings || {}).mistake_cards !== false;
+    const calib = `${calibHTML(cal)}${sureWrong ? `<p class="qz-cal sm warn">${I("alert", "sm")}<span>${esc(carded
+      ? t.n(sureWrong, "You were sure of {n} you missed. It comes back in your flashcards tomorrow.", "You were sure of {n} you missed. They come back in your flashcards tomorrow.")
+      : t.n(sureWrong, "You were sure of {n} you missed: worth a closer look.", "You were sure of {n} you missed: worth a closer look."))}</span></p>` : ""}`;
+    const timed = R.mock ? `<p class="qz-cal sm">${I("timer", "sm")}<span>${esc(R.mock.out ? t("Time ran out after {m} minutes.", { m: R.mock.minutes })
+      : t("Handed in after {used} of {m} minutes.", { used: Math.max(1, Math.ceil((R.mock.used || 0) / 60)), m: R.mock.minutes }))}</span></p>` : "";
     const rows = R.order.map((i) => {
       const q = qs[i], a = R.answers[q.n] || {}, g = a.got || 0;
       if (St.mistakes) return St.mistakes.endRow(R, q);       // (opens: your answer, the right one, where it was taught)
@@ -462,7 +594,7 @@
     const tn = tone(R.cid), pct = Math.round(100 * share);
     return `<div class="qz qz-end${tn.cls}"${tn.style}><div class="qz-score"><div class="qz-ring" style="--st-p:${pct}"><b>${t.pct(share)}</b></div>
       <div class="grow"><h2>${esc(t("Score: {score} of {total}", { score: score(got), total: on.length }))}</h2><div class="qz-tally">${tally}</div></div></div>
-      <p class="lead">${esc(say)}</p><ol class="qz-results"${St.mistakes ? ` title="${esc(t("Open a question to see your answer beside the right one, and where it was taught."))}"` : ""}>${rows}</ol>
+      <p class="lead">${esc(say)}</p>${timed}${calib}<ol class="qz-results"${St.mistakes ? ` title="${esc(t("Open a question to see your answer beside the right one, and where it was taught."))}"` : ""}>${rows}</ol>
       <div class="qz-after">${afterHTML(R)}</div>
       <div class="actions"><button class="btn" data-act="modal-close">${t("Close")}</button>
         ${missed.length ? `<button class="btn primary" data-act="qz-retry" data-id="${esc(R.id)}" data-only="${missed.join(",")}" autofocus>${I("retry", "sm")} ${esc(retry)}</button>` : ""}</div></div>`;
@@ -473,8 +605,10 @@
     const R = P.run;
     if (!R) return;
     const qs = R.quiz.result.questions;
+    R.sure = R.sure || {}; R.draft = R.draft || {};
+    if (R.mock && !R.mock.handed) { if (secsLeft(R) <= 0) handIn(R, true); else startClock(); }    // (its time ran out while it was closed)
     const end = R.pos >= R.order.length, key = runKey(R);       // (each question starts at the top)
-    modal(R.pos < 0 ? introHTML(R) : end ? endHTML(R) : questionHTML(R, qs[R.order[R.pos]]), { key });
+    modal(R.pos === -2 ? timedHTML(R) : R.pos < 0 ? introHTML(R) : end ? endHTML(R) : questionHTML(R, qs[R.order[R.pos]]), { key });
     if (end && !R.saving && !R.saved) saveRun(R);
     $(".modal").classList.add("qz-modal");
     motion(key, !!R.checked, end ? 100 : Math.max(0, Math.round((100 * R.pos) / R.order.length)));
@@ -484,8 +618,14 @@
   async function saveRun(R) {
     R.saving = true;
     // each answer with what was typed and who marked it (practice.MARKS: the app checks a choice; "I got it" is yours)
-    const answers = R.order.map((i) => { const q = R.quiz.result.questions[i], a = R.answers[q.n] || {}; return { ...a, n: q.n, got: a.got || 0, chose: a.chose ?? null, skipped: !!a.skipped, text: a.text || "", mark: a.mark || (q.type === "mc" ? "app" : "self") }; });
-    const r = await call("quiz_attempt", R.id, { answers, only: R.only, started_at: R.started });
+    // (5.1: how sure, when it was said; a mixed practice's answer with the quiz it comes from: one try of each, mixed_attempt)
+    const answers = R.order.map((i) => {
+      const q = R.quiz.result.questions[i], a = R.answers[q.n] || {}, sure = (R.sure || {})[q.n];
+      return { ...a, n: q.n, got: a.got || 0, chose: a.chose ?? null, skipped: !!a.skipped, text: a.text || "", mark: a.mark || (q.type === "mc" ? "app" : "self"),
+        ...(sure ? { sure } : {}), ...(R.mixed && q.from ? { from: q.from } : {}) };
+    });
+    const r = R.mixed ? await call("mixed_attempt", R.cid, { answers, only: R.only, started_at: R.started })
+      : await call("quiz_attempt", R.id, { answers, only: R.only, started_at: R.started });
     R.saving = false;
     if (!r.ok) { toast(r.error, "error"); return; }
     R.saved = true;
@@ -568,10 +708,15 @@
     St.onModalClose = () => { const Y = P.study; P.study = null; studyEnded(Y); };
     const c = X.queue[X.pos], code = (St.findCourse(X.cid) || {}).code || "", tn = tone(X.cid);
     if (!c) {
-      // (5.0: a calm end, the course's colour round its tick)
+      // (5.0: a calm end, the course's colour round its tick; 5.1: how sure against how it went, and the cards the
+      // student was sure of and forgot, back tomorrow: cards.grade)
+      const cal = X.cal || {}, sureWrong = (cal.sure || {}).wrong || 0;
+      const calib = `${calibHTML(cal)}${sureWrong ? `<p class="qz-cal sm warn">${I("alert", "sm")}<span>${esc(X.cram
+        ? t.n(sureWrong, "You were sure of {n} card you forgot: worth a closer look.", "You were sure of {n} cards you forgot: worth a closer look.")
+        : t.n(sureWrong, "You were sure of {n} card you forgot. It comes back tomorrow.", "You were sure of {n} cards you forgot. They come back tomorrow."))}</span></p>` : ""}`;
       modal(`<div class="fc fc-study fc-end${tn.cls}"${tn.style}><div class="st-done">${I("check", "lg")}</div>
         <h2>${X.cram ? (X.days ? t("Done with this lecture's cards") : t("Done with these weeks' cards")) : t("Done for today")}</h2>
-        <p class="lead">${esc(t.n(doneCards(X), "You went through {n} card.", "You went through {n} cards."))}</p>
+        <p class="lead">${esc(t.n(doneCards(X), "You went through {n} card.", "You went through {n} cards."))}</p>${calib}
         <p class="dim sm"${X.cram ? "" : ` title="${esc(t("Each card comes back just before you would forget it, so a few minutes a day keeps it all fresh."))}"`}>${esc(X.cram ? t("Cramming doesn't change when your cards come back.") : t("A few minutes a day keeps it fresh."))}</p>
         <div class="actions"><button class="btn primary" data-act="fc-close" autofocus>${t("Close")}</button></div></div>`, { key: "card-end" });
       $(".modal").classList.add("fc-modal");
@@ -587,14 +732,15 @@
     // (a lecture's card not due yet, after its due and new ones: its answer leaves its schedule alone, as a cram's)
     const nx = c.next || {}, early = X.cram || !!c.cram, head = studyHead(X, c, key);
     const grade = (g, label, cls, no) => `<button class="btn fc-g ${cls}" data-act="fc-grade" data-g="${g}" ${g === "good" ? "autofocus" : ""}><b>${label}</b><span>${early ? "" : esc(ivl(nx[g] || 0))}</span>${kbd(no)}</button>`;
-    const tags = `${c.stressed ? `<span class="pill due">${I("star")}${t("Stressed by the lecturer")}</span>` : ""}${!c.state ? `<span class="pill">${t.c("card", "New")}</span>` : ""}${c.cram && !X.cram ? `<span class="pill" title="${esc(t("Going over it now doesn't change when it comes back."))}">${t("Not due yet")}</span>` : ""}`;
+    const pulled = (c.state || {}).pulled;          // (5.1: it would have come back after its exam: cards.py)
+    const tags = `${c.stressed ? `<span class="pill due">${I("star")}${t("Stressed by the lecturer")}</span>` : ""}${!c.state ? `<span class="pill">${t.c("card", "New")}</span>` : ""}${c.cram && !X.cram ? `<span class="pill" title="${esc(t("Going over it now doesn't change when it comes back."))}">${t("Not due yet")}</span>` : ""}${pulled ? `<span class="pill" title="${esc(t("It would have come back after {exam}, so it comes now.", { exam: pulled }))}">${I("calendar")}${esc(t("Before {exam}", { exam: pulled }))}</span>` : ""}`;
     // (5.0: the card itself, its front and, once shown, its back under a line; what it comes from under the card)
     modal(`<div class="fc fc-study${tn.cls}"${tn.style}>${head.html}
       <div class="fc-card${X.shown ? " shown" : ""}">${tags ? `<div class="fc-tags">${tags}</div>` : ""}
         ${c.origin === "quiz" ? `<div class="qz-kind">${esc(t("A question you missed"))}${(c.quiz || {}).title ? ` · ${esc(c.quiz.title)}` : ""}</div>` : ""}
         <div class="fc-q md">${md(c.q)}</div>
         ${X.shown ? `<div class="fc-a"><div class="fc-a-t md">${md(c.a)}</div></div>` : ""}</div>
-      <div class="fc-meta">${X.shown ? sourceHTML(c.source, X.cid) : ""}</div>
+      <div class="fc-meta">${X.shown ? sourceHTML(c.source, X.cid) : sureHTML("", "fc-sure")}</div>
       <div class="actions${X.shown ? " fc-grades" : ""}" title="${esc(X.shown ? t("Keys: 1 Again, 2 Hard, 3 Good, 4 Easy") : t("Key: Space shows the answer"))}">${X.shown ? `${grade("again", t("Again"), "again", "1")}${grade("hard", t("Hard"), "hard", "2")}${grade("good", t("Good"), "good", "3")}${grade("easy", t("Easy"), "easy", "4")}`
         : `<button class="btn ghost" data-act="fc-close">${t.c("flashcards", "Stop")}</button><button class="btn primary fc-flip" data-act="fc-flip" autofocus>${t("Show the answer")}${kbd(t.c("key", "Space"))}</button>`}</div></div>`, { key });
     $(".modal").classList.add("fc-modal");
@@ -605,10 +751,18 @@
     const X = P.study; if (!X || X.grading) return;
     const c = X.queue[X.pos]; if (!c) return;
     X.grading = true;
-    const r = await call("cards_grade", X.cid, c.id, g, ...(X.cram || c.cram ? [true] : []));
+    // (5.1: how sure, said before the answer showed; "by": the day before its exam, so the answer keeps it before it)
+    const sure = X.sure || "", cram = !!(X.cram || c.cram);
+    const more = sure || c.by ? [cram, sure, ...(c.by ? [c.by] : [])] : cram ? [true] : [];     // (only what there is)
+    const r = await call("cards_grade", X.cid, c.id, g, ...more);
     X.grading = false;
     if (!r.ok) { toast(r.error, "error"); return; }
     X.done++; if (X.seen) X.seen.add(c.id);
+    if (sure) {
+      const k = (X.cal = X.cal || {})[sure] || (X.cal[sure] = { n: 0, right: 0, wrong: 0 });
+      k.n++; if (g === "again") k.wrong++; else k.right++;
+    }
+    X.sure = "";
     const back = (new Date(r.state.due).getTime() - Date.now()) / 1000;
     if (r.state.step !== -1 && back < 20 * 60) {   // again in this sitting: forgotten, a few cards later; a learning
       // step, at the end (a learnt card waits for its study day, even when that starts at 04:00 in a few minutes)
@@ -629,6 +783,7 @@
       ${weeks.length > 1 ? `<div class="field"><label class="cp-label">${t("Weeks")} <span class="dim sm">${X2.weeks.size ? t("{n} picked", { n: X2.weeks.size }) : t("all weeks")}</span></label>
         <div class="fchips">${weeks.map((w) => `<button class="fchip ${X2.weeks.has(w) ? "on" : ""}" data-act="ax-week" data-no="${w}">${esc(t("Week {n}", { n: w }))}</button>`).join("")}</div></div>` : ""}
       <p class="dim sm rl-note" title="${esc(t("Anki opens the .apkg file with a double click and puts the cards in the deck IEUStudia::{code}. Exporting again later updates them instead of adding them twice. No Anki yet? It is free at apps.ankiweb.net.", { code }))}">${esc(t("Exporting again updates the deck, with no doubles."))} ${esc(t("No Anki yet? It is free at apps.ankiweb.net."))}</p>
+      <p class="dim sm rl-note" title="${esc(t("FSRS learns from your own answers how soon each card should come back. In Anki: the deck's Options, then FSRS. Your cards arrive in Anki as new cards."))}">${esc(t("In Anki you can turn on FSRS, a newer way of spacing your reviews, in the deck's Options."))}</p>
       <div class="actions"><button class="btn ghost" data-act="ax-go" data-how="txt" title="${esc(t("A text file Anki imports (File, then Import)"))}">${t("Text file…")}</button><span class="spacer"></span>
         <button class="btn" data-act="modal-close">${t("Cancel")}</button>
         <button class="btn" data-act="ax-go" data-how="open" title="${esc(t("Opens it in Anki right away (Anki must be installed)"))}">${t("Open in Anki")}</button>
@@ -655,9 +810,10 @@
       // (the focus goes to the choice picked, so Enter then checks it rather than picking the one clicked before)
       const o = $(`#overlay .qz-opt[data-i="${i}"]`); if (o) o.focus({ preventScroll: true });
     }
-    // (Enter on the choice already picked checks it, as the Check button's Enter says; on another choice it picks that one)
+    // (Enter on the choice already picked checks it, as the Check button's Enter says; on another choice it picks that one;
+    // in a timed exam it goes on to the next question, or hands it in on the last)
     else if (e.key === "Enter" && (!onButton || (!R.checked && tgt.dataset && tgt.dataset.act === "qz-pick" && +tgt.dataset.i === R.picked))) {
-      const btn = m.querySelector(R.checked ? "[data-act='qz-next']" : "[data-act='qz-check']:not(:disabled)");
+      const btn = m.querySelector(R.mock && !R.mock.handed ? ".actions .primary" : R.checked ? "[data-act='qz-next']" : "[data-act='qz-check']:not(:disabled)");
       if (btn) { e.preventDefault(); btn.click(); }
     }
   });
@@ -681,7 +837,9 @@
   // (study(cid, {weeks, days}): a lecture's page and a week card open it; quizDialog(cid, preset): the Make window's,
   // create.js adds it; refresh, gradeCard, drawStudy and showRun: mistakes.js)
   St.practice = { tab, lect: lecturerPart, tabCount, weekCards, load: loadCourse, refresh, quizStarted, study, gradeCard, drawStudy, doneCards, studyProgress, studyHead, tone, kbd,
-    showRun: (R) => { P.run = R; drawRun(); St.onModalClose = () => { if (onTab(R.cid)) renderView(); }; } };
+    showRun: (R) => { P.run = R; drawRun(); St.onModalClose = () => { if (onTab(R.cid)) renderView(); }; },
+    // (5.1, for other pages such as an Exam room: a quiz as a timed exam, a course's mixed practice)
+    timed: (id) => playQuiz(id, null, null, { timed: true }), mixed: (cid) => A["qz-mix"]({ dataset: { cid } }) };
   const goHome = St.onGo.home;
   St.onGo.home = (v) => { if (goHome) goHome(v); loadSummary(false); };
   const goCourse = St.onGo.course;
@@ -783,10 +941,53 @@
     "qz-self": (el) => step((R) => {
       const q = R.quiz.result.questions[R.order[R.pos]];
       R.answers[q.n] = { ...R.answers[q.n], got: +el.dataset.got, text: R.text };     // (with a checked result's own)
+      if (R.mock && R.review) { R.rpos++; reviewAt(R); return; }       // (a timed exam's next written answer to mark)
       R.pos++; R.picked = null; R.checked = false; R.text = "";
     }),
     "qz-next": () => step((R) => { R.pos++; R.picked = null; R.checked = false; R.text = ""; }),
-    "qz-retry": (el) => playQuiz(el.dataset.id, el.dataset.only.split(",").map(Number).filter(Boolean)),
+    // (a mixed practice's missed ones: the same questions again, from the practice in hand)
+    "qz-retry": (el) => {
+      const only = el.dataset.only.split(",").map(Number).filter(Boolean), id = el.dataset.id;
+      const mine = [P.run, ...Object.values(P.runs)].find((R) => R && R.id === id && R.mixed);
+      return String(id).startsWith("mix:") ? (mine ? playQuiz(id, only, { ok: true, quiz: mine.quiz, attempts: [] }) : undefined) : playQuiz(id, only);
+    },
+    // how sure (5.1): marked in place (the typed answer stays as it is), drawn again only where it can't be
+    "qz-sure": (el) => {
+      const R = P.run; if (!R || R.pos < 0 || R.pos >= R.order.length) return;
+      const q = R.quiz.result.questions[R.order[R.pos]], k = el.dataset.sure;
+      R.sure = R.sure || {};
+      R.sure[q.n] = R.sure[q.n] === k ? "" : k;
+      const row = el.parentElement;
+      if (row && row.querySelectorAll) row.querySelectorAll("[data-sure]").forEach((b) => { const on = b.dataset.sure === R.sure[q.n]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      else drawRun();
+    },
+    // a timed exam: its time picked, the clock started, moving between questions, handed in
+    "qz-timed": () => step((R) => { R.pos = -2; }),
+    "qz-untimed": () => step((R) => { R.pos = -1; }),
+    "qz-min": (el) => step((R) => { R.timedPick = +el.dataset.min; }),
+    "qz-clock": () => step((R) => {
+      const minutes = R.timedPick || suggestMinutes(R);
+      R.mock = { minutes, at: Date.now(), ends: Date.now() + minutes * 60000, handed: false };
+      R.started = new Date().toISOString(); R.draft = {}; R.answers = {}; R.pos = 0; R.picked = null; R.checked = false; R.text = "";
+      startClock();
+    }),
+    "qz-mprev": () => step((R) => goTo(R, R.pos - 1)),
+    "qz-mnext": () => step((R) => goTo(R, R.pos + 1)),
+    "qz-handin": async () => {
+      const R = P.run; if (!R || !R.mock || R.mock.handed) return;
+      keepDraft(R);
+      const k = unanswered(R);
+      if (k && !(await St.ask({ title: t("Hand it in?"), text: t.n(k, "{n} question has no answer yet.", "{n} questions have no answer yet."), ok: t("Hand in") }))) return;
+      if (P.run !== R || R.mock.handed) return;
+      handIn(R);
+      drawRun();
+    },
+    // mixed practice (5.1): read, then played as any quiz
+    "qz-mix": async (el) => {
+      const cid = el.dataset.cid, r = await call("quiz_mixed", cid);
+      if (!r.ok) { toast(r.error, "error"); return; }
+      playQuiz(r.quiz.id, null, r);
+    },
     "qz-delete": async (el) => {
       if (!(await St.ask({ title: t("Delete this quiz?"), text: t("Its questions and your scores go with it."), ok: t("Delete"), danger: true }))) return;
       const r = await call("quiz_delete", el.dataset.id);
@@ -806,6 +1007,7 @@
       const last = q.last && (q.last.answers || []).filter((a) => (a.got || 0) < 1 && !off.has(a.n)).map((a) => a.n);
       St.menu(el, [
         ...(last && last.length ? [{ id: "missed", icon: "retry", label: t.n(last.length, "Try {n} missed question", "Try {n} missed questions"), run: () => playQuiz(q.id, last) }] : []),
+        { id: "timed", icon: "timer", label: t("Take it as a timed exam"), desc: t("No answers until you hand it in"), run: () => playQuiz(q.id, null, null, { timed: true }) },
         { id: "pdf", icon: "file-text", label: t("Open as PDF"), desc: t("Questions first, answers at the end"), run: () => pdf(q.id, "open") },
         { id: "save", icon: "download", label: t("Save the PDF…"), run: () => pdf(q.id, "save") },
         "-",
@@ -822,7 +1024,12 @@
         { id: "make", icon: "ai", label: t("Make cards from files"), run: () => (canAI() ? A["fc-make"](ds) : St.aiOffAsk && St.aiOffAsk(true)) },
         ...(d.total ? [{ id: "anki", icon: "download", label: t("Export to Anki"), desc: t("Your cards as an Anki deck"), run: () => A["fc-export"](ds) }] : [])]);
     },
-    "menu-qz-more": (el) => St.menu(el, [{ id: "paste", icon: "inbox", label: t("Paste from ChatGPT or Claude"), desc: t("Play a quiz or cards that ChatGPT or Claude wrote."), run: () => A["kit-paste"]({ dataset: { cid: el.dataset.cid } }) }]),
+    "menu-qz-more": (el) => {
+      const p = P.course[el.dataset.cid] || {};
+      St.menu(el, [
+        ...(mixable(p) && !p.quant ? [{ id: "mix", icon: "chevrons-up-down", label: t("Mixed practice"), desc: MIX_TIP(), run: () => A["qz-mix"]({ dataset: { cid: el.dataset.cid } }) }] : []),
+        ...(St.kit ? [{ id: "paste", icon: "inbox", label: t("Paste from ChatGPT or Claude"), desc: t("Play a quiz or cards that ChatGPT or Claude wrote."), run: () => A["kit-paste"]({ dataset: { cid: el.dataset.cid } }) }] : [])]);
+    },
     "menu-fc-week": (el) => {             // "Study one week": each week with what it has to study today
       const cid = el.dataset.cid, d = (P.course[cid] || {}).deck || {}, each = d.week_counts || {};
       St.menu(el, (d.weeks || []).map((no) => {
@@ -832,6 +1039,7 @@
       }));
     },
     "fc-flip": () => { if (P.study) { P.study.shown = true; drawStudy(); } },
+    "fc-sure": (el) => { if (P.study) { P.study.sure = el.dataset.sure; P.study.shown = true; drawStudy(); } },     // (5.1: the answer at once)
     "fc-grade": (el) => gradeCard(el.dataset.g),
     "fc-close": () => { const X = P.study; P.study = null; closeModal(); studyEnded(X); },
     "fc-set-delete": async (el) => { const r = await call("cards_set_delete", el.dataset.id); if (!r.ok) toast(r.error, "error"); Object.keys(P.course).forEach(loadCourse); },
@@ -909,7 +1117,16 @@
     mistakes: [5, 8, 9].map((n) => ({ plan_id: "q1", n, title: "Bayes' theorem", at: ago(2), misses: 1, q: mockQs(cid)[n - 1], answer: { n, got: 0, ...(n === 5 ? { chose: 1, mark: "app" } : { text: "0.95", mark: "self" }) }, card_id: `x${n}`, due: "" })),
     weak: { attempts: 2, quizzes: 1, answers: 20, los: [
       { no: 3, text: "Use Bayes' theorem", tried: 8, right: 4, questions: 4, quizzes: 1, share: 0.5, status: "shaky", missed: [{ plan_id: "q1", n: 5 }, { plan_id: "q1", n: 8 }] },
-      { no: 2, text: "Tell independent events", tried: 6, right: 5, questions: 3, quizzes: 1, share: 0.83, status: "solid", missed: [] }], topics: [] } });
+      { no: 2, text: "Tell independent events", tried: 6, right: 5, questions: 3, quizzes: 1, share: 0.83, status: "solid", missed: [] }], topics: [] },
+    mix: { weeks: 2, questions: 18 }, quant: true });
+  // (5.1: a mixed practice from the made-up quizzes' questions, weeks 5 and 6 taking turns)
+  mocks.quiz_mixed = (cid) => {
+    const qs = mockQs(cid).map((q, i) => ({ ...q, source: q.source && { ...q.source, week: 5 + (i % 2) } }));
+    return { ok: true, attempts: [], quiz: { id: `mix:${cid}`, course_id: cid, title: "Mixed practice", status: "done", mixed: true,
+      result: { title: "Mixed practice", removed: [], not_here: [], questions: qs.map((q, i) => ({ ...q, n: i + 1, from: { plan_id: i % 2 ? "q2" : "q1", n: q.n, title: "" } })),
+        coverage: { weeks: [{ no: 5, topic: "Bayes' theorem" }, { no: 6, topic: "Random variables" }], kinds: { mc: 6, short: 2, problem: 2 }, mixed: true } } } };
+  };
+  mocks.mixed_attempt = (cid, a) => ({ ok: true, attempts: [], carded: a.answers.filter((x) => x.got < 1).map((x) => `x${x.n}`) });
   // one made-up quiz, card deck and replay, so every screen of a run can be seen in the preview
   const lect = (cid, part, sec, ts) => ({ kind: "lecture", day_key: `${cid}|2026-10-21|lecture`, date: "2026-10-21", part, t: sec, ts });
   const page = (no) => ({ kind: "file", id: "m5", name: "Week05_Student.pdf", page: no });

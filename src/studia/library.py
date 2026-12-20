@@ -181,7 +181,8 @@ class Library:
                                  ("courses", "folder", "TEXT DEFAULT ''"),
                                  ("recordings", "live", "INTEGER DEFAULT 0"),
                                  ("recordings", "uploaded", "TEXT DEFAULT ''"),
-                                 ("card_reviews", "cram", "INTEGER DEFAULT 0")):      # 4.2: a cram session's review
+                                 ("card_reviews", "cram", "INTEGER DEFAULT 0"),       # 4.2: a cram session's review
+                                 ("card_reviews", "sure", "TEXT DEFAULT ''")):        # 5.1: how sure, before the answer
             if col not in {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
 
