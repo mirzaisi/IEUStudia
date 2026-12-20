@@ -65,9 +65,45 @@ def test_home_shows_finals_with_countdowns_set_the_day_and_todays_plan(tmp_path)
     assert en["chip"] == "4"
     # (two exams and four plan items, 88 words in English on 20 Dec: each its course, name, day and three counts)
     assert en["words"] <= 90 and tr["words"] <= 90, (en["words"], tr["words"])
-    assert tr["head"] == "Finaller" and tr["plan"] == "Bugünün planı" and tr["counts"][0] == "Günü yaz"
+    assert tr["head"] == "Finaller" and tr["plan"] == "Bugünün planı" and tr["counts"][0] == "Günü seç"
     assert out["range"][:2] == ["2026-12-28", "2027-01-08"] and "Final Exam" in out["range"][2]
     assert out["saved"] == ["exam_set_day", CID, "syllabus:Final Exam:16", "2027-01-05"] and out["closed"]
+
+
+@browser
+def test_home_shows_each_exam_once_in_the_finals_fortnight(tmp_path):
+    # (the 5.1 review: the next exam was on its cover, again first in Finals, and every later one again in Coming up;
+    # Today's plan's flashcards again in Carry on) the preview's own next exams made the finals ones
+    out = run(tmp_path, """
+    St.go({ name: "home" }); await until(() => S.home.data && S.finals.data && $("#view .h5-hero")); await tick(200);
+    const soon = St.soonExams(), pair = (b) => [b.dataset.cid, b.dataset.name];
+    const coming = () => $$("#view .h5-coming[data-act=ready-open]").map(pair);
+    out.n = soon.length; out.comingBefore = coming();
+    const row = (x, i) => ({ course_id: x.c.id, code: x.c.code, key: x.key, name: x.e.name, kind: "midterm", needs_day: false,
+      when: { date: "2026-12-2" + (2 + i), from: "announced", days: 2 + i }, counts: null });
+    const exams = soon.slice(0, 3).map(row), cid = soon[0].c.id;
+    const plan = (c) => [{ kind: "cards", course_id: c, code: "X", key: "k", name: "Final Exam", n: 5 }];
+    let mine = plan(cid);
+    St.mocks.finals = () => ({ ok: true, on: true, exams, plan: mine });
+    S.practice.summary = { ...(S.practice.summary || {}), due: 5, courses: [{ id: cid, code: "X", deck: { today: 5 } }] };
+    await St.finals.load(); await until(() => $("#view .fn-block")); await tick(100);
+    out.hero = pair($("#view .h5-hero .h5-go")); out.finals = $$("#view .fn-exam [data-act=ready-open]").map(pair);
+    out.comingAfter = coming(); out.exams = exams.map((x) => [x.course_id, x.name]);
+    out.carry = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());
+    out.labels = $$("#view .fn-block button[aria-label]").map((b) => b.getAttribute("aria-label"));
+    // the plan's cards of another course: Carry on's line stays (it says this course's)
+    mine = plan("another"); await St.finals.load(); await tick(100);
+    out.carryOther = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());
+""", today="2026-12-20T10:00:00")
+    assert out["n"] >= 2, out                                     # (the preview has more than one exam coming)
+    fin, came, hero = out["finals"], out["comingAfter"], out["hero"]
+    assert hero == out["exams"][0] and hero not in fin           # the cover's exam isn't listed again under it
+    assert fin == out["exams"][1:]
+    assert not [x for x in came if x in out["exams"]]            # Coming up: none of the Finals list's
+    assert [x for x in out["comingBefore"] if x in out["exams"][1:]]     # (which it had before finals mode)
+    assert not [x for x in out["carry"] if "flashcards due today" in x]
+    assert [x for x in out["carryOther"] if "5 flashcards due today" in x]
+    assert f"Open {fin[0][1]}, " in out["labels"][0] and "Start: Study 5 flashcards, X" in out["labels"]
 
 
 @browser
@@ -84,7 +120,7 @@ def test_the_streak_says_its_freezes_and_hides(tmp_path):
 """, today="2026-12-20T10:00:00")
     d = out["dialog"]
     assert d.startswith("4 days in a row") and "Freezes: 1 of 2" in d and "A freeze covered Mon 14 Dec." in d
-    assert "review a flashcard or answer a quiz question" in d
+    assert "review a flashcard or finish a quiz" in d             # (a try is saved when a quiz ends)
     for guilt in ("lost", "broke", "fail", "lives"):
         assert guilt not in d.lower()
     assert out["dots"] == [True, False]

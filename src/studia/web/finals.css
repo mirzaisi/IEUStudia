@@ -3,6 +3,7 @@
 
 /* ---------- Home: the exams with their countdowns, Today's plan beside them */
 .fn-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fn-wrap.solo { grid-template-columns: minmax(0, 1fr); }      /* (the only exam is on the cover above: the plan alone) */
 .fn-exams { padding: 6px 8px; display: grid; gap: 2px; }
 .fn-exam { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 10px; min-width: 0; background: none; }
 .fn-exam + .fn-exam { border-top: 1px solid var(--line); border-radius: 0; }
@@ -57,8 +58,10 @@
 .fn-letter { display: grid; gap: 2px; padding: 8px 4px; text-align: center; border-radius: 10px; background: var(--soft); }
 .fn-letter b { font-weight: 700; }
 .fn-letter span { font-size: 15px; font-weight: 600; }
-.fn-letter.any span, .fn-letter.out span { font-size: 11px; font-weight: 500; color: var(--text-2); line-height: 14px; }
-.fn-letter.out { opacity: .65; }
+.fn-letter.any span, .fn-letter.out span { font-size: 12px; font-weight: 500; color: var(--text-2); line-height: 15px; }
+/* (out of reach: the dim colour and no fill, not a faded one: faded small grey text was too pale to read) */
+.fn-letter.out { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.fn-letter.out b { color: var(--text-2); }
 .fn-note { margin: 8px 0 0; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
 .fn-scale { margin: 14px 0 0; }
 .ov-card .fn-grade-btn { margin-top: 12px; }

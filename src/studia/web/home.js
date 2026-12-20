@@ -181,8 +181,10 @@
         attrs: `data-act="resume-go" title="${t("Continue")}"`, extra: `<button class="btn ghost icon sm h5-x" data-act="resume-forget" title="${t("Forget them")}" aria-label="${t("Forget them")}">${I("x", "sm")}</button>` });
     }
     const sm = (S.practice || {}).summary, due = sm ? sm.due || 0 : 0;
-    if (due) {
-      const decks = sm.courses.filter((r) => (r.deck || {}).today);
+    // (in the finals fortnight Today's plan says the same course's cards with its own Start: not said twice)
+    const planned = St.finals && St.finals.planItem ? St.finals.planItem("cards") : null;
+    const decks = sm ? sm.courses.filter((r) => (r.deck || {}).today) : [];
+    if (due && !(planned && decks.length === 1 && decks[0].id === planned.course_id)) {
       out.push({ at: "~", pic: Cv() ? Cv().kind("cards", St.findCourse((decks[0] || {}).id)) : "", a: [t("Cards")], b: t.n(due, "{n} flashcard due today", "{n} flashcards due today"),
         c: decks.map((r) => r.code).join(", "), attrs: `data-act="${decks.length === 1 ? "fc-study" : "go"}" data-cid="${esc((decks[0] || {}).id || "")}" data-view="practice"` });
     }
@@ -203,10 +205,13 @@
   // ------------------------------------------------------------------ Coming up: date tiles in the courses' colours
   // the exams after the first, the assignments to send (the week's digest), your own entries, make-up and cancelled
   // classes (calendar.js; its assignments are the digest's), and each course's next quiz or exam after them
+  // (in the finals fortnight the Finals block lists the midterms and finals with their countdowns: Coming up leaves
+  // them out, so each exam shows once)
   function comingItems(hero) {
     const d = H.data, out = [], today = todayISO();
+    const inFinals = St.finals && St.finals.inFinals ? St.finals.inFinals : () => false;
     const id = (x) => `${x.c.id}|${x.e.name}`, seen = new Set(hero ? [id(hero)] : []);
-    for (const x of soon().filter((y) => !seen.has(id(y)))) {
+    for (const x of soon().filter((y) => !seen.has(id(y)) && !inFinals(y.c.id, y.key, y.e.name))) {
       seen.add(`${x.c.id}|${x.e.name}`);
       out.push({ date: x.r.date || ((x.r.w || {}).start > today ? x.r.w.start : ""), rel: x.r.rel, c: x.c, title: x.e.name, sub: codeOf(x.c),
         attrs: `data-act="ready-open" data-cid="${esc(x.c.id)}" data-key="${esc(x.key)}" data-name="${esc(x.e.name)}"` });
@@ -221,7 +226,7 @@
       out.push({ date: it.date || "", time: it.time || "", c: x.course, title: x.title, sub: esc(x.code || x.when.split(" · ")[0]), icon: x.icon, attrs: `data-act="cal-goto" data-id="${esc(x.id)}"` });
     }
     for (const c of S.courses.filter((y) => y.code)) {
-      const cd = (S.cd || {})[c.id], a = cd && St.aheadOf ? St.aheadOf(cd).find((e) => !seen.has(`${c.id}|${e.name}`)) : null;
+      const cd = (S.cd || {})[c.id], a = cd && St.aheadOf ? St.aheadOf(cd).find((e) => !seen.has(`${c.id}|${e.name}`) && !inFinals(c.id, e.key, e.name)) : null;
       if (!a) continue;
       const w = (cd.weeks || []).find((y) => y.no === a.week), date = (a.on || {}).date || (w || {}).start || "";
       if (!date || date < today || daysTo(date) > 35) continue;
@@ -387,8 +392,9 @@
       : S.sync.running || (!S.lastSync && !S.sync.error) ? `<div class="h-grid">${St.skeleton()}</div>`
       : `${St.emptyHTML("book", t("No courses yet"), t("IEUStudia lists the courses on your IEULearn dashboard after a sync."))}
         <div style="text-align:center;margin:-8px 0 20px"><button class="btn sm" data-act="sync">${I("refresh", "sm")} ${t("Check for new")}</button></div>`;
-    // (5.1, finals.js: in the finals fortnight, each exam's countdown and Today's plan, under the next exam)
-    const finals = St.finalsBlock ? St.finalsBlock() : "";
+    // (5.1, finals.js: in the finals fortnight, each exam's countdown and Today's plan, under the next exam; the one
+    // on the next exam's cover is not listed again)
+    const finals = St.finalsBlock ? St.finalsBlock(hero) : "";
     return `<div class="view-inner home home5">${noticesHTML()}<div class="h5-grid">${top}${finals}${comingBlock}<div class="h5-side">${daysBlock(wk)}${weekHTML()}</div>
       <section class="h-block h-courses">${head(t("Courses"))}${grid}</section></div></div>`;
   }

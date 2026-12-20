@@ -246,6 +246,22 @@ def test_typed_numbers_are_kept_safe_and_one_part_is_the_final():
     assert finals.needed([{"name": "F", "weight": None, "grade": None, "final": True}])["why"] == "no_weight"
 
 
+def test_the_final_is_never_cut_by_the_most_parts():
+    # 11 parts and the final, then "Add a part" (it goes before the final): 13, cut to 12 with the final kept last
+    parts = [{"name": f"Quiz {i}", "weight": 5, "grade": 80, "final": False} for i in range(1, 12)]
+    parts += [{"name": "New", "weight": "", "grade": "", "final": False}, {"name": "Final", "weight": 45, "final": True}]
+    got = finals.clean_parts(parts)
+    assert len(got) == finals.MAX_PARTS and got[-1]["name"] == "Final" and got[-1]["final"]
+    assert [p["name"] for p in got[:-1]] == [f"Quiz {i}" for i in range(1, 12)]
+    assert finals.needed(got)["ok"]
+    # a syllabus with more weighted rows than that keeps its final (or the one added for it) too
+    rows = [{"activity": f"Lab {i}", "weight": 2} for i in range(1, 16)] + [{"activity": "Final Exam", "weight": 40}]
+    assert [p["name"] for p in finals.syllabus_parts(rows)][-2:] == ["Lab 11", "Final Exam"]
+    assert len(finals.syllabus_parts(rows)) == finals.MAX_PARTS
+    labs = finals.syllabus_parts([{"activity": f"Lab {i}", "weight": 5} for i in range(1, 16)])
+    assert len(labs) == finals.MAX_PARTS and labs[-1]["final"] and labs[-1]["name"] == "Final exam"
+
+
 def test_the_grades_are_kept_on_this_pc_and_back_to_the_syllabus_on_request(api):
     r = api.final_grades("c")
     assert r["ok"] and r["saved"] is False and r["parts"][-1]["final"] and r["result"]["ok"]

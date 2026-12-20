@@ -1,10 +1,10 @@
 {
   "_unit": "d51-finals (5.1): finals mode with each exam's countdown and Today's plan on Home, the study streak with two freezes, What do I need on the final? (finals.py, finals.js)",
   "Final exam": "Final sınavı",
-  "Set the day": "Günü yaz",
+  "Set the day": "Günü seç",
   "{answers} quiz answers, {reviews} flashcard reviews": "{answers} quiz cevabı, {reviews} bilgi kartı tekrarı",
-  "Practised": "Pratik",
-  "Made": "Hazırlanan",
+  "Practised": "Çalıştığın",
+  "Made": "Hazırladığın",
   "Week of {day}": "{day} haftası",
   "Study {n} flashcard": "{n} bilgi kartıyla çalış",
   "Redo {n} missed question": "{n} yanlış soruyu yeniden çöz",
@@ -15,7 +15,7 @@
   "Nothing left for today.": "Bugünlük iş kalmadı.",
   "Study streak": "Çalışma serisi",
   "{n} day in a row": "Üst üste {n} gün",
-  "A day counts when you review a flashcard or answer a quiz question.": "Bir bilgi kartını tekrar ettiğin ya da bir quiz sorusunu cevapladığın gün sayılır.",
+  "A day counts when you review a flashcard or finish a quiz.": "Bir bilgi kartını tekrar ettiğin ya da bir quizi bitirdiğin gün sayılır.",
   "Freezes: {n} of {all}": "Dondurma hakkı: {n} / {all}",
   "A freeze keeps your streak on a day you miss. Seven days in a row give one back.": "Çalışmadığın bir günde dondurma hakkı serini korur. Üst üste yedi gün çalışınca bir hak geri gelir.",
   "A freeze covered {day}.": "{day} gününü bir dondurma hakkı korudu.",
@@ -30,12 +30,13 @@
   "No part is the final.": "Hiçbir bölüm final değil.",
   "Type the final's weight.": "Finalin ağırlığını yaz.",
   "any score": "her not yeter",
-  "out of reach": "yetişmiyor",
+  "out of reach": "mümkün değil",
   "The weights add up to {n}%, not 100%.": "Ağırlıkların toplamı %100 değil, %{n}.",
   "Empty grades count as 0.": "Boş notlar 0 sayılır.",
   "Type your grades so far. They stay on this PC and never go to the AI.": "Şimdiye kadarki notlarını yaz. Bu bilgisayarda kalır, yapay zekaya hiç gitmez.",
   "Add a part": "Bölüm ekle",
   "The final score you need": "Finalden alman gereken not",
   "IEU's standard letter scale: AA from 90, DD from 60. Some courses use a curve or a minimum final score: check your syllabus.": "İEÜ'nün standart harf notu ölçeği: AA 90'dan, DD 60'tan başlar. Bazı derslerde çan eğrisi ya da finalden en düşük not şartı olabilir: syllabus'una bak.",
-  "Back to the syllabus's parts": "Syllabus'taki bölümlere dön"
+  "Back to the syllabus's parts": "Syllabus'taki bölümlere dön",
+  "Open {name}": "{name} sayfasını aç"
 }

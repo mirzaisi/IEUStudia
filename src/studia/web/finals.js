@@ -43,36 +43,51 @@
     if (!k) return "";
     const done = k.practised.answers + k.practised.reviews;
     const tip = t("{answers} quiz answers, {reviews} flashcard reviews", { answers: k.practised.answers, reviews: k.practised.reviews });
-    const one = (icon, name, val, title) => `<span class="fn-num"${title ? ` title="${esc(title)}"` : ""}>${I(icon, "xs")}<small>${esc(name)}</small><b>${esc(val)}</b></span>`;
+    // (the breakdown in a tooltip, and said by a screen reader: the group's name)
+    const one = (icon, name, val, title) => `<span class="fn-num"${title ? ` title="${esc(title)}" role="group" aria-label="${esc(`${name} ${val}: ${title}`)}"` : ""}>${I(icon, "xs")}<small>${esc(name)}</small><b>${esc(val)}</b></span>`;
     return `<span class="fn-nums">${one("video", t.c("home", "Lectures"), k.lectures.of ? `${k.lectures.done} / ${k.lectures.of}` : "–")}${one("target", t("Practised"), String(done), tip)}${one("book", t("Made"), String(k.made.done))}</span>`;
   }
   function examHTML(x) {
     const c = St.findCourse(x.course_id), w = x.when;
     const day = x.needs_day ? t("Week of {day}", { day: dmw(w.date) }) : dmw(w.date) + (w.time ? `, ${w.time}` : "");
     return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small>${esc(x.code)} · ${esc(day)}</small></span>
-      ${numsHTML(x.counts)}<button class="btn ghost sm" data-act="ready-open" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}">${t("Open")}</button></div>`;
+      ${numsHTML(x.counts)}<button class="btn ghost sm" data-act="ready-open" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="${esc(t("Open {name}", { name: `${x.name}, ${x.code}` }))}">${t("Open")}</button></div>`;
   }
-  // a plan item: [icon, what to do, its course and exam, its button]
+  // a plan item: [icon, what to do, its course and exam, its button] (the button's name says the item: a screen
+  // reader hears "Start: Study 18 flashcards", not "Start, Start, Start")
   function planItem(p) {
     const ex = `data-cid="${esc(p.course_id)}" data-key="${esc(p.key)}" data-name="${esc(p.name)}"`;
-    const it = {
-      transcribe: () => ["video", t.n(p.n, "Transcribe {n} lecture", "Transcribe {n} lectures"), `<button class="btn sm" data-act="ready-open" ${ex}>${t("Open")}</button>`],
-      cards: () => ["layers", t.n(p.n, "Study {n} flashcard", "Study {n} flashcards"), `<button class="btn sm" data-act="fc-study" data-cid="${esc(p.course_id)}">${t("Start")}</button>`],
-      mistakes: () => ["retry", t.n(p.n, "Redo {n} missed question", "Redo {n} missed questions"), `<button class="btn sm" data-act="er-practice" data-cid="${esc(p.course_id)}">${t("Start")}</button>`],
-      weak: () => ["target", p.why === "missed" ? t("Practise week {n}: the most missed", { n: p.week }) : t("Practise week {n}: not practised yet", { n: p.week }),
-        p.quiz ? `<button class="btn sm" data-act="qz-play" data-id="${esc(p.quiz)}">${t("Start")}</button>`
-          : `<button class="btn sm" data-act="pg-make" data-kind="quiz" ${ex} data-weeks="${esc(p.week)}">${t("Make a quiz")}</button>`],
+    const what = {
+      transcribe: () => t.n(p.n, "Transcribe {n} lecture", "Transcribe {n} lectures"), cards: () => t.n(p.n, "Study {n} flashcard", "Study {n} flashcards"),
+      mistakes: () => t.n(p.n, "Redo {n} missed question", "Redo {n} missed questions"),
+      weak: () => (p.why === "missed" ? t("Practise week {n}: the most missed", { n: p.week }) : t("Practise week {n}: not practised yet", { n: p.week })),
     }[p.kind];
-    if (!it) return "";
-    const [icon, what, btn] = it();
-    return `<div class="fn-item" data-kind="${esc(p.kind)}"><span class="fn-ico">${I(icon, "sm")}</span><span class="fn-text"><b>${esc(what)}</b><small>${esc(p.code)} · ${esc(p.name)}</small></span>${btn}</div>`;
+    if (!what) return "";
+    const text = what(), named = (label) => `aria-label="${esc(`${label}: ${text}, ${p.code}`)}"`;
+    const [icon, btn] = {
+      transcribe: () => ["video", `<button class="btn sm" data-act="ready-open" ${ex} ${named(t("Open"))}>${t("Open")}</button>`],
+      cards: () => ["layers", `<button class="btn sm" data-act="fc-study" data-cid="${esc(p.course_id)}" ${named(t("Start"))}>${t("Start")}</button>`],
+      mistakes: () => ["retry", `<button class="btn sm" data-act="er-practice" data-cid="${esc(p.course_id)}" ${named(t("Start"))}>${t("Start")}</button>`],
+      weak: () => ["target", p.quiz ? `<button class="btn sm" data-act="qz-play" data-id="${esc(p.quiz)}" ${named(t("Start"))}>${t("Start")}</button>`
+        : `<button class="btn sm" data-act="pg-make" data-kind="quiz" ${ex} data-weeks="${esc(p.week)}" ${named(t("Make a quiz"))}>${t("Make a quiz")}</button>`],
+    }[p.kind]();
+    return `<div class="fn-item" data-kind="${esc(p.kind)}"><span class="fn-ico">${I(icon, "sm")}</span><span class="fn-text"><b>${esc(text)}</b><small>${esc(p.code)} · ${esc(p.name)}</small></span>${btn}</div>`;
   }
-  St.finalsBlock = () => {
+  // one exam of the Finals list, or one that Home shows already on its own (hero: the next exam's cover, home.js)
+  const same = (x, cid, key, name) => x.course_id === cid && ((key && x.key === key) || x.name === name);
+  const listed = () => { const d = F.data; return d && d.on ? d.exams || [] : []; };
+  // (Home's Coming up leaves out what the Finals list shows: each exam once)
+  const inFinals = (cid, key, name) => listed().some((x) => same(x, cid, key, name));
+  // Home's Finals: each exam but the one on the next exam's cover above it (the cover has its countdown, its parts
+  // and its next step; one known only by its week stays, for its Set the day), with Today's plan beside them
+  St.finalsBlock = (hero) => {
     const d = F.data;
     if (!d || !d.on || !(d.exams || []).length) return "";
+    const exams = d.exams.filter((x) => !(hero && !x.needs_day && same(x, hero.c.id, hero.key, hero.e.name)));
     const plan = (d.plan || []).map(planItem).join("");
+    if (!exams.length && !plan) return "";
     return `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
-      <div class="fn-wrap"><div class="card fn-exams">${d.exams.map(examHTML).join("")}</div>
+      <div class="fn-wrap${exams.length ? "" : " solo"}">${exams.length ? `<div class="card fn-exams">${exams.map(examHTML).join("")}</div>` : ""}
         <div class="card fn-plan"><h3>${I("list-checks", "sm")} ${t("Today's plan")}</h3>${plan || `<p class="dim">${esc(t("Nothing left for today."))}</p>`}</div></div></section>`;
   };
 
@@ -88,7 +103,7 @@
     const last = (s.frozen || []).slice(-1)[0];
     const dots = Array.from({ length: s.max || 2 }, (_, i) => `<i class="${i < s.freezes ? "on" : ""}"></i>`).join("");
     St.modal(`<h2>${I("zap")} ${esc(t.n(s.days, "{n} day in a row", "{n} days in a row"))}</h2>
-      <p class="lead">${esc(t("A day counts when you review a flashcard or answer a quiz question."))}</p>
+      <p class="lead">${esc(t("A day counts when you review a flashcard or finish a quiz."))}</p>
       <div class="fn-freezes"><span class="fn-dots">${dots}</span><b>${esc(t("Freezes: {n} of {all}", { n: s.freezes, all: s.max || 2 }))}</b></div>
       <p class="dim sm">${esc(t("A freeze keeps your streak on a day you miss. Seven days in a row give one back."))}</p>
       ${last ? `<p class="dim sm">${esc(t("A freeze covered {day}.", { day: dmw(last) }))}</p>` : ""}
@@ -99,9 +114,12 @@
   // the button (the course page's Grading card, a final's page); the dialog reads and saves the parts through Python
   St.finals = {
     gradeBtn: (cid) => `<button class="btn sm fn-grade-btn" data-act="fn-grades" data-cid="${esc(cid)}">${I("cap", "sm")} ${t("What do I need on the final?")}</button>`,
-    load, state: F,
+    load, state: F, inFinals,
+    // Today's plan's item of a kind while Finals shows (Home's Carry on leaves out what it repeats)
+    planItem: (kind) => (listed().length ? (F.data.plan || []).find((p) => p.kind === kind) || null : null),
   };
   const num = (v) => (v == null || v === "" ? "" : String(v));
+  const MAX_PARTS = 12;              // (finals.MAX_PARTS: one more would be cut)
   function partsHTML(parts) {
     return parts.map((p, i) => `<div class="fn-part${p.final ? " final" : ""}" data-i="${i}">
         <input class="input sm fn-name" data-act="fn-in" value="${esc(p.name || "")}" aria-label="${esc(t("Part"))}" maxlength="80" autocomplete="off" spellcheck="false">
@@ -124,8 +142,8 @@
     St.modal(`<div class="fn-calc"><h2>${I("cap")} ${t("What do I need on the final?")}</h2>
       <p class="lead">${esc(c ? `${c.code}: ` : "")}${esc(t("Type your grades so far. They stay on this PC and never go to the AI."))}</p>
       <div class="fn-parts" id="fn-parts">${partsHTML(g.parts || [])}</div>
-      <button class="link" data-act="fn-add">${I("plus", "xs")} ${t("Add a part")}</button>
-      <h3 class="fn-h">${esc(t("The final score you need"))}</h3><div id="fn-result">${resultHTML(g.result)}</div>
+      ${(g.parts || []).length < MAX_PARTS ? `<button class="link" data-act="fn-add">${I("plus", "xs")} ${t("Add a part")}</button>` : ""}
+      <h3 class="fn-h">${esc(t("The final score you need"))}</h3><div id="fn-result" aria-live="polite">${resultHTML(g.result)}</div>
       <p class="dim sm fn-scale">${esc(t("IEU's standard letter scale: AA from 90, DD from 60. Some courses use a curve or a minimum final score: check your syllabus."))}</p>
       <div class="actions">${g.saved ? `<button class="btn ghost" data-act="fn-reset">${t("Back to the syllabus's parts")}</button><span class="spacer"></span>` : ""}
         <button class="btn" data-act="modal-close">${t("Close")}</button></div></div>`);
@@ -183,7 +201,7 @@
       if (!r.ok) { toast(r.error, "error"); return; }
       F.gcid = cid; F.g = r; gradesDialog();
     },
-    "fn-add": () => { const parts = typed(), at = parts.findIndex((p) => p.final); parts.splice(at < 0 ? parts.length : at, 0, { name: "", weight: "", grade: "", final: false }); save(parts, true); },
+    "fn-add": () => { const parts = typed(); if (parts.length >= MAX_PARTS) return; const at = parts.findIndex((p) => p.final); parts.splice(at < 0 ? parts.length : at, 0, { name: "", weight: "", grade: "", final: false }); save(parts, true); },
     "fn-del": (el) => { const parts = typed(); parts.splice(+el.dataset.i, 1); save(parts, true); },
     "fn-reset": () => save([], true),
   });

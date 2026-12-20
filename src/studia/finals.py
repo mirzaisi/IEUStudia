@@ -335,7 +335,17 @@ def syllabus_parts(grading: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         out.append({"name": name, "weight": w, "grade": None, "final": is_final})
     if not final:
         out.append({"name": t("Final exam"), "weight": None, "grade": None, "final": True})
-    return out[:MAX_PARTS]
+    return _at_most(out)
+
+
+def _at_most(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """MAX_PARTS parts at most, in their order, the final always among them (it is often the last: cut, the page
+    would say no part is the final)."""
+    if len(parts) <= MAX_PARTS:
+        return parts
+    fin = next((p for p in parts if p["final"]), None)
+    keep = [p for p in parts if not p["final"]][:MAX_PARTS - (1 if fin else 0)]
+    return [p for p in parts if p is fin or any(p is k for k in keep)]
 
 
 def clean_parts(parts: Any) -> list[dict[str, Any]]:
@@ -349,7 +359,7 @@ def clean_parts(parts: Any) -> list[dict[str, Any]]:
         final = final or is_final
         out.append({"name": str(p.get("name") or "").strip()[:80], "weight": _num(p.get("weight")),
                     "grade": None if is_final else _num(p.get("grade")), "final": is_final})
-    return out[:MAX_PARTS]
+    return _at_most(out)
 
 
 def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
