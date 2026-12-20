@@ -1459,7 +1459,16 @@ class ChatService:
         if not items:
             return ""
         names = ", ".join(i["name"] for i in items[:4]) + (", …" if len(items) > 4 else "")
-        return " " + t("Your files take ~{u}k of it: {names}.", u=sum(i["tokens"] for i in items) // 1000, names=names)
+        return " " + t("Your files take about {u} of it: {names}.", u=chatlimits.pages(sum(i["tokens"] for i in items)),
+                       names=names)
+
+    @classmethod
+    def _too_much(cls, ctx: dict[str, Any]) -> str:
+        """Why a new chat can't be made with this much (a whole course in finals week, often): in pages, the unit
+        the page shows sizes in, and with the student's files' share named."""
+        return t("That is too much for one chat: about {pages}, and one chat holds about {max}. Pick fewer lectures "
+                 "in Change.", pages=chatlimits.pages(ctx["tokens"]), max=chatlimits.pages(ctx["limit"])) \
+            + cls._files_part(ctx)
 
     def slide_options(self, course_id: str, day_keys: list[str], focus: str = "full", captured: bool = False,
                       send: Any = None, uploads: str = "", model: str = "",
@@ -1681,9 +1690,7 @@ class ChatService:
         scope["days"] = self.ordered_days(course_id, scope["days"])
         ctx = self._scope_ctx(course_id, scope, chatfiles.draft_target(uploads), self._model_of({"model": model, "scope": scope}))
         if ctx["tokens"] > ctx["limit"]:                # (as create: highlights of a whole course can be too much)
-            raise RuntimeError(t("That is too much for one chat (~{k}k tokens, the limit is {max}k). Pick fewer "
-                                 "lectures in Change.", k=ctx["tokens"] // 1000, max=ctx["limit"] // 1000)
-                               + self._files_part(ctx))
+            raise RuntimeError(self._too_much(ctx))
         scope["effort"] = level if level in LEVEL_NAMES else ""
         scope["auto"]["made"] = True                    # (its line names what it reads first: label)
         chat_id = uuid.uuid4().hex[:12]
@@ -2004,9 +2011,7 @@ class ChatService:
         ctx = self.context(course_id, days, focus, slides, send, chatfiles.draft_target(uploads),
                            self._model_of({"model": model, "scope": own}), read_all)
         if ctx["tokens"] > ctx["limit"]:
-            raise RuntimeError(t("That is too much for one chat (~{k}k tokens, the limit is {max}k). Pick fewer "
-                                 "lectures in Change.", k=ctx["tokens"] // 1000, max=ctx["limit"] // 1000)
-                               + self._files_part(ctx))
+            raise RuntimeError(self._too_much(ctx))
         chat_id = uuid.uuid4().hex[:12]
         scope = {"days": days, "focus": focus, "slides": bool(slides and ctx["slides_total"]),
                  "effort": level if level in LEVEL_NAMES else "", **own}   # "" = Settings' level (never the old model's)
@@ -2102,9 +2107,10 @@ class ChatService:
             if ctx["tokens"] > ctx["limit"] and ctx["tokens"] > self.context(   # less than before: always fine
                     chat["course_id"], self._scope_days(chat), old.get("focus", "full"), bool(old.get("slides")),
                     old.get("send"), chat_id, model, old.get("read_all"))["tokens"]:
-                raise RuntimeError(t("These slides don't fit in this chat: it would hold ~{k}k tokens, the limit is "
-                                     "{max}k. Choose fewer files or turn off the pictures.", k=ctx["tokens"] // 1000,
-                                     max=ctx["limit"] // 1000) + self._files_part(ctx))
+                raise RuntimeError(t("These slides don't fit in this chat: it would hold about {pages}, and one chat "
+                                     "holds about {max}. Choose fewer files or turn off the pictures.",
+                                     pages=chatlimits.pages(ctx["tokens"]), max=chatlimits.pages(ctx["limit"]))
+                                   + self._files_part(ctx))
         if "scope" in fields:                       # (with what was made from it as it is now)
             self._save_scope(chat_id, fields.pop("scope"))
         if fields:
@@ -2120,10 +2126,10 @@ class ChatService:
         ctx = self.context(chat["course_id"], self._scope_days({"scope": scope}), scope.get("focus", "full"),
                            bool(scope.get("slides")), scope.get("send"), chat["id"], model, scope.get("read_all"))
         if ctx["tokens"] > ctx["limit"]:
-            raise RuntimeError(t("This chat is too big for {model} (~{k}k tokens, its limit is {max}k). Keep {current}, "
-                                 "or start a new chat with fewer class days or highlights only.",
-                                 model=self._model_name(model), k=ctx["tokens"] // 1000, max=ctx["limit"] // 1000,
-                                 current=self._model_name(now)))
+            raise RuntimeError(t("This chat is too big for {model}: about {pages}, and {model} reads about {max} at "
+                                 "once. Keep {current}, or start a new chat with fewer class days or highlights only.",
+                                 model=self._model_name(model), pages=chatlimits.pages(ctx["tokens"]),
+                                 max=chatlimits.pages(ctx["limit"]), current=self._model_name(now)))
 
     def _too_big(self, ctx: dict[str, Any], model: str) -> Optional[str]:
         """A chat whose material no longer fits its model's window (the AI or the ChatGPT model changed in Settings
@@ -2132,15 +2138,15 @@ class ChatService:
         lim = ctx.get("lim")
         if lim is None or lim.provider == "local" or not lim.window or ctx["tokens"] <= lim.window:
             return None
-        k, most = ctx["tokens"] // 1000, lim.window // 1000
+        size, most = chatlimits.pages(ctx["tokens"]), chatlimits.pages(lim.window)
         # (a chat's own model, or a box whose menu offers others: that menu is the quickest way)
         if lim.provider == "claude" or ai.own_model(lim.provider, model) or self._can_pick(lim.provider):
-            return t("This chat no longer fits in {model} (~{k}k tokens, {model} holds {max}k). Pick a bigger model in "
-                     "the chat's model menu, or start a new chat with fewer class days or highlights only.",
-                     model=self._model_name(model), k=k, max=most)
-        return t("This chat no longer fits in the ChatGPT model chosen in Settings → AI (~{k}k tokens, it holds "
-                 "{max}k). Choose a model with a bigger window there, or start a new chat with fewer class days or "
-                 "highlights only.", k=k, max=most)
+            return t("This chat no longer fits in {model}: about {pages}, and {model} reads about {max} at once. Pick a "
+                     "model that reads more in the chat's model menu, or start a new chat with fewer class days or "
+                     "highlights only.", model=self._model_name(model), pages=size, max=most)
+        return t("This chat no longer fits in the ChatGPT model chosen in Settings → AI: about {pages}, and that model "
+                 "reads about {max} at once. Choose a model there that reads more at once, or start a new chat with "
+                 "fewer class days or highlights only.", pages=size, max=most)
 
     def delete(self, chat_id: str) -> None:
         self.stop(chat_id)

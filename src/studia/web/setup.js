@@ -197,9 +197,12 @@
   const VENDOR = {
     chatgpt: { name: "ChatGPT",
       get intro() { return t("You sign in on OpenAI's own page; IEUStudia never sees your password.") + " " + t("In ChatGPT's settings you can see its use, set a limit or disconnect."); } },
+    // (5.1: Claude Code is "Claude's helper app" first, its real name in brackets once for trust and support; a student
+    // feared installing a "code" tool. The step is "Claude helper", done is "Ready" with the version only on hover.)
     claude: { name: "Claude", tool: "Claude Code", upgrade: "https://claude.ai/upgrade",
-      get intro() { return t("Uses your Claude Pro or Max plan through <b>Claude Code</b>; IEUStudia installs it."); },
-      get install() { return t("Install Claude Code"); },
+      get step() { return t("Claude helper"); },
+      get intro() { return t("Uses your Claude Pro or Max plan. IEUStudia sets up Claude's free helper app (Claude Code) for you."); },
+      get install() { return t("Set it up"); },
       get source() { return t("Free, installed from Anthropic's official source."); },
       get signinText() { return t("Opens Anthropic's sign-in page in your browser. IEUStudia never sees your password."); },
       get needs() { return t("Needs Claude Pro or Max."); },
@@ -384,7 +387,8 @@
         : t("The Codex CLI on this PC ({version}) is too old for IEUStudia. Click Install Codex CLI: IEUStudia then uses its own, newer copy (yours stays as it is).", { version: old.version }))
       : bad ? (key === "claude" ? t("Claude Code is on this PC but doesn't start ({error}). Click Install Claude Code to put a working copy in its place.", { error: bad.error })
         : t("The Codex CLI is on this PC but doesn't start ({error}). Click Install Codex CLI: IEUStudia then uses its own copy.", { error: bad.error })) : "";
-    out.push({ id: "tool", ok: a.available, title: v.tool, okText: t.html("Version {version}", { version: a.version }),
+    out.push({ id: "tool", ok: a.available, title: v.step || v.tool,
+      okText: v.step ? `<span title="${esc(`${v.tool} ${a.version || ""}`.trim())}">${t("Ready")}</span>` : t.html("Version {version}", { version: a.version }),
       text: j.state === "cancelled" ? t("Stopped. Click the button to go on: the download continues where it stopped.") : v.source,
       busy: j.state === "running" ? (j.line || t("Installing…")) : "",
       busyMore: j.state === "running" && !j.stopping ? `<div class="cn-wait"><button class="btn ghost sm" data-act="ai-cli-cancel" data-id="${key}" data-what="install">${t("Cancel")}</button></div>` : "",
@@ -445,6 +449,10 @@
         : !a.logged_in && lg.state === "error" ? esc(lg.error) + otherWay + browserWay : "",
       btn: `<button class="btn sm primary" data-act="ai-cli-login" data-id="${key}"${byCode ? ' data-device="1"' : ""}>${refused ? t("Sign in again") : lg.state === "error" ? t("Try again") : t("Sign in with {name}", { name: v.name })}</button>` };
   }
+  // The commands to type ("Rather do it yourself?"): for Claude only after the automatic install failed twice, or once
+  // with words that point there (ai_setup.py: the job's "manual"); the Codex card is the developers' way, so always.
+  // (5.1: one click away from the first card, a student took the terminal commands for the way to install it.)
+  const byHand = (key, a) => key === "codex" || !!((a && a.job) || {}).manual;
   const aiReady = (key, a) => connectSteps(key, a).every((s) => s.ok);
   // installed and signed in: Ask, notes and plans work (the plan and the test message only confirm it)
   const aiSignedIn = (key, a) => connectSteps(key, a).filter((s) => s.id !== "test" && s.id !== "plan").every((s) => s.ok);
@@ -472,7 +480,7 @@
       ${ready ? `<div class="callout success">${I("check-circle")}<div>${t.html("<b>{name} is ready.</b> AI features in IEUStudia will use your {name} plan.", { name: v.name })}</div></div>`
         : S.mode === "setup" ? `<div class="dim su-note">${I("info", "xs")} ${t("You can also continue now and finish this later in Settings → AI.")}</div>` : ""}
       ${key === "chatgpt" ? gptFoot(a) : ""}
-      ${v.manual ? `<details class="cn-manual"><summary>${t("Rather do it yourself?")}</summary>
+      ${v.manual && byHand(key, a) ? `<details class="cn-manual"><summary>${t("Rather do it yourself?")}</summary>
         <div class="dim">${t("Run these in PowerShell or Command Prompt (a line that names one works only there), then come back: this list updates by itself.")}</div>
         ${v.manual.map(([l, cmd]) => `<div class="cn-cmd"><span class="dim">${esc(l)}</span><code>${esc(cmd)}</code><button class="btn ghost sm" data-act="ai-copy" data-text="${esc(cmd)}">${I("copy", "sm")}</button></div>`).join("")}</details>` : ""}`;
   }
@@ -490,6 +498,10 @@
     const before = connectSteps(key, a).filter((s) => s.id !== "test");
     if (before.every((s) => s.ok || s.unknown)) { U.autoTested[key] = true; runTest(key); }
   }
+  // "Other ways to connect": the Codex card, folded away under the four main choices (5.1: a developer tool next to
+  // them, students picked it by mistake). Open while Codex is the choice, and kept open when drawn again.
+  const otherWays = (cards) => `<details class="su-other" ${U.otherWays || U.ch.ai === "codex" ? "open" : ""}><summary data-act="su-other">${t("Other ways to connect")}</summary>
+      ${cards}</details>`;
   function stepAi() {
     // the offline models: from the AI status, or else from this PC's check (the same list), so the card is never empty
     // while the status loads or when it could not be read
@@ -502,10 +514,10 @@
     return `${head("ai", t("AI help (optional)"), t("Pick what you have. Everything else works without AI."))}
       ${aiCard("chatgpt", "ChatGPT", t("Uses your ChatGPT plan. Plus and Pro work; Free and Go may, with smaller limits."), connectHTML("chatgpt"))}
       ${aiCard("claude", "Claude", t("Needs a Claude Pro or Max subscription."), connectHTML("claude"))}
-      ${aiCard("codex", t("ChatGPT through the Codex CLI"), t("Only if you already use OpenAI's Codex CLI. Else pick ChatGPT."), connectHTML("codex"))}
       ${aiCard("local", t("Offline model"), t("No subscription: a small model on this PC for basic notes and questions."), llmBody,
         rec || llmHere(U.st, U.ch.llm) ? "" : t("Not on this PC: it needs 8 GB of memory."))}
       ${aiCard("none", t("No AI"), t("Transcripts, search, calendar and everything else still work."), "")}
+      ${otherWays(aiCard("codex", t("ChatGPT for developers (Codex)"), t("Only if you already use OpenAI's Codex CLI. Else pick ChatGPT."), connectHTML("codex")))}
       <div class="dim su-note su-ai-note">${I("lock", "xs")} ${t("Nothing is sent to an AI unless you use an AI feature.")}</div>`;     // (that AI can be wrong: Before you start)
   }
   // what to do when Windows doesn't start IEUStudia at sign-in although it was asked to (a function: the language of
@@ -983,6 +995,7 @@
     "ai-switch-go": () => { St.closeModal(); return A["ai-login"]({ dataset: { id: "chatgpt", fresh: "1" } }); },
     "open-default-apps": async () => { const r = await call("open_default_apps"); if (!r.ok) toast(r.error, "error"); },
     "gpt-trouble": (el) => { U.gptTrouble = !(el.parentElement && el.parentElement.open); },     // kept open when drawn again
+    "su-other": (el) => { U.otherWays = !(el.parentElement && el.parentElement.open); },          // (the same)
     "ai-login-cancel": async () => {
       await call("ai_login_cancel");
       delete U.busy["login:chatgpt"];
@@ -1091,7 +1104,25 @@
       const r = await call("setup_download", ids);
       if (!r.ok) { U.running = false; toast(r.error, "error"); St.renderTop(); dlModal(); }
     },
+    // NVIDIA's support files alone, from the hint that the graphics card isn't set up (Settings → Lectures, the
+    // status's menu): the same download as the setup's, in the Downloads dialog with its progress and Cancel. 5.1:
+    // the hint used to send students to About → Run setup again, the whole setup for one download.
+    "gpu-download": async () => {
+      if (U.running) { dlModal(); return; }                   // a download is under way: it shows there
+      const g = (S.system || {}).gpu || {};
+      U.plan = { items: [{ id: "cuda", label: t("NVIDIA graphics card support (from NVIDIA)"), size_mb: g.cuda_mb || 0 }], total_mb: g.cuda_mb || 0, blockers: [] };
+      delete U.dl.cuda; U.done = false;
+      U.running = true; U.cancelling = false; St.renderTop(); dlModal();
+      const r = await call("setup_download", ["cuda"]);
+      if (!r.ok) { U.running = false; toast(r.error, "error"); St.renderTop(); dlModal(); }
+    },
   });
+  // the button beside that hint: its size, or, while it downloads, the way to its progress
+  St.gpuDownloadButton = () => {
+    const g = (S.system || {}).gpu || {}, here = U.running && dlItems().some((it) => it.id === "cuda");
+    return here ? `<button class="btn sm" data-act="dl-open">${SPIN()} ${t("Downloading…")}</button>`
+      : `<button class="btn sm primary" data-act="gpu-download">${I("download", "sm")} ${g.cuda_mb ? t("Download now ({size})", { size: gb(g.cuda_mb) }) : t("Download now")}</button>`;
+  };
 
   // ------------------------------------------------------------------ Settings cards
   // the AI's status and storage() for Settings: one call at a time, however often Settings is drawn before it answers
@@ -1101,21 +1132,28 @@
     const app = (S.boot || {}).app || {};
     const a = U.ai;
     if (!a) loadOnce("ai", () => loadAi());
-    const label = { chatgpt: t("ChatGPT (your ChatGPT plan)"), claude: t("Claude (Pro or Max plan)"), codex: t("ChatGPT through the Codex CLI"), local: t("Offline model on this PC"), none: t("No AI") };
+    // (5.1: the Codex way is last, in its own "Other ways to connect" group, as in the setup's AI step)
+    const label = { chatgpt: t("ChatGPT (your ChatGPT plan)"), claude: t("Claude (Pro or Max plan)"), local: t("Offline model on this PC"), none: t("No AI") };
+    const other = { codex: t("ChatGPT for developers (Codex)") };
     const p = app.ai_provider, x = (a && a[p]) || {};
+    // connected: the plan, not the helper's version (that goes in the row's hover text); Claude's Pro, Max, Team or
+    // Enterprise as its plan's name, any other way of signing in (an API account) as plainly connected
+    const ps = x.plan_status || {}, named = ps.ok === true && /^Claude \w+$/.test(ps.label || "");
     const status = p === "chatgpt" ? (x.signed_in && x.plan_allowed ? (x.email ? t("Signed in with ChatGPT as {email}.", { email: x.email }) : t("Signed in with ChatGPT.")) : t("Not connected yet."))
-      : p === "claude" ? (x.logged_in ? (x.plan ? t("Claude Code {version} · signed in ({plan})", { version: x.version, plan: x.plan }) : t("Claude Code {version} · signed in", { version: x.version }))
-        : x.available ? t("Claude Code is installed but not signed in.") : x.too_old ? t("The Claude Code on this PC is too old for IEUStudia: update it below.")
-        : x.problem ? t("Claude Code is on this PC but doesn't start: see below.") : t("Claude Code is not installed."))
-      : p === "codex" ? (x.logged_in ? t("Codex CLI {version} · signed in with ChatGPT", { version: x.version }) : x.available ? t("The Codex CLI is installed but not signed in.")
+      : p === "claude" ? (x.logged_in ? (named ? t("Connected: {plan} plan.", { plan: ps.label }) : t("Connected to Claude."))
+        : x.available ? t("Claude's helper app is set up, but you aren't signed in yet.") : x.too_old ? t("The Claude Code on this PC is too old for IEUStudia: update it below.")
+        : x.problem ? t("Claude Code is on this PC but doesn't start: see below.") : t("Claude's helper app (Claude Code) isn't set up yet."))
+      : p === "codex" ? (x.logged_in ? t("Connected: ChatGPT (through Codex).") : x.available ? t("The Codex CLI is installed but not signed in.")
         : x.too_old ? t("The Codex CLI on this PC is too old for IEUStudia: install IEUStudia's own copy below.")
         : x.problem ? t("The Codex CLI is on this PC but doesn't start: see below.") : t("The Codex CLI is not installed."))
       : p === "local" ? ((x.models || []).find((m) => m.id === app.local_model) || {}).ready ? t("The offline model is on this PC.") : t("The offline model is not downloaded yet.") : t("AI is off. Choose a service on the right to turn it on.");
     const needs = a && a.local && p === "local" && !(a.local.models.find((m) => m.id === app.local_model) || {}).ready;
     const steps = VENDOR[p] && a && a[p];
     if (steps && !U.timer) pollAi(true);
-    return `<div class="set-row"><div class="txt"><div class="t">${t("AI service")}</div><div class="d">${a ? esc(status) : `${SPIN()} ${t("Checking…")}`}</div></div>
-        <select class="input" style="width:260px" data-act="ai-provider">${Object.entries(label).map(([v, l]) => `<option value="${v}" ${(p || "none") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    const hover = VENDOR[p] && VENDOR[p].tool && x.version ? ` title="${esc(`${VENDOR[p].tool} ${x.version}`)}"` : "";
+    const opt = ([v, l]) => `<option value="${v}" ${(p || "none") === v ? "selected" : ""}>${l}</option>`;
+    return `<div class="set-row"><div class="txt"><div class="t">${t("AI service")}</div><div class="d"${a ? hover : ""}>${a ? esc(status) : `${SPIN()} ${t("Checking…")}`}</div></div>
+        <select class="input" style="width:260px" data-act="ai-provider">${Object.entries(label).map(opt).join("")}<optgroup label="${esc(t("Other ways to connect"))}">${Object.entries(other).map(opt).join("")}</optgroup></select></div>
       ${steps ? `<div class="set-connect">${connectHTML(p)}</div>` : ""}
       ${needs ? `<div class="set-row"><div class="txt"><div class="t">${t("Download the offline model")}</div><div class="d">${t("It is downloaded in the setup's AI step.")}</div></div><button class="btn sm" data-act="setup-ai">${I("arrow-right", "sm")} ${t("Set up AI")}</button></div>`
         : a && a.local && p === "local" ? `<div class="set-row"><div class="txt"><div class="t">${t("Another offline model")}</div><div class="d">${t("To switch to another offline model (Basic needs less memory), go through the setup's AI step.")}</div></div><button class="btn sm" data-act="setup-ai">${I("arrow-right", "sm")} ${t("Set up AI")}</button></div>` : ""}
@@ -1187,7 +1225,8 @@
         : up.error && !up.checked_at ? t.html("Couldn't look for a new version: {error}", { error: up.error })
         : when ? t.html("You have the newest version (checked {when}).", { when }) : t("Not checked yet.");
       return `<div id="set-about">${setRow(`IEUStudia ${esc((S.boot || {}).version || "")}`, t("Free and open source (MIT License). Lectures are transcribed on this PC. AI runs only through the service you chose, and only when you ask."),
-          `<div style="display:flex;gap:6px"><button class="btn ghost sm" data-act="logs">${I("terminal", "sm")} ${t("Logs")}</button><button class="btn sm" data-act="setup-again">${I("refresh", "sm")} ${t("Run setup again")}</button></div>`)}
+          // (5.1: Report a problem, a short report to send, in place of Logs, a folder of files; app.js reportProblem)
+          `<div style="display:flex;gap:6px"><button class="btn ghost sm" data-act="problem-report">${I("alert-circle", "sm")} ${t("Report a problem")}</button><button class="btn sm" data-act="setup-again">${I("refresh", "sm")} ${t("Run setup again")}</button></div>`)}
         ${setRow(t("New versions"), said, up.available
           ? `<button class="btn sm update-btn" data-act="update-open">${I("download", "sm")} ${t.html("Update to {version}", { version: up.version })}</button>`
           : `<button class="btn ghost sm" data-act="update-check">${I("refresh", "sm")} ${t("Check now")}</button>`)}

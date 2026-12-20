@@ -60,7 +60,8 @@ def recording_view(rec: Recording, settings: Settings, mine: Optional[bool], par
         "kind": rec.kind, "section_tag": rec.section_tag, "mine": mine, "is_new": rec.is_new,
         "duplicate": bool(rec.duplicate_of), "hidden": rec.hidden, "too_short": _too_short(rec, settings),
         "status": status, "progress": progress, "detail": detail, "error": error, "viewer_url": rec.viewer_url,
-        "warnings": [{"level": w.get("level", "info"), "message": w.get("message", "")} for w in warnings],
+        "warnings": [{"code": w.get("code", ""), "level": w.get("level", "info"), "message": w.get("message", "")}
+                     for w in warnings],               # (code: the page words some by it, app.js warnText)
         "warn_level": worst_level(warnings), "has_slides": has_slides,
         "no_sound": no_sound(rec, warnings),         # (also one that failed so before 2.3: only its error says it)
         "anomalies": anomalies or [], "replaced": replaced,
@@ -559,7 +560,8 @@ def day_detail(lib: Any, settings: Settings, day_key: str, files: dict[str, str]
             "viewer_url": p.rec.viewer_url, "status": "live" if p.rec.live else p.rec.status, "paragraphs": paras,
             "anomalies": found.get(p.rec.delivery_id, []),
             "slides": len({s.index for s in p.slides}),
-            "warnings": [{"level": w.get("level"), "message": w.get("message")} for w in p.warnings],
+            "warnings": [{"code": w.get("code", ""), "level": w.get("level"), "message": w.get("message")}
+                         for w in p.warnings],
             "replaced": p.rec.delivery_id in replaced,      # (until Panopto's new copy is transcribed)
         })
     d = dt.date.fromisoformat(date_s)

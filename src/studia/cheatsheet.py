@@ -291,7 +291,7 @@ def ask_with_pictures(prompt: str, pictures: list[dict[str, Any]], *, model: str
                 res["usage"][k] = res["usage"].get(k, 0) + v
         data = parse_json(again["text"])
         if data is None:
-            raise RuntimeError(t("{ai}'s answer could not be read (it was not valid JSON). Try again.", ai=ai_name()))
+            raise RuntimeError(t("{ai} answered in a form IEUStudia couldn't use. Try again.", ai=ai_name()))
     return data, res
 
 

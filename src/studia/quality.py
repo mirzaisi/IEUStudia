@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, Iterable, Optional, Sequence
 
-from .i18n import num, t
+from .i18n import t
 
 if TYPE_CHECKING:   # NumPy loads only when audio is analysed (the UI imports worst_level at start)
     import numpy as np
@@ -114,9 +114,10 @@ def analyze_audio(audio: np.ndarray, speech: Sequence[tuple[int, int]], expected
     gain = 1.0
     if _db(speech_rms) < -38:
         gain = min(20.0, 10 ** ((-24 - _db(speech_rms)) / 20), 0.97 / max(loudest, 1e-6))
+        # (5.1: no dBFS or gain factor in the words, they stay in the stats; the page words a "quiet" warning by its
+        # code, app.js warnText, so lectures transcribed before 5.1 lose their old dBFS sentence too)
         warnings.append({"code": "quiet", "level": "info",
-                         "message": t("The recording is very quiet ({db} dBFS); the volume was boosted ×{gain} before "
-                                      "transcription.", db=num(stats["speech_rms_dbfs"], 1), gain=num(gain, 1))})
+                         "message": t("The recording was very quiet, so IEUStudia made it louder before transcribing.")})
     if clipped > 0.005:
         warnings.append({"code": "clipping", "level": "warning",
                          "message": t("The audio is distorted (too loud / clipping); some words may be wrong.")})

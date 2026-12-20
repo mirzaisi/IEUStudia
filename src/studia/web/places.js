@@ -52,7 +52,7 @@
       ["clock", t("Reminders"), set, ["Reminders", t("Reminders"), "Notifications", t("Notifications")], sec("sec-notify")],
       ["folder-open", t("Files and storage"), set, ["Files", t("Files"), "Storage", t("Storage"), "Subtitles", "Folder"], sec("sec-files")],
       ["user", t("Account"), set, ["Account", t("Account"), "Profiles", t("Profiles"), "Sign out", t("Sign out"), "Add account", t("Add account")], sec("sec-account")],
-      ["info", t("About"), set, ["About", t("About"), "Version", "Update", "Logs", t("Logs"), "Run setup again", t("Run setup again")], sec("sec-about")],
+      ["info", t("About"), set, ["About", t("About"), "Version", "Update", "Logs", "Report a problem", t("Report a problem"), "Run setup again", t("Run setup again")], sec("sec-about")],
       ["globe", t("Services"), set, ["Services", t("Services")], sec("set-services", true)],
     ];
     return list.filter((p) => p[3].some(Boolean)).map(([icon, label, where, names, run]) => ({ icon, label, where, names, run }));

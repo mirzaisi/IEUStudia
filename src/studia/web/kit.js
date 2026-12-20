@@ -22,7 +22,7 @@
   function pasteHTML() {
     return `<div class="cp-scroll"><h2>${I("inbox")} ${t("Paste from ChatGPT or Claude")}</h2>
       <p class="cx-lead">${t("Paste a quiz or flashcards that ChatGPT or Claude wrote.")}</p>
-      <textarea class="input kit-text" id="kit-text" rows="10" spellcheck="false" placeholder="${esc(t("Paste the whole answer here (Ctrl+V). A code block, JSON or plain text all work."))}" ${K.busy ? "disabled" : "autofocus"}>${esc(K.text)}</textarea>
+      <textarea class="input kit-text" id="kit-text" rows="10" spellcheck="false" placeholder="${esc(t("Paste ChatGPT's or Claude's whole answer here (Ctrl+V)."))}" ${K.busy ? "disabled" : "autofocus"}>${esc(K.text)}</textarea>
       ${K.error ? `<div class="callout error kit-err">${I("alert-circle")}<div>${esc(K.error)}</div></div>` : ""}
       <div class="note-sm">${I("info", "sm")}<span>${t("No quiz yet? The export has ready prompts.")} <button class="link" data-act="cx-open" data-id="${esc(K.cid)}">${t("Export for AI chat")}</button></span></div></div>
       <div class="cp-foot"><div class="cp-cost">${K.busy ? `<span class="dim">${SPIN()} ${t("Reading it (a few seconds)…")}</span>` : ""}</div>

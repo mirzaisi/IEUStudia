@@ -1,0 +1,19 @@
+{
+  "_unit": "v51-ux: plain words before finals: Claude's helper app and the Codex way under Other ways to connect, Connected: plan, NVIDIA's download from its hint, Report a problem in place of the logs",
+  "Claude helper": "Claude yardımcısı",
+  "Uses your Claude Pro or Max plan. IEUStudia sets up Claude's free helper app (Claude Code) for you.": "Claude Pro ya da Max planını kullanır. IEUStudia, Claude'un ücretsiz yardımcı uygulamasını (Claude Code) senin için kurar.",
+  "Set it up": "Kur",
+  "Other ways to connect": "Diğer bağlantı yolları",
+  "ChatGPT for developers (Codex)": "Geliştiriciler için ChatGPT (Codex)",
+  "Connected: {plan} plan.": "Bağlı: {plan} planı.",
+  "Connected to Claude.": "Claude'a bağlı.",
+  "Claude's helper app is set up, but you aren't signed in yet.": "Claude'un yardımcı uygulaması kurulu ama henüz giriş yapmadın.",
+  "Claude's helper app (Claude Code) isn't set up yet.": "Claude'un yardımcı uygulaması (Claude Code) henüz kurulmadı.",
+  "Connected: ChatGPT (through Codex).": "Bağlı: ChatGPT (Codex üzerinden).",
+  "Downloading…": "İndiriliyor…",
+  "Download now ({size})": "Şimdi indir ({size})",
+  "Report a problem": "Sorun bildir",
+  "The report couldn't be copied. Copy it from the box yourself (Ctrl+A, then Ctrl+C).": "Rapor kopyalanamadı. Kutudan kendin kopyala (Ctrl+A, sonra Ctrl+C).",
+  "Open the log folder": "Günlük klasörünü aç",
+  "It says which version runs on this PC and its last errors. Your user name, email addresses and long numbers such as a student number are left out: read it before you send it.": "Bu bilgisayarda hangi sürümün çalıştığını ve son hataları gösterir. Kullanıcı adın, e-posta adreslerin ve öğrenci numarası gibi uzun sayılar çıkarılır: göndermeden önce bir oku."
+}

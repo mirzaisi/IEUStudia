@@ -36,7 +36,7 @@
   "The downloaded audio is shorter than the recording ({got} of {total}). The end may be missing.": "İndirilen ses kaydın kendisinden kısa ({total} yerine {got}). Sonu eksik olabilir.",
   "This recording has no sound on Panopto (the microphone was probably off). All available audio streams are silent: check it on Panopto or ask the lecturer.": "Bu kaydın Panopto'da sesi yok (mikrofon büyük ihtimalle kapalıydı). Tüm ses akışları sessiz: Panopto'da kontrol et ya da hocana sor.",
   "No speech was found in this recording (only noise or music). Check it on Panopto.": "Bu kayıtta konuşma bulunamadı (yalnızca gürültü ya da müzik var). Panopto'da kontrol et.",
-  "The recording is very quiet ({db} dBFS); the volume was boosted ×{gain} before transcription.": "Kaydın sesi çok kısık ({db} dBFS); yazıya dökmeden önce ×{gain} yükseltildi.",
+  "The recording was very quiet, so IEUStudia made it louder before transcribing.": "Kaydın sesi çok kısıktı; IEUStudia yazıya dökmeden önce sesi yükseltti.",
   "The audio is distorted (too loud / clipping); some words may be wrong.": "Ses bozuk (çok yüksek, patlıyor); bazı kelimeler yanlış olabilir.",
   "There is a lot of background noise; the transcript may contain errors.": "Arka planda çok gürültü var; ders metninde hatalar olabilir.",
   "Only {speech} of speech in {total} of recording.": "{total} süren kayıtta yalnızca {speech} konuşma var.",

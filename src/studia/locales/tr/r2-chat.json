@@ -8,7 +8,7 @@
   "Reading for {exam}: {date} first": "{exam} için okunuyor: önce {date}",
   "{n} slide from the video": "videodan {n} slayt",
   "A lot to read: about {k}. Pick fewer lectures in Change.": "Okunacak çok şey var: yaklaşık {k}. Değiştir'den daha az ders seç.",
-  "That is too much for one chat (~{k}k tokens, the limit is {max}k). Pick fewer lectures in Change.": "Bu, tek bir sohbet için fazla (~{k} bin token, sınır {max} bin). Değiştir'den daha az ders seç.",
+  "That is too much for one chat: about {pages}, and one chat holds about {max}. Pick fewer lectures in Change.": "Bu, tek bir sohbet için fazla: yaklaşık {pages}, bir sohbet ise en fazla yaklaşık {max} alıyor. Değiştir'den daha az ders seç.",
   "This lecture's topic": "Bu dersin konusu",
   "Sum up the lecture of {date}": "{date} dersini özetle",
   "What did my lecturer stress on {date}?": "Hocam {date} dersinde neyi vurguladı?",

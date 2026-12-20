@@ -601,7 +601,7 @@ _CERTIFICATE = ("self signed certificate", "self-signed certificate", "unable to
 
 
 TOO_LONG = N_("This chat's material and your question are more than {ai}'s model can read at once. Start a new chat "
-              "with fewer class days or highlights only, or choose a model with a bigger window.")
+              "with fewer class days or highlights only, or choose a model that reads more at once.")
 _TOO_LONG = re.compile(r"prompt is too long|input is too long|context[_ ]length[_ ]exceeded|exceeds? the (?:model's )?"
                        r"(?:maximum )?context (?:window|length)|maximum context length", re.I)
 
@@ -801,7 +801,7 @@ def ask_json(system_prompt: str, text: str, *, model: str = "sonnet", effort: st
             res["usage"][k] = res["usage"].get(k, 0) + v
         data = parse_json(again["text"])
         if data is None:
-            raise RuntimeError(t("{ai}'s answer could not be read (it was not valid JSON). Try again.", ai=ai_name()))
+            raise RuntimeError(t("{ai} answered in a form IEUStudia couldn't use. Try again.", ai=ai_name()))
     return data, res
 
 

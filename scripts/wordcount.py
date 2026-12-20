@@ -62,13 +62,15 @@ LOCALES = WEB.parent / "locales"
 # first study day, so the preview's term counts neither)
 # (d51-practice, 20 Dec, the finals plan's F4: a card asks "How sure are you?" with Sure / Not sure / Guessing before
 # its answer shows, 7 words: flashcard 31 -> 39; the Study tab's Mixed practice and the quiz start's Timed exam fit)
+# (5.1 plain words, 20 Dec: About's Logs button became Report a problem, a short report to send instead of a folder
+# of log files: settings-about 78 -> 80)
 TARGETS = {
     "calendar": 160, "chat": 100, "course-alerts": 340, "course-announcements": 340, "course-lectures": 160,
     "course-materials": 230, "course-overview": 328, "course-practice": 214, "course-weeks": 232,
     "dialog-export": 60, "dialog-quick-videos": 40, "dialog-ready": 70, "digest": 110, "exam": 110,
     "flashcard": 39, "home": 286, "lecture": 310, "make-cards": 64,
     "make-guide": 70, "make-quiz": 70, "make-sheet": 70, "make-videos": 70, "new": 140, "plan": 220, "quiz-start": 50, "search": 90,
-    "settings-about": 78, "settings-account": 40, "settings-ai": 50, "settings-files": 40, "settings-general": 60,
+    "settings-about": 80, "settings-account": 40, "settings-ai": 50, "settings-files": 40, "settings-general": 60,
     "settings-look": 30, "settings-memory": 75, "settings-notify": 40, "settings-study": 30, "settings-tx": 120, "study": 120,
     # the screens before the app (pv-entry, 14 Dec; their first count, after their leads were cut to one line). The
     # welcome step is mostly "Before you start", kept whole on purpose; the AI step lists every kind of AI with its steps

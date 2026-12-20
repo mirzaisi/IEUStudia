@@ -129,6 +129,9 @@ const base = { version: "", logged_in: false, plan: "", email: "", job: {}, test
 (async () => {
   U.ai = { claude: { ...base, available: false, too_old: { path: "C:/npm/claude.exe", version: "1.0.30" } } };
   out.old = card();
+  // (5.1: the commands to type only after the automatic install failed twice: ai_setup's job says "manual")
+  U.ai.claude.job = { state: "error", error: "Installing Claude Code did not work: x", failed: 2, manual: true };
+  out.oldFailedTwice = card();
   S.boot.app.ai_provider = "codex";
   U.ai = { codex: { ...base, models: [], available: false, problem: { path: "C:/x/codex.exe", error: "the file is damaged or not made for this PC" } } };
   out.broken = card();
@@ -345,8 +348,10 @@ def test_a_cli_too_old_or_broken_is_said_with_the_button_that_fixes_it(tmp_path)
     broken = _step(out["broken"], "codex:tool")
     assert "The Codex CLI is on this PC but doesn't start (the file is damaged or not made for this PC)" in broken
     assert 'data-act="ai-install" data-id="codex"' in broken
-    # the way round it by hand: Command Prompt when PowerShell is blocked, Codex's sign-in with a code
-    assert "curl -fsSL https://claude.ai/install.cmd -o install.cmd &amp;&amp; install.cmd" in out["old"]
+    # the way round it by hand: Command Prompt when PowerShell is blocked, Codex's sign-in with a code; for Claude only
+    # after two failed installs (5.1), the Codex card (the developers' way) always
+    assert "Rather do it yourself?" not in out["old"] and "install.cmd" not in out["old"]
+    assert "curl -fsSL https://claude.ai/install.cmd -o install.cmd &amp;&amp; install.cmd" in out["oldFailedTwice"]
     assert "codex login --device-auth" in out["broken"]
 
 

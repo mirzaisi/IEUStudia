@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 from typing import Any, Optional
 
-from . import ai, chatfiles, chatslides, slidepages, store
+from . import ai, chatfiles, chatlimits, chatslides, slidepages, store
 from .i18n import date_long, t
 from .outputs.ai_copy import compact_day
 
@@ -78,9 +78,9 @@ def upload(svc: Any, spec: Any, token: str, name: str) -> dict[str, Any]:
     ctx = _ctx(svc, sp)
     if ctx["tokens"] > ctx["limit"]:
         chatfiles.remove(sp["target"], item["id"])
-        raise RuntimeError(t("{name} doesn't fit in this chat: it would hold ~{k}k tokens, the limit is {max}k. "
-                             "Remove other files or pick fewer class days.", name=item["name"],
-                             k=ctx["tokens"] // 1000, max=ctx["limit"] // 1000))
+        raise RuntimeError(t("{name} doesn't fit in this chat: it would hold about {pages}, and one chat holds about "
+                             "{max}. Remove other files or pick fewer class days.", name=item["name"],
+                             pages=chatlimits.pages(ctx["tokens"]), max=chatlimits.pages(ctx["limit"])))
     if sp["chat"] is not None:
         svc.lib.update_chat(sp["chat"]["id"])          # it moves up in the list, as when its slides change
     return {"item": item, "inputs": inputs(svc, spec, ctx)}

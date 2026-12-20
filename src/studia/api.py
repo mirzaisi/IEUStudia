@@ -635,7 +635,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             gpu = {"available": nv["present"], "name": nv["name"], "vram_mb": nv["vram_mb"]}
             presets = [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
                         "downloaded": model_is_downloaded(k)} for k, v in MODEL_PRESETS.items()]
-            from .components import cuda_ready
+            from .components import CUDA_SIZE_MB, cuda_ready
 
             # a card too old for the speech model, or one that failed to run it with this driver (hardware.py): the
             # processor transcribes unless "Graphics card" is chosen in Settings
@@ -646,7 +646,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             # a card the setup would set up: enough graphics memory and a recent driver (as hardware.assess)
             fits = (bool(gpu.get("available")) and int(gpu.get("vram_mb") or 0) >= 3500
                     and _driver_number(nv.get("driver", "")) >= MIN_CUDA_DRIVER and not old)
-            gpu_info = {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old, "failed": failed}
+            # ("cuda_mb": the one-time download from NVIDIA, for the "Download now" button beside its hint)
+            gpu_info = {**gpu, "libraries": cuda_ready(), "used": used, "fits": fits, "old": old, "failed": failed,
+                        "cuda_mb": CUDA_SIZE_MB}
             if sys.platform == "darwin":
                 from .engine.models import metal_missing, mps_available
 
@@ -2087,6 +2089,15 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         from .paths import logs_dir
 
         return self._open_here(logs_dir(), make=True)
+
+    @safe
+    def problem_report(self) -> dict[str, Any]:
+        """"Report a problem" (report.py): a short report with nothing personal, on the clipboard, and its text for
+        the page to show. Works on the start-up screen too, without the app's services."""
+        from .report import report
+
+        text = report(self._startup_error)
+        return {"ok": True, "text": text, "copied": set_clipboard(text)}
 
     @safe
     def open_url(self, url: str) -> dict[str, Any]:

@@ -30,7 +30,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-MB = 1024 * 1024
+from .i18n import num, tn
+
+MB =1024 * 1024
 
 
 @dc.dataclass(frozen=True)
@@ -64,6 +66,15 @@ OPENAI_BYTES = 16 * MB        # a ChatGPT or Codex chat uploads its pictures aga
                               # about 40 s): the rest is read in batches once instead
 SHARE = 0.85                  # of a window a chat's material may take (the conversation and the answer need the rest)
 LOCAL_CONTEXT = 150_000       # the offline model searches the material for each question: it never reads it whole
+PAGE_TOKENS = 650             # one page of text, the unit the page shows sizes in (app.js pagesOf: the same 650)
+
+
+def pages(tokens: int) -> str:
+    """``tokens`` as the student reads sizes everywhere else: "about 412 pages" is "412 pages" here (at least 1), in
+    the language shown. The "too much for one chat" messages use it (5.1: they said "~412k tokens, the limit is 200k",
+    which a student loading a whole course in finals week can't picture)."""
+    n = max(1, round((tokens or 0) / PAGE_TOKENS))
+    return tn(n, "{n} page", "{n} pages", n=num(n))
 
 
 def text_bytes(text: str) -> int:

@@ -1414,7 +1414,7 @@ def run(runner: Any, plan: dict[str, Any], scope: Any, data: dict[str, Any], usa
             if not raw["questions"]:
                 from .ai import ai_name
 
-                raise RuntimeError(t("{ai}'s answer could not be read (it was not valid JSON). Try again.", ai=ai_name()))
+                raise RuntimeError(t("{ai} answered in a form IEUStudia couldn't use. Try again.", ai=ai_name()))
         data["write"] = raw
         s.lib.update_plan(pid, data=data, usage=usage, title=raw.get("title") or "")
     check()

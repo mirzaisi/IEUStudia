@@ -185,7 +185,8 @@ def test_sum_up_writes_this_weeks_summary_and_the_digest_is_one_click_away(tmp_p
 KEYS = ["theme", "model", "device", "capture_slides", "ask_before_closing", "min_duration_s", "write_srt", "keep_audio", "doc_language",
         "quiz_questions", "cards_per_day", "mistake_cards", "tray", "start_with_windows", "notify_recordings", "notify_announcements",
         "notify_materials", "notify_reminders", "sync_minutes", "exams", "due_days", "due_hours", "check_updates"]
-ACTS = ["set-lang", "set-size", "pick-folder", "open-output", "ai-provider", "eff-set", "yt-lang", "yt-q", "logs", "setup-again",
+# (5.1: the logs are reached through Report a problem, its dialog opens their folder)
+ACTS = ["set-lang", "set-size", "pick-folder", "open-output", "ai-provider", "eff-set", "yt-lang", "yt-q", "problem-report", "setup-again",
         "update-check", "profile-add", "signout"]
 IDS = ["set-bg", "set-look", "set-tx", "set-files", "set-ai", "set-doclang", "set-practice", "set-yt", "set-storage", "set-about",
        "set-services", "set-profiles"]

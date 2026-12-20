@@ -25,7 +25,7 @@
   "The pasted cards were taken out again.": "Yapıştırılan kartlar geri çıkarıldı.",
   "The pasted quiz was taken out again.": "Yapıştırılan quiz geri çıkarıldı.",
   "Paste from ChatGPT or Claude": "ChatGPT ya da Claude'dan yapıştır",
-  "Paste the whole answer here (Ctrl+V). A code block, JSON or plain text all work.": "Cevabın tamamını buraya yapıştır (Ctrl+V). Kod bloğu, JSON ya da düz metin, hepsi olur.",
+  "Paste ChatGPT's or Claude's whole answer here (Ctrl+V).": "ChatGPT'nin ya da Claude'un cevabının tamamını buraya yapıştır (Ctrl+V).",
   "{n} opens the page or lecture moment it came from.": "{n} tanesi geldiği sayfayı ya da ders anını açıyor.",
   "{n} was found in your material by its words.": "{n} tanesi materyalinde kelimelerinden bulundu.",
   "{n} has no source the app could find.": "{n} tanesinin kaynağı bulunamadı.",
