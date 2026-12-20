@@ -1,0 +1,70 @@
+/* Finals week (finals.js): Home's Finals with Today's plan, the study streak in the top bar, and What do I need on the
+   final? Tokens and .tone colours are styles.css's. */
+
+/* ---------- Home: the exams with their countdowns, Today's plan beside them */
+.fn-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fn-exams { padding: 6px 8px; display: grid; gap: 2px; }
+.fn-exam { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 10px; min-width: 0; background: none; }
+.fn-exam + .fn-exam { border-top: 1px solid var(--line); border-radius: 0; }
+.fn-count { flex: none; display: grid; place-content: center; text-align: center; width: 64px; height: 58px; border-radius: 14px;
+  background: hsl(var(--h, 220) 70% 94%); color: hsl(var(--h, 220) 60% 28%); }
+:root[data-theme="dark"] .fn-count { background: hsl(var(--h, 220) 30% 22%); color: hsl(var(--h, 220) 70% 85%); }
+.fn-count b { font: 700 24px/26px var(--font-display); }
+.fn-count b.word { font-size: 15px; line-height: 20px; }
+.fn-count small { font-size: 11px; line-height: 14px; font-weight: 600; }
+.fn-count.set { border: 1px dashed currentColor; cursor: pointer; gap: 2px; font: inherit; padding: 4px; }
+.fn-count.set:hover { filter: brightness(.97); }
+.fn-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fn-text b { font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-text small { font-size: 13px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-nums { display: flex; gap: 14px; flex: none; }
+.fn-num { display: grid; grid-template-columns: auto auto; gap: 0 5px; align-items: center; font-size: 12px; line-height: 16px; }
+.fn-num small { color: var(--text-2); }
+.fn-num b { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
+.fn-plan { padding: 14px 16px; display: grid; gap: 4px; }
+.fn-plan h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 6px; font: 600 15px/20px var(--font-display); }
+.fn-plan p { margin: 0; }
+.fn-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; min-width: 0; }
+.fn-item + .fn-item { border-top: 1px solid var(--line); }
+.fn-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--soft); color: var(--text-2); }
+@media (max-width: 1100px) {
+  .fn-wrap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .fn-nums { display: none; }
+}
+
+/* ---------- the study streak, beside the date in Home's top bar */
+.fn-streak { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; padding: 2px 9px; height: 26px; border-radius: 13px;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; vertical-align: middle; }
+.fn-streak:hover { background: var(--soft); }
+.fn-streak b { font-weight: 600; }
+.fn-freezes { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.fn-dots { display: inline-flex; gap: 5px; }
+.fn-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--blue, #2563eb); }
+.fn-dots i.on { background: var(--blue, #2563eb); }
+
+/* ---------- What do I need on the final? */
+.modal:has(.fn-calc) { width: min(620px, calc(100vw - 32px)); }
+.fn-parts { display: grid; gap: 6px; margin-bottom: 8px; }
+.fn-part { display: grid; grid-template-columns: minmax(0, 1fr) 92px 92px 32px; gap: 8px; align-items: center; }
+.fn-w { display: flex; align-items: center; gap: 4px; }
+.fn-w .input { width: 100%; text-align: right; }
+.fn-g { text-align: right; }
+.fn-q { justify-self: start; }
+.fn-h { margin: 18px 0 8px; font: 600 15px/20px var(--font-display); }
+.fn-letters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.fn-letter { display: grid; gap: 2px; padding: 8px 4px; text-align: center; border-radius: 10px; background: var(--soft); }
+.fn-letter b { font-weight: 700; }
+.fn-letter span { font-size: 15px; font-weight: 600; }
+.fn-letter.any span, .fn-letter.out span { font-size: 11px; font-weight: 500; color: var(--text-2); line-height: 14px; }
+.fn-letter.out { opacity: .65; }
+.fn-note { margin: 8px 0 0; color: var(--text-2); display: flex; gap: 6px; align-items: center; }
+.fn-scale { margin: 14px 0 0; }
+.ov-card .fn-grade-btn { margin-top: 12px; }
+.xm-grade { padding: 12px 14px; }
+.xm-grade .fn-grade-btn { width: 100%; justify-content: center; }
+@media (max-width: 560px) {
+  .fn-part { grid-template-columns: minmax(0, 1fr) 76px 76px 32px; }
+  .fn-letters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

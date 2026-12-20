@@ -57,9 +57,12 @@ LOCALES = WEB.parent / "locales"
 # (round 6, 15 Dec, owner's request for a nicer study window: Show the answer says its key, Space: flashcard 30 -> 31)
 # (w-chat, 18 Dec, owner's request for a memory the student can see and edit: Settings -> Chat memory is new; its first
 # count with the preview's three made-up notes and the Add box: settings-memory 75)
+# (d51-finals, 20 Dec, the owner's finals list: the course page's Grading card has "What do I need on the final?",
+# seven words: course-overview 321 -> 328. Home's Finals and the streak show only in the finals fortnight and from the
+# first study day, so the preview's term counts neither)
 TARGETS = {
     "calendar": 160, "chat": 100, "course-alerts": 340, "course-announcements": 340, "course-lectures": 160,
-    "course-materials": 230, "course-overview": 321, "course-practice": 214, "course-weeks": 232,
+    "course-materials": 230, "course-overview": 328, "course-practice": 214, "course-weeks": 232,
     "dialog-export": 60, "dialog-quick-videos": 40, "dialog-ready": 70, "digest": 110, "exam": 110,
     "flashcard": 31, "home": 286, "lecture": 310, "make-cards": 64,
     "make-guide": 70, "make-quiz": 70, "make-sheet": 70, "make-videos": 70, "new": 140, "plan": 220, "quiz-start": 50, "search": 90,
