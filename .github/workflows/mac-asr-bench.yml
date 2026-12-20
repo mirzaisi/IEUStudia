@@ -1,0 +1,51 @@
+name: Mac speech benchmark
+
+# Which speech model on a Mac: the app's own engine on Apple's GPU (MLX, engine/mlx_decoder.py) with Fast & accurate
+# (large-v3-turbo), Maximum accuracy (large-v3) and Medium, on the same English and Turkish lectures
+# (packaging/mac_asr_bench.py, which also runs on a real Mac). GitHub's runner has a virtual GPU ("Apple Paravirtual
+# device"): its times show the order of things, not a student's Mac; the words are the model's. A model that fails is
+# written down in the results; it never fails the run. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Minutes the models may take in all
+        default: "200"
+      models:
+        description: Models (comma-separated, in order)
+        default: "large-v3-turbo,large-v3,medium"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-asr-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: macos-latest
+    timeout-minutes: 260
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
+        with:
+          python-version: "3.12"
+      - name: Install (the app's environment with MLX, and jiwer)
+        run: |
+          uv sync
+          uv pip install jiwer
+          .venv/bin/python -c "import mlx.core as mx; print('mlx', mx.__version__, 'metal:', mx.metal.is_available())"
+      - name: Benchmark
+        env:
+          BUDGET: ${{ github.event.inputs.budget || '200' }}
+          MODELS: ${{ github.event.inputs.models || 'large-v3-turbo,large-v3,medium' }}
+        run: |
+          .venv/bin/python packaging/mac_asr_bench.py --out "$RUNNER_TEMP/mac-asr-bench" \
+            --work "$RUNNER_TEMP/mac-asr-bench-work" --budget-min "$BUDGET" --models "$MODELS"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-asr-bench
+          path: ${{ runner.temp }}/mac-asr-bench
+          if-no-files-found: warn
