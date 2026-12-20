@@ -78,6 +78,9 @@
   }
   function endRow(R, q) {
     const res = R.quiz.result || {};
+    // (5.1: a mixed practice's question is its own quiz's, under its own number there: Remove and the replay's "Not
+    // the right place" act on that quiz; what was removed in it meanwhile is kept on the run, R.off)
+    if (q.from) return row({ cid: R.cid, plan: q.from.plan_id, removed: new Set(((R.off || {})[q.from.plan_id]) || []), notHere: new Set() }, { ...q, n: q.from.n }, R.answers[q.n]);
     return row({ cid: R.cid, plan: R.id, removed: new Set(res.removed || []), notHere: new Set(res.not_here || []) }, q, R.answers[q.n]);
   }
   // a try saved: its missed questions joined the cards (Undo takes them out again). Said on the end screen itself (a
@@ -267,6 +270,7 @@
       if (!r.ok) { toast(r.error, "error"); return; }
       const R = PR().run;
       if (R && R.id === plan) R.quiz.result.removed = r.removed;
+      else if (R && R.mixed) (R.off = R.off || {})[plan] = r.removed;       // (a mixed practice's: endRow)
       if (!undo) toast(t("Removed: it won't be asked again."), "success", { label: t("Undo"), act: "mq-remove", data: { cid, plan, n, undo: "1" } });
       redraw();
       St.practice.refresh(cid);

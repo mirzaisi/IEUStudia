@@ -160,3 +160,17 @@ button.pill-btn:hover { filter: brightness(.96); text-decoration: underline; }
   .pr-quiz { flex-wrap: wrap; }
   .fc-g { min-width: 64px; padding: 6px 10px; }
 }
+
+/* ---- 5.1: how sure (before the answer), how it went then, a timed exam's clock, cards brought before an exam */
+.qz-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.qz-sure .dim { margin-right: 2px; }
+.qz-sure .fchip { height: 28px; padding: 0 11px; font-size: 13px; }
+.fc-meta .qz-sure { margin-top: 0; }
+.qz-cal { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0; line-height: 1.45; }
+.qz-cal.warn { color: var(--amber); }
+.qz-cal-tab { margin: 8px 0 0; display: flex; align-items: center; gap: 5px; }
+.pr-pulled { margin: 4px 0 8px; display: flex; align-items: center; gap: 5px; }
+.qz-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+  border: 1px solid var(--border); }
+.qz-clock.low { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.qz-timed .fchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }

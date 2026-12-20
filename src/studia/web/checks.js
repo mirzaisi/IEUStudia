@@ -63,7 +63,8 @@
     if (work) R.text = work.value.trim();
     R.ck = { n: q.n, final, busy: true };
     if (el && el.tagName === "BUTTON") { el.disabled = true; el.innerHTML = `${SPIN()} ${esc(t("Checking…"))}`; }
-    const r = await call("quiz_check_number", R.id, q.n, final);
+    // (a mixed practice's question is checked against its own quiz's key, under its number there: 5.1)
+    const r = await call("quiz_check_number", ...(q.from ? [q.from.plan_id, q.from.n] : [R.id, q.n]), final);
     if (PR().run !== R || current(R) !== q || R.checked) return undefined;
     Object.assign(R.ck, { busy: false, verdict: r.ok ? r.verdict : "unknown", unit: !!(r.ok && r.unit) });
     if (R.ck.verdict === "right") R.answers[q.n] = { got: 1, mark: "app", app_got: 1, final, text: R.text };
