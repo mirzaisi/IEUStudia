@@ -206,8 +206,8 @@ def test_the_earlier_names_move_is_logged_only_when_something_happened(caplog):
     assert "Data folder of the app's earlier name: moved" in caplog.text
 
 
-def test_the_version_is_5_0_2_everywhere():
-    assert studia.__version__ == "5.0.2"
-    assert re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1) == "5.0.2"
+def test_the_version_is_5_1_0_everywhere():
+    assert studia.__version__ == "5.1.0"
+    assert re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1) == "5.1.0"
     lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
-    assert re.search(r'name = "studia"\nversion = "([^"]+)"', lock).group(1) == "5.0.2"
+    assert re.search(r'name = "studia"\nversion = "([^"]+)"', lock).group(1) == "5.1.0"
