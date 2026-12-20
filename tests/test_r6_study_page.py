@@ -77,7 +77,7 @@ def test_a_flashcard_sitting_in_the_study_window(tmp_path):
     out = run(tmp_path, BOX + """
     act("fc-study", { cid: "17933" }); await until(() => $(".fc-card"));
     const card = $(".fc-card");
-    out.front = { cls: cls(), tone: $(".fc-study").classList.contains("tone"), back: !!$(".fc-a"), meta: !!$(".fc-meta") && getComputedStyle($(".fc-meta")).display,
+    out.front = { cls: cls(), tone: $(".fc-study").classList.contains("tone"), back: !!$(".fc-a"), meta: !!$(".fc-meta") && getComputedStyle($(".fc-meta")).display, sure: !!$(".fc-meta .qz-sure [data-act=fc-sure]"), src0: !!$(".fc-meta .qz-src"),
       tags: !!$(".fc-card > .fc-tags .pill.due"), flip: $("[data-act=fc-flip]").textContent, bg: getComputedStyle(card).backgroundColor,
       inView: inView("[data-act=fc-flip]") && inView("[data-act=fc-close]") };
     // the card neutral (not the course's tint: a red course's card would sit over the red Again)
@@ -101,7 +101,9 @@ def test_a_flashcard_sitting_in_the_study_window(tmp_path):
     out.end = [!!$(".fc-end .st-done"), $(".fc-end h2").textContent.trim(), !$(".fc-bar"), inView("[data-act=fc-close]")];
 """, size="1024,700")
     f = out["front"]
-    assert "study5" in f["cls"] and "fc-modal" in f["cls"] and f["tone"] and not f["back"] and f["meta"] == "none" and f["tags"]
+    assert "study5" in f["cls"] and "fc-modal" in f["cls"] and f["tone"] and not f["back"] and f["tags"]
+    # (5.1) the front asks How sure are you? where the source shows after the flip; the source waits for the back
+    assert f["meta"] != "none" and f["sure"] and not f["src0"]
     assert f["flip"] == "Show the answerSpace" and f["bg"] not in ("", "rgba(0, 0, 0, 0)") and f["bg"] == f["soft"] and f["inView"]
     b = out["back"]
     assert "st-open" in b["cls"] and b["inCard"] and b["keys"] == ["1", "2", "3", "4"] and b["row"] == 1 and b["inView"] and b["src"]
