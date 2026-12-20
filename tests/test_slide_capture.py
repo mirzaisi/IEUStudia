@@ -3,7 +3,6 @@ and a slide whose next step only adds to it is kept once, complete. The frames i
 own thumbnails of real lectures (an EEE 215 slide before and after its worked solution appears, two different
 slides, and a MATH 240 page scrolled while being written on)."""
 
-import os
 import sys
 import types
 from pathlib import Path
@@ -97,7 +96,8 @@ def test_a_slide_and_its_written_out_version_make_one_picture(tmp_path, monkeypa
     shown = ["other_a"] * 3 + ["build_a"] * 3 + ["build_b"] * 3
     out, _ = _run(monkeypatch, tmp_path, shown, real=True)
     assert [(s.index, s.t) for s in out] == [(1, 0.0), (2, 27.0), (2, 54.0)]     # the two stretches share slide 2
-    assert sorted(os.listdir(tmp_path)) == ["s-01.jpg", "s-02.jpg"]
+    # (the pictures only: the test's app folder, tmp_path / "home", can be made meanwhile by another test's thread)
+    assert sorted(p.name for p in tmp_path.glob("*.jpg")) == ["s-01.jpg", "s-02.jpg"]
     assert (tmp_path / "s-02.jpg").read_bytes() == b"build_b"                    # the complete one
 
 
@@ -136,7 +136,7 @@ def test_a_part_cut_out_of_the_recording_is_left_out_of_its_slides(tmp_path, mon
     spans = ((0.0, 36.0, 0.3), (54.0, 72.0, 36.3))
     out, _ = _run(monkeypatch, tmp_path, [1, 1, 2, 2, 9, 9, 3, 3], min_slide_s=1, offset=0.3, spans=spans)
     assert [(s.index, s.t, s.end) for s in out] == [(1, 0.3, 18.3), (2, 18.3, 36.3), (3, 36.3, 54.3)]
-    assert sorted(os.listdir(tmp_path)) == ["s-01.jpg", "s-02.jpg", "s-03.jpg"]
+    assert sorted(p.name for p in tmp_path.glob("*.jpg")) == ["s-01.jpg", "s-02.jpg", "s-03.jpg"]
     assert (tmp_path / "s-03.jpg").read_bytes() == b"3"
     out, _ = _run(monkeypatch, tmp_path, [1, 1, 2, 2], min_slide_s=1, offset=0.3)   # none: timed as before
     assert [(s.index, s.t) for s in out] == [(1, 0.3), (2, 18.3)]
