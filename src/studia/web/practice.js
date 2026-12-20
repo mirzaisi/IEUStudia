@@ -207,7 +207,7 @@
     const mix = mixable(p) && p.quant ? `<button class="btn ghost sm" data-act="qz-mix" data-cid="${esc(c.id)}" title="${esc(MIX_TIP())}">${I("chevrons-up-down", "sm")} ${t("Mixed practice")}</button>` : "";
     return `<div class="card pr-card"><div class="pr-h"><span class="pr-ki">${I("list-checks", "sm")}</span><b>${t("Quizzes")}</b><span class="spacer"></span>${mix}
       <button class="btn sm" data-act="qz-new" data-cid="${esc(c.id)}" ${St.aiBtn(canAI(), true)} title="${esc(canAI() ? t("Exam-style questions from your files and lectures, written by {ai}", { ai: St.aiName() }) : St.aiHint())}">${I("plus", "sm")} ${t("New quiz")}</button>${St.kit || (mixable(p) && !p.quant) ? `<button class="btn ghost icon sm" data-act="menu-qz-more" data-cid="${esc(c.id)}" aria-haspopup="menu" title="${esc(t("More"))}" aria-label="${esc(t("More"))}">${I("more", "sm")}</button>` : ""}</div>
-      ${list ?`<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty" title="${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}">${esc(t("No quizzes yet."))}</p>`
+      ${list ? `<div class="pr-list">${list}</div>` : canAI() || !St.kit ? `<p class="pr-empty" title="${esc(t("No quizzes yet. Pick the weeks (or the next quiz or midterm) and {ai} writes exam-style questions from your files and lectures, each saying where it comes from. It takes a few minutes.", { ai: St.aiName() }))}">${esc(t("No quizzes yet."))}</p>`
         // (no AI here: the way that works without it, ChatGPT or Claude on the web)
         : `<p class="pr-empty" title="${esc(t("No quizzes yet. No AI on this PC? Export for AI chat gives you a zip with ready prompts for ChatGPT or Claude on the web. Paste their answer here and the quiz plays on this tab."))}">${esc(t("No quizzes yet. Without AI here, use ChatGPT or Claude on the web."))} <button class="link" data-act="cx-open" data-id="${esc(c.id)}">${t("Export for AI chat")}</button></p>`}${sureLine(p)}</div>`;
   }
@@ -236,7 +236,7 @@
     return `<div class="card pr-card pr-cards"><div class="pr-h"><span class="pr-ki">${I("layers", "sm")}</span><b>${t("Flashcards")}</b>${d.total ? `<span class="dim" title="${esc(from + missed)}">${esc(t.n(d.total, "{n} card", "{n} cards"))}${d.learnt ? ` · ${esc(t.n(d.learnt, "{n} learnt", "{n} learnt"))}` : ""}</span>` : ""}<span class="spacer"></span>
         ${d.today ? `<span class="pill due">${esc(t.n(d.today, "{n} to study today", "{n} to study today"))}</span>` : d.total ? `<span class="pill done">${I("check")}${t("Done for today")}</span>` : none ? make + more(true) : ""}</div>
       ${d.total ? "" : empty}
-      ${d.pulled && d.pulled_for ? `<p class="dim sm pr-pulled" title="${esc(t("They would have come back after {exam}, so they come before it. Set the exam's day in its Exam room if the app has it wrong.", { exam: d.pulled_for }))}">${I("calendar", "xs")} ${esc(t.n(d.pulled, "{n} card comes now so you see it before {exam}.", "{n} cards come now so you see them before {exam}.", { exam: d.pulled_for }))}</p>` : ""}
+      ${d.pulled && d.pulled_for ? `<p class="dim sm pr-pulled"><button class="link" data-act="ready-open" data-cid="${esc(c.id)}" data-name="${esc(d.pulled_for)}" title="${esc(t("They would have come back after {exam}, so they come before it. If the app has the exam's day wrong, open its page here and set the day.", { exam: d.pulled_for }))}">${I("calendar", "xs")} ${esc(t.n(d.pulled, "{n} card comes now so you see it before {exam}.", "{n} cards come now so you see them before {exam}.", { exam: d.pulled_for }))}</button></p>` : ""}
       ${making}${St.mistakes ? St.mistakes.asideLine(c, d) : ""}
       ${none ? "" : `<div class="pr-acts"><button class="btn" data-act="fc-study" data-cid="${esc(c.id)}" ${d.today ? "" : "disabled"}>${I("play", "sm")} ${d.today ? esc(t.n(d.today, "Study {n} card", "Study {n} cards")) : t("Nothing to study today")}</button>
         ${more(false)}</div>`}</div>`;
@@ -314,7 +314,7 @@
 
   // ------------------------------------------------------------------ opening a source
   async function openMoment(day, part, at) {
-    if (P.run && !P.run.saved && P.run.pos >= 0) toast(t("Your quiz waits where you left it."), "info", { label: t("Back to the quiz"), act: "qz-resume", data: {} });
+    if (P.run && !P.run.saved && P.run.pos >= 0) toast(t("Your quiz waits where you left it."), "info", { label: t("Back to the quiz"), act: "qz-resume", data: { id: P.run.id } });
     closeModal();
     await St.openDay(day);
     setTimeout(() => St.jumpTo(part || null, at || 0), 60);
@@ -454,7 +454,7 @@
     const open = P.run === R && $("#overlay .qz");
     handIn(R, true);
     if (open) drawRun();
-    else toast(t("Time is up: your timed exam was handed in."), "info", { label: t("See my results"), act: "qz-resume", data: {} });
+    else toast(t("Time is up: your timed exam was handed in."), "info", { label: t("See my results"), act: "qz-resume", data: { id: R.id } });
   }
   // the answer on screen kept in its draft (a choice, or what was typed), before moving or handing in
   function keepDraft(R) {
@@ -923,7 +923,14 @@
     "pr-page-back": () => { if (V.back) V.back(); else closeModal(); },
     // quizzes
     "qz-play": (el) => playQuiz(el.dataset.id),
-    "qz-resume": () => { if (P.run) playQuiz(P.run.id); },
+    // back to a quiz left open: the one the toast says (a timed exam handed in while another quiz was open), else the
+    // one open last. A mixed practice is no saved quiz (quiz_get doesn't know "mix:<course>"): it goes on with the
+    // questions it had, as its Retry does
+    "qz-resume": (el) => {
+      const id = ((el && el.dataset) || {}).id, R = (id && runOf(id)) || P.run;
+      if (!R) return;
+      if (R.mixed) playQuiz(R.id, null, { ok: true, quiz: R.quiz, attempts: R.attempts || [] }); else playQuiz(R.id);
+    },
     "qz-start": () => step((R) => { R.pos = 0; R.picked = null; R.checked = false; R.text = ""; }),
     "qz-pick": (el) => step((R) => { if (!R.checked) R.picked = +el.dataset.i; }),
     "qz-check": () => step((R) => {

@@ -18,7 +18,7 @@ WEB = Path(i18n.__file__).parent / "web"
 
 SCRIPT = r"""
 globalThis.window = globalThis;
-const shown = { html: "" }, calls = [], toasts = [], menus = [];
+const shown = { html: "" }, calls = [], toasts = [], menus = [], toastActs = [];
 const modalEl = { classList: { add() {}, toggle() {} }, querySelector: (sel) => {
   const cls = (sel.match(/\.([\w-]+)(?![^\[]*\])/g) || []).pop();
   return cls && shown.html.includes(cls.slice(1)) ? { click() {} } : null; } };
@@ -61,7 +61,7 @@ const S = { view: { name: "home" }, courses: [{ id: "c1", code: "MATH 240", disp
 window.Studia = { S, views: {}, onEvents: { plan: () => {} }, onGo: {}, crumbs: {}, after: {}, mocks: {}, A: {},
   call: (name, ...args) => { calls.push([name, ...args]); return Promise.resolve(ANSWERS[name] ? ANSWERS[name](...args) : { ok: true }); },
   esc: (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])),
-  I: (n) => `[${n}]`, SPIN: () => "~", toast: (m, level, act) => toasts.push([m, level, act && act.label]), modal: (h) => { shown.html = h; },
+  I: (n) => `[${n}]`, SPIN: () => "~", toast: (m, level, act) => { toasts.push([m, level, act && act.label]); if (act) toastActs.push({ m, ...act }); }, modal: (h) => { shown.html = h; },
   modalOpen: () => () => true, closeModal: () => { shown.html = ""; }, go: () => {}, renderView: () => {}, renderSidebar: () => {}, skeleton: () => "<skel>",
   mdToHtml: (s) => String(s), renderMath: () => {}, findCourse: (id) => S.courses.find((c) => c.id === id), hue: () => 200,
   aiName: () => "Claude", aiHint: () => "Set up AI", aiBtn: (ok) => (ok ? "" : "disabled"), isChatGPT: () => false,
@@ -132,6 +132,16 @@ const out = {};
   await A["qz-mix"]({ dataset: { cid: "c1" } }); await tick();
   out.mixIntro = shown.html;
   A["qz-start"](); A["qz-pick"]({ dataset: { i: "0" } }); A["qz-check"](); A["qz-next"]();
+  // a question's lecture moment opened half-way, then the toast's "Back to the quiz": the same mixed practice, on its
+  // second question (quiz_get doesn't know "mix:c1": asked, it would say the quiz no longer exists)
+  const mixRun = P().run;
+  await A["pr-moment"]({ dataset: { day: "d1", part: "1", t: "0" } }); await tick();
+  const back = toastActs[toastActs.length - 1];
+  out.backToast = [back.m, back.label, back.act, back.data];
+  shown.html = ""; const asked = calls.length;
+  A["qz-resume"]({ dataset: back.data }); await tick();
+  out.backSame = P().run === mixRun && P().run.pos === 1 && shown.html.includes("Week 6?");
+  out.backAsked = calls.slice(asked).map((c) => c[0]);
   A["qz-pick"]({ dataset: { i: "2" } }); A["qz-check"](); A["qz-next"](); await tick();
   out.mixEnd = shown.html;
   out.mixSaved = calls.filter((c) => c[0] === "mixed_attempt").map((c) => [c[1], c[2].answers.map((a) => [a.n, a.got, a.from.plan_id, a.from.n])]);
@@ -139,6 +149,18 @@ const out = {};
   out.retryOnly = (shown.html.match(/data-act="qz-retry"[^>]*data-only="([^"]*)"/) || [])[1];
   A["qz-retry"]({ dataset: { id: "mix:c1", only: out.retryOnly } }); await tick();
   out.mixRetry = shown.html;
+  // ---- a timed exam whose time runs out while another quiz is open: its toast's "See my results" opens that exam
+  A["qz-play"]({ dataset: { id: "q1" } }); await tick();
+  A["qz-timed"](); A["qz-min"]({ dataset: { min: "10" } }); A["qz-clock"]();
+  const timed = P().run;
+  A["qz-resume"]({ dataset: { id: "mix:c1" } }); await tick();          // (back to the mixed one: the exam waits)
+  out.otherOpen = P().run !== timed && P().run.mixed;
+  timed.mock.ends = Date.now() - 1000;
+  await new Promise((r) => setTimeout(r, 1200));                         // (the clock's next second hands it in)
+  const up = toastActs[toastActs.length - 1];
+  out.upToast = [up.m, up.label, up.data];
+  A["qz-resume"]({ dataset: up.data }); await tick();
+  out.upShown = P().run === timed && shown.html.includes("Time ran out after 10 minutes.");
   // ---- the cards: before the exam, how sure
   calls.length = 0; shown.html = "";
   A["fc-study"]({ dataset: { cid: "c1" } }); await tick();
@@ -205,6 +227,13 @@ def test_how_sure_a_timed_exam_mixed_practice_and_cards_before_the_exam(tmp_path
     assert out["mixSaved"] == [["c1", [[1, 1, "q1", 1], [2, 0, "q2", 4]]]]
     assert "Score: 1 of 2" in out["mixEnd"] and 'data-key="q2|4"' in out["mixRow"]
     assert out["retryOnly"] == "2" and "Question 1 of 1" in out["mixRetry"] and "Week 6?" in out["mixRetry"]
+    # back to a mixed practice from a question's lecture moment: the same run, where it was, nothing asked of Python
+    assert out["backToast"] == ["Your quiz waits where you left it.", "Back to the quiz", "qz-resume", {"id": "mix:c1"}]
+    assert out["backSame"] and "quiz_get" not in out["backAsked"]
+    # a timed exam handed in by its clock while the mixed practice was open: the toast opens that exam's results
+    assert out["otherOpen"] and out["upToast"] == ["Time is up: your timed exam was handed in.", "See my results", {"id": "q1"}]
+    assert out["upShown"]
+    assert not [x for x in out["toasts"] if x[1] == "error"]
     # the cards: the one brought before the exam says so; how sure shows the answer; the grades carry it and "by"
     assert "Before Midterm 2" in out["card1"] and "How sure are you?" in out["card1"] and "P(B|A)P(A)/P(B)" not in out["card1"]
     assert "P(B|A)P(A)/P(B)" in out["card1shown"] and "How sure are you?" not in out["card1shown"]

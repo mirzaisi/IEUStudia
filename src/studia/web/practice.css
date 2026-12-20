@@ -170,6 +170,7 @@ button.pill-btn:hover { filter: brightness(.96); text-decoration: underline; }
 .qz-cal.warn { color: var(--amber); }
 .qz-cal-tab { margin: 8px 0 0; display: flex; align-items: center; gap: 5px; }
 .pr-pulled { margin: 4px 0 8px; display: flex; align-items: center; gap: 5px; }
+.pr-pulled .link { display: inline-flex; align-items: center; gap: 5px; color: inherit; text-align: left; }      /* (opens the exam's page, its day set there) */
 .qz-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; padding: 1px 8px; border-radius: 999px;
   border: 1px solid var(--border); }
 .qz-clock.low { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
