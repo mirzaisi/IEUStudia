@@ -17,5 +17,6 @@
   "Report a problem": "Sorun bildir",
   "The report couldn't be copied. Copy it from the box yourself (Ctrl+A, then Ctrl+C).": "Rapor kopyalanamadı. Kutudan kendin kopyala (Ctrl+A, sonra Ctrl+C).",
   "Open the log folder": "Günlük klasörünü aç",
+  "Send it to me:": "Bana gönder:",
   "It says which version runs on this PC and its last errors. Your user name, email addresses and long numbers such as a student number are left out: read it before you send it.": "Bu bilgisayarda hangi sürümün çalıştığını ve son hataları gösterir. Kullanıcı adın, e-posta adreslerin ve öğrenci numarası gibi uzun sayılar çıkarılır: göndermeden önce bir oku."
 }

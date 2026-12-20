@@ -317,7 +317,7 @@
     }
     modal(`<h2>${I("alert-circle")} ${t("Report a problem")}</h2>
       <p class="lead">${esc(said)}</p>
-      ${box(9)}
+      ${box(9)}${r.ok && Studia.contact ? Studia.contact.send() : ""}
       <div class="dim sm">${t("It says which version runs on this PC and its last errors. Your user name, email addresses and long numbers such as a student number are left out: read it before you send it.")}</div>
       <div class="actions"><button class="btn" data-act="logs">${I("folder-open", "sm")} ${t("Open the log folder")}</button><button class="btn primary" data-act="modal-close">${t("OK")}</button></div>`);
   }

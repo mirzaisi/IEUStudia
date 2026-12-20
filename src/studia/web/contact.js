@@ -15,6 +15,9 @@
   ];
   const mark = (l, cls = "") => `<button class="btn ghost icon sm ct-btn ct-${l.id}${cls ? " " + cls : ""}" data-act="url" data-url="${esc(l.url)}"
     title="${esc(l.tip)}" aria-label="${esc(l.tip)}">${I(l.id === "ig" ? "instagram" : "linkedin", "sm")}</button>`;
+  // a link with its name (Settings → About, Report a problem's dialog)
+  const named = (l) => `<button class="btn sm ct-btn ct-${l.id}" data-act="url" data-url="${esc(l.url)}"
+        title="${esc(t("Opens {site} in your browser", { site: l.site }))}">${I(l.id === "ig" ? "instagram" : "linkedin", "sm")} ${l.name}</button>`;
 
   St.contact = {
     links: LINKS,
@@ -25,7 +28,8 @@
     // Settings → About: the note, and both links with their names
     card: () => `<div class="contact-card"><div class="grow"><b>${t("Contact")}</b>
         <div class="dim">${t("Questions, ideas or a problem? Message me.")}</div></div>
-      <div class="ct-links">${LINKS().map((l) => `<button class="btn sm ct-btn ct-${l.id}" data-act="url" data-url="${esc(l.url)}"
-        title="${esc(t("Opens {site} in your browser", { site: l.site }))}">${I(l.id === "ig" ? "instagram" : "linkedin", "sm")} ${l.name}</button>`).join("")}</div></div>`,
+      <div class="ct-links">${LINKS().map(named).join("")}</div></div>`,
+    // Report a problem's dialog: who to send the copied report to, both links named
+    send: () => `<div class="ct-send"><span>${t("Send it to me:")}</span>${LINKS().map(named).join("")}</div>`,
   };
 })();

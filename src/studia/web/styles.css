@@ -1510,6 +1510,7 @@ button.link:hover { text-decoration-color: currentColor; }
 .set-lead { color: var(--text-3); font-size: 12.5px; margin: 2px 0 8px; }
 .set-val { color: var(--text-2); font-size: 13px; white-space: nowrap; }
 .set-gpu-dl { margin-top: 8px; }     /* Settings → Lectures: NVIDIA's one-time download, beside its hint (setup.js) */
+.ct-send { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13px; }   /* who to send it to (contact.js send) */
 .report-text { width: 100%; font: 12px/1.45 var(--font-mono, ui-monospace, Consolas, monospace); margin: 4px 0 8px; resize: vertical; }   /* Report a problem's dialog (app.js) */
 .splash-said .su-contact { justify-content: center; margin-top: 8px; }   /* (the start-up screen: who to send the report to) */
 .set-sub { margin: -6px 0 6px 18px; padding-left: 12px; border-left: 2px solid var(--border); }
