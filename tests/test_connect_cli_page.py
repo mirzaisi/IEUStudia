@@ -344,7 +344,7 @@ def test_a_cli_too_old_or_broken_is_said_with_the_button_that_fixes_it(tmp_path)
     old = _step(out["old"], "claude:tool")
     assert "The Claude Code on this PC (1.0.30) is too old for IEUStudia" in old and "Update Claude Code" in old
     assert 'data-act="ai-install" data-id="claude"' in old
-    assert "The Claude Code on this PC is too old for IEUStudia: update it below." in out["old"]
+    assert "Claude's helper app on this PC is too old for IEUStudia: update it below." in out["old"]
     broken = _step(out["broken"], "codex:tool")
     assert "The Codex CLI is on this PC but doesn't start (the file is damaged or not made for this PC)" in broken
     assert 'data-act="ai-install" data-id="codex"' in broken

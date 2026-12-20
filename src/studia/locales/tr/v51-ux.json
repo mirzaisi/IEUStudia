@@ -9,6 +9,8 @@
   "Connected to Claude.": "Claude'a bağlı.",
   "Claude's helper app is set up, but you aren't signed in yet.": "Claude'un yardımcı uygulaması kurulu ama henüz giriş yapmadın.",
   "Claude's helper app (Claude Code) isn't set up yet.": "Claude'un yardımcı uygulaması (Claude Code) henüz kurulmadı.",
+  "Claude's helper app on this PC is too old for IEUStudia: update it below.": "Bu bilgisayardaki Claude yardımcı uygulaması IEUStudia için çok eski: aşağıdan güncelle.",
+  "Claude's helper app is on this PC but doesn't start: see below.": "Claude'un yardımcı uygulaması bu bilgisayarda var ama açılmıyor: aşağıya bak.",
   "Connected: ChatGPT (through Codex).": "Bağlı: ChatGPT (Codex üzerinden).",
   "Downloading…": "İndiriliyor…",
   "Download now ({size})": "Şimdi indir ({size})",

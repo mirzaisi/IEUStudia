@@ -153,6 +153,19 @@ def test_the_report_leaves_out_what_could_name_the_student():
     assert "2026-12-20 10:00:00,123 ERROR" in said                  # (its time stays: it is no long number)
 
 
+def test_a_student_number_goes_wherever_it_sits_in_a_line():
+    # (made-up numbers) in a file's name, joined by _, -, . or letters, in a path, a web address and a quote
+    line = (r"Opening D:\Odev\20210601012_HW1.pdf failed; Lab-20210601012.pdf; hw.20190402033.zip; "
+            "no20200101999x; C:/up/20231111222/a.txt; https://ieu.example/u/20221234567/files; '20181231000'")
+    said = report.scrub(line)
+    for n in ("20210601012", "20190402033", "20200101999", "20231111222", "20221234567", "20181231000"):
+        assert n not in said, said
+    assert r"D:\Odev\(number)_HW1.pdf" in said and "Lab-(number).pdf" in said and "hw.(number).zip" in said
+    # what a log line needs stays: its time, a version, a short number, a size
+    keep = "2026-12-20 10:00:00,123 ERROR IEUStudia 5.1.0 on Windows 10.0.26100: 3 of 1234567 bytes"
+    assert report.scrub(keep) == keep
+
+
 def test_the_report_has_the_version_the_start_up_error_and_the_last_problems(tmp_path):
     log = tmp_path / "studia.log"
     lines = [f"2026-12-20 10:00:{i:02d},000 INFO    [main] step {i}" for i in range(30)]

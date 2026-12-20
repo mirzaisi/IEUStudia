@@ -179,6 +179,12 @@ REPORT = """
   await A["problem-report"](); await tick();
   out.notCopied = overlay();
   out.calls = calls;
+  // the start-up screen: said under its buttons, with who to send it to (the sidebar's links don't show yet)
+  require(web + "/contact.js");
+  const said = []; els["#splash .splash-actions"] = { insertAdjacentHTML: (where, h) => said.push(h) };
+  St.mocks.problem_report = () => ({ ok: true, copied: true, text: "IEUStudia 5.1.0" });
+  await A["problem-report"](); await tick();
+  out.splash = said.join("");
 """
 
 
@@ -193,6 +199,8 @@ def test_report_a_problem_in_place_of_the_logs(tmp_path):
     assert 'data-act="logs"' in d and "Open the log folder" in d                # (the folder: one click away)
     assert "Copy it from the box yourself" in out["notCopied"]
     assert out["calls"] == ["report"]                       # (the second one: its own stand-in, not copied)
+    s = out["splash"]
+    assert "Details copied." in s and "Message me." in s and 'data-act="url"' in s and "instagram.com" in s
 
 
 def test_the_start_up_screen_offers_report_a_problem():

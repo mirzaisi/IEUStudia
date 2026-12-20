@@ -32,7 +32,7 @@ from typing import Any
 
 from .i18n import num, tn
 
-MB =1024 * 1024
+MB = 1024 * 1024
 
 
 @dc.dataclass(frozen=True)

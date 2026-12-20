@@ -385,7 +385,7 @@
     const j = a.job || {}, old = a.too_old, bad = a.problem;      // a copy too old for IEUStudia, or one that won't start
     const why = old ? (key === "claude" ? t("The Claude Code on this PC ({version}) is too old for IEUStudia. Click Update Claude Code: IEUStudia installs the newest one.", { version: old.version })
         : t("The Codex CLI on this PC ({version}) is too old for IEUStudia. Click Install Codex CLI: IEUStudia then uses its own, newer copy (yours stays as it is).", { version: old.version }))
-      : bad ? (key === "claude" ? t("Claude Code is on this PC but doesn't start ({error}). Click Install Claude Code to put a working copy in its place.", { error: bad.error })
+      : bad ? (key === "claude" ? t("Claude Code is on this PC but doesn't start ({error}). Click Set it up to put a working copy in its place.", { error: bad.error })
         : t("The Codex CLI is on this PC but doesn't start ({error}). Click Install Codex CLI: IEUStudia then uses its own copy.", { error: bad.error })) : "";
     out.push({ id: "tool", ok: a.available, title: v.step || v.tool,
       okText: v.step ? `<span title="${esc(`${v.tool} ${a.version || ""}`.trim())}">${t("Ready")}</span>` : t.html("Version {version}", { version: a.version }),
@@ -1141,8 +1141,8 @@
     const ps = x.plan_status || {}, named = ps.ok === true && /^Claude \w+$/.test(ps.label || "");
     const status = p === "chatgpt" ? (x.signed_in && x.plan_allowed ? (x.email ? t("Signed in with ChatGPT as {email}.", { email: x.email }) : t("Signed in with ChatGPT.")) : t("Not connected yet."))
       : p === "claude" ? (x.logged_in ? (named ? t("Connected: {plan} plan.", { plan: ps.label }) : t("Connected to Claude."))
-        : x.available ? t("Claude's helper app is set up, but you aren't signed in yet.") : x.too_old ? t("The Claude Code on this PC is too old for IEUStudia: update it below.")
-        : x.problem ? t("Claude Code is on this PC but doesn't start: see below.") : t("Claude's helper app (Claude Code) isn't set up yet."))
+        : x.available ? t("Claude's helper app is set up, but you aren't signed in yet.") : x.too_old ? t("Claude's helper app on this PC is too old for IEUStudia: update it below.")
+        : x.problem ? t("Claude's helper app is on this PC but doesn't start: see below.") : t("Claude's helper app (Claude Code) isn't set up yet."))
       : p === "codex" ? (x.logged_in ? t("Connected: ChatGPT (through Codex).") : x.available ? t("The Codex CLI is installed but not signed in.")
         : x.too_old ? t("The Codex CLI on this PC is too old for IEUStudia: install IEUStudia's own copy below.")
         : x.problem ? t("The Codex CLI is on this PC but doesn't start: see below.") : t("The Codex CLI is not installed."))

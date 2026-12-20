@@ -19,7 +19,7 @@
   "The Codex CLI is not signed in. Sign in under Settings → AI.": "Codex CLI'a giriş yapmamışsın. Ayarlar → Yapay zeka bölümünden giriş yap.",
   "Your ChatGPT plan does not offer the chosen model. Settings → AI → ChatGPT model: Default.": "ChatGPT planında seçtiğin model yok. Ayarlar → Yapay zeka → ChatGPT modeli: Varsayılan.",
   "ChatGPT did not return an answer.": "ChatGPT yanıt vermedi.",
-  "Install Claude Code first.": "Önce Claude Code'u kur.",
+  "Set up Claude's helper app first.": "Önce Claude'un yardımcı uygulamasını kur.",
   "Install the Codex CLI first.": "Önce Codex CLI'ı kur.",
   "Installed": "Kuruldu",
   "Could not download Claude Code: check your internet connection and try again.": "Claude Code indirilemedi: internet bağlantını kontrol edip tekrar dene.",

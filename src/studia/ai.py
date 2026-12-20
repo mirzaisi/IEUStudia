@@ -2135,7 +2135,7 @@ def _login_command(which: str, device: bool = False) -> tuple[list[str], Optiona
     if which == "claude":
         info = claude_cli_info()
         if not info["available"]:
-            raise RuntimeError(t("Install Claude Code first."))
+            raise RuntimeError(t("Set up Claude's helper app first."))
         return [info["path"], "auth", "login", "--claudeai"], _claude_env()
     if which == "codex":
         info = codex_cli_info()

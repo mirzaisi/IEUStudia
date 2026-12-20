@@ -311,7 +311,8 @@
     const acts = $("#splash .splash-actions");
     if (acts) {                                  // (the box only when it couldn't be copied: the card is small)
       const old = $("#splash .splash-said"); if (old) old.remove();
-      acts.insertAdjacentHTML("afterend", `<div class="splash-said">${esc(said)} ${folder}${r.ok && !r.copied ? box(5) : ""}</div>`);
+      // (and who to send it to: the sidebar and Settings → About, where the contact links are, don't show yet)
+      acts.insertAdjacentHTML("afterend", `<div class="splash-said">${esc(said)} ${folder}${r.ok && !r.copied ? box(5) : ""}${Studia.contact ? Studia.contact.line() : ""}</div>`);
       return;
     }
     modal(`<h2>${I("alert-circle")} ${t("Report a problem")}</h2>

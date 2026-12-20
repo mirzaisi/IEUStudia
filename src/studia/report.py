@@ -19,7 +19,9 @@ MOST = 6000                   # characters in all (a message box takes it whole)
 _STAMP = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d")
 _LEVEL = re.compile(r"^\S+ \S+ (WARNING|ERROR|CRITICAL)\b")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_LONG_NUMBER = re.compile(r"(?<![\w.:-])\d{8,}(?![\w.:-])")
+# (bounded by digits only: a student number in a file's name, "20210601012_HW1.pdf" or "Lab-20210601012.pdf", goes
+# too; a log's times and versions never have eight digits in a row, and part of a hash going costs nothing)
+_LONG_NUMBER = re.compile(r"(?<!\d)\d{8,}(?!\d)")
 _QUERY = re.compile(r"(https?://[^\s?#\"']+)[?#][^\s\"']*")
 
 

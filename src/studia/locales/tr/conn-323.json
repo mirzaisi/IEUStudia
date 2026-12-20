@@ -19,7 +19,6 @@
   "Sign in again": "Yeniden giriş yap",
   "Run these in PowerShell or Command Prompt (a line that names one works only there), then come back: this list updates by itself.": "Bunları PowerShell'de ya da Komut İstemi'nde çalıştır (birinin adını taşıyan satır yalnızca orada çalışır), sonra buraya dön: bu liste kendiliğinden güncellenir.",
   "Stopping…": "Durduruluyor…",
-  "Claude Code is on this PC but doesn't start: see below.": "Claude Code bu bilgisayarda var ama açılmıyor: aşağıya bak.",
   "The Codex CLI is on this PC but doesn't start: see below.": "Codex CLI bu bilgisayarda var ama açılmıyor: aşağıya bak.",
   "There isn't enough free memory for the offline model. Close other programs (a browser with many tabs uses a lot), then try again; or switch to the Basic offline model: Settings → AI → Set up AI.": "Çevrimdışı model için yeterli boş bellek yok. Diğer programları kapatıp (çok sekmeli bir tarayıcı epey bellek kullanır) tekrar dene ya da Temel çevrimdışı modele geç: Ayarlar → Yapay zeka → Yapay zekayı kur.",
   "The offline model's files on this PC are damaged, so it can't be loaded. Download it again: Settings → AI → Set up AI, then go on to the download (only the model is downloaded).": "Çevrimdışı modelin bu bilgisayardaki dosyaları bozuk, o yüzden yüklenemiyor. Yeniden indir: Ayarlar → Yapay zeka → Yapay zekayı kur, sonra indirme adımına geç (yalnızca model indirilir).",
