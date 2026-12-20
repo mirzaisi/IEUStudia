@@ -43,7 +43,7 @@
 .cd-bar { border-bottom: 0; background: var(--soft); padding: 5px 6px 5px 12px; }
 .cd-name { font-size: 13px; }
 .chat-draw-wait { border-color: var(--line-2); border-radius: var(--r-tile); color: var(--text-2); font-size: 13px; }
-.chat-draw.too-big .chat-draw-big { border-bottom-color: var(--line); }
+.chat-draw.show-code .chat-draw-big { border-bottom-color: var(--line); }
 .cd-big-frame { border-color: var(--line); border-radius: var(--r-tile); }
 
 /* a flashcard's grades: Good is the screen's one black button; Again and Hard keep their colour on the word only */

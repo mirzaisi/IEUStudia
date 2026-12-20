@@ -37,8 +37,21 @@ RANGE_PAGES = 12           # a cited range longer than this: its first pages onl
 QUOTE_CHARS = 2400         # the words picked, at most
 OUTPUT_TOKENS = 2500       # what the answer writes, about (for the estimate)
 
+# (5.1.0, F7: guided teaching) the check question at the end of the first answer no longer comes with its answer right
+# after it: the student is asked to try it, and can ask for a hint or the answer. Bastani et al. 2025 (a field trial at a
+# high school in Turkey) found that students who practised with an AI that simply gave answers did worse on the exam
+# without it, and a tutor that gave hints rather than answers avoided that harm. A Teach chat kept from before has the
+# old rule in its kept instructions (OLD_CHECK_RULE): chat.teach_system puts this one in its place each time, and adds
+# the hint ladder (chat.TEACH_GUIDE_LINE) for whatever the student tries later. (CHECK_RULE is SYSTEM's own line, word
+# for word: test_teach checks it.)
+CHECK_RULE = ("- Then point out the usual mistake or trap, and end with one short question the student can answer to "
+              "check they got it. Don't give its answer: ask them to reply with their try, and say in a few words that "
+              "they can ask for a hint or for the answer.")
+OLD_CHECK_RULE = ("- Then point out the usual mistake or trap, and end with one short question the student can answer "
+                  "to check they got it, with its answer after it.")
+
 # (its last rule, "Reply in the language ...", is where chat.teach_system adds the app's lines each time: what the app
-# does, the lookups, the question card, drawing; the student's memory goes at the very end)
+# does, the lookups, the question card, the hint ladder, drawing; the student's memory goes at the very end)
 SYSTEM = """You are a patient tutor for a university engineering student. The student picked something from their study \
 material (a chat answer, a cheatsheet or an exam review sheet) and asked you to teach it to them from zero. Below you \
 get only the material it points to: the text of the course file pages it cites (with pictures of the pages when they \
@@ -56,7 +69,8 @@ by step, one small step at a time, defining every symbol the first time it appea
 lecturer (if they write e for a voltage, so do you), the same values and figure; work through it fully. Make up a \
 small example only when the material has none, and say so.
 - Then point out the usual mistake or trap, and end with one short question the student can answer to check they got \
-it, with its answer after it.
+it. Don't give its answer: ask them to reply with their try, and say in a few words that they can ask for a hint or \
+for the answer.
 - Formulas in LaTeX: $...$ in a sentence, $$...$$ on lines of their own.
 - Cite the moments you rely on as {cite} and the pages with their file's name exactly as they are labelled below \
 (e.g. [Week05_Student.pdf p.12]), so the student can open them.

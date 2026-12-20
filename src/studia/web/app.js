@@ -3274,9 +3274,13 @@
     "chat-open": (el) => openChat(el.dataset.id),
     "chat-suggest": (el) => sendChat(el.dataset.text),
     "chat-stop": () => { if (S.chat.data) call("chat_stop", S.chat.data.id); },
+    // (5.1.0, D4) the answer as clean plain text (chat_copy_answer: no "**", "##", "$$" or drawing code when it is
+    // pasted in Word or WhatsApp); an answer the app can't read back (not saved yet, the preview) copies as written
     "chat-copy": async (el) => {
-      const m = S.chat.data && S.chat.data.messages.find((x) => x.seq === +el.dataset.seq); if (!m) return;
-      copied(await call("copy_text", m.text), m.text, t("Answer copied (as Markdown)."));
+      const c = S.chat.data, m = c && c.messages.find((x) => x.seq === +el.dataset.seq); if (!m) return;
+      const done = t("Answer copied."), r = await call("chat_copy_answer", c.id, m.seq);
+      if (r && (r.ok || r.text)) { copied(r, r.text || "", done); return; }
+      copied(await call("copy_text", m.text), m.text, done);
     },
     "chat-retry": async (el) => {      // replaces the failed answer instead of asking the question twice
       const c = S.chat.data; if (!c || c.running || S.chat.sending) return;

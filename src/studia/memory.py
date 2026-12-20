@@ -32,14 +32,36 @@ TEXT_CHARS = 220             # a note's length at most
 PROMPT_CHARS = 2400          # the notes in a chat's instructions at most (~700 tokens)
 _lock = threading.Lock()
 
+# (5.1.0, the owner's finals list, item 12) no learning-style labels. Matching teaching to a "visual", "auditory" or
+# "kinesthetic" learner is not supported by evidence (Pashler, McDaniel, Rohrer & Bjork 2008), so the memory keeps
+# what the student concretely wants (a diagram with each explanation, short answers, Turkish, a worked example first)
+# and never a label for them. The chat is told so (REMEMBER_LINE) and a note that is such a label anyway is not kept
+# (learning_style, in add). The kind stays "preference" (the page calls it Preferences now), so notes kept before
+# read as they were.
 REMEMBER_LINE = (
     "- The app keeps a short memory about the student across chats (below). When the student tells you something "
-    "lasting (how they want to be taught, a goal, an exam habit), or clearly struggles with a topic, or says "
-    "\"remember ...\", add ONE block at the very end of your answer: ```ieustudia {\"action\": \"remember\", \"text\": "
-    "\"Wants every symbol explained from zero, with worked examples\", \"kind\": \"preference\"}``` (kind: preference, "
-    "goal, struggle or habit; one short sentence about the student in the language they write in; never names, "
-    "numbers, grades, health or other private details). Not for what the memory below already says, not for one "
-    "question's passing need, and never more than one in an answer. The app keeps it and tells the student.")
+    "lasting (how they want their answers: format, pace, depth, language; a goal; an exam habit), or clearly struggles "
+    "with a topic, or says \"remember ...\", add ONE block at the very end of your answer: ```ieustudia {\"action\": "
+    "\"remember\", \"text\": \"Wants every symbol explained from zero, with worked examples\", \"kind\": "
+    "\"preference\"}``` (kind: preference, goal, struggle or habit; one short sentence about the student in the "
+    "language they write in; never names, numbers, grades, health or other private details; never a learning-style "
+    "label such as \"visual learner\" or \"auditory learner\": write the concrete wish instead, e.g. \"Likes a labelled "
+    "diagram with each explanation\"). Not for what the memory below already says, not for one question's passing "
+    "need, and never more than one in an answer. The app keeps it and tells the student.")
+
+# what a learning-style label looks like, in English and Turkish ("visual learner", "kinesthetic learning style",
+# "VARK", "görsel öğrenen biri", "işitsel öğrenme", "öğrenme stili"); "likes visual examples" is a wish and stays
+_STYLE = re.compile(
+    r"\b(?:visual|auditory|aural|kin[ae]sth?etic|tactile|verbal|read(?:ing)?[ /-]write|hands-on)\s+learn(?:er|ing)\b"
+    r"|\blearn(?:ing|er)[ -]?(?:style|type)s?\b|\bvark\b|\blearns best (?:by|through|with) (?:seeing|hearing|"
+    r"listening|doing|touching)\b"
+    r"|\b(?:görsel|işitsel|kinestetik|dokunsal|sözel)\s+(?:bir\s+)?öğren"
+    r"|\böğrenme\s+(?:stil|tarz|tip)", re.I)
+
+
+def learning_style(text: Any) -> bool:
+    """Does this note label the student by a learning style ("Visual learner", "Görsel öğrenen biri")?"""
+    return bool(_STYLE.search(str(text or "").replace("İ", "i").lower()))      # ("İ".lower() is "i" and a dot)
 
 
 def _load(lib: Any) -> dict[str, Any]:
@@ -80,11 +102,14 @@ def _same(a: str, b: str) -> bool:
 def add(lib: Any, text: Any, kind: str = "", course_id: str = "", source: str = "chat") -> Optional[dict[str, Any]]:
     """Keep a note (None when it is empty or memory is off). One that says nearly the same as a kept one replaces it,
     and keeps what it replaced (``replaced``) so that Undo puts it back (remove with restore). A chat's note never
-    replaces the student's own: None, the memory already says it."""
+    replaces the student's own: None, the memory already says it. A chat's note that labels the student by a learning
+    style is not kept either (learning_style: None); the student's own words are theirs and stay as they typed them."""
     words = clean(text)
     if not words:
         return None
     mine = source == "student"
+    if not mine and learning_style(words):
+        return None
     with _lock:
         data = _load(lib)
         if not data["on"] and not mine:
@@ -226,7 +251,8 @@ def in_prompt(facts: Any) -> str:
 TIDY_SYSTEM = ("You turn what a student typed into one short memory note for their study assistant. Reply with JSON "
                "only: {\"text\": \"...\", \"kind\": \"preference|goal|struggle|habit\"}. The text: one clear sentence about "
                "the student, at most 25 words, in the language they wrote in, without names, numbers or private "
-               "details.")
+               "details. Never a learning-style label (\"visual learner\", \"görsel öğrenen\"): write what they "
+               "concretely want instead (\"Likes a diagram with each explanation\").")
 
 
 def tidy(text: str, ask: Any = None) -> tuple[str, str]:

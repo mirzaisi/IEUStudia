@@ -1,0 +1,10 @@
+{
+  "_unit": "5.1.0 chat: a drawing too big to show or that can't be shown on this PC (chatdraw.js), an answer copied as plain text (exports.answer_text)",
+  "A drawing is here, but it can't be shown on this PC.": "Burada bir çizim var ama bu bilgisayarda gösterilemiyor.",
+  "Hide code": "Kodu gizle",
+  "This drawing is too large to show. Ask for a simpler one.": "Bu çizim gösterilemeyecek kadar büyük. Daha sade bir çizim iste.",
+  "Ask for a simpler drawing": "Daha sade çizim iste",
+  "Please draw that again more simply, with fewer parts, so it can be shown here.": "Bunu daha sade ve daha az parçayla yeniden çizer misin? Böylece burada gösterilebilir.",
+  "[Drawing]": "[Çizim]",
+  "This answer is no longer in the chat.": "Bu cevap artık sohbette yok."
+}

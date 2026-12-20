@@ -92,7 +92,7 @@
   "Part {part}, {time}: {quote}": "Bölüm {part}, {time}: {quote}",
   "I marked these passages of the lecture. Explain each one clearly, with what I need to know about it:": "Dersin şu parçalarını işaretledim. Her birini, hakkında bilmem gerekenlerle birlikte açıkça anlat:",
   "That class day is no longer in your library.": "Bu ders günü artık kitaplığında yok.",
-  "Answer copied (as Markdown).": "Cevap kopyalandı (Markdown olarak).",
+  "Answer copied.": "Cevap kopyalandı.",
   "Name this chat": "Bu sohbete bir ad ver",
   "Next answers use {model}. {ai} reads the lectures again once.": "Sonraki cevaplarda {model} kullanılır. {ai} dersleri bir kez daha okur.",
   "Delete chat": "Sohbeti sil",

@@ -14,6 +14,7 @@ import dataclasses as dc
 import datetime as dt
 import logging
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -682,6 +683,33 @@ def copy_text(s: Any, scope: str, what: str) -> str:
     if what.startswith("notes:"):
         return D.to_text(notes_doc(s, key, what[6:]))
     return D.to_text(transcript_doc(s, key))
+
+
+# (5.1.0, the owner's finals list, D4's cheap step) Copy under a chat answer gave its Markdown: pasted into Word or
+# WhatsApp it showed "**", "##", "$$…$$" and whole ```svg blocks. It now gives the answer as plain text, read by the
+# same converter as "Copy as text" (doc.md_text): formulas as readable text, a drawing as one short line, the app's
+# own blocks (its buttons, a question card, a memory note) left out. Rich text (HTML on the clipboard) can come later.
+_APP_BLOCK = re.compile(r"```ieustudia\s*[\s\S]*?(?:```|$)")
+_DRAWING = re.compile(r"^[ \t]*```[ \t]*(?:svg|html)[ \t]*\n[\s\S]*?(?:^[ \t]*```[ \t]*$|\Z)", re.M | re.I)
+
+
+def answer_plain(text: str, usage: Optional[dict[str, Any]] = None) -> str:
+    """A chat answer (its Markdown as the AI wrote it) as the plain text its Copy gives (a "/quiz" answer: its sentence
+    and the quiz's name, chatquiz.readable)."""
+    from .chatquiz import readable
+    from .outputs.mathmd import dollar_math
+
+    md = _APP_BLOCK.sub("", readable(text or "", usage))
+    md = _DRAWING.sub(lambda m: t("[Drawing]") + "\n", md)
+    return D.md_text(dollar_math(md), "tr" if D.turkish(md) else "en")
+
+
+def answer_text(s: Any, chat_id: str, seq: int) -> str:
+    """The plain text of the answer ``seq`` of a chat (answer_plain)."""
+    m = next((x for x in s.lib.chat_messages(chat_id) if x.get("seq") == seq and x.get("role") != "user"), None)
+    if m is None:
+        raise ExportError(t("This answer is no longer in the chat."))
+    return answer_plain(m.get("text") or "", m.get("usage") or {})
 
 
 # ------------------------------------------------------------------ the menu's choices

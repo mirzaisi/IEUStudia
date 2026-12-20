@@ -1,6 +1,7 @@
 """Drawings in chat answers (chatdraw.js with app.js, in node): an AI answer's ```svg or ```html block is drawn in a
 sandboxed frame once it is closed (a line while it is still being written, code when the answer stopped in it), with
-Show code / Show drawing, Copy code and Open larger, only where the window keeps drawings off the network (S.boot.draw);
+Show code / Show drawing, Copy code and Open larger, only where the window keeps drawings off the network (S.boot.draw;
+elsewhere a line says it can't be shown here), and a drawing too big to draw offers to ask for a simpler one (5.1.0);
 the frame is sandboxed (allow-scripts only) and its document starts with a CSP that loads nothing from anywhere; the
 AI's code is read inertly and can't end that early; the page takes only a number from that very frame for its height,
 and not in a flood; an answer drawn again keeps its frame; copying gives the fenced code."""
@@ -94,23 +95,42 @@ def test_a_closed_svg_block_is_drawn_in_a_sandboxed_frame_and_its_code_is_kept(t
 
 
 @node
-def test_without_the_window_s_guards_a_drawing_is_shown_as_code(tmp_path):
+def test_without_the_window_s_guards_a_drawing_is_a_line_with_its_code_behind_show_code(tmp_path):
     """Linux, or a guard that could not be hooked in (S.boot.draw not true): a drawing would be able to navigate its
-    frame to the web, so its code is shown as code, also while it is being written."""
+    frame to the web, so it is never drawn. 5.1.0 (D3): not a wall of its code either, but a line that says a drawing
+    is here and can't be shown on this PC, its code only behind Show code (Hide code puts it away); one still being
+    written shows the short line as anywhere."""
     out = run(tmp_path, """
   for (const boot of [null, {}, { draw: false }, { draw: "yes" }]) {
     St.S.boot = boot;
     (out.off = out.off || []).push(St.mdToHtml(answer("svg", SVG), { cites: true, draw: true }));
     (out.wait = out.wait || []).push(St.mdToHtml(answer("html", "<div>", false), { cites: true, streaming: true, draw: true }));
   }
+  St.S.boot = {};
+  const key = /data-key="([^"]+)"/.exec(out.off[0])[1];
+  const classes = new Set(["chat-draw", "no-draw"]);
+  const box = { classList: { contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } };
+  const btn = { dataset: { key }, closest: () => box, innerHTML: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+  A["draw-code"](btn);
+  out.shown = { cls: classes.has("show-code"), label: btn.innerHTML, again: St.mdToHtml(answer("svg", SVG), { draw: true }) };
+  A["draw-code"](btn);
+  out.hidden = { cls: classes.has("show-code"), label: btn.innerHTML };
   St.S.boot = { draw: true };
   out.on = St.mdToHtml(answer("svg", SVG), { cites: true, draw: true });
 """)
     for html in out["off"]:
-        assert "<iframe" not in html and "chat-draw" not in html and "<pre><code>&lt;svg viewBox=" in html
+        assert "<iframe" not in html and 'class="chat-draw no-draw"' in html
+        assert "A drawing is here, but it can&#39;t be shown on this PC." in html or \
+            "A drawing is here, but it can't be shown on this PC." in html
+        assert 'data-act="draw-code"' in html and "Show code" in html
+        # its code is in the page, hidden (Copy as Markdown of a selection gives it), never as a bare code block
+        assert '<pre class="cd-code"><code>&lt;svg viewBox=' in html and "<pre><code>" not in html
     for html in out["wait"]:
-        assert "chat-draw-wait" not in html and "<pre><code>&lt;div&gt;</code></pre>" in html
-    assert "<iframe" in out["on"]
+        assert "chat-draw-wait" in html and "<pre><code>" not in html
+    assert out["shown"]["cls"] is True and "Hide code" in out["shown"]["label"]
+    assert 'class="chat-draw no-draw show-code"' in out["shown"]["again"]           # kept when drawn again
+    assert out["hidden"]["cls"] is False and "Show code" in out["hidden"]["label"]
+    assert "<iframe" in out["on"] and "no-draw" not in out["on"]
 
 
 @node
@@ -195,16 +215,47 @@ def test_a_block_still_being_written_is_not_drawn_until_it_is_closed(tmp_path):
 
 
 @node
-def test_a_drawing_too_big_is_shown_as_code_and_said(tmp_path):
+def test_a_drawing_too_big_offers_to_ask_for_a_simpler_one_in_the_same_chat(tmp_path):
+    """5.1.0 (D2): a drawing too big to draw (over 200 KB) is no longer a wall of its code with a size in KB: a line
+    says it is too large, and a button asks the same chat for a simpler one (sent as the student's next message)."""
     out = run(tmp_path, """
   out.max = D.MAX_CHARS;
   out.big = St.mdToHtml(answer("svg", "<svg>" + "x".repeat(D.MAX_CHARS) + "</svg>"), { draw: true });
+  const sent = [];
+  A["chat-suggest"] = (el) => sent.push(el.dataset.text);
+  A["draw-simpler"]({ dataset: {} });
+  out.sent = sent;
 """)
     assert out["max"] == 200000
     big = out["big"]
-    assert "<iframe" not in big and "too big to show here (over 200 KB)" in big
+    assert "<iframe" not in big and "This drawing is too large to show. Ask for a simpler one." in big
+    assert "KB" not in big and 'data-act="draw-simpler"' in big and "Ask for a simpler drawing" in big
     assert '<div class="chat-draw too-big" data-key="' in big and 'data-lang="svg"' in big
-    assert '<pre class="cd-code"><code>&lt;svg&gt;xxx' in big
+    # its code stays in the page, hidden (chatdraw.css shows a .cd-code only with Show code): Copy as Markdown keeps it
+    assert '<pre class="cd-code"><code>&lt;svg&gt;xxx' in big and "draw-code" not in big
+    assert out["sent"] == ["Please draw that again more simply, with fewer parts, so it can be shown here."]
+    css = (WEB / "chatdraw.css").read_text(encoding="utf-8")
+    assert ".md .chat-draw .cd-code { display: none;" in css and ".too-big .cd-code" not in css
+
+
+@node
+def test_the_drawing_s_bar_says_only_drawing(tmp_path):
+    """5.1.0 (D1's first step): "Drawing · SVG" and "Drawing · HTML" mean nothing to most students; the bar and Open
+    larger say "Drawing"."""
+    out = run(tmp_path, """
+  out.svg = St.mdToHtml(answer("svg", SVG), { draw: true });
+  out.html = St.mdToHtml(answer("html", "<b>x</b>"), { draw: true });
+  const key = /data-key="([^"]+)"/.exec(out.svg)[1];
+  let shown = "";
+  const modal = St.modal; St.modal = (h) => { shown = h; };
+  A["draw-big"]({ dataset: { key } });
+  St.modal = modal;
+  out.big = shown;
+""")
+    for html in (out["svg"], out["html"]):
+        name = re.search(r'<span class="cd-name"[^>]*>(.*?)</span>', html).group(1)
+        assert name.endswith(" Drawing") and "SVG" not in name and "HTML" not in name and "·" not in name
+    assert "<b>Drawing</b>" in out["big"] and "SVG" not in out["big"].split("<iframe")[0]
 
 
 @node
@@ -329,7 +380,7 @@ def test_a_drawing_copies_as_its_fenced_code(tmp_path):
   const txt = (s) => ({ nodeType: 3, nodeName: "#text", nodeValue: s, textContent: s });
   const code = SVG;
   const draw = el("div", { class: "chat-draw", "data-lang": "svg", "data-key": "s1" }, [
-    el("div", { class: "cd-bar" }, [el("span", { class: "cd-name" }, [txt("Drawing · SVG")]), el("button", {}, [txt("Show code")]), el("button", {}, [txt("Copy code")])]),
+    el("div", { class: "cd-bar" }, [el("span", { class: "cd-name" }, [txt("Drawing")]), el("button", {}, [txt("Show code")]), el("button", {}, [txt("Copy code")])]),
     el("iframe", { class: "cd-frame" }),
     el("pre", { class: "cd-code" }, [el("code", {}, [txt(code + "\n")])])]);
   const md = el("div", { class: "md" }, [el("p", {}, [txt("Here is the circuit:")]), draw, el("p", {}, [txt("Done.")])]);
@@ -357,7 +408,7 @@ def test_a_drawing_too_big_to_draw_copies_as_its_fenced_code_too(tmp_path):
   }
   const txt = (s) => ({ nodeType: 3, nodeName: "#text", nodeValue: s, textContent: s });
   const draw = el("div", { class: "chat-draw too-big", "data-lang": out.lang, "data-key": "h1" }, [
-    el("div", { class: "note-sm chat-draw-big" }, [el("span", {}, [txt("This drawing is too big to show here (over 200 KB), so here is its code.")])]),
+    el("div", { class: "note-sm chat-draw-big" }, [el("span", {}, [txt("This drawing is too large to show. Ask for a simpler one.")]), el("button", {}, [txt("Ask for a simpler drawing")])]),
     el("pre", { class: "cd-code" }, [el("code", {}, [txt("<p>xx</p>")])])]);
   out.md = StudiaMath.copyText(el("div", { class: "md" }, [draw]), { markdown: true });
 """)

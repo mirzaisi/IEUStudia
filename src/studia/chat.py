@@ -373,17 +373,40 @@ TEACH_CAN_LINE = ("- You are inside the IEUStudia app, which does things for the
                   "app makes it and end with ONE block ```ieustudia {\"action\": \"make\", \"kind\": \"quiz\"}``` (kind: "
                   "\"guide\", \"sheet\", \"quiz\", \"cards\" or \"videos\"): the app shows it as a button that opens Make.")
 TEACH_RULES_END = "- Reply in the language the student writes in."      # (teach.SYSTEM's last rule)
+# (5.1.0, F7, the owner's finals list: "hint first, don't give the answer" inside Teach me this, no new button) what the
+# student tries in a Teach chat is met with a gentle ladder: a hint, a bigger hint, one worked step, and the whole
+# answer only when they ask for it. A tutor that hands over answers can lower exam results (Bastani et al. 2025, see
+# teach.CHECK_RULE); one that makes the student do the thinking avoided that. Explaining the idea itself, and the app's
+# lookups, are answered in full at once: the ladder is for questions the student is trying to solve. Every model gets
+# it, the offline one too (it is a few lines), and older Teach chats as well (it goes in each time, teach_system).
+TEACH_GUIDE_LINE = (
+    "- Guide, don't hand over answers (students learn more when they are helped to find an answer than when they are "
+    "given it): when the student tries a question (your check question, an exercise from the course, a problem of "
+    "their own) or asks how to solve one, don't solve it for them at once. Go one step up this ladder per message, each "
+    "short and ending by handing it back to them: 1) a hint: the idea, rule or formula that unlocks it, or ask what "
+    "they tried; 2) a bigger hint: set up the first step for them to finish; 3) a worked step: do one step fully and "
+    "leave the rest to them; 4) the whole worked answer, only when they ask for it (\"show me the answer\", \"just tell "
+    "me\", \"cevabı söyle\") or are still stuck after the worked step. A right answer: say so and why in a line, then go "
+    "on. A wrong one: point to the first thing that went wrong, without fixing the rest for them. When the words they "
+    "picked are themselves an exercise, teach the idea with the material's own worked example, then give them the "
+    "exercise back with its first hint. Explaining an idea, defining a term and looking something up (what the "
+    "lecturer said, a page, a video) are answered in full at once.")
 
 
 def teach_lines(local: bool) -> str:
-    """What a Teach me this chat is told about the app (the offline model gets no lookups: only the question card)."""
-    return "\n".join([*([] if local else [TEACH_CAN_LINE, LOOKUP_LINE]), *([DRAW_LINE] if may_draw(local) else []),
-                      ASK_LINE.format(course="")])
+    """What a Teach me this chat is told about the app (the offline model gets no lookups: only the hint ladder and
+    the question card)."""
+    return "\n".join([*([] if local else [TEACH_CAN_LINE, LOOKUP_LINE]), TEACH_GUIDE_LINE,
+                      *([DRAW_LINE] if may_draw(local) else []), ASK_LINE.format(course="")])
 
 
 def teach_system(system: str, local: bool, memo: str = "") -> str:
     """A Teach me this chat's instructions as they go: its kept ones (teach.build) with the app's lines after its rules
-    (or at the end, for instructions of another shape) and the student's memory at the very end."""
+    (or at the end, for instructions of another shape) and the student's memory at the very end. A chat kept before
+    5.1.0 has its check question's old rule (its answer given right after it) changed to the new one here (F7)."""
+    from .teach import CHECK_RULE, OLD_CHECK_RULE
+
+    system = system.replace(OLD_CHECK_RULE, CHECK_RULE)
     lines = teach_lines(local)
     head, end, rest = system.partition(TEACH_RULES_END)
     out = f"{head}{end}\n{lines}{rest}" if end else f"{system}\n\n{lines}"

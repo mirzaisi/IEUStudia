@@ -10,9 +10,11 @@
 .chat-draw.show-code .cd-frame { display: none; }
 .chat-draw-wait { display: flex; align-items: center; gap: 8px; margin: 8px 0 14px; padding: 12px 14px; border: 1px dashed var(--border);
   border-radius: 10px; color: var(--text-3); font-size: 12.5px; }
-/* too big to draw (over 200 KB): its code, with a note above it */
-.chat-draw.too-big .chat-draw-big { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-.md .chat-draw.too-big .cd-code { display: block; }
+/* too big to draw (over 200 KB), or a PC where drawings can't be shown: a line with its button, never a wall of code
+   (5.1.0, D2/D3; the code stays hidden in the page, and below the line once Show code is pressed) */
+.chat-draw .chat-draw-big { margin: 0; padding: 8px 10px; flex-wrap: wrap; row-gap: 6px; }
+.chat-draw .chat-draw-big .spacer { flex: 1; }
+.chat-draw.show-code .chat-draw-big { border-bottom: 1px solid var(--border); }
 /* Open larger: a wide dialog with the drawing's own frame */
 .modal:has(.cd-big) { width: min(1100px, calc(100vw - 40px)); padding: 14px 16px 16px; }
 .cd-big-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 13px; }
