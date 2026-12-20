@@ -208,6 +208,9 @@ def test_a_stream_without_sound_hides_no_download_error_and_isnt_fetched_again(e
     env["mp"].setattr(jobs_mod, "decode_audio", decode)
     env["mp"].setattr(FakePanopto, "download", download)
     env["mp"].setattr(jobs_mod.threading, "Timer", lambda s, fn, args=(): types.SimpleNamespace(start=lambda: fn(*args)))
+    # (the PC is online: the connection error is Panopto's alone. Without this, net.online() asked the real Panopto
+    # and IEULearn, and when they were slow or out of reach the lecture waited for the connection past wait_for)
+    env["mp"].setattr(jobs_mod.net, "online", lambda *a, **k: True)
     FakePanopto.sources = [MediaSource("audio_podcast", "https://x/broken"), MediaSource("video_podcast", "https://x/mute")]
     jm = env["make"]()
     jm.enqueue(["r1"])

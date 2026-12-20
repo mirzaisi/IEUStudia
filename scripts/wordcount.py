@@ -159,6 +159,21 @@ window.addEventListener("load", async () => {
 </script>
 """
 
+# the page's clock, before its own scripts: the preview's made-up term is built around today (app.js mockPlan, the
+# Calendar), so a screen's words changed with the day of the week (20 Dec, a Sunday: the midterm's week and its "In 4
+# days" showed on course-weeks). Every count is made on the same Wednesday morning, its time still running.
+CLOCK = """<script>
+(() => {
+  const Real = Date, shift = new Real(2026, 11, 16, 10, 0, 0).getTime() - Real.now();
+  class Fixed extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + shift); }
+    static now() { return Real.now() + shift; }
+  }
+  window.Date = Fixed;
+})();
+</script>
+"""
+
 BROWSERS = [r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe", r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
             r"%ProgramFiles%\Google\Chrome\Application\chrome.exe", r"%LocalAppData%\Google\Chrome\Application\chrome.exe"]
 
@@ -188,7 +203,7 @@ def count(lang: str, size: str = "1280,800") -> dict:
         raise SystemExit("No Edge or Chrome here.")
     table = f"window.__I18N_PREVIEW = {json.dumps({'lang': 'tr', 'table': turkish()})};" if lang == "tr" else ""
     page = (WEB / "index.html").read_text(encoding="utf-8")
-    page = page.replace("<head>", f'<head>\n<base href="{WEB.as_uri()}/">', 1)
+    page = page.replace("<head>", f'<head>\n<base href="{WEB.as_uri()}/">\n{CLOCK}', 1)
     page = page.replace("</body>", SCRIPT % {"table": table, "tour": TOUR} + "</body>", 1)
     with tempfile.TemporaryDirectory(prefix="wordcount-") as tmp:
         file = Path(tmp) / "page.html"
