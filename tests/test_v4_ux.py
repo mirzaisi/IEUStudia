@@ -360,7 +360,7 @@ def test_back_to_the_defaults_puts_back_one_group(isolated_home):
     assert api.settings_reset("nope")["ok"] is False
     d = api.settings_defaults()
     assert d["ok"] and d["defaults"]["practice"] == {"settings": {"quiz_questions": 10, "cards_per_day": 20,
-                                                                  "mistake_cards": True}}
+                                                                  "mistake_cards": True, "show_streak": True}}
 
 
 def test_new_flashcards_a_day_follow_the_setting(isolated_home):
