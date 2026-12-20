@@ -405,7 +405,9 @@ def practice_part(svc: Any, course_id: str, d: dict[str, Any], e: dict[str, Any]
     deck: dict[str, Any] = {"total": 0, "due": 0, "new": 0, "learnt": 0, "reviews": 0}
     try:
         cards = cards_mod.picked(cards_mod.deck(svc, course_id), set(e["weeks"]) or {-1})
-        st = cards_mod.states(lib, course_id)
+        # (5.1: a card that would come back after its exam is due before it, as the Study tab counts it)
+        st = cards_mod.states_before_exams(cards_mod.states(lib, course_id), cards,
+                                           cards_mod.exams_ahead(lib, course_id))
         end = cards_mod.study_day(now)[1].isoformat(timespec="seconds")
         deck.update(total=len(cards), due=sum(1 for c in cards if c["id"] in st and (st[c["id"]]["due"] or "") < end),
                     new=sum(1 for c in cards if c["id"] not in st),
@@ -663,6 +665,8 @@ class ExamRoomApi:
             return {"ok": False, "error": t("That is not a date.")}
         for k in self._former(str(course_id), str(key)):
             set_day(self._s.lib, str(course_id), k, "")
+        if hasattr(self, "_exams"):              # (5.1: its cards come before the new day: practice.PracticeApi)
+            self._exams(str(course_id), fresh=True)
         return self._room_of(course_id, key)
 
     @_safe
