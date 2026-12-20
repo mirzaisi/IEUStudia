@@ -1,11 +1,11 @@
 # IEUStudia usage
 
-Updated 2026-12-19, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
+Updated 2026-12-20, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
 
 | Active copies | |
 |---|---:|
-| on 2026-12-19 | 2 |
-| on 2026-12-19, every version (`active.txt`) | 9 |
+| on 2026-12-20 | 5 |
+| on 2026-12-20, every version (`active.txt`) | 16 |
 | this week so far (2026-W51) | - |
 | last week (2026-W50) | - |
 | this month so far (2026-12) | - |
@@ -22,7 +22,7 @@ Updated 2026-12-19, from GitHub's download counters (kept every day since 2026-1
 
 How many copies used each part at least once that week.
 
-| Part | 2026-W50 (so far) | 2026-W49 | 2026-W48 | 2026-W47 | 2026-W46 | 2026-W45 |
+| Part | 2026-W51 | 2026-W50 | 2026-W49 | 2026-W48 | 2026-W47 | 2026-W46 |
 |---|---:|---:|---:|---:|---:|---:|
 | Asked a question in a chat | - | - | - | - | - | - |
 | Used the mic | - | - | - | - | - | - |
@@ -39,16 +39,18 @@ How many copies used each part at least once that week.
 | Opened the Calendar | - | - | - | - | - | - |
 | Exported something | - | - | - | - | - | - |
 
-## Copies per version on 2026-12-19
+## Copies per version on 2026-12-20
 
 | Version | Copies |
 |---|---:|
+| v5.0.2 | 3 |
 | v5.0.1 | 2 |
+| v5.0.0 | 1 |
 | v4.3.0 | 2 |
-| v4.2.0 | 2 |
-| v4.0.1 | 1 |
+| v4.2.0 | 3 |
+| v4.0.1 | 2 |
 | v4.0.0 | 1 |
-| v3.3.1 | 1 |
+| v3.3.1 | 2 |
 
 ## How to read this
 
