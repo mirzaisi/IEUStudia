@@ -156,6 +156,12 @@ quiz. *Carry on* takes you back to what you were doing. *Coming up* lists quizze
 week* has new recordings, files and announcements, and *Sum up* writes the week in a few lines. *Check for new* looks
 at IEULearn, and *Get lectures ready* transcribes what's left and downloads the files, after asking.
 
+From two weeks before your first final, *Finals* lists each midterm and final with the days left and how ready you
+are, with *Today's plan*: a short list of what to do today, made from your own data without AI. Each exam shows
+there once, so *Coming up* leaves them out. A small counter beside the date shows how many days in a row you studied.
+*What do I need on the final?*, on a course page and a final's page, works out the final score each letter grade
+needs. The grades you type stay on your PC.
+
 <img src="docs/screenshots/home.png" width="880" alt="Home with made-up data: the next quiz with the days left, Carry on, Coming up and New this week">
 </details>
 
@@ -220,7 +226,8 @@ any transcribed lecture: it reads the course's files too.
   your PC, and you read the text and change it before *Send* (or press *Send* while talking: it stops and sends). It
   needs an NVIDIA graphics card the app can use and fast enough for it; on other PCs there is no mic button (Windows'
   own *Win+H* types by voice anywhere).
-- Select anything you don't get in an answer, a cheatsheet or a study guide, and *Teach me this* explains it from zero.
+- Select anything you don't get in an answer, a cheatsheet or a study guide, and *Teach me this* explains it from
+  zero. Its check question waits for your try, with a hint, a bigger hint or one worked step when you're stuck.
 - Files with grades, attendance or a class list are never picked for the AI on their own. You can still add one
   yourself.
 </details>
@@ -297,8 +304,9 @@ setup shows a short checklist and goes through it with you, without a terminal.
 - **Claude** works through [Claude Code](https://code.claude.com/docs), Anthropic's official command-line tool,
   because Anthropic only allows signing in with a Claude subscription through its own apps. The checklist installs it
   from claude.ai, opens Anthropic's sign-in, checks your plan and sends a short test message.
-- **The Codex CLI** checklist works the same way: it installs OpenAI's [Codex CLI](https://github.com/openai/codex)
-  if it's missing (on Windows, without Node.js), opens its sign-in and sends a test message.
+- **The Codex CLI** checklist, under *Other ways to connect*, works the same way: it installs OpenAI's
+  [Codex CLI](https://github.com/openai/codex) if it's missing (on Windows, without Node.js), opens its sign-in and
+  sends a test message.
 
 If a step fails, it says why, and *Settings → AI* has the same checklist for later.
 </details>
@@ -528,9 +536,9 @@ uv run pytest -q               # run the tests
 |---|---|
 | IEULearn and Panopto | `ieulearn.py`, `panopto.py`, `coursesite.py`, `syllabus.py`, `sync.py` |
 | Transcription | `engine/`, `jobs.py`, `quality.py`, `slides.py`, `dictate.py`, `outputs/` |
-| Study features | `alerts.py`, `exams.py`, `examroom.py`, `catchup.py`, `plans.py`, `planpicks.py`, `videos.py`, `studypack.py`, `cheatsheet.py`, `quizzes.py`, `practice.py`, `cards.py`, `made.py`, `digest.py`, `agenda.py`, `calendar_export.py` |
+| Study features | `alerts.py`, `exams.py`, `examroom.py`, `catchup.py`, `plans.py`, `planpicks.py`, `videos.py`, `studypack.py`, `cheatsheet.py`, `quizzes.py`, `practice.py`, `cards.py`, `finals.py`, `made.py`, `digest.py`, `agenda.py`, `calendar_export.py` |
 | AI | `ai.py`, `ai_setup.py`, `effort.py`, `local_llm.py`, `chat.py`, `chatauto.py`, `chatread.py`, `knowledge.py` |
-| Desktop | `app.py`, `api.py`, `splash.py`, `agent.py`, `tray.py`, `hardware.py`, `components.py`, `osutil.py` |
+| Desktop | `app.py`, `api.py`, `splash.py`, `agent.py`, `tray.py`, `hardware.py`, `components.py`, `osutil.py`, `report.py` |
 | Interface | `web/` |
 
 </details>
