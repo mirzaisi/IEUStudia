@@ -769,8 +769,9 @@ class SyncService:
         """What the course's pages hold now: "units", "assignments", "announcements", "overview" (as far as asked),
         each left out when its page changed ("changed": the ServiceChanged of those; what the course had of them
         stays). The assignments panel that can't be read for another reason is only left out: never the course's.
-        ``grades``: also its grades and statistics tabs ("grades", "progress"), last and quietly: whatever goes
-        wrong with them (even IEULearn's sign-in page) only leaves them out, so they never cost the rest."""
+        ``grades``: also its grades and statistics tabs ("grades", "progress"), last: a tab that changed is said as
+        the other pages are ("changed"); anything else that goes wrong with them (an HTTP error, IEULearn busy, even
+        its sign-in page) only leaves them out, so they never cost the rest."""
         from .coursesite import CourseSite
 
         from .ieulearn import changed
@@ -807,6 +808,9 @@ class SyncService:
                               ("progress", lambda: site.statistics(course.id))):
                 try:
                     got = read()
+                except ServiceChanged as exc:       # (what was read before stays)
+                    out["changed"].append(exc)
+                    continue
                 except Exception as exc:  # noqa: BLE001 - extras: never the course's files, news or a sign-in
                     self.log.info("The %s of %s weren't read: %s", key, who(course), exc.__class__.__name__)
                     continue

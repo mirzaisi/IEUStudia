@@ -3,7 +3,8 @@ its materials (slides, PDFs, PowerPoints) and the announcements.
 
 All of it is server-rendered HTML: the course page and three panels it loads lazily
 (``/student/courses/<id>/overview/unit-plan``, ``…/announcements``). Read-only. The grades and statistics tabs
-are read the same way, with GET only: never their tracking pings.
+(``/student/courses/<id>/mygrades``, ``…/overview/statistics``) are read the same way, with GET only: never their
+tracking pings.
 """
 
 from __future__ import annotations
@@ -423,10 +424,19 @@ def assignments_problem(page: str, items: list[Assignment]) -> str:
 
 # ------------------------------------------------------------------ the course's grades and progress
 # The course page's "Notlarım" (my grades) and "İstatistik" (statistics) tabs, read with the course's other panels.
-# Seen on the owner's account on 21 Dec 2026 (private notes): a table of every graded thing (type, status, date, a
-# score such as "100 / 100", a percentage; filters Tümü / Ödevler / Sınavlar / SCORM / Forum / Manuel) and the overall
-# progress with "x/y içerik tamamlandı" for each unit. Written against made-up pages of that shape: the readers go by
-# a table's headers (any order, any missing) and by the words in a cell, not by class names.
+# Confirmed with a signed-in student's session on 21 Dec 2026 (GET only; tests/data/ieulearn has pages of their shape
+# with a made-up course, items and numbers):
+#   grades      /student/courses/<id>/mygrades (not under /overview/): div[data-mg-root] (data-mg-init-total) with a
+#               row tr.mg-tr for each graded thing: data-mg-type (assignment, exam, scorm, forum, manual),
+#               data-mg-status (graded, submitted, waiting, pending), data-mg-graded "0"/"1", data-mg-pct-val, its name
+#               in a.mg-item-link, the score span.mg-score + span.mg-max "/ 100", the day time[datetime]. With nothing
+#               graded or waiting there is no table at all: div.mg-empty "Henüz not yok", data-mg-init-total="0".
+#   statistics  /student/courses/<id>/overview/statistics: div.st-stats-overall-pct "%62", "8/13 içerik tamamlandı",
+#               and li.st-stats-week for each unit ("Konu N", its number in span.st-stats-week-num) with
+#               "x/y içerik tamamlandı" and its items (li.st-stats-content, is-done once opened; the lecturer's titles,
+#               which may name weeks: "…_Week 8-9"). A course with nothing to track: div.st-stats-empty and "0/0".
+# These marks are read first. The readers of a table's headers and of a page's words are the fallback for a page that
+# loses them. The course page's tracking ping (statistics/ping) is never asked for.
 
 @dc.dataclass
 class GradeEntry:
@@ -434,7 +444,7 @@ class GradeEntry:
     id: str
     name: str
     kind: str = ""           # assignment | exam | scorm | forum | manual | "" (as the row's type says)
-    status: str = ""         # IEULearn's words for its state ("Notlandı", "Bekliyor"), as written
+    status: str = ""         # IEULearn's words for its state ("Notlandı", "Teslim edildi", "Bekliyor"), as written
     date: str = ""           # ISO day, or ""
     score: Optional[float] = None
     out_of: Optional[float] = None
@@ -483,11 +493,63 @@ def _cells(row: str) -> list[str]:
     return [_text(c) for c in re.findall(r"(?is)<t[dh]\b[^>]*>(.*?)</t[dh]>", row)]
 
 
+_MG_ROW = re.compile(rf'(?is)<tr\b([^>]*{_cls("mg-tr")}[^>]*)>(.*?)</tr>')
+_MG_KINDS = {"assignment", "exam", "scorm", "forum", "manual"}
+_GRADE_LINK = re.compile(r"/student/(?:assignments?|exams?|quiz(?:zes)?|scorms?|forums?)/(\d+)")
+
+
+def _of_class(fragment: str, cls: str) -> str:
+    """The text of the first element with class ``cls`` in ``fragment`` ("" when there is none)."""
+    m = re.search(rf'(?is)<(\w+)\b[^>]*{_cls(cls)}[^>]*>(.*?)</\1>', fragment or "")
+    return _text(m.group(2)) if m else ""
+
+
+def _mg_rows(page: str, year: int, semester: int) -> list[GradeEntry]:
+    """The real grades tab's rows (tr.mg-tr), by IEULearn's own attributes and classes."""
+    out: list[GradeEntry] = []
+    for attrs, body in _MG_ROW.findall(page or ""):
+        tag = f"<x {attrs}>"
+        name = _of_class(body, "mg-item-link") or _of_class(body, "mg-col-item")
+        if not name:
+            continue
+        e = GradeEntry("", name[:120])
+        link = _GRADE_LINK.search(body)
+        e.id = link.group(1) if link else hashlib.sha1(name.encode("utf-8")).hexdigest()[:12]
+        kind = _attr(tag, "data-mg-type").lower()
+        e.kind = kind if kind in _MG_KINDS else _kind_of(_of_class(body, "mg-col-type") or kind)
+        e.status = (_of_class(body, "mg-st") or _of_class(body, "mg-col-status") or _attr(tag, "data-mg-status"))[:40]
+        when = re.search(r'<time\b[^>]*\bdatetime="(\d{4}-\d{2}-\d{2})', body)
+        dates = [] if when else find_dates(_of_class(body, "mg-col-date"), year, semester)
+        e.date = when.group(1) if when else (dates[0].isoformat() if dates else "")
+        score = _NUMBER.match(_of_class(body, "mg-score"))
+        out_of = re.search(r"(\d+(?:[.,]\d+)?)", _of_class(body, "mg-max"))
+        e.score = _num_of(score.group(1)) if score else None
+        e.out_of = _num_of(out_of.group(1)) if out_of else None
+        pct = _NUMBER.match(_attr(tag, "data-mg-pct-val"))
+        shown = _PCT.search(_of_class(body, "mg-pct__num"))
+        if pct:
+            e.percent = _num_of(pct.group(1))
+        elif e.score is not None and e.out_of:
+            e.percent = round(100 * e.score / e.out_of, 2)
+        elif shown:
+            e.percent = _num_of(shown.group(1) or shown.group(2))
+        if e.percent is not None:
+            e.percent = max(0.0, min(100.0, e.percent))
+        flag = _attr(tag, "data-mg-graded")
+        e.graded = (flag == "1") if flag in ("0", "1") else (
+            e.percent is not None and not _PENDING.search(_fold(e.status)))
+        out.append(e)
+    return out
+
+
 def parse_grades(page: str, course_title: str = "") -> list[GradeEntry]:
-    """The grades tab's table: a row for each graded thing (its name, type, status, date, "100 / 100", "%100").
-    Columns are found by their headers; a table without them by what a cell holds (a score "x / y", a percentage, a
-    date, a type's word). A row without a name, or with nothing but a name, is no grade."""
+    """The grades tab: IEULearn's rows (tr.mg-tr) by their own attributes; else any table, a row for each graded thing
+    (its name, type, status, date, "100 / 100", "%100"), its columns found by their headers, and in a table without
+    them by what a cell holds (a score "x / y", a percentage, a date, a type's word). A row without a name, or with
+    nothing but a name, is no grade."""
     year, sem = term_year(course_title)
+    if _MG_ROW.search(page or ""):
+        return _mg_rows(page, year, sem)
     out: list[GradeEntry] = []
     for table in re.findall(r"(?is)<table\b[^>]*>(.*?)</table>", page or ""):
         rows = re.findall(r"(?is)<tr\b([^>]*)>(.*?)</tr>", table)
@@ -562,8 +624,20 @@ def _empty_grades_table(page: str) -> bool:
 
 
 def grades_problem(page: str, items: list[GradeEntry]) -> str:
-    """What doesn't add up on the grades tab ("" when it reads, or is a grades table with no rows yet): no grades
-    table, or rows not read. Anything not "" is None for the sync, which keeps the grades read before."""
+    """What doesn't add up on the grades tab ("" when it reads, or says there are none yet): rows not read, a grades
+    tab without rows or its empty note, or no grades tab at all (another page). Anything not "" keeps the grades read
+    before. IEULearn's empty tab has no table: its empty note (div.mg-empty) and its count of 0."""
+    page = page or ""
+    if "data-mg-root" in page or _MG_ROW.search(page):
+        rows = len(_MG_ROW.findall(page))
+        if rows > len(items):
+            return f"{rows} rows on the grades tab, {len(items)} read"
+        if rows:
+            return ""
+        total = re.search(r'\bdata-mg-init-total\s*=\s*"(\d+)"', page)
+        if (total is None or total.group(1) == "0") and (re.search(_cls("mg-empty"), page) or total):
+            return ""
+        return f"a grades tab without rows or its empty note (it counts {total.group(1) if total else '?'})"
     rows = sum(len(re.findall(r"(?i)<td\b", r)) > 1 for r in re.findall(r"(?is)<tr\b[^>]*>(.*?)</tr>", page or ""))
     if not rows:
         return "" if _empty_grades_table(page) else "no grades table"
@@ -573,17 +647,28 @@ def grades_problem(page: str, items: list[GradeEntry]) -> str:
 
 
 @dc.dataclass
+class ItemProgress:
+    title: str               # the lecturer's title for it ("ABC_101_Week 8-9")
+    done: bool = False
+
+
+@dc.dataclass
 class UnitProgress:
     title: str
     done: int
     of: int
     id: str = ""
+    no: Optional[int] = None         # IEULearn's number for the unit ("Konu 10": 10), not always the week it is taught
+    pct: Optional[float] = None
+    items: list[ItemProgress] = dc.field(default_factory=list)
 
 
 @dc.dataclass
 class Progress:
     overall: Optional[float] = None          # percent, as IEULearn says it
     units: list[UnitProgress] = dc.field(default_factory=list)
+    done: Optional[int] = None               # the course's "x/y içerik tamamlandı" (None: not said)
+    of: Optional[int] = None
 
     def to_json(self) -> dict[str, Any]:
         return dc.asdict(self)
@@ -600,10 +685,65 @@ _UNIT_DONE = re.compile(r"(\d+)\s*(?:/|of)\s*(\d+)\s*(?:icerik|content|items?|og
 _UNIT_BLOCK = re.compile(r'(?is)<(li|div|article|section|tr)\b([^>]*\bdata-(?:unit|item|curriculum)-id="([^"]+)"[^>]*)>')
 
 
+_ST_WEEK = re.compile(rf'(?is)<li\b[^>]*{_cls("st-stats-week")}[^>]*>')
+_ST_ITEM = re.compile(rf'(?is)<li\b([^>]*{_cls("st-stats-content")}[^>]*)>(.*?)</li>')
+_FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")
+
+
+def _done_of(text: str) -> Optional[tuple[int, int]]:
+    """ "3/5 içerik tamamlandı" -> (3, 5); a bare "3/5" too."""
+    f = _fold(text or "")
+    u = _UNIT_DONE.search(f)
+    if u:
+        return (int(u.group(1)), int(u.group(2))) if u.group(1) else (int(u.group(3)), int(u.group(4)))
+    m = _FRACTION.search(f)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def _pct_of(text: str) -> Optional[float]:
+    m = _PCT.search(text or "")
+    return max(0.0, min(100.0, _num_of(m.group(1) or m.group(2)) or 0.0)) if m else None
+
+
+def _st_stats(page: str) -> Progress:
+    """The real statistics tab, by IEULearn's own classes (st-stats-*)."""
+    p = Progress(_pct_of(_of_class(page, "st-stats-overall-pct")))
+    kpi = re.search(_cls("st-stats-kpi--overall"), page)
+    if kpi:                     # its own block only: the next ones are "3/4 Materyaller", "0/1 Ödevler"
+        rest = page[kpi.end():]
+        nxt = re.search(_cls("st-stats-kpi"), rest)
+        got = _done_of(_text(rest[:nxt.start() if nxt else 3000]))
+        if got:
+            p.done, p.of = got
+    starts = [m.start() for m in _ST_WEEK.finditer(page)]
+    for a, b in zip(starts, starts[1:] + [len(page)]):
+        block = page[a:b]
+        num = re.search(r"\d+", _of_class(block, "st-stats-week-num"))
+        uid = re.search(r'\bdata-st-stats-week\s*=\s*"([^"]+)"', block)
+        items = [ItemProgress(_of_class(body, "st-stats-content-title")[:120],
+                              "is-done" in _attr(f"<x {attrs}>", "class").split()
+                              or _fold(_of_class(body, "st-stats-content-pct")) in ("tamamlandi", "completed", "done")
+                              or _pct_of(_of_class(body, "st-stats-content-pct")) == 100.0)
+                 for attrs, body in _ST_ITEM.findall(block)]
+        counts = _done_of(_of_class(block, "st-stats-week-meta")) or (
+            (sum(i.done for i in items), len(items)) if items else None)
+        if counts is None:
+            continue
+        p.units.append(UnitProgress(_of_class(block, "st-stats-week-title")[:120], counts[0], counts[1],
+                                    uid.group(1) if uid else "", int(num.group(0)) if num else None,
+                                    _pct_of(_of_class(block, "st-stats-pg-val")), items))
+    return p
+
+
 def parse_statistics(page: str) -> Progress:
-    """The statistics tab: the overall progress ("Genel İlerleme %72", "Overall progress 72%") and each unit's
-    "x/y içerik tamamlandı" ("3 of 5 items completed"), with the unit's name from the line before it (or the same
-    line) and its id when the block has one. A line about assignments ("Ödevler 2/4") is not a unit's."""
+    """The statistics tab: IEULearn's own (st-stats-*: the overall progress, the course's "x/y", each unit with its
+    items); else, from a page's words, the overall progress ("Genel İlerleme %72", "Overall progress 72%") and each
+    unit's "x/y içerik tamamlandı" ("3 of 5 items completed"), with the unit's name from the line before it (or the
+    same line) and its id when the block has one. A line about assignments ("Ödevler 2/4") is not a unit's."""
+    if "data-st-stats" in (page or "") or _ST_WEEK.search(page or ""):
+        p = _st_stats(page)
+        if p.overall is not None or p.units:
+            return p
     # (a space after each inline element: "<span>Hafta 3</span><span>0/6 içerik</span>" is not "Hafta 30/6")
     text = _text(re.sub(r"(?i)</(span|b|strong|small|a|td|th|em|i|label)>", r" </\1>", page or ""))
     p = Progress()
@@ -641,6 +781,18 @@ def parse_statistics(page: str) -> Progress:
 
 
 def statistics_problem(page: str, p: Progress) -> str:
+    """What doesn't add up on the statistics tab ("" when it reads, or says there is nothing to track yet: its empty
+    note, div.st-stats-empty, with "0/0"): units not read, no overall progress, or neither units nor the empty note."""
+    page = page or ""
+    if "data-st-stats" in page or _ST_WEEK.search(page):
+        weeks = len(_ST_WEEK.findall(page))
+        if weeks > len(p.units):
+            return f"{weeks} units on the statistics tab, {len(p.units)} read"
+        if p.overall is None:
+            return "no overall progress on the statistics tab"
+        if not p.units and not re.search(_cls("st-stats-empty"), page) and p.of != 0:
+            return "a statistics tab without units or its empty note"
+        return ""
     if p.overall is None and not p.units:
         return "no overall progress or units' counts on the statistics tab"
     return ""
@@ -756,24 +908,43 @@ def announcements_problem(page: str, items: list[Announcement]) -> str:
     return ""
 
 
+# where a panel is: /student/courses/<id>/overview/<panel>, but for the grades tab, which is the course's own
+# /mygrades (both as the course page's data-<panel>-src attributes said on 21 Dec 2026: data-mygrades-src,
+# data-statistics-src, data-unitplan-src, data-assignments-src, data-announcements-src)
+PANEL_PATHS = {"mygrades": "/student/courses/{id}/mygrades"}
+
+
+def panel_path(panel: str) -> str:
+    """A panel's address, with {id} for the course's number."""
+    return PANEL_PATHS.get(panel, "/student/courses/{id}/overview/" + panel)
+
+
 # the words a panel's address may have, after "unit-plan", "announcements" and "assignments" as it is now (English
 # and Turkish: IEULearn names its pages in English, and may not always)
 _PANEL_WORDS = {"unit-plan": ("unit-plan", "unitplan", "unit_plan", "curriculum", "syllabus", "ders-plani", "plan"),
                 "announcements": ("announcement", "duyuru", "news"),
                 "assignments": ("assignment", "odev", "homework"),
-                "grades": ("grade", "notlar", "score", "puan", "gradebook"),
+                "mygrades": ("mygrades", "my-grades", "grade", "notlar", "score", "puan", "gradebook"),
                 "statistics": ("statistic", "istatistik", "progress", "ilerleme")}
 _LINKED = re.compile(r"""["'](?:https?://learn\.ieu\.edu\.tr)?(/student/[^"'\s<>]+)["']""")
 _moved_panels: dict[str, str] = {}      # a panel read from another address: that address ({id}: the course's number)
 
 
 def panel_link(page: str, course_id: str, panel: str) -> Optional[str]:
-    """Where a course page says one of its panels is (a link, or the address it loads it from: data-url, hx-get,
-    src…): the first address of that course whose words name the panel. None when there is none."""
+    """Where a course page says one of its panels is: its section's data-<panel>-src first (data-mygrades-src,
+    data-unitplan-src), else any address it links or loads (data-url, hx-get, src…) of that course whose words name
+    the panel. None when there is none."""
+    def ours(u: str) -> bool:
+        # (never a "/ping" address: the statistics tab's own pings are IEULearn's time tracking, never asked for)
+        return bool(re.search(rf"/{re.escape(course_id)}(?!\d)", u)) and not re.search(r"/ping\b", u)
+
+    src = re.compile(rf'\bdata-{re.escape(panel.replace("-", ""))}-src\s*=\s*"([^"]+)"', re.I)
+    for m in src.finditer(page or ""):
+        u = re.sub(r"^https?://learn\.ieu\.edu\.tr(?=/)", "", html.unescape(m.group(1)).strip())
+        if u.startswith("/student/") and ours(u):
+            return u.split("#")[0]
     links = [html.unescape(m.group(1)) for m in _LINKED.finditer(page or "")]
-    # (never a "/ping" address: the statistics tab's own pings are IEULearn's time tracking, never asked for)
-    mine = [u for u in dict.fromkeys(links) if re.search(rf"/{re.escape(course_id)}(?!\d)", u)
-            and not re.search(r"/ping\b", u)]
+    mine = [u for u in dict.fromkeys(links) if ours(u)]
     for word in _PANEL_WORDS.get(panel, (panel,)):
         for u in mine:
             if word in _fold(u.split("?")[0].split("#")[0]):
@@ -809,14 +980,14 @@ class CourseSite:
         r.raise_for_status()
         return r.text
 
-    def _panel(self, course_id: str, panel: str, part: str, quiet: bool = False) -> str:
-        """One of the panels the course page loads (``panel``: "unit-plan", "announcements", "assignments"). When
-        its address answers 404 or 410, the course page itself is asked where the panel is now (a link to it, as the
-        page loads it): found, the panel is read from there (and that address is used for the other courses too);
-        not found while the course page opens, the panel's address changed (said as a change of ``part``, for that
-        course). A course page that doesn't open either is the course gone: its own error, as before. ``quiet``: a
-        panel whose address isn't confirmed yet (grades, statistics): not found is its HTTP error, never a change."""
-        path = _moved_panels.get(panel, "/student/courses/{id}/overview/" + panel).format(id=course_id)
+    def _panel(self, course_id: str, panel: str, part: str) -> str:
+        """One of the panels the course page loads (``panel``: "unit-plan", "announcements", "assignments",
+        "mygrades", "statistics"; at panel_path). When its address answers 404 or 410, the course page itself is asked
+        where the panel is now (its data-<panel>-src, or a link to it): found, the panel is read from there (and that
+        address is used for the other courses too); not found while the course page opens, the panel's address
+        changed (said as a change of ``part``, for that course). A course page that doesn't open either is the course
+        gone: its own error, as before."""
+        path = _moved_panels.get(panel, panel_path(panel)).format(id=course_id)
         try:
             return self._get(path)
         except requests.HTTPError as exc:
@@ -829,7 +1000,7 @@ class CourseSite:
                 raise exc from None
             other = panel_link(course_page, course_id, panel)
             if other is None or other == path:
-                if quiet or overview_problem(course_page, parse_overview(course_page)):
+                if overview_problem(course_page, parse_overview(course_page)):
                     raise exc from None             # (not a course page IEUStudia knows: nothing more to say)
                 from .ieulearn import changed, page_shape
 
@@ -865,26 +1036,26 @@ class CourseSite:
         items = parse_assignments(page, course_title)
         return self._checked("assignments", page, assignments_problem(page, items), items, course_id)
 
-    # The grades and statistics tabs: their addresses follow the other panels' (/student/courses/<id>/overview/
-    # <panel>). "statistics" was seen in the browser; "grades" is TO CONFIRM WITH A REAL SESSION (the tab is
-    # "Notlarım"; another address is found from the course page's link to it when this one answers 404). Only GET:
-    # the tab's "statistics/ping" POSTs are IEULearn's time tracking and are never sent. Until both are confirmed a
-    # page that doesn't read is never said as IEULearn changing (no health warning): None, and the log says why.
-    GRADES_PANEL = "grades"
+    # The grades and statistics tabs, at the addresses confirmed on 21 Dec 2026 (panel_path: /student/courses/<id>/
+    # mygrades and /student/courses/<id>/overview/statistics), read as the other panels are: a page that doesn't add
+    # up is said as IEULearn changing (health, for that course) and keeps what was read before. Only GET: the
+    # statistics tab's "statistics/ping" POSTs are IEULearn's time tracking and are never sent.
+    GRADES_PANEL = "mygrades"
     STATISTICS_PANEL = "statistics"
 
-    def grades(self, course_id: str, course_title: str = "") -> Optional[list[GradeEntry]]:
-        """The course's graded things (None: the tab didn't read; [] it says there are none yet). The guessed
-        address answering with a page that isn't the grades tab is looked up on the course page too, as a 404 is."""
-        page = self._panel(course_id, self.GRADES_PANEL, "grades", quiet=True)
-        items = parse_grades(page, course_title)
+    def grades(self, course_id: str, course_title: str = "") -> list[GradeEntry]:
+        """The course's graded things ([]: IEULearn says there are none yet). Its address answering with a page that
+        isn't the grades tab is looked up on the course page too, as a 404 is."""
+        page = self._panel(course_id, self.GRADES_PANEL, "grades")
+        items = self._read("grades", lambda: parse_grades(page, course_title), course_id)
         problem = grades_problem(page, items)
-        if problem and self.GRADES_PANEL not in _moved_panels:
-            guessed = f"/student/courses/{course_id}/overview/{self.GRADES_PANEL}"
+        signin = "password" in page or "loginForm" in page
+        if problem and not signin and self.GRADES_PANEL not in _moved_panels:
+            here = panel_path(self.GRADES_PANEL).format(id=course_id)
             try:
                 other = panel_link(self._get(f"/student/courses/{course_id}"), course_id, self.GRADES_PANEL)
-                there = self._get(other) if other and other != guessed else ""
-            except Exception as exc:  # noqa: BLE001 - an extra: the first page's own problem is what the log says
+                there = self._get(other) if other and other != here else ""
+            except Exception as exc:  # noqa: BLE001 - an extra: the first page's own problem is what is said
                 log.info("IEULearn's course page didn't say where its grades tab is: %s", exc.__class__.__name__)
                 other, there = None, ""
             found = parse_grades(there, course_title) if there else []
@@ -893,24 +1064,25 @@ class CourseSite:
                             other.replace(course_id, "<id>"))
                 if "{" not in other and "}" not in other:
                     _moved_panels[self.GRADES_PANEL] = other.replace(f"/{course_id}", "/{id}", 1)
-                return found
-        return self._soft("grades", page, problem, items)
+                return self._checked("grades", there, "", found, course_id)
+        return self._checked("grades", page, problem, items, course_id)
 
-    def statistics(self, course_id: str) -> Optional[Progress]:
-        """The course's progress on IEULearn (None: the tab didn't read)."""
-        page = self._panel(course_id, self.STATISTICS_PANEL, "statistics", quiet=True)
-        p = parse_statistics(page)
-        return self._soft("statistics", page, statistics_problem(page, p), p)
+    def statistics(self, course_id: str) -> Progress:
+        """The course's progress on IEULearn (overall 0, 0/0 and no units: nothing to track yet)."""
+        page = self._panel(course_id, self.STATISTICS_PANEL, "statistics")
+        p = self._read("statistics", lambda: parse_statistics(page), course_id)
+        return self._checked("statistics", page, statistics_problem(page, p), p, course_id)
 
     @staticmethod
-    def _soft(part: str, page: str, problem: str, value: Any) -> Any:
-        """``value`` when its page adds up; else None, said in the log only (with the page's shape, nothing personal)."""
-        if not problem:
-            return value
-        from .ieulearn import page_shape
+    def _read(part: str, parse: Any, course_id: str) -> Any:
+        """``parse()``; a page that makes it fail is a page that changed in a way nothing checked for (said so)."""
+        try:
+            return parse()
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            from .ieulearn import changed
 
-        log.info("IEULearn's %s tab wasn't read: %s (%s)", part, problem, page_shape(page))
-        return None
+            log.warning("Reading IEULearn's %s tab failed", part, exc_info=True)
+            raise changed(part, f"reading it failed ({exc.__class__.__name__})", where=course_id) from None
 
     @staticmethod
     def _checked(part: str, page: str, problem: str, value: Any, course_id: str = "") -> Any:
@@ -924,7 +1096,8 @@ class CourseSite:
             if ("password" in page or "loginForm" in page) and _sign_in_form(page) is not None:
                 raise NeedLogin(t("Your IEULearn session has expired."))
             # (a course's own words may say "bakım": only a page without these)
-            roots = ("ovup-syl", "curriculum-item", "ov-ann", "ov-intro", "ov-ects", "sa-page")
+            roots = ("ovup-syl", "curriculum-item", "ov-ann", "ov-intro", "ov-ects", "sa-page", "data-mg-root",
+                     "st-stats")
             if under_maintenance(page) and not any(r in page for r in roots):
                 raise Busy(t("IEULearn isn't responding right now (it may be down for maintenance). Try again later."))
             raise changed(part, f"{problem} ({page_shape(page)})", where=course_id)

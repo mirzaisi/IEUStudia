@@ -5,5 +5,7 @@
   "<b>{graded}</b> of {items} graded": "<b>{graded}</b> / {items} notlandı",
   "<b>{done}</b> of {of} items opened":"<b>{done}</b> / {of} içerik açıldı",
   "Your grades and progress on IEULearn": "IEULearn'deki notların ve ilerlemen",
-  "Items of these weeks opened on IEULearn": "Bu haftaların IEULearn'de açtığın içerikleri"
+  "Items of these weeks opened on IEULearn": "Bu haftaların IEULearn'de açtığın içerikleri",
+  "IEUStudia can't read your grades from IEULearn right now.": "IEUStudia şu an notlarını IEULearn'den okuyamıyor.",
+  "IEUStudia can't read your progress on IEULearn right now.": "IEUStudia şu an IEULearn'deki ilerlemeni okuyamıyor."
 }

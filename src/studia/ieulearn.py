@@ -95,7 +95,8 @@ def page_shape(page: str) -> str:
     markers IEUStudia looks for)."""
     forms = parse_forms(page or "")
     marks = [m for m in ("loginForm", "ov-user-name", "dash-course", "coursesRoot", "dashCourseGrid", "ovup-syl",
-                         "curriculum-item", "ov-ann", "ov-intro", "ov-ects", "st-pano", "lti/course-launch")
+                         "curriculum-item", "ov-ann", "ov-intro", "ov-ects", "st-pano", "lti/course-launch",
+                         "data-mg-root", "mg-tr", "mg-empty", "st-stats-week", "st-stats-empty")
              if m in (page or "")]
     shown = "; ".join(f"form {f.id or '-'}: {', '.join(sorted(f.fields)[:8]) or 'no fields'}" for f in forms[:3])
     return f"{len(page or '') // 1024} KB, {len(forms)} forms{f' ({shown})' if shown else ''}, markers: " \

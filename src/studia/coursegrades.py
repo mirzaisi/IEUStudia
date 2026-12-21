@@ -1,7 +1,8 @@
 """A course's grades and progress from IEULearn's own tabs ("Notlarım" and "İstatistik"), kept on this PC.
 
-  kept        - read with the course content sync, at most every EVERY per course (two small pages), quietly: a tab
-                that doesn't read leaves what was kept (coursesite.CourseSite.grades / .statistics).
+  kept        - read with the course content sync, at most every EVERY per course (two small pages): a tab that
+                doesn't read leaves what was kept (coursesite.CourseSite.grades / .statistics; one IEULearn changed
+                is said as its other pages are, an HTTP error or a sign-in page only in the log).
   prefill     - What do I need on the final? (finals.py): each part of the syllabus's grading gets the average of
                 IEULearn's graded items of its kind ("Lab 3", "Lab 4" → Laboratory) when the student has not typed
                 that grade. A prefilled grade is never saved as the student's: it follows IEULearn until they type
@@ -150,22 +151,45 @@ def _units(lib: Any, course_id: str) -> list[dict[str, Any]]:
 
 
 def exam_progress(lib: Any, course_id: str, d: dict[str, Any], e: dict[str, Any]) -> Optional[dict[str, int]]:
-    """The items of an exam's weeks opened on IEULearn, as its statistics tab counts them: {"done", "of"} over the
-    units of those weeks it names (by id, else by title); None when it names none of them (nothing to say)."""
+    """The items of an exam's weeks opened on IEULearn, as its statistics tab counts them: {"done", "of"}; None when
+    none of its items or units can be placed in those weeks (nothing to say).
+
+    The weeks are found as the course page's Weeks tab finds a file's (chatslides.own_weeks, views.course_detail):
+    an item's own title first ("ABC_101_Week 8-9": weeks 8 and 9; "Hafta 3"; never "Konu 3", a topic), else the
+    weeks the course page shows its unit in (the weekly plan's unit with the same id or title: by its dates, or by
+    its files' weeks), else, only for a plan without dates, the unit's number ("Konu 5": week 5, as
+    materials.unit_week reads an undated unit). IEULearn's "Konu 10" may hold week 11's slides: by the item's title,
+    week 11. A tab kept without its items (an older read) counts whole units the same way."""
+    from .chatslides import own_weeks
+    from .materials import unit_week
+
     stats = _units(lib, course_id)
     weeks = set(e.get("weeks") or [])
     if not stats or not weeks:
         return None
-    mine = [u for w in d.get("weeks") or [] if w.get("no") in weeks for u in w.get("units") or []]
-    ids = {str(u.get("id")) for u in mine if u.get("id")}
-    titles = {_fold(u.get("title") or "").strip() for u in mine if u.get("title")}
-    seen, done, of = set(), 0, 0
+    placed: dict[str, set[int]] = {}        # a weekly plan's unit (by id, by title) -> the weeks it is shown in
+    for w in d.get("weeks") or []:
+        for u in w.get("units") or []:
+            for k in (str(u.get("id") or ""), _fold(u.get("title") or "").strip()):
+                if k and isinstance(w.get("no"), int):
+                    placed.setdefault(k, set()).add(w["no"])
+    try:
+        dated = any(u.get("start_date") for u in lib.units(course_id))
+    except Exception:  # noqa: BLE001 - as if dated: the unit's number is then never taken for its week
+        dated = True
+    done = of = 0
     for s in stats:
-        key = s.get("id") or _fold(s.get("title") or "").strip()
-        if key in seen or not (str(s.get("id") or "") in ids or _fold(s.get("title") or "").strip() in titles):
-            continue
-        seen.add(key)
-        done, of = done + int(s.get("done") or 0), of + int(s["of"])
+        at = placed.get(str(s.get("id") or "")) or placed.get(_fold(s.get("title") or "").strip())
+        if not at and not dated:
+            n = unit_week({"title": s.get("title") or ""}, None)
+            at = {n} if n else None
+        items = [i for i in s.get("items") or [] if isinstance(i, dict)]
+        if items:
+            for it in items:
+                if (own_weeks({"title": str(it.get("title") or "")}) or at or set()) & weeks:
+                    of, done = of + 1, done + bool(it.get("done"))
+        elif at and at & weeks:
+            done, of = done + int(s.get("done") or 0), of + int(s["of"])
     return {"done": done, "of": of} if of else None
 
 
@@ -177,7 +201,8 @@ def summary(lib: Any, course_id: str) -> Optional[dict[str, Any]]:
     items = [g for g in d.get("grades") or [] if isinstance(g, dict)]
     units = _units(lib, course_id)
     p = d.get("progress") or {}
-    out = {"graded": sum(1 for g in items if g.get("graded")), "items": len(items),
-           "overall": p.get("overall"), "done": sum(int(u.get("done") or 0) for u in units),
-           "of": sum(int(u["of"]) for u in units)}
+    said = isinstance(p.get("of"), int) and isinstance(p.get("done"), int)     # the course's own "x/y"
+    out = {"graded": sum(1 for g in items if g.get("graded")), "items": len(items), "overall": p.get("overall"),
+           "done": p["done"] if said else sum(int(u.get("done") or 0) for u in units),
+           "of": p["of"] if said else sum(int(u["of"]) for u in units)}
     return out if out["items"] or out["of"] or out["overall"] is not None else None

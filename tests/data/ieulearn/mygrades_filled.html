@@ -1,0 +1,74 @@
+<!-- The shape of IEULearn's real "Notlarım" tab (GET /student/courses/<id>/mygrades), seen on 21 Dec 2026 with a
+     signed-in student. The course, the items and the numbers are made up; the markup, classes and attributes are
+     IEULearn's own. -->
+<link rel="stylesheet" href="https://learn.ieu.edu.tr/modules/mygrades/css/mygrades.css?v=1793888150">
+<div class="mg mg--tab" data-mg-root data-mg-mode="course" data-mg-init-total="4" data-mg-init-graded="2" data-mg-init-pending="2" data-mg-show-total="1" >
+  <header class="mg-bar">
+    <div class="mg-bar__left">
+      <h1 class="mg-bar__title">2026-1 ABC 101 Örnek Ders</h1>
+    </div>
+    <dl class="mg-metrics" aria-label="Not özeti" data-mg-metrics>
+      <div class="mg-metrics__item"> <dt>Toplam</dt> <dd data-mg-metric="total">4</dd> </div>
+      <div class="mg-metrics__item mg-metrics__item--ok"> <dt>Notlanan</dt> <dd data-mg-metric="graded">2</dd> </div>
+      <div class="mg-metrics__item mg-metrics__item--warn"> <dt>Bekleyen</dt> <dd data-mg-metric="pending">2</dd> </div>
+    </dl>
+  </header>
+  <div class="mg-sheet">
+    <div class="mg-sheet__tools">
+      <div class="mg-seg" role="tablist" aria-label="Filtreler">
+        <button type="button" class="mg-seg__btn is-active" role="tab" aria-selected="true" data-mg-filter="all"> Tümü </button>
+        <button type="button" class="mg-seg__btn" role="tab" aria-selected="false" data-mg-filter="assignment"> Ödevler </button>
+        <button type="button" class="mg-seg__btn" role="tab" aria-selected="false" data-mg-filter="exam"> Sınavlar </button>
+        <button type="button" class="mg-seg__btn" role="tab" aria-selected="false" data-mg-filter="scorm"> SCORM </button>
+        <button type="button" class="mg-seg__btn" role="tab" aria-selected="false" data-mg-filter="forum"> Forum </button>
+        <button type="button" class="mg-seg__btn" role="tab" aria-selected="false" data-mg-filter="manual"> Manuel </button>
+      </div>
+    </div>
+    <table class="mg-table">
+      <thead>
+        <tr>
+          <th scope="col" class="mg-col-item"> <span class="mg-sr-only">Ödev / sınav / SCORM</span> </th>
+          <th scope="col" class="mg-col-type">Tür</th>
+          <th scope="col" class="mg-col-status">Durum</th>
+          <th scope="col" class="mg-col-date">Tarih</th>
+          <th scope="col" class="mg-col-score">Puan</th>
+          <th scope="col" class="mg-col-pct">%</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="mg-tr" data-mg-type="assignment" data-mg-status="submitted" data-mg-course="11111" data-mg-graded="0" data-mg-release="1" data-mg-pct-val="">
+          <td class="mg-col-item" data-label=""> <a class="mg-item-link" href="https://learn.ieu.edu.tr/student/assignments/9004"> Lab 4 </a> </td>
+          <td class="mg-col-type" data-label="Tür"> <span class="mg-type mg-type--assignment">Ödev</span> </td>
+          <td class="mg-col-status" data-label="Durum"> <span class="mg-st mg-st--submitted">Teslim edildi</span> </td>
+          <td class="mg-col-date" data-label="Tarih"> <time datetime="2026-12-16 14:36:58">16.12.2026 14:36</time> </td>
+          <td class="mg-col-score" data-label="Puan"> <span class="mg-na">—</span> </td>
+          <td class="mg-col-pct" data-label="%"> <span class="mg-na">—</span> </td>
+        </tr>
+        <tr class="mg-tr" data-mg-type="assignment" data-mg-status="graded" data-mg-course="11111" data-mg-graded="1" data-mg-release="1" data-mg-pct-val="85">
+          <td class="mg-col-item" data-label=""> <a class="mg-item-link" href="https://learn.ieu.edu.tr/student/assignments/9003"> Lab 3 </a> </td>
+          <td class="mg-col-type" data-label="Tür"> <span class="mg-type mg-type--assignment">Ödev</span> </td>
+          <td class="mg-col-status" data-label="Durum"> <span class="mg-st mg-st--graded">Notlandı</span> </td>
+          <td class="mg-col-date" data-label="Tarih"> <time datetime="2026-11-24 10:22:53">24.11.2026 10:22</time> </td>
+          <td class="mg-col-score" data-label="Puan"> <span class="mg-score">85</span> <span class="mg-max">/ 100</span> </td>
+          <td class="mg-col-pct" data-label="%"> <div class="mg-pct is-good"> <span class="mg-pct__num">85%</span> <span class="mg-pct__track" aria-hidden="true"> <span class="mg-pct__fill" data-mg-pct="85"></span> </span> </div> </td>
+        </tr>
+        <tr class="mg-tr" data-mg-type="assignment" data-mg-status="submitted" data-mg-course="11111" data-mg-graded="0" data-mg-release="1" data-mg-pct-val="">
+          <td class="mg-col-item" data-label=""> <a class="mg-item-link" href="https://learn.ieu.edu.tr/student/assignments/9002"> Lab 2 </a> </td>
+          <td class="mg-col-type" data-label="Tür"> <span class="mg-type mg-type--assignment">Ödev</span> </td>
+          <td class="mg-col-status" data-label="Durum"> <span class="mg-st mg-st--submitted">Teslim edildi</span> </td>
+          <td class="mg-col-date" data-label="Tarih"> <time datetime="2026-11-10 09:02:11">10.11.2026 09:02</time> </td>
+          <td class="mg-col-score" data-label="Puan"> <span class="mg-na">—</span> </td>
+          <td class="mg-col-pct" data-label="%"> <span class="mg-na">—</span> </td>
+        </tr>
+        <tr class="mg-tr" data-mg-type="assignment" data-mg-status="graded" data-mg-course="11111" data-mg-graded="1" data-mg-release="1" data-mg-pct-val="100">
+          <td class="mg-col-item" data-label=""> <a class="mg-item-link" href="https://learn.ieu.edu.tr/student/assignments/9001"> Lab 1 </a> </td>
+          <td class="mg-col-type" data-label="Tür"> <span class="mg-type mg-type--assignment">Ödev</span> </td>
+          <td class="mg-col-status" data-label="Durum"> <span class="mg-st mg-st--graded">Notlandı</span> </td>
+          <td class="mg-col-date" data-label="Tarih"> <time datetime="2026-10-27 16:40:05">27.10.2026 16:40</time> </td>
+          <td class="mg-col-score" data-label="Puan"> <span class="mg-score">100</span> <span class="mg-max">/ 100</span> </td>
+          <td class="mg-col-pct" data-label="%"> <div class="mg-pct is-good"> <span class="mg-pct__num">100%</span> <span class="mg-pct__track" aria-hidden="true"> <span class="mg-pct__fill" data-mg-pct="100"></span> </span> </div> </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

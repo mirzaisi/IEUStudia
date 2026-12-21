@@ -1,8 +1,10 @@
 """IEULearn's grades ("Notlarım") and statistics ("İstatistik") tabs (coursesite.parse_grades / parse_statistics,
-coursegrades.py): read from made-up pages of the shape seen on the owner's account (no real page, no network; the
-grades tab's address is still to confirm with a real session), read quietly with the course content sync (never a
-health warning, never a ping), and used by What do I need on the final? (the graded work fills in the grades not
-typed, never saved as typed, never sent to the AI), the course page's Grading card and Finals readiness."""
+coursegrades.py): read from pages of the real shape confirmed on 21 Dec 2026 (tests/data/ieulearn: IEULearn's markup,
+a made-up course, items and numbers) at their real addresses (/student/courses/<id>/mygrades, …/overview/statistics),
+and from made-up pages of other shapes (the fallback readers); read with the course content sync with GET only (never
+a ping), a tab that changed said as the other panels are, and used by What do I need on the final? (the graded work
+fills in the grades not typed, never saved as typed, never sent to the AI), the course page's Grading card and Finals
+readiness. No network."""
 
 import datetime as dt
 import json
@@ -17,8 +19,158 @@ from studia.library import Library
 from test_finals import NOW, api  # noqa: F401 - api is a fixture
 
 TITLE = "2026-1 EEE 242 P 1"
+DATA = Path(__file__).parent / "data" / "ieulearn"
 
-# ------------------------------------------------------------------ made-up pages
+
+def real(name: str) -> str:
+    """A page of IEULearn's real shape (tests/data/ieulearn/<name>.html)."""
+    return (DATA / f"{name}.html").read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------------ the real shapes (21 Dec 2026)
+def test_the_real_grades_tab_reads_each_row_by_ieulearns_own_marks():
+    page = real("mygrades_filled")
+    got = parse_grades(page, TITLE)
+    assert [g.name for g in got] == ["Lab 4", "Lab 3", "Lab 2", "Lab 1"]
+    by = {g.name: g for g in got}
+    lab3, lab1 = by["Lab 3"], by["Lab 1"]
+    assert (lab3.id, lab3.kind, lab3.status, lab3.date) == ("9003", "assignment", "Notlandı", "2026-11-24")
+    assert (lab3.score, lab3.out_of, lab3.percent, lab3.graded) == (85.0, 100.0, 85.0, True)
+    assert (lab1.id, lab1.date, lab1.score, lab1.out_of, lab1.percent, lab1.graded) == (
+        "9001", "2026-10-27", 100.0, 100.0, 100.0, True)
+    for name, day in (("Lab 2", "2026-11-10"), ("Lab 4", "2026-12-16")):         # sent, not graded yet
+        g = by[name]
+        assert (g.kind, g.status, g.date, g.score, g.out_of, g.percent, g.graded) == (
+            "assignment", "Teslim edildi", day, None, None, None, False)
+    assert grades_problem(page, got) == ""
+
+
+def test_the_real_empty_grades_tab_is_none_yet_not_a_problem():
+    page = real("mygrades_empty")
+    assert parse_grades(page, TITLE) == [] and grades_problem(page, []) == ""
+    # its count saying there are some, with no rows: not read (what was read before stays)
+    assert grades_problem(page.replace('data-mg-init-total="0"', 'data-mg-init-total="3"'), [])
+    # rows that don't read
+    rows = real("mygrades_filled")
+    assert grades_problem(rows, parse_grades(rows)[:2]) == "4 rows on the grades tab, 2 read"
+
+
+def test_the_real_statistics_tab_reads_the_overall_progress_and_each_unit_with_its_items():
+    page = real("statistics_filled")
+    p = parse_statistics(page)
+    assert (p.overall, p.done, p.of) == (60.0, 3, 5)
+    assert [(u.title, u.no, u.id, u.done, u.of, u.pct) for u in p.units] == [
+        ("Konu 1", 1, "70001", 1, 1, 100.0), ("Konu 2", 2, "70002", 1, 1, 100.0),
+        ("Konu 3", 3, "70003", 1, 2, 50.0), ("Konu 4", 4, "70004", 0, 1, 0.0)]
+    assert [(i.title, i.done) for i in p.units[2].items] == [("ABC_101_Week 3-4", True), ("Homework 1", False)]
+    assert [(i.title, i.done) for i in p.units[3].items] == [("ABC_101_Week 5", False)]
+    assert statistics_problem(page, p) == ""
+
+
+def test_the_real_empty_statistics_tab_is_a_valid_empty_result():
+    page = real("statistics_empty")
+    p = parse_statistics(page)
+    assert (p.overall, p.done, p.of, p.units) == (0.0, 0, 0, [])
+    assert statistics_problem(page, p) == ""
+    # units on the tab that don't read are a problem, an empty tab is not
+    filled = real("statistics_filled")
+    assert statistics_problem(filled, parse_statistics(filled.replace("st-stats-week-meta", "x").replace(
+        "st-stats-content", "y"))) == "4 units on the statistics tab, 0 read"
+
+
+def test_the_real_tabs_fill_in_the_final_grades_and_the_course_pages_counts(tmp_path):
+    lib = Library(tmp_path / "lib.db")
+    coursegrades.keep(lib, "7", parse_grades(real("mygrades_filled"), TITLE), parse_statistics(real("statistics_filled")))
+    parts = [{"name": "Laboratory", "weight": 30, "grade": None, "final": False},
+             {"name": "Midterm", "weight": 30, "grade": None, "final": False},
+             {"name": "Final Exam", "weight": 40, "grade": None, "final": True}]
+    got = coursegrades.prefill(parts, coursegrades.graded_items(lib, "7"))
+    assert [p["grade"] for p in got] == [92.5, None, None]
+    assert got[0]["auto"] == {"n": 2, "names": ["Lab 3", "Lab 1"]}
+    labs = coursegrades.prefill([{"name": "Lab", "weight": 20, "grade": None, "final": False}],
+                                coursegrades.graded_items(lib, "7"))
+    assert labs[0]["grade"] == 92.5
+    assert coursegrades.summary(lib, "7") == {"graded": 2, "items": 4, "overall": 60.0, "done": 3, "of": 5}
+    coursegrades.keep(lib, "8", parse_grades(real("mygrades_empty")), parse_statistics(real("statistics_empty")))
+    assert coursegrades.summary(lib, "8") == {"graded": 0, "items": 0, "overall": 0.0, "done": 0, "of": 0}
+
+
+class _Lib:
+    """Just what coursegrades keeps its reads in, and the weekly plan's units (dated or not)."""
+
+    def __init__(self, units=()):
+        self.meta, self._units = {}, list(units)
+
+    def get_meta(self, k):
+        return self.meta.get(k)
+
+    def set_meta(self, k, v):
+        self.meta[k] = v
+
+    def units(self, course_id):
+        return self._units
+
+
+def test_an_exams_weeks_are_found_from_the_items_titles_then_the_units_place():
+    from studia.coursesite import ItemProgress, Progress, UnitProgress
+
+    def unit(title, uid, *items):
+        return UnitProgress(title, sum(d for _, d in items), len(items), uid, None, None,
+                            [ItemProgress(t, d) for t, d in items])
+
+    lib = _Lib()
+    coursegrades.keep(lib, "7", None, Progress(50.0, [
+        unit("Konu 8", "s8", ("ABC_Week 8-9", True), ("Notes", False)),
+        unit("Konu 10", "s10", ("ABC_Week 11", True), ("Quiz notes", False)),      # "Konu 10" holds week 11
+        unit("Konu 5", "s5", ("Notes", True))]))
+    # the weekly plan put "Konu 10" in week 11 (its file's week) and "Konu 8" in week 8; "Konu 5" isn't in it
+    d = {"weeks": [{"no": 8, "units": [{"id": "p8", "title": "Konu 8"}]},
+                   {"no": 11, "units": [{"id": "p10", "title": "Konu 10"}]}]}
+
+    def opened(*weeks, lib=lib):
+        return coursegrades.exam_progress(lib, "7", d, {"weeks": list(weeks)})
+
+    assert opened(11) == {"done": 1, "of": 2}                 # by its title, and the other by its unit's place
+    assert opened(9) == {"done": 1, "of": 1}                  # "Week 8-9": week 9 too
+    assert opened(8) == {"done": 1, "of": 2}
+    assert opened(10) is None                                 # "Konu 10" is not week 10
+    assert opened(5) == {"done": 1, "of": 1}                  # an undated plan: the unit's number
+    dated = _Lib([{"unit_id": "p8", "start_date": "2026-11-09"}])
+    dated.meta = lib.meta
+    assert opened(5, lib=dated) is None and opened(12) is None
+
+
+def test_the_grades_tab_is_at_mygrades(monkeypatch):
+    from studia import coursesite
+
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    site = _Site({"/student/courses/7/mygrades": (200, real("mygrades_filled")),
+                  "/student/courses/7/overview/statistics": (200, real("statistics_filled"))})
+    cs = CourseSite(site)
+    assert [g.name for g in cs.grades("7", TITLE)] == ["Lab 4", "Lab 3", "Lab 2", "Lab 1"]
+    assert cs.statistics("7").overall == 60.0
+    assert site.asked == [("GET", "/student/courses/7/mygrades"), ("GET", "/student/courses/7/overview/statistics")]
+    assert CourseSite.GRADES_PANEL == "mygrades"
+
+
+def test_a_404_on_mygrades_is_found_from_the_course_pages_data_mygrades_src(monkeypatch):
+    from studia import coursesite
+
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    page = ('<div class="ov-intro"></div>'
+            '<section class="ov-panel" data-ov-panel-content="mygrades" '
+            'data-mygrades-src="https://learn.ieu.edu.tr/student/courses/7/grades-v2" hidden></section>'
+            '<section data-ov-panel-content="statistics" '
+            'data-statistics-src="https://learn.ieu.edu.tr/student/courses/7/overview/statistics" hidden></section>'
+            "<script>var statsPingUrl = 'https://learn.ieu.edu.tr/student/courses/7/overview/statistics/ping';</script>")
+    site = _Site({"/student/courses/7": (200, page), "/student/courses/7/grades-v2": (200, real("mygrades_empty"))})
+    assert CourseSite(site).grades("7") == []
+    assert coursesite._moved_panels["mygrades"] == "/student/courses/{id}/grades-v2"
+    assert coursesite.panel_link(page, "7", "statistics") == "/student/courses/7/overview/statistics"
+    assert not any("ping" in p for _, p in site.asked)
+
+
+# ------------------------------------------------------------------ made-up pages of other shapes (the fallback)
 GRADES_TR = """
 <div class="sg-page">
   <div class="sg-stats">
@@ -168,53 +320,69 @@ class _Site:
         raise AssertionError(f"POST {url}")
 
 
-def test_the_tabs_are_read_with_get_only_and_a_page_that_does_not_read_is_no_change(monkeypatch):
-    from studia import health
+def test_the_tabs_are_read_with_get_only_and_a_page_that_does_not_read_is_ieulearn_changing(monkeypatch):
+    from studia import coursesite
+    from studia.health import ServiceChanged
+    from studia.ieulearn import Busy, NeedLogin
 
-    said = []
-    monkeypatch.setattr(health, "changed", lambda *a, **k: said.append(a) or RuntimeError("changed"))
-    site = _Site({"/student/courses/7/overview/grades": (200, GRADES_TR),
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    site = _Site({"/student/courses/7/mygrades": (200, GRADES_TR),
                   "/student/courses/7/overview/statistics": (200, STATS_TR)})
     cs = CourseSite(site)
-    assert [g.name for g in cs.grades("7", TITLE)][:2] == ["Lab 3", "Lab 4"]
+    assert [g.name for g in cs.grades("7", TITLE)][:2] == ["Lab 3", "Lab 4"]      # (other shapes: the fallback)
     assert cs.statistics("7").overall == 40.0
     assert all(m == "GET" and "ping" not in p for m, p in site.asked)
-    odd = CourseSite(_Site({"/student/courses/7/overview/grades": (200, "<p>Bakım çalışması</p>"),
+    odd = CourseSite(_Site({"/student/courses/7/mygrades": (200, "<p>?</p>"),
                             "/student/courses/7/overview/statistics": (200, "<p>?</p>")}))
-    assert odd.grades("7") is None and odd.statistics("7") is None and said == []
+    for read in (lambda: odd.grades("7"), lambda: odd.statistics("7")):
+        with pytest.raises(ServiceChanged):
+            read()
+    busy = CourseSite(_Site({"/student/courses/7/mygrades": (200, "<p>Bakım çalışması</p>")}))
+    with pytest.raises(Busy):                          # IEULearn under maintenance: busy, not changed
+        busy.grades("7")
+    signin = CourseSite(_Site({"/student/courses/7/mygrades": (
+        200, "<html><form id='loginForm'><input name='password'></form></html>")}))
+    with pytest.raises(NeedLogin):
+        signin.grades("7")
 
 
-def test_a_grades_tab_elsewhere_is_found_from_the_course_page_and_not_found_is_only_an_error(monkeypatch):
+def test_a_grades_tab_elsewhere_is_found_from_the_course_page_and_not_found_is_said_as_a_change(monkeypatch):
     from studia import coursesite
+    from studia.health import ServiceChanged
 
     monkeypatch.setattr(coursesite, "_moved_panels", {})
     page = ('<div class="ov-intro"></div><a data-url="/student/courses/7/overview/my-grades">Notlarım</a>'
             '<form data-ping="/student/courses/7/overview/statistics/ping"></form>')
     site = _Site({"/student/courses/7": (200, page), "/student/courses/7/overview/my-grades": (200, GRADES_EN)})
     assert [g.name for g in CourseSite(site).grades("7")] == ["Quiz 1", "Quiz 2", "Quiz 3"]
-    with pytest.raises(Exception) as err:              # (the statistics tab's ping address is never taken for it)
+    with pytest.raises(ServiceChanged) as err:         # (the statistics tab's ping address is never taken for it)
         CourseSite(site).statistics("7")
-    assert "404" in str(err.value) and ("GET", "/student/courses/7/overview/statistics/ping") not in site.asked
-    from studia.health import ServiceChanged
+    assert err.value.part == "statistics"
+    assert ("GET", "/student/courses/7/overview/statistics/ping") not in site.asked
+    # a course page that doesn't open: the course's own error, as for the other panels
+    with pytest.raises(Exception) as gone:
+        CourseSite(_Site({})).statistics("7")
+    assert "404" in str(gone.value) and not isinstance(gone.value, ServiceChanged)
 
-    assert not isinstance(err.value, ServiceChanged)
 
-
-def test_a_guessed_grades_address_that_answers_another_page_is_looked_up_on_the_course_page(monkeypatch):
+def test_a_grades_address_that_answers_another_page_is_looked_up_on_the_course_page(monkeypatch):
     from studia import coursesite
+    from studia.health import ServiceChanged
 
     monkeypatch.setattr(coursesite, "_moved_panels", {})
     page = '<div class="ov-intro"></div><a data-url="/student/courses/7/overview/my-grades">Notlarım</a>'
     other = "<style>.x:empty{}</style><div><h1>Genel bakış</h1></div>"
-    site = _Site({"/student/courses/7": (200, page), "/student/courses/7/overview/grades": (200, other),
+    site = _Site({"/student/courses/7": (200, page), "/student/courses/7/mygrades": (200, other),
                   "/student/courses/7/overview/my-grades": (200, GRADES_EN)})
     assert [g.name for g in CourseSite(site).grades("7")] == ["Quiz 1", "Quiz 2", "Quiz 3"]
-    assert coursesite._moved_panels["grades"] == "/student/courses/{id}/overview/my-grades"
-    # the course page linking nothing, or not opening: not read (None), no error
+    assert coursesite._moved_panels["mygrades"] == "/student/courses/{id}/overview/my-grades"
+    # the course page linking nothing, or not opening: IEULearn changed its grades tab (what was read stays)
     monkeypatch.setattr(coursesite, "_moved_panels", {})
     for course_page in ((200, '<div class="ov-intro"></div>'), (404, "nope")):
-        lone = _Site({"/student/courses/7": course_page, "/student/courses/7/overview/grades": (200, other)})
-        assert CourseSite(lone).grades("7") is None and coursesite._moved_panels == {}
+        lone = _Site({"/student/courses/7": course_page, "/student/courses/7/mygrades": (200, other)})
+        with pytest.raises(ServiceChanged) as err:
+            CourseSite(lone).grades("7")
+        assert err.value.part == "grades" and coursesite._moved_panels == {}
 
 
 # ------------------------------------------------------------------ the sync
@@ -234,42 +402,69 @@ def _sync(tmp_path, monkeypatch, grades, stats=(200, STATS_TR)):
              ("GET", "/student/courses/7/overview/assignments"): (200, PANEL),
              ("GET", "/student/courses/7/overview/statistics"): stats}
     if grades is not None:
-        pages[("GET", "/student/courses/7/overview/grades")] = grades
+        pages[("GET", "/student/courses/7/mygrades")] = grades
     site = Site(pages)
     monkeypatch.setattr(sync_mod, "clone_session", lambda s_: site)
     return lib, s, site
 
 
 def test_a_sync_keeps_the_grades_and_progress_and_reads_them_again_only_later(tmp_path, monkeypatch):
-    lib, s, site = _sync(tmp_path, monkeypatch, (200, GRADES_TR))
+    lib, s, site = _sync(tmp_path, monkeypatch, (200, real("mygrades_filled")), (200, real("statistics_filled")))
     res = s.sync_content()
     assert res["errors"] == [] and res["changed"] == []
     kept = coursegrades.stored(lib, "7")
-    assert [g["name"] for g in kept["grades"] if g["graded"]] == ["Lab 3", "Lab 4", "1. Ara Sınav"]
-    assert kept["progress"]["overall"] == 40.0 and len(kept["progress"]["units"]) == 3
+    assert [g["name"] for g in kept["grades"] if g["graded"]] == ["Lab 3", "Lab 1"]
+    assert kept["progress"]["overall"] == 60.0 and len(kept["progress"]["units"]) == 4
     assert all(m == "GET" for m, _ in site.asked) and not any("ping" in p for _, p in site.asked)
     n = len(site.asked)
     s.sync_content()                                       # (within coursegrades.EVERY: not asked again)
     again = site.asked[n:]
-    assert ("GET", "/student/courses/7/overview/grades") not in again
+    assert ("GET", "/student/courses/7/mygrades") not in again
     assert ("GET", "/student/courses/7/overview/announcements") in again
     later = dt.datetime.now() + coursegrades.EVERY + dt.timedelta(minutes=1)
     assert coursegrades.due(lib, "7", later) and not coursegrades.due(lib, "7")
 
 
-@pytest.mark.parametrize("grades", [None, (500, "<h1>Server Error</h1>"), (302, "", "/login"),
-                                    (200, "<html><form id='loginForm'><input name='password'></form></html>")])
-def test_tabs_that_fail_never_cost_the_course_or_say_ieulearn_changed(tmp_path, monkeypatch, grades):
-    """No grades tab (404: not linked from the course page either), a server error, a redirect to the sign-in page, a
-    sign-in page: the course's files, news and deadlines are read all the same, nothing is said, nothing is kept."""
+def test_empty_tabs_are_kept_as_empty_and_said_as_reading_fine(tmp_path, monkeypatch):
     from test_service_changes import changed_parts
 
-    lib, s, _ = _sync(tmp_path, monkeypatch, grades, stats=(404, "nope"))
+    lib, s, _ = _sync(tmp_path, monkeypatch, (200, real("mygrades_empty")), (200, real("statistics_empty")))
+    res = s.sync_content()
+    assert res["errors"] == [] and res["changed"] == []
+    assert not {p for p in changed_parts() if p.startswith("ieulearn.")}
+    kept = coursegrades.stored(lib, "7")
+    assert kept["grades"] == [] and kept["progress"]["units"] == [] and kept["progress"]["of"] == 0
+
+
+@pytest.mark.parametrize("grades", [None, (500, "<h1>Server Error</h1>"), (302, "", "/login"),
+                                    (200, "<html><form id='loginForm'><input name='password'></form></html>")])
+def test_tabs_that_fail_to_load_never_cost_the_course_or_say_ieulearn_changed(tmp_path, monkeypatch, grades):
+    """No answer the test's IEULearn knows, an HTTP 500, a redirect to the sign-in page, a sign-in page: the course's
+    files, news and deadlines are read all the same, nothing is said, nothing is kept."""
+    from test_service_changes import changed_parts
+
+    lib, s, _ = _sync(tmp_path, monkeypatch, grades, stats=(500, "<h1>Server Error</h1>"))
     res = s.sync_content()
     assert res["errors"] == [] and res["changed"] == []
     assert not {p for p in changed_parts() if p.startswith("ieulearn.grades") or p.startswith("ieulearn.statistics")}
     assert len(lib.materials("7")) == 1 and len(lib.announcements("7")) == 1 and lib.assignments("7")
     assert coursegrades.stored(lib, "7") == {} and not coursegrades.due(lib, "7")      # (tried: next in EVERY)
+
+
+def test_tabs_ieulearn_changed_are_said_and_keep_what_was_read(tmp_path, monkeypatch):
+    """A 404 the course page doesn't explain, or a page that isn't the tab: said as IEULearn changing, for that
+    course, as the other panels are; the course's files and news are read all the same, and what was read stays."""
+    from test_service_changes import changed_parts
+
+    lib, s, _ = _sync(tmp_path, monkeypatch, (404, "nope"), stats=(200, "<div><p>?</p></div>"))
+    coursegrades.keep(lib, "7", parse_grades(real("mygrades_filled")), parse_statistics(real("statistics_filled")),
+                      now=dt.datetime.now() - coursegrades.EVERY - dt.timedelta(minutes=1))
+    res = s.sync_content()
+    assert res["errors"] == [] and res["changed"] == ["ieulearn"]
+    assert {"ieulearn.grades", "ieulearn.statistics"} <= changed_parts()
+    assert len(lib.materials("7")) == 1 and len(lib.announcements("7")) == 1
+    kept = coursegrades.stored(lib, "7")
+    assert len(kept["grades"]) == 4 and kept["progress"]["overall"] == 60.0
 
 
 def test_a_tab_that_stops_reading_keeps_what_was_kept(tmp_path):

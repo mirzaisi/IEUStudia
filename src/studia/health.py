@@ -53,6 +53,8 @@ WHAT = {
     "ieulearn.unit_plan": N_("IEUStudia can't read new course files from IEULearn right now."),
     "ieulearn.announcements": N_("IEUStudia can't read new announcements from IEULearn right now."),
     "ieulearn.assignments": N_("IEUStudia can't read the times assignments are due from IEULearn right now."),
+    "ieulearn.grades": N_("IEUStudia can't read your grades from IEULearn right now."),
+    "ieulearn.statistics": N_("IEUStudia can't read your progress on IEULearn right now."),
     "panopto.lti": N_("IEUStudia can't open Panopto through IEULearn right now, so new recordings can't be looked for "
                       "or downloaded."),
     "panopto.signin": N_("IEUStudia can't check its Panopto sign-in right now, so new recordings can't be looked for "
