@@ -110,11 +110,13 @@ def same_username(a: str, b: str) -> bool:
 
 def _presets_in_language(presets: list[Any]) -> list[Any]:
     """The speech models of a saved look at this PC (_system_info's "presets") with their names and descriptions in
-    the language shown now."""
-    from .engine.models import MODEL_PRESETS
+    the language shown now; one this PC no longer offers (a Mac's Medium, saved before 5.1.1: hidden_models) left out."""
+    from .engine.models import MODEL_PRESETS, hidden_models
 
+    hidden = hidden_models()
     return [{**p, "label": t(MODEL_PRESETS[p["id"]]["label"]), "description": t(MODEL_PRESETS[p["id"]]["description"])}
-            if isinstance(p, dict) and p.get("id") in MODEL_PRESETS else p for p in presets]
+            if isinstance(p, dict) and p.get("id") in MODEL_PRESETS else p for p in presets
+            if not (isinstance(p, dict) and p.get("id") in hidden)]
 
 
 def safe(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -628,13 +630,14 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     def _system_info(self) -> None:
         try:
             from .ai import claude_info
-            from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
+            from .engine.models import model_is_downloaded, model_size_mb, offered_presets
             from .hardware import MIN_COMPUTE, MIN_CUDA_DRIVER, _cap_number, _driver_number, card_failed, nvidia_gpu
 
             nv = nvidia_gpu()                        # one nvidia-smi run: the card for the display and its driver
             gpu = {"available": nv["present"], "name": nv["name"], "vram_mb": nv["vram_mb"]}
+            # (Settings' choices: those this PC offers, a Mac's without Medium: models.hidden_models)
             presets = [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
-                        "downloaded": model_is_downloaded(k)} for k, v in MODEL_PRESETS.items()]
+                        "downloaded": model_is_downloaded(k)} for k, v in offered_presets().items()]
             from .components import CUDA_SIZE_MB, cuda_ready
 
             # a card too old for the speech model, or one that failed to run it with this driver (hardware.py): the
@@ -3299,11 +3302,12 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
 
     @safe
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
-        from .engine.models import MODEL_PRESETS
+        from .engine.models import not_offered_text, offered
 
-        if "model" in (patch or {}) and str(patch["model"]) not in MODEL_PRESETS:
-            # never saved: the lectures would fail with it, or a later fix might pick another model for it
-            return {"ok": False, "error": t("Unknown model '{model}'.", model=str(patch["model"]))}
+        if "model" in (patch or {}) and not offered(str(patch["model"])):
+            # never saved: the lectures would fail with it, or a later fix might pick another model for it (a Mac's
+            # Medium too: models.hidden_models)
+            return {"ok": False, "error": not_offered_text(str(patch["model"]))}
         old_out, old_min = self._s.settings.output_dir, self._s.settings.min_duration_s
         s = self._s.update_settings(patch or {})
         note = self._model_note(s.model) if "model" in (patch or {}) else ""

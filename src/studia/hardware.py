@@ -412,7 +412,7 @@ def apple_gpu() -> bool:
 
 def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     """Blockers, warnings and recommendations from :func:`check`'s facts. ``need_gb``: what the chosen downloads need."""
-    from .engine.models import MODEL_PRESETS
+    from .engine.models import MAC_HIDDEN, MODEL_PRESETS
 
     w, cpu, gpu = facts["windows"], facts["cpu"], facts["gpu"]
     ram = float(facts.get("ram_gb") or 0)
@@ -489,6 +489,8 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
         llm = "qwen3-1.7b"
     models = {}
     for key in MODEL_PRESETS:
+        if mac and key in MAC_HIDDEN:            # (a Mac never offers Medium: engine.models.MAC_HIDDEN, 5.1.1)
+            continue
         ok = cuda or mac or key in ("small", "medium")
         why = "" if ok else t("needs an NVIDIA graphics card (on the processor it would take hours per lecture)")
         if ok and key == "medium" and not eight:

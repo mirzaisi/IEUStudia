@@ -3174,9 +3174,11 @@
       if (!r.ok) toast(r.error, "error");
       else if (r.queued) toast(cpuTurbo() ? t("Transcribing on the processor: it can take about 3 times the lecture's length.") : t("Transcribing on the processor: it takes much longer than on the graphics processor."), "info");
     },
-    // a Mac on Small since 5.0.1 moved to Fast & accurate, said once on Home (config.raise_mac_model)
-    "mac-raised-ok": async () => {
-      const r = await call("update_settings", { mac_model_raised: "done" });
+    // a Mac on Small since 5.0.1 (or on Medium before 5.1.1: data-key mac_medium_moved) moved to Fast & accurate, said
+    // once on Home (config.raise_mac_model, config.move_mac_hidden)
+    "mac-raised-ok": async (el) => {
+      const key = (el && el.dataset && el.dataset.key) === "mac_medium_moved" ? "mac_medium_moved" : "mac_model_raised";
+      const r = await call("update_settings", { [key]: "done" });
       if (!r.ok) { toast(r.error, "error"); return; }
       S.settings = r.settings; renderView();
     },

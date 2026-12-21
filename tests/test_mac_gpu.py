@@ -198,8 +198,9 @@ def test_storage_on_a_mac_shows_and_removes_a_model_s_processor_copy_too(mac, mo
     assert models.own_size_mb("small") == 3
     row = next(m for m in components.catalog()["speech"] if m["id"] == "small")
     assert row["own"] is True and row["ready"] is False and row["disk_mb"] == 3
-    other = next(m for m in components.catalog()["speech"] if m["id"] == "medium")
+    other = next(m for m in components.catalog()["speech"] if m["id"] == "large-v3")
     assert other["own"] is False and other["disk_mb"] == 0
+    assert "medium" not in {m["id"] for m in components.catalog()["speech"]}     # (5.1.1: not offered on a Mac)
     models.delete_model("small")
     assert not ct2.exists() and not mlx.exists() and not models.own_copy("small")
 

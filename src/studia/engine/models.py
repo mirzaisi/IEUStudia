@@ -53,6 +53,35 @@ MODEL_PRESETS: dict[str, dict[str, Any]] = {
 }
 MODEL_FILE_PATTERNS = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]
 
+# Speech models a Mac never offers, downloads or keeps in its settings (5.1.1). Medium on a Mac's graphics processor
+# (MLX) was both less accurate and slower than Fast & accurate in a Mac benchmark (GitHub, Dec 2026: 12.0% of the words
+# wrong against 7.8%). Windows and Linux keep it. A Mac whose settings name it is moved once: config.move_mac_hidden.
+MAC_HIDDEN: tuple[str, ...] = ("medium",)
+
+
+def hidden_models() -> tuple[str, ...]:
+    """The speech models this PC doesn't offer (MAC_HIDDEN on a Mac; none elsewhere)."""
+    return MAC_HIDDEN if sys.platform == "darwin" else ()
+
+
+def offered(model: str) -> bool:
+    """The speech model is one this PC offers: in MODEL_PRESETS and not hidden here (hidden_models)."""
+    return model in MODEL_PRESETS and model not in hidden_models()
+
+
+def offered_presets() -> dict[str, dict[str, Any]]:
+    """MODEL_PRESETS as this PC offers them (a Mac: without Medium), in their order."""
+    hidden = hidden_models()
+    return {k: v for k, v in MODEL_PRESETS.items() if k not in hidden}
+
+
+def not_offered_text(model: str) -> str:
+    """Why a speech model can't be used here: a Mac's hidden one in plain words, else an unknown one."""
+    if model in hidden_models():
+        return t("{model} isn't offered on a Mac: {fast} is quicker and more accurate there.",
+                 model=t(MODEL_PRESETS[model]["label"]), fast=t(MODEL_PRESETS["large-v3-turbo"]["label"]))
+    return t("Unknown model '{model}'.", model=model)
+
 # A Mac with Apple silicon runs the speech model on its graphics processor with Apple's MLX (engine/mlx_decoder.py; the
 # owner, 19 Dec 2026): mlx-community's conversions of the same Whisper weights, and the CTranslate2 model's
 # tokenizer.json (the same token ids), each at a pinned revision and checked against its SHA-256 here. Each entry:
@@ -249,7 +278,10 @@ def download_model(model: str, progress: Callable[[int, int], None],
                    cancel: Optional[threading.Event] = None, on_cpu: Optional[bool] = None) -> Path:
     """Download the model files into %LOCALAPPDATA%\\IEUStudia\\models\\<model> (resumable). A lecture's own download
     and the setup's ("Download now") would write the same part files: the second one waits for the first (and can
-    still be cancelled meanwhile), then finds the model there. On a Mac's GPU (mlx_model) the MLX files instead."""
+    still be cancelled meanwhile), then finds the model there. On a Mac's GPU (mlx_model) the MLX files instead. A
+    model this PC doesn't offer (a Mac's Medium: hidden_models) is never downloaded: ValueError says why."""
+    if model in hidden_models():
+        raise ValueError(not_offered_text(model))
     if mlx_model(on_cpu):
         return _download_mlx(model, progress, cancel)
     repo = _repo(model)

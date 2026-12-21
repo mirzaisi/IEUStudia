@@ -41,6 +41,24 @@ def raise_mac_model(raw: dict[str, Any]) -> tuple[str, str]:
     return "", "done"
 
 
+def move_mac_hidden(raw: dict[str, Any]) -> tuple[str, str]:
+    """5.1.1's one move of a Mac's speech model, as raise_mac_model's: Medium is no longer offered on a Mac
+    (engine.models.MAC_HIDDEN: less accurate and slower there than Fast & accurate). A Mac's settings file that names
+    it becomes Turbo, also on "Processor only" (Medium is the slower one on a processor too: catchup.SPEED), and the
+    page says so once ("new", until its "Got it": ``mac_medium_moved``). A Mac never keeps Medium: a file that names it
+    again after the mark (edited by hand) is moved without a word. Returns (the model to use, "" for the saved one;
+    the mark). Windows and Linux are left as they are."""
+    from .engine.models import hidden_models
+
+    mark = str(raw.get("mac_medium_moved") or "")
+    if sys.platform != "darwin":
+        return "", mark
+    if raw.get("model") in hidden_models():
+        # (a "new" mark not yet acknowledged stays "new": the note is still said once)
+        return "large-v3-turbo", "done" if mark == "done" else "new"
+    return "", mark or "done"
+
+
 @dc.dataclass
 class CoursePrefs:
     show_mode: str = "mine"            # "mine" | "all"
@@ -74,6 +92,7 @@ class Settings:
     ai_effort: dict[str, str] = dc.field(default_factory=dict)   # reasoning level per "provider.use" (effort.py)
     claude_raised: str = ""            # 5.0 moved Claude's low to medium: "new" (to say once) | "done" (effort.py)
     mac_model_raised: str = ""         # 5.0.2 moved a Mac's Small to Turbo: "new" (to say once) | "done" (raise_mac_model)
+    mac_medium_moved: str = ""         # 5.1.1 moved a Mac's Medium to Turbo: "new" (to say once) | "done" (move_mac_hidden)
     doc_language: str = "course"       # study documents in: "course" (its own language) | "en" | "tr" (doclang.py)
     quiz_questions: int = 10           # a new practice quiz starts with this many questions (QUIZ_SIZES)
     cards_per_day: int = 20            # new flashcards a day per course at most (CARDS_PER_DAY; cards.py)
@@ -138,6 +157,9 @@ def _from_dict(raw: dict[str, Any]) -> Settings:
     moved_model, s.mac_model_raised = raise_mac_model(raw)
     if moved_model:
         s.model = moved_model
+    moved_model, s.mac_medium_moved = move_mac_hidden(raw)
+    if moved_model:
+        s.model = moved_model
     for key, fallback in (("ai_model", "sonnet"), ("plan_model", ""), ("verify_model", "haiku"), ("ai_model_light", "haiku")):
         if getattr(s, key) not in ("haiku", "sonnet", "opus") and not (key == "plan_model" and getattr(s, key) == ""):
             setattr(s, key, fallback)
@@ -190,7 +212,8 @@ def load_settings() -> Settings:
     stored = str(raw.get("model", s.model) or "")
     from .engine.models import MODEL_PRESETS
 
-    if stored != s.model and stored not in MODEL_PRESETS:     # (not a Mac's Small moved on purpose: raise_mac_model)
+    # (not a Mac's Small or Medium moved on purpose: raise_mac_model, move_mac_hidden)
+    if stored != s.model and stored not in MODEL_PRESETS:
         log.warning("settings.json names a speech model IEUStudia doesn't know (%s): %s is used", stored[:40], s.model)
         _model_replaced[str(path)] = stored
     else:

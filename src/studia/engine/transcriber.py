@@ -206,8 +206,8 @@ class Engine:
 
     def __init__(self, model: str = "large-v3-turbo", device: str = "auto",
                  languages: Sequence[str] = ("en", "tr"), log: Optional[logging.Logger] = None) -> None:
-        if model not in MODEL_PRESETS:
-            raise ValueError(t("Unknown model '{model}'.", model=model))
+        if not _models.offered(model):          # (unknown, or a Mac's Medium: models.hidden_models)
+            raise ValueError(_models.not_offered_text(model))
         self.model_name = model
         self.device_pref = device
         self.languages = tuple(dict.fromkeys(l.strip().lower() for l in languages if l.strip())) or ("en",)

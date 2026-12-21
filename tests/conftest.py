@@ -166,7 +166,8 @@ def no_real_mac_gpu(request, monkeypatch):
     for an NVIDIA card or the processor saw "mps". They see no Mac GPU unless they ask for the real check
     (tests/test_mac_gpu.py: @pytest.mark.mac_gpu, which fakes the engine itself); and without it the engine doesn't
     refuse the processor as it would on a Mac whose GPU can't be reached (models.metal_missing), nor does a settings
-    file's Small become Turbo (config.raise_mac_model: the tests written for Windows keep the model they saved)."""
+    file's Small become Turbo (config.raise_mac_model: the tests written for Windows keep the model they saved), nor is
+    Medium hidden (engine.models.MAC_HIDDEN, 5.1.1: those tests pick and load it as on Windows)."""
     import sys
 
     if sys.platform != "darwin" or request.node.get_closest_marker("mac_gpu"):
@@ -180,6 +181,7 @@ def no_real_mac_gpu(request, monkeypatch):
     monkeypatch.setattr(models, "mps_available", no_gpu)
     monkeypatch.setattr(models, "metal_missing", lambda: False)
     monkeypatch.setattr(config, "raise_mac_model", lambda raw: ("", "done"))
+    monkeypatch.setattr(models, "MAC_HIDDEN", ())
 
 
 def pytest_configure(config):

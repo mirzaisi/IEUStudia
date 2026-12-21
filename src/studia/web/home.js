@@ -367,6 +367,10 @@
     if ((S.settings || {}).mac_model_raised === "new") {
       h += `<div class="callout info mac-raised">${I("info")}<div class="grow">${esc(t("Fast & accurate now transcribes on your Mac's graphics processor; it downloads once, 1.6 GB."))}</div><button class="btn ghost sm" data-act="mac-raised-ok">${t("Got it")}</button></div>`;
     }
+    // a Mac's Medium moved to Fast & accurate by 5.1.1 (Medium is no longer offered there), once (config.move_mac_hidden)
+    if ((S.settings || {}).mac_medium_moved === "new") {
+      h += `<div class="callout info mac-medium">${I("info")}<div class="grow">${esc(t("Medium is no longer offered on a Mac: Fast & accurate is quicker and more accurate there, so your lectures use it now."))}</div><button class="btn ghost sm" data-act="mac-raised-ok" data-key="mac_medium_moved">${t("Got it")}</button></div>`;
+    }
     if (S.sync.error && !S.sync.running) {
       h += `<div class="callout warning">${I("alert")}<div><b>${S.sync.partial ? t("Not everything could be checked.") : t("IEUStudia couldn't check IEULearn.")}</b> ${esc(S.sync.error)}
         ${t("Your courses and transcripts on this PC still work.")} <button class="link" data-act="sync">${t("Try again")}</button></div></div>`;

@@ -170,7 +170,8 @@
   }
   function stepSpeech() {
     const v = U.st.verdict, gpu = v.gpu;
-    const cards = U.st.catalog.speech.map((m) => {
+    // (a model this PC doesn't offer, a Mac's Medium, is in the catalog only for Storage to remove it: components.catalog)
+    const cards = U.st.catalog.speech.filter((m) => !m.hidden).map((m) => {
       const ok = (v.models[m.id] || {}).ok !== false, note = (v.models[m.id] || {}).note;
       // a Mac: every model on its graphics processor, no time per lecture until a real Mac measures one (a Mac whose
       // GPU can't be reached: the warning on This PC says so); never pointed to Small
@@ -613,7 +614,7 @@
   const otherSpeech = () => {
     if (!U.st || !U.plan || U.plan.failed || speechHere()) return null;
     const v = U.st.verdict || {};
-    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && !(v.mac && m.id === "small")
+    return (U.st.catalog.speech || []).find((m) => m.id !== U.ch.speech && m.ready && !m.hidden && !(v.mac && m.id === "small")
       && ((v.models || {})[m.id] || {}).ok !== false) || null;
   };
   function stepSignin() {

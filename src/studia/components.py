@@ -334,18 +334,22 @@ def own_speech_model(key: str) -> bool:
 def catalog(facts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """Every component with its size and whether it is on this PC (for the first-start screen and Settings); a speech
     model also says whether IEUStudia has a copy of its own ("own"; else it is used from the shared Hugging Face folder)
-    and the MB its own copies take ("disk_mb": on a Mac the GPU's and the processor's together, what removing frees)."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb, own_size_mb
+    and the MB its own copies take ("disk_mb": on a Mac the GPU's and the processor's together, what removing frees).
+    A model this PC doesn't offer (a Mac's Medium: models.hidden_models) is listed only when IEUStudia has a copy of
+    it, marked "hidden": Settings → Storage offers to remove it, the setup never shows it."""
+    from .engine.models import MODEL_PRESETS, hidden_models, model_is_downloaded, model_size_mb, own_size_mb
 
     gpu = bool(facts and facts.get("gpu", {}).get("present"))
+    hidden = hidden_models()
 
     def speech(k: str, v: dict[str, Any]) -> dict[str, Any]:
         own = own_speech_model(k)
         return {"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": model_size_mb(k),
-                "ready": model_is_downloaded(k), "own": own, "disk_mb": own_size_mb(k) if own else 0}
+                "ready": model_is_downloaded(k), "own": own, "disk_mb": own_size_mb(k) if own else 0,
+                **({"hidden": True} if k in hidden else {})}
 
     return {
-        "speech": [speech(k, v) for k, v in MODEL_PRESETS.items()],
+        "speech": [speech(k, v) for k, v in MODEL_PRESETS.items() if k not in hidden or own_speech_model(k)],
         "cuda": {"needed": gpu, "ready": cuda_ready(), "size_mb": CUDA_SIZE_MB, "disk_mb": CUDA_DISK_MB},
         "llm": [{"id": k, "label": t(v["label"]), "description": t(v["description"]), "size_mb": v["size_mb"],
                  "ready": llm_ready(k)} for k, v in LLM_PRESETS.items()],
@@ -353,11 +357,12 @@ def catalog(facts: Optional[dict[str, Any]] = None) -> dict[str, Any]:
 
 
 def plan(speech: str, llm: str = "", gpu: bool = False) -> list[dict[str, Any]]:
-    """The downloads a choice needs (only what is missing): [{id, label, size_mb}]."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb
+    """The downloads a choice needs (only what is missing): [{id, label, size_mb}]. A speech model this PC doesn't
+    offer (a Mac's Medium: models.hidden_models) is never one of them."""
+    from .engine.models import MODEL_PRESETS, model_is_downloaded, model_size_mb, offered
 
     out = []
-    if speech and not model_is_downloaded(speech):
+    if speech and offered(speech) and not model_is_downloaded(speech):
         out.append({"id": f"speech:{speech}", "label": t("Speech model ({name})", name=t(MODEL_PRESETS[speech]["label"])),
                     "size_mb": model_size_mb(speech)})
     if gpu and not cuda_ready():
@@ -369,11 +374,12 @@ def plan(speech: str, llm: str = "", gpu: bool = False) -> list[dict[str, Any]]:
 
 
 def describe(component: str) -> Optional[dict[str, Any]]:
-    """A component of :func:`plan` by its id ({id, label, size_mb}), whether or not it is downloaded."""
-    from .engine.models import MODEL_PRESETS, model_size_mb
+    """A component of :func:`plan` by its id ({id, label, size_mb}), whether or not it is downloaded. None for one
+    this version doesn't know, or a speech model this PC no longer offers (a Mac's Medium noted before 5.1.1)."""
+    from .engine.models import MODEL_PRESETS, model_size_mb, offered
 
     kind, _, key = component.partition(":")
-    if kind == "speech" and key in MODEL_PRESETS:
+    if kind == "speech" and offered(key):
         return {"id": component, "label": t("Speech model ({name})", name=t(MODEL_PRESETS[key]["label"])),
                 "size_mb": model_size_mb(key)}
     if kind == "cuda":
@@ -386,12 +392,12 @@ def describe(component: str) -> Optional[dict[str, Any]]:
 
 def ready(component: str) -> bool:
     """Is this component of :func:`plan` on this PC? One this version doesn't know (another version noted it) has
-    nothing to download."""
-    from .engine.models import MODEL_PRESETS, model_is_downloaded
+    nothing to download, nor has a speech model this PC no longer offers (a Mac's Medium: models.hidden_models)."""
+    from .engine.models import model_is_downloaded, offered
 
     kind, _, key = component.partition(":")
     if kind == "speech":
-        return key not in MODEL_PRESETS or model_is_downloaded(key)
+        return not offered(key) or model_is_downloaded(key)
     if kind == "cuda":
         return cuda_ready()
     if kind == "llm":
