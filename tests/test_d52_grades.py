@@ -385,6 +385,100 @@ def test_a_grades_address_that_answers_another_page_is_looked_up_on_the_course_p
         assert err.value.part == "grades" and coursesite._moved_panels == {}
 
 
+def test_one_courses_link_to_another_page_never_sends_the_other_courses_grades_there(monkeypatch):
+    from studia import coursesite
+    from studia.health import ServiceChanged
+
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    # course 123's /mygrades is gone and its page links its lecture notes and a grading scale, not a grades tab
+    page = ('<div class="ov-intro"></div><a href="/student/courses/123/overview/ders-notlari">Ders notları</a>'
+            '<a href="/student/courses/123/overview/grade-scale">Not ölçeği</a>')
+    notes = "<table><tr><th>Ad</th><th>Tarih</th></tr><tr><td>Week 1 notes</td><td>01.10.2026</td></tr></table>"
+    assert coursesite.panel_link(page, "123", "mygrades") == "/student/courses/123/overview/grade-scale"
+    site = _Site({"/student/courses/123": (200, page),
+                  "/student/courses/123/overview/ders-notlari": (200, notes),
+                  "/student/courses/123/overview/grade-scale": (200, "<div><h1>Not ölçeği</h1><p>AA 90-100</p></div>"),
+                  "/student/courses/456/mygrades": (200, real("mygrades_filled"))})
+    with pytest.raises(ServiceChanged):
+        CourseSite(site).grades("123", TITLE)
+    assert coursesite._moved_panels == {}                   # (the page wasn't a grades tab: no other course goes there)
+    site.asked.clear()
+    assert [g.name for g in CourseSite(site).grades("456", TITLE)] == ["Lab 4", "Lab 3", "Lab 2", "Lab 1"]
+    assert site.asked == [("GET", "/student/courses/456/mygrades")]
+    # a moved address that does read as the grades tab is kept for the other courses, as before
+    site.pages["/student/courses/123/overview/grade-scale"] = (200, real("mygrades_empty"))
+    assert CourseSite(site).grades("123") == []
+    assert coursesite._moved_panels == {"mygrades": "/student/courses/{id}/overview/grade-scale"}
+
+
+def test_a_grade_not_released_yet_or_work_not_graded_has_no_score_or_percent():
+    page = real("mygrades_filled")
+    page = page.replace('data-mg-release="1" data-mg-pct-val="85"', 'data-mg-release="0" data-mg-pct-val="85"')
+    page = page.replace('data-mg-graded="0" data-mg-release="1" data-mg-pct-val=""',
+                        'data-mg-graded="0" data-mg-release="1" data-mg-pct-val="0"', 1)       # Lab 4: pending, "0"
+    by = {g.name: g for g in parse_grades(page, TITLE)}
+    assert (by["Lab 3"].graded, by["Lab 3"].score, by["Lab 3"].percent) == (False, None, None)
+    assert (by["Lab 4"].graded, by["Lab 4"].score, by["Lab 4"].percent) == (False, None, None)
+    assert (by["Lab 1"].graded, by["Lab 1"].percent) == (True, 100.0)
+    got = coursegrades.prefill([{"name": "Lab", "weight": 20, "grade": None, "final": False}],
+                               [dict(vars(g)) for g in by.values()])
+    assert got[0]["grade"] == 100.0 and got[0]["auto"]["names"] == ["Lab 1"]
+
+
+def test_a_tracking_address_under_a_panel_is_never_taken_for_the_panel(monkeypatch):
+    from studia import coursesite
+    from studia.health import ServiceChanged
+
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    for sub in ("track", "heartbeat", "beacon", "pingback", "ping"):
+        page = f'<div class="ov-intro"></div><script>var u = "/student/courses/123/overview/statistics/{sub}";</script>'
+        assert coursesite.panel_link(page, "123", "statistics") is None
+        site = _Site({"/student/courses/123": (200, page)})
+        with pytest.raises(ServiceChanged):
+            CourseSite(site).statistics("123")
+        assert [p for _, p in site.asked] == ["/student/courses/123/overview/statistics", "/student/courses/123"]
+    page = '<div class="ov-intro"></div><a hx-get="/student/courses/123/overview/statistics?tab=1">İstatistik</a>'
+    assert coursesite.panel_link(page, "123", "statistics") == "/student/courses/123/overview/statistics?tab=1"
+
+
+def test_a_unit_without_a_count_or_items_is_an_empty_unit_not_a_changed_tab():
+    import re
+
+    page = real("statistics_filled").replace('<span class="st-stats-week-meta"> 0/1 içerik tamamlandı </span>', "")
+    page = re.sub(r'<li class="st-stats-content">[^\n]*ABC_101_Week 5[^\n]*\n', "", page)
+    p = parse_statistics(page)
+    assert [(u.title, u.no, u.done, u.of, u.items) for u in p.units][3] == ("Konu 4", 4, 0, 0, [])
+    assert [u.of for u in p.units][:3] == [1, 1, 2] and statistics_problem(page, p) == ""
+
+
+def test_the_courses_own_total_is_never_a_units_count():
+    import re
+
+    page = re.sub(r'(?s)<div class="st-stats-kpi" role="listitem">.*?</div>\s*</div>', "", real("statistics_filled"))
+    page = page.replace("<span>3/5 içerik tamamlandı</span>", "<span></span>")
+    p = parse_statistics(page)
+    assert (p.overall, p.done, p.of, len(p.units)) == (60.0, None, None, 4)
+
+
+def test_a_unit_is_placed_by_the_weekly_plans_id_only_when_it_is_the_same_unit():
+    from studia.coursesite import ItemProgress, Progress, UnitProgress
+
+    lib = _Lib([{"unit_id": "70003", "start_date": "2026-10-05"}])               # a dated plan
+    coursegrades.keep(lib, "7", None, Progress(0.0, [
+        UnitProgress("Konu 7", 0, 1, "70003", 7, 0.0, [ItemProgress("Homework 1", False)])]))
+    d = {"weeks": [{"no": 3, "units": [{"id": "70003", "title": "Introduction"}]}]}
+    assert coursegrades.exam_progress(lib, "7", d, {"weeks": [3]}) is None       # another unit with the same number
+    d["weeks"][0]["units"][0]["title"] = "Konu 7"
+    assert coursegrades.exam_progress(lib, "7", d, {"weeks": [3]}) == {"done": 0, "of": 1}
+    # most of the tab's ids being the plan's: the same numbers, whatever the titles
+    coursegrades.keep(lib, "7", None, Progress(0.0, [
+        UnitProgress("Konu 1", 1, 1, "70001", 1, 100.0, [ItemProgress("Notes", True)]),
+        UnitProgress("Konu 2", 0, 1, "70002", 2, 0.0, [ItemProgress("Homework 1", False)])]))
+    d = {"weeks": [{"no": 1, "units": [{"id": "70001", "title": "Intro"}]},
+                   {"no": 2, "units": [{"id": "70002", "title": "Sets"}]}]}
+    assert coursegrades.exam_progress(lib, "7", d, {"weeks": [2]}) == {"done": 0, "of": 1}
+
+
 # ------------------------------------------------------------------ the sync
 def _sync(tmp_path, monkeypatch, grades, stats=(200, STATS_TR)):
     from studia import syllabus

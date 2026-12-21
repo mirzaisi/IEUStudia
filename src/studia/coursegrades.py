@@ -167,19 +167,38 @@ def exam_progress(lib: Any, course_id: str, d: dict[str, Any], e: dict[str, Any]
     weeks = set(e.get("weeks") or [])
     if not stats or not weeks:
         return None
-    placed: dict[str, set[int]] = {}        # a weekly plan's unit (by id, by title) -> the weeks it is shown in
+    # a weekly plan's unit (by id, by title) -> the weeks it is shown in. (Nothing says the statistics tab numbers its
+    # units as the weekly plan does: an id is taken when the titles agree too, or one of them has none, or when most
+    # of the tab's ids are the plan's, so they are the same numbers; one id that happens to be the same is not.)
+    by_id: dict[str, tuple[str, set[int]]] = {}
+    by_title: dict[str, set[int]] = {}
     for w in d.get("weeks") or []:
         for u in w.get("units") or []:
-            for k in (str(u.get("id") or ""), _fold(u.get("title") or "").strip()):
-                if k and isinstance(w.get("no"), int):
-                    placed.setdefault(k, set()).add(w["no"])
+            if not isinstance(w.get("no"), int):
+                continue
+            uid, ut = str(u.get("id") or ""), _fold(u.get("title") or "").strip()
+            if uid:
+                by_id.setdefault(uid, (ut, set()))[1].add(w["no"])
+            if ut:
+                by_title.setdefault(ut, set()).add(w["no"])
+    ids = {str(s.get("id")) for s in stats if s.get("id")}
+    shared = len(ids & set(by_id))
+    same_ids = shared >= 2 and 2 * shared > len(ids)
+
+    def place(s: dict[str, Any]) -> Optional[set[int]]:
+        st = _fold(s.get("title") or "").strip()
+        same = by_id.get(str(s.get("id") or ""))
+        if same and (same_ids or not same[0] or not st or same[0] == st):
+            return same[1]
+        return by_title.get(st) if st else None
+
     try:
         dated = any(u.get("start_date") for u in lib.units(course_id))
     except Exception:  # noqa: BLE001 - as if dated: the unit's number is then never taken for its week
         dated = True
     done = of = 0
     for s in stats:
-        at = placed.get(str(s.get("id") or "")) or placed.get(_fold(s.get("title") or "").strip())
+        at = place(s)
         if not at and not dated:
             n = unit_week({"title": s.get("title") or ""}, None)
             at = {n} if n else None

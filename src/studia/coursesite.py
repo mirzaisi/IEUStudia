@@ -538,6 +538,10 @@ def _mg_rows(page: str, year: int, semester: int) -> list[GradeEntry]:
         flag = _attr(tag, "data-mg-graded")
         e.graded = (flag == "1") if flag in ("0", "1") else (
             e.percent is not None and not _PENDING.search(_fold(e.status)))
+        if _attr(tag, "data-mg-release") == "0":       # a grade the lecturer hasn't released yet: not shown, not used
+            e.graded = False
+        if not e.graded:                # (work not graded yet has no score or percent, whatever its attributes hold)
+            e.score = e.percent = None
         out.append(e)
     return out
 
@@ -711,7 +715,8 @@ def _st_stats(page: str) -> Progress:
     kpi = re.search(_cls("st-stats-kpi--overall"), page)
     if kpi:                     # its own block only: the next ones are "3/4 Materyaller", "0/1 Ödevler"
         rest = page[kpi.end():]
-        nxt = re.search(_cls("st-stats-kpi"), rest)
+        # (up to the next kpi, else up to the units: never a unit's own "1/1 içerik tamamlandı")
+        nxt = re.search(rf'{_cls("st-stats-kpi")}|class="[^"]*\bst-stats-(?:week|section-title)', rest)
         got = _done_of(_text(rest[:nxt.start() if nxt else 3000]))
         if got:
             p.done, p.of = got
@@ -725,11 +730,14 @@ def _st_stats(page: str) -> Progress:
                               or _fold(_of_class(body, "st-stats-content-pct")) in ("tamamlandi", "completed", "done")
                               or _pct_of(_of_class(body, "st-stats-content-pct")) == 100.0)
                  for attrs, body in _ST_ITEM.findall(block)]
+        title = _of_class(block, "st-stats-week-title")[:120]
         counts = _done_of(_of_class(block, "st-stats-week-meta")) or (
             (sum(i.done for i in items), len(items)) if items else None)
-        if counts is None:
-            continue
-        p.units.append(UnitProgress(_of_class(block, "st-stats-week-title")[:120], counts[0], counts[1],
+        if counts is None:          # a unit with no count and no items: nothing in it to track (0/0), if it is a unit
+            if not title and not num:
+                continue
+            counts = (0, 0)
+        p.units.append(UnitProgress(title, counts[0], counts[1],
                                     uid.group(1) if uid else "", int(num.group(0)) if num else None,
                                     _pct_of(_of_class(block, "st-stats-pg-val")), items))
     return p
@@ -786,8 +794,16 @@ def statistics_problem(page: str, p: Progress) -> str:
     page = page or ""
     if "data-st-stats" in page or _ST_WEEK.search(page):
         weeks = len(_ST_WEEK.findall(page))
-        if weeks > len(p.units):
-            return f"{weeks} units on the statistics tab, {len(p.units)} read"
+        # (a unit without a count or items reads as 0/0, an empty unit; every unit so is the count's markup gone, and
+        # so is a unit whose page has a count or items read as empty)
+        starts = [m.start() for m in _ST_WEEK.finditer(page)]
+        blocks = [page[a:b] for a, b in zip(starts, starts[1:] + [len(page)])]
+        marked = sum(bool(re.search(r'class="[^"]*\bst-stats-(?:week-meta|content)\b', b)) for b in blocks)
+        filled = sum(bool(_ST_ITEM.search(b) or (_done_of(_of_class(b, "st-stats-week-meta")) or (0, 0))[1])
+                     for b in blocks)
+        lost = max(0, filled - sum(1 for u in p.units if u.of or u.items))
+        if weeks > len(p.units) or (weeks and not marked) or lost:
+            return f"{weeks} units on the statistics tab, {max(0, min(len(p.units), weeks) - lost)} read"
         if p.overall is None:
             return "no overall progress on the statistics tab"
         if not p.units and not re.search(_cls("st-stats-empty"), page) and p.of != 0:
@@ -924,19 +940,25 @@ def panel_path(panel: str) -> str:
 _PANEL_WORDS = {"unit-plan": ("unit-plan", "unitplan", "unit_plan", "curriculum", "syllabus", "ders-plani", "plan"),
                 "announcements": ("announcement", "duyuru", "news"),
                 "assignments": ("assignment", "odev", "homework"),
-                "mygrades": ("mygrades", "my-grades", "grade", "notlar", "score", "puan", "gradebook"),
+                "mygrades": ("mygrades", "my-grades", "grade", "notlarim", "score", "puan", "gradebook"),
                 "statistics": ("statistic", "istatistik", "progress", "ilerleme")}
 _LINKED = re.compile(r"""["'](?:https?://learn\.ieu\.edu\.tr)?(/student/[^"'\s<>]+)["']""")
 _moved_panels: dict[str, str] = {}      # a panel read from another address: that address ({id}: the course's number)
+_TRACKING = re.compile(r"(?i)/(?:ping\w*|track\w*|heartbeat\w*|beacon\w*|beat|log|events?|collect)(?:/|$)")
 
 
 def panel_link(page: str, course_id: str, panel: str) -> Optional[str]:
     """Where a course page says one of its panels is: its section's data-<panel>-src first (data-mygrades-src,
     data-unitplan-src), else any address it links or loads (data-url, hx-get, src…) of that course whose words name
-    the panel. None when there is none."""
+    the panel. None when there is none. A link is taken only when the panel's word is in its last part
+    (".../statistics", not ".../statistics/track"), and never a tracking address."""
     def ours(u: str) -> bool:
-        # (never a "/ping" address: the statistics tab's own pings are IEULearn's time tracking, never asked for)
-        return bool(re.search(rf"/{re.escape(course_id)}(?!\d)", u)) and not re.search(r"/ping\b", u)
+        # (never a "/ping", "/track", "/heartbeat"... address: the statistics tab's own pings are IEULearn's time
+        # tracking, never asked for)
+        return bool(re.search(rf"/{re.escape(course_id)}(?!\d)", u)) and not _TRACKING.search(u.split("?")[0])
+
+    def last(u: str) -> str:
+        return _fold(u.split("#")[0].split("?")[0].rstrip("/").rsplit("/", 1)[-1])
 
     src = re.compile(rf'\bdata-{re.escape(panel.replace("-", ""))}-src\s*=\s*"([^"]+)"', re.I)
     for m in src.finditer(page or ""):
@@ -947,7 +969,7 @@ def panel_link(page: str, course_id: str, panel: str) -> Optional[str]:
     mine = [u for u in dict.fromkeys(links) if ours(u)]
     for word in _PANEL_WORDS.get(panel, (panel,)):
         for u in mine:
-            if word in _fold(u.split("?")[0].split("#")[0]):
+            if word in last(u):
                 return u.split("#")[0]
     return None
 
@@ -960,6 +982,7 @@ class CourseClosed(RuntimeError):
 class CourseSite:
     def __init__(self, session: requests.Session) -> None:
         self.s = session
+        self._asked: dict[str, str] = {}        # each panel's address last asked (a moved one too)
 
     def _get(self, path: str) -> str:
         from urllib.parse import urljoin, urlparse
@@ -980,14 +1003,16 @@ class CourseSite:
         r.raise_for_status()
         return r.text
 
-    def _panel(self, course_id: str, panel: str, part: str) -> str:
+    def _panel(self, course_id: str, panel: str, part: str, reads: Any = None) -> str:
         """One of the panels the course page loads (``panel``: "unit-plan", "announcements", "assignments",
         "mygrades", "statistics"; at panel_path). When its address answers 404 or 410, the course page itself is asked
         where the panel is now (its data-<panel>-src, or a link to it): found, the panel is read from there (and that
-        address is used for the other courses too); not found while the course page opens, the panel's address
-        changed (said as a change of ``part``, for that course). A course page that doesn't open either is the course
-        gone: its own error, as before."""
+        address is used for the other courses too, but only once ``reads(page)`` says its page is that panel: a
+        course's link to something else never sends the other courses there); not found while the course page opens,
+        the panel's address changed (said as a change of ``part``, for that course). A course page that doesn't open
+        either is the course gone: its own error, as before."""
         path = _moved_panels.get(panel, panel_path(panel)).format(id=course_id)
+        self._asked[panel] = path
         try:
             return self._get(path)
         except requests.HTTPError as exc:
@@ -1008,10 +1033,21 @@ class CourseSite:
                                     f"({page_shape(course_page)})", where=course_id) from None
             log.warning("IEULearn's %s panel answered %d; reading it from %s instead", panel, status,
                         other.replace(course_id, "<id>"))
+            self._asked[panel] = other
             page = self._get(other)
-            if "{" not in other and "}" not in other:
+            if "{" not in other and "}" not in other and self._reads(reads, page):
                 _moved_panels[panel] = other.replace(f"/{course_id}", "/{id}", 1)
             return page
+
+    @staticmethod
+    def _reads(reads: Any, page: str) -> bool:
+        """Whether ``page`` reads as the panel it should be (``reads``: page -> its problem, "" when it reads)."""
+        if reads is None:
+            return True
+        try:
+            return not reads(page)
+        except Exception:  # noqa: BLE001 - a page that can't be read is not the panel
+            return False
 
     # Each part is checked against what its page should hold: one that doesn't add up raises ieulearn.PageChanged
     # (noted in health), so the course keeps what it had instead of an empty plan, no announcements or no outcomes.
@@ -1021,18 +1057,21 @@ class CourseSite:
         return self._checked("course_page", page, overview_problem(page, ov), ov, course_id)
 
     def unit_plan(self, course_id: str, course_title: str = "") -> list[Unit]:
-        page = self._panel(course_id, "unit-plan", "unit_plan")
+        page = self._panel(course_id, "unit-plan", "unit_plan",
+                           lambda pg: unit_plan_problem(pg, parse_unit_plan(pg, course_title)))
         units = parse_unit_plan(page, course_title)
         return self._checked("unit_plan", page, unit_plan_problem(page, units), units, course_id)
 
     def announcements(self, course_id: str) -> list[Announcement]:
-        page = self._panel(course_id, "announcements", "announcements")
+        page = self._panel(course_id, "announcements", "announcements",
+                           lambda pg: announcements_problem(pg, parse_announcements(pg)))
         items = parse_announcements(page)
         return self._checked("announcements", page, announcements_problem(page, items), items, course_id)
 
     def assignments(self, course_id: str, course_title: str = "") -> list[Assignment]:
         """The course's assignments with the day and time each is due (a small panel, about 10 KB)."""
-        page = self._panel(course_id, "assignments", "assignments")
+        page = self._panel(course_id, "assignments", "assignments",
+                           lambda pg: assignments_problem(pg, parse_assignments(pg, course_title)))
         items = parse_assignments(page, course_title)
         return self._checked("assignments", page, assignments_problem(page, items), items, course_id)
 
@@ -1046,12 +1085,13 @@ class CourseSite:
     def grades(self, course_id: str, course_title: str = "") -> list[GradeEntry]:
         """The course's graded things ([]: IEULearn says there are none yet). Its address answering with a page that
         isn't the grades tab is looked up on the course page too, as a 404 is."""
-        page = self._panel(course_id, self.GRADES_PANEL, "grades")
+        page = self._panel(course_id, self.GRADES_PANEL, "grades",
+                           lambda pg: grades_problem(pg, parse_grades(pg, course_title)))
         items = self._read("grades", lambda: parse_grades(page, course_title), course_id)
         problem = grades_problem(page, items)
         signin = "password" in page or "loginForm" in page
-        if problem and not signin and self.GRADES_PANEL not in _moved_panels:
-            here = panel_path(self.GRADES_PANEL).format(id=course_id)
+        if problem and not signin:      # (also at an address another course's page gave: it may not be this one's)
+            here = self._asked.get(self.GRADES_PANEL, "")
             try:
                 other = panel_link(self._get(f"/student/courses/{course_id}"), course_id, self.GRADES_PANEL)
                 there = self._get(other) if other and other != here else ""
@@ -1069,7 +1109,8 @@ class CourseSite:
 
     def statistics(self, course_id: str) -> Progress:
         """The course's progress on IEULearn (overall 0, 0/0 and no units: nothing to track yet)."""
-        page = self._panel(course_id, self.STATISTICS_PANEL, "statistics")
+        page = self._panel(course_id, self.STATISTICS_PANEL, "statistics",
+                           lambda pg: statistics_problem(pg, parse_statistics(pg)))
         p = self._read("statistics", lambda: parse_statistics(page), course_id)
         return self._checked("statistics", page, statistics_problem(page, p), p, course_id)
 
