@@ -1,0 +1,9 @@
+{
+  "_unit": "d52: IEULearn's grades and statistics tabs: What do I need on the final? filled in from graded work, the Grading card's counts, Finals readiness's items opened on IEULearn (coursegrades.py, finals.js)",
+  "From IEULearn: {n} graded item ({names})": "IEULearn'den: notlanan {n} işin ortalaması ({names})",
+  "Marked grades come from your graded work on IEULearn. Type over any of them.": "İşaretli notlar IEULearn'de notlanan işlerinden geliyor. İstediğinin üzerine yazabilirsin.",
+  "<b>{graded}</b> of {items} graded": "<b>{graded}</b> / {items} notlandı",
+  "<b>{done}</b> of {of} items opened":"<b>{done}</b> / {of} içerik açıldı",
+  "Your grades and progress on IEULearn": "IEULearn'deki notların ve ilerlemen",
+  "Items of these weeks opened on IEULearn": "Bu haftaların IEULearn'de açtığın içerikleri"
+}

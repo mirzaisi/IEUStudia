@@ -18,7 +18,7 @@ from typing import Any, Callable, Iterator, Optional
 
 import requests
 
-from . import secrets_store
+from . import coursegrades, secrets_store
 from .config import Settings
 from .domain import Course, Profile
 from .health import ServiceChanged
@@ -764,10 +764,13 @@ class SyncService:
         except (TypeError, ValueError):
             return True
 
-    def _content(self, course: Course, s: requests.Session, info: dict, units: bool = True) -> dict:
+    def _content(self, course: Course, s: requests.Session, info: dict, units: bool = True,
+                 grades: bool = False) -> dict:
         """What the course's pages hold now: "units", "assignments", "announcements", "overview" (as far as asked),
         each left out when its page changed ("changed": the ServiceChanged of those; what the course had of them
-        stays). The assignments panel that can't be read for another reason is only left out: never the course's."""
+        stays). The assignments panel that can't be read for another reason is only left out: never the course's.
+        ``grades``: also its grades and statistics tabs ("grades", "progress"), last and quietly: whatever goes
+        wrong with them (even IEULearn's sign-in page) only leaves them out, so they never cost the rest."""
         from .coursesite import CourseSite
 
         from .ieulearn import changed
@@ -798,6 +801,17 @@ class SyncService:
                 # IEULearn's page made the parser fail: a page that changed in a way nothing checked for
                 self.log.warning("Reading the %s of %s failed", part, who(course), exc_info=True)
                 out["changed"].append(changed(part, f"reading it failed ({exc.__class__.__name__})", where=course.id))
+        if grades:
+            out["grades_asked"] = True
+            for key, read in (("grades", lambda: site.grades(course.id, course.title)),
+                              ("progress", lambda: site.statistics(course.id))):
+                try:
+                    got = read()
+                except Exception as exc:  # noqa: BLE001 - extras: never the course's files, news or a sign-in
+                    self.log.info("The %s of %s weren't read: %s", key, who(course), exc.__class__.__name__)
+                    continue
+                if got is not None:
+                    out[key] = got
         return out
 
     def sync_content(self, progress: Callable[[str], None] = lambda m: None,
@@ -823,6 +837,9 @@ class SyncService:
         def want(c: Course) -> bool:
             return units or not infos[c.id].get("content_at")
 
+        def grades(c: Course) -> bool:      # its grades and progress: at most every coursegrades.EVERY
+            return coursegrades.due(self.lib, c.id)
+
         def take(res: dict) -> None:
             c = res["course"]
             now = dt.datetime.now().isoformat(timespec="seconds")
@@ -843,6 +860,8 @@ class SyncService:
                 self.lib.merge_assignments(c.id, [a for u in res["units"] for a in getattr(u, "assignments", [])]
                                            if "units" in res else None, res.get("assignments"))
             changed.update(e.service for e in res["changed"])
+            if res.get("grades_asked"):
+                coursegrades.keep(self.lib, c.id, res.get("grades"), res.get("progress"))
             fields = {"content_at": now}
             if "overview" in res:
                 fields.update(overview=res["overview"].to_json(), overview_at=now)
@@ -852,8 +871,8 @@ class SyncService:
 
         progress(t("Loading course content…"))
         with ThreadPoolExecutor(max_workers=4, thread_name_prefix="content") as pool:
-            futures = {pool.submit(self._timed, "IEULearn", c.code, self._content, c, s, infos[c.id], want(c)): c
-                       for c, s in zip(courses, sessions)}
+            futures = {pool.submit(self._timed, "IEULearn", c.code, self._content, c, s, infos[c.id], want(c),
+                                   grades(c)): c for c, s in zip(courses, sessions)}
             plain = plain_session()
             stale = [c for c in courses if self._stale(infos[c.id].get("syllabus_at", ""), self.SYLLABUS_EVERY)]
             by_code = {code: pool.submit(fetch_syllabus, code, session=plain)       # sections share one syllabus
@@ -874,7 +893,7 @@ class SyncService:
                     again = [clone_session(self._session) for _ in relogin]
                 for c, s in zip(relogin, again):
                     try:
-                        take(self._timed("IEULearn", c.code, self._content, c, s, infos[c.id], want(c)))
+                        take(self._timed("IEULearn", c.code, self._content, c, s, infos[c.id], want(c), grades(c)))
                     except NeedLogin:
                         failures.setdefault(t("IEULearn asked to sign in again for its pages although IEUStudia had "
                                               "just signed in."), []).append(c.code)

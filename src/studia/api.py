@@ -1853,6 +1853,12 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         detail = views.course_detail(self._s.lib, self._s.settings, course_id, self._s.jobs.snapshot())
         if detail is None:
             return {"ok": False, "error": t("This course is no longer in your list.")}
+        try:        # IEULearn's grades and progress, for the page only (views.course_detail, which prompts read, hasn't them)
+            from .coursegrades import summary
+
+            detail["ieulearn"] = summary(self._s.lib, course_id)
+        except Exception:  # noqa: BLE001 - the page without them
+            log.debug("IEULearn's grades for the course page could not be read", exc_info=True)
         return {"ok": True, "course": detail}
 
     @safe

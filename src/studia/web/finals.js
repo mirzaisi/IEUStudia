@@ -45,7 +45,9 @@
     const tip = t("{answers} quiz answers, {reviews} flashcard reviews", { answers: k.practised.answers, reviews: k.practised.reviews });
     // (the breakdown in a tooltip, and said by a screen reader: the group's name)
     const one = (icon, name, val, title) => `<span class="fn-num"${title ? ` title="${esc(title)}" role="group" aria-label="${esc(`${name} ${val}: ${title}`)}"` : ""}>${I(icon, "xs")}<small>${esc(name)}</small><b>${esc(val)}</b></span>`;
-    return `<span class="fn-nums">${one("video", t.c("home", "Lectures"), k.lectures.of ? `${k.lectures.done} / ${k.lectures.of}` : "–")}${one("target", t("Practised"), String(done), tip)}${one("book", t("Made"), String(k.made.done))}</span>`;
+    // (its weeks' items opened on IEULearn, as IEULearn's statistics count them: only when they name those weeks)
+    const opened = k.opened && k.opened.of ? one("cap", "IEULearn", `${k.opened.done} / ${k.opened.of}`, t("Items of these weeks opened on IEULearn")) : "";
+    return `<span class="fn-nums">${one("video", t.c("home", "Lectures"), k.lectures.of ? `${k.lectures.done} / ${k.lectures.of}` : "–")}${one("target", t("Practised"), String(done), tip)}${one("book", t("Made"), String(k.made.done))}${opened}</span>`;
   }
   function examHTML(x) {
     const c = St.findCourse(x.course_id), w = x.when;
@@ -114,18 +116,27 @@
   // the button (the course page's Grading card, a final's page); the dialog reads and saves the parts through Python
   St.finals = {
     gradeBtn: (cid) => `<button class="btn sm fn-grade-btn" data-act="fn-grades" data-cid="${esc(cid)}">${I("cap", "sm")} ${t("What do I need on the final?")}</button>`,
+    // the Grading card's line of IEULearn's own counts (its grades and statistics tabs, kept on this PC)
+    lmsLine: (x) => {
+      if (!x) return "";
+      const parts = [x.items ? t.html("<b>{graded}</b> of {items} graded", { graded: x.graded, items: x.items }) : "",
+        x.of ? t.html("<b>{done}</b> of {of} items opened", { done: x.done, of: x.of }) : ""].filter(Boolean);
+      return parts.length ? `<p class="fn-lms" title="${esc(t("Your grades and progress on IEULearn"))}">${I("cap", "xs")}<span>IEULearn</span>${parts.map((s) => `<span>${s}</span>`).join("")}</p>` : "";
+    },
     load, state: F, inFinals,
     // Today's plan's item of a kind while Finals shows (Home's Carry on leaves out what it repeats)
     planItem: (kind) => (listed().length ? (F.data.plan || []).find((p) => p.kind === kind) || null : null),
   };
   const num = (v) => (v == null || v === "" ? "" : String(v));
   const MAX_PARTS = 12;              // (finals.MAX_PARTS: one more would be cut)
+  // a grade IEULearn filled in (coursegrades.prefill): the average of its graded work of that kind, until one is typed
+  const autoTip = (p) => t.n(p.auto.n, "From IEULearn: {n} graded item ({names})", "From IEULearn: average of {n} graded items ({names})", { names: (p.auto.names || []).join(", ") });
   function partsHTML(parts) {
     return parts.map((p, i) => `<div class="fn-part${p.final ? " final" : ""}" data-i="${i}">
         <input class="input sm fn-name" data-act="fn-in" value="${esc(p.name || "")}" aria-label="${esc(t("Part"))}" maxlength="80" autocomplete="off" spellcheck="false">
         <label class="fn-w"><input class="input sm" data-act="fn-in" data-f="weight" inputmode="decimal" value="${esc(num(p.weight))}" aria-label="${esc(t("Weight"))}" placeholder="0"><span>%</span></label>
         ${p.final ? `<span class="fn-q pill">${esc(t("Final"))}</span>`
-          : `<input class="input sm fn-g" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(t("Your grade"))}" placeholder="${esc(t("grade"))}">`}
+          : `<input class="input sm fn-g${p.auto ? " auto" : ""}" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(p.auto ? `${t("Your grade")}: ${autoTip(p)}` : t("Your grade"))}" placeholder="${esc(t("grade"))}"${p.auto ? ` title="${esc(autoTip(p))}"` : ""}>`}
         ${p.final ? "<span></span>" : `<button class="btn ghost icon sm" data-act="fn-del" data-i="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${I("x", "sm")}</button>`}</div>`).join("");
   }
   function resultHTML(res) {
@@ -141,6 +152,7 @@
     const c = St.findCourse(F.gcid);
     St.modal(`<div class="fn-calc"><h2>${I("cap")} ${t("What do I need on the final?")}</h2>
       <p class="lead">${esc(c ? `${c.code}: ` : "")}${esc(t("Type your grades so far. They stay on this PC and never go to the AI."))}</p>
+      ${(g.parts || []).some((p) => p.auto) ? `<p class="fn-note sm">${I("cap", "xs")} ${esc(t("Marked grades come from your graded work on IEULearn. Type over any of them."))}</p>` : ""}
       <div class="fn-parts" id="fn-parts">${partsHTML(g.parts || [])}</div>
       ${(g.parts || []).length < MAX_PARTS ? `<button class="link" data-act="fn-add">${I("plus", "xs")} ${t("Add a part")}</button>` : ""}
       <h3 class="fn-h">${esc(t("The final score you need"))}</h3><div id="fn-result" aria-live="polite">${resultHTML(g.result)}</div>
@@ -152,7 +164,9 @@
   function typed() {
     return [...document.querySelectorAll("#fn-parts .fn-part")].map((row) => {
       const p = (F.g.parts || [])[+row.dataset.i] || {}, v = (f) => { const el = row.querySelector(`[data-f="${f}"]`); return el ? el.value : null; };
-      return { name: (row.querySelector(".fn-name") || {}).value || "", weight: v("weight"), grade: p.final ? null : v("grade"), final: !!p.final };
+      // (a grade IEULearn filled in and left as it was goes back empty: it stays IEULearn's, not saved as typed)
+      const g = p.final ? null : v("grade"), kept = p.auto && g === num(p.grade);
+      return { name: (row.querySelector(".fn-name") || {}).value || "", weight: v("weight"), grade: kept ? null : g, final: !!p.final };
     });
   }
   async function save(parts, redraw) {

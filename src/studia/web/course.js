@@ -742,7 +742,7 @@
         ${d.grading.length ? `<div class="card ov-card"><h3>${I("cap")} ${t("Grading")}</h3>
           <div class="grade-bar">${d.grading.map((g, i) => `<i style="width:${(100 * g.weight) / total}%;background:${colors[i % colors.length]}" title="${esc(g.activity)} ${pctOf(g.weight)}"></i>`).join("")}</div>
           <div class="grade-list">${d.grading.map((g, i) => `<div><span class="dot" style="background:${colors[i % colors.length]}"></span><span class="g-name">${esc(g.activity)}${g.number > 1 ? ` <span class="dim">× ${g.number}</span>` : ""}</span><b>${pctOf(g.weight)}</b></div>`).join("")}</div>
-          ${St.finals ? St.finals.gradeBtn(c.id) : ""}</div>` : ""}
+          ${St.finals ? St.finals.lmsLine(d.ieulearn) + St.finals.gradeBtn(c.id) : ""}</div>` : ""}
         ${d.description || d.objectives ? `<div class="card ov-card"><h3>${I("book")} ${t("About")}</h3>${d.objectives ? `<p>${esc(d.objectives)}</p>` : ""}${d.description && d.description !== d.objectives ? `<p class="dim">${esc(d.description)}</p>` : ""}</div>` : ""}
         ${info.length ? `<div class="card ov-card ov-details"><h3>${I("info")} ${t("Course details")}</h3><dl class="info-list">${info.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
           ${d.syllabus.url ? `<button class="btn ghost sm" data-act="url" data-url="${esc(d.syllabus.url)}">${I("external", "sm")} ${t("Full syllabus")}</button>` : ""}</div>` : ""}
@@ -1210,6 +1210,7 @@
       outcomes_en: ["use fundamental concepts such as sample space, events and counting techniques.", "explain concepts of probability.", "use conditional probability, the total probability rule and Bayes' theorem.", "compute discrete and continuous random variables.", "investigate the advantages of joint probability distributions.", "apply discrete and continuous distributions.", "examine the relationship between two random variables.", "find mean and variance of random variables."],
       outcomes_tr: ["örnek uzay, olay ve sayma teknikleri gibi olasılığın temel kavramlarını kullanabilecektir.", "olasılık konseptini inceleyebilecektir.", "koşullu olasılık, toplam olasılık formülü ve Bayes teoremini kullanabilecektir."],
       grading: [{ activity: "Quizzes", number: 4, weight: 20 }, { activity: "Midterm", number: 1, weight: 30 }, { activity: "Final Exam", number: 1, weight: 50 }],
+      ieulearn: { graded: 2, items: 4, overall: 40, done: 6, of: 15 },        // (IEULearn's grades and statistics tabs, made up)
       syllabus: { url: "https://ce.ieu.edu.tr/en/syllabus/type/read/id/MATH+240", ects: "6", semester: "Fall", prerequisites: "MATH 154 (at least FD)", language: "English", coordinator: c.instructor, lecturers: c.instructor, assistants: "", textbooks: "Montgomery & Runger, Applied Statistics and Probability for Engineers, 7th ed.", readings: "" },
       weeks, general: [{ id: "g", title: "Formula Sheet", readings: "", materials: [{ id: `f${cid}`, title: "Formula Sheet 2026-27", file_name: "formula.pdf", ext: "pdf", kind: "pdf", size: 120000, downloaded: true, outdated: false, is_new: false, pages: 2, text: "done", gone: false }] }],
       // (dated as the made-up alerts are: two days ago, nine, sixteen, so the lecturer's list mixes them with the class)

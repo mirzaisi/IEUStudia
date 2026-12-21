@@ -16,7 +16,8 @@
   final grade   - "What do I need on the final?": the student types each part's weight and grade, and the page
                   shows the final score each letter needs on IEU's standard letter scale (oim.ieu.edu.tr, seen 20 Dec
                   2026: AA 90-100 down to DD 60-64, FD 50-59 and FF below are not a pass). The grades stay in this
-                  profile's library and never reach the AI (no prompt reads them).
+                  profile's library and never reach the AI (no prompt reads them). A part with no grade typed gets
+                  the average of IEULearn's graded work of its kind (coursegrades.prefill), until one is typed.
 """
 
 from __future__ import annotations
@@ -131,7 +132,14 @@ def readiness(svc: Any, row: dict[str, Any], jobs: Iterable[dict[str, Any]] = ()
     mat = material(d, e, busy, lib.day_reads(keys))
     prac = practice_part(svc, row["course_id"], d, e, now)
     made = condensed(lib, row["course_id"], e, quizzes.of(d))
-    return {"lectures": {"done": mat["transcribed"], "of": mat["lectures"]},
+    try:            # its weeks' items opened on IEULearn (its statistics tab; None: it names none of them)
+        from .coursegrades import exam_progress
+
+        opened = exam_progress(lib, row["course_id"], d, e)
+    except Exception:  # noqa: BLE001 - the counts without it
+        log.debug("Finals: IEULearn's progress for %s could not be counted", row.get("code"), exc_info=True)
+        opened = None
+    return {"opened": opened, "lectures": {"done": mat["transcribed"], "of": mat["lectures"]},
             "files": {"done": mat["downloaded"], "of": len(mat["files"])},
             "practised": {"answers": prac["answers"], "reviews": prac["cards"]["reviews"]},
             "made": {"done": sum(1 for p in made if p["status"] == "done"), "of": len(made)},
@@ -415,8 +423,20 @@ class FinalsApi:
                 **streak(study_days(self._s.lib, today), today)}
 
     def _grades(self, course_id: str, parts: Optional[list[dict[str, Any]]], saved: bool) -> dict[str, Any]:
+        """The parts with IEULearn's graded work filled in where no grade was typed (coursegrades.prefill: never
+        saved as typed, so it follows IEULearn), and what the final needs with them."""
+        from .coursegrades import graded_items, prefill
+
+        try:
+            items = graded_items(self._s.lib, course_id)
+            parts = prefill(parts or [], items) if parts else parts
+        except Exception:  # noqa: BLE001 - the parts as typed
+            log.warning("Final grades: IEULearn's grades could not be filled in", exc_info=True)
+            items = []
+        filled = sum(1 for p in parts or [] if p.get("auto"))
         return {"ok": True, "parts": parts, "saved": saved, "result": needed(parts or []),
-                "letters": [{"letter": k, "from": v} for k, v in LETTERS]}
+                "letters": [{"letter": k, "from": v} for k, v in LETTERS],
+                "ieulearn": {"graded": sum(1 for g in items if g.get("graded")), "filled": filled}}
 
     @_safe
     def final_grades(self, course_id: str) -> dict[str, Any]:

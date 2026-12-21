@@ -52,6 +52,10 @@
 .fn-w { display: flex; align-items: center; gap: 4px; }
 .fn-w .input { width: 100%; text-align: right; }
 .fn-g { text-align: right; }
+/* a grade IEULearn filled in: dashed and in italics (not colour alone), until one is typed over it */
+.fn-g.auto { border-style: dashed; font-style: italic; }
+.ov-card .fn-lms { margin: 10px 0 0; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.fn-lms b { color: var(--text); font-weight: 600; }
 .fn-q { justify-self: start; }
 .fn-h { margin: 18px 0 8px; font: 600 15px/20px var(--font-display); }
 .fn-letters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
