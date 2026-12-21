@@ -1673,19 +1673,20 @@
     const places = Studia.placesHTML ? Studia.placesHTML(QS.q) : "";      // pages, features and settings by name (places.js)
     pop.innerHTML = places + (!res ? `<div class="qs-wait">${SPIN()} ${t("Searching…")}</div>`
       : !rows && places ? ""
-      : rows || `<div class="qs-none">${t.html("Nothing found for “{q}”", { q: QS.q.trim() })}${res.fixed ? ` <button class="link" data-act="qs-fix" data-q="${esc(res.fixed)}">${t.html("Did you mean {q}?", { q: res.fixed })}</button>` : ""}</div>`)
+      : rows || `<div class="qs-none">${t.html("Nothing found for “{q}”", { q: QS.q.trim() })}${res.fixed ? ` <button class="link qs-fix" data-act="qs-fix" data-q="${esc(res.fixed)}">${t.html("Did you mean {q}?", { q: res.fixed })}</button>` : ""}</div>`)
       + `<button class="qs-all" data-act="qs-all">${I("search", "sm")}<span>${t.html("All results for “{q}”", { q: QS.q.trim() })}</span><span class="spacer"></span><kbd>Enter</kbd></button>`;
     quickMarks();
   }
   // the pop's rows as a list box's options (the box is its combo box): which one the arrows are on, said by a screen
-  // reader as the focus stays in the box
+  // reader as the focus stays in the box ("Did you mean" is a row too)
+  const QS_ROWS = "#qs-pop .sr-hit, #qs-pop .qs-fix, #qs-pop .qs-all";
   function quickMarks() {
-    const inp = $("#qs-input"), rows = $$("#qs-pop .sr-hit, #qs-pop .qs-all");
+    const inp = $("#qs-input"), rows = $$(QS_ROWS);
     rows.forEach((b, k) => {
       b.classList.toggle("on", k === QS.sel);
       b.setAttribute("role", "option"); b.id = `qs-o${k}`; b.tabIndex = -1; b.setAttribute("aria-selected", String(k === QS.sel));
     });
-    $$("#qs-pop > :not(.sr-hit):not(.qs-all)").forEach((x) => { if (!x.querySelector(".sr-hit, .qs-all")) x.setAttribute("role", "none"); else x.setAttribute("role", "group"); });
+    $$("#qs-pop > :not(.sr-hit):not(.qs-all)").forEach((x) => { if (!x.querySelector(".sr-hit, .qs-fix, .qs-all")) x.setAttribute("role", "none"); else x.setAttribute("role", "group"); });
     if (inp) { if (rows[QS.sel]) inp.setAttribute("aria-activedescendant", rows[QS.sel].id); else inp.removeAttribute("aria-activedescendant"); }
   }
   function quickAllClear() { QS.q = ""; QS.res = null; QS.sel = -1; const inp = $("#qs-input"); if (inp) { inp.value = ""; inp.blur(); } renderQuick(); }
@@ -1699,7 +1700,7 @@
     const box = $("#search-q"); if (box) { box.focus(); box.setSelectionRange(v.length, v.length); }
   }
   function quickKey(e) {
-    const rows = $$("#qs-pop .sr-hit, #qs-pop .qs-all");
+    const rows = $$(QS_ROWS);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!rows.length) return;
@@ -2912,8 +2913,10 @@
     if (box) { if (!same) box.className = "modal"; box.innerHTML = html; }
     else over.innerHTML = `<div class="backdrop" data-act="modal-bg"><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
     const m = box || $("#overlay .modal");
-    // its name for a screen reader: its heading (a quiz or a card sitting has none: what its top line says)
-    const title = m.setAttribute && (m.querySelector("h2") || m.querySelector(".fc-top b, .st-top b"));
+    // its name for a screen reader: its heading, not one in a text it shows (a quiz or a card sitting, or a chat's
+    // drawing, has none: what its top line says)
+    const title = m.setAttribute && ([...m.querySelectorAll("h2")].find((h) => !h.closest(".md"))
+      || m.querySelector(".fc-top b, .st-top b, .cd-big-head b"));
     if (title) { if (!title.id) title.id = "modal-title"; m.setAttribute("aria-labelledby", title.id); } else if (m.removeAttribute) m.removeAttribute("aria-labelledby");
     if (Studia.picker) Studia.picker.scan(m);      // its day and time boxes now (not a moment later): the focus finds them
     if (kept && !o.fresh) putBack(m, kept); else if (box) m.scrollTop = 0;
