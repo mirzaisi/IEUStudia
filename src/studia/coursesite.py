@@ -444,10 +444,12 @@ class GradeEntry:
 
 _KINDS = (("scorm", ("scorm",)), ("forum", ("forum",)), ("manual", ("manuel", "manual")),
           ("exam", ("sinav", "exam", "test", "quiz")), ("assignment", ("odev", "assignment", "homework")))
-# a column by the words of its header (folded): the percentage before the score ("Puan Yüzdesi" is a percentage)
-_COLUMNS = (("percent", ("yuzde", "percent", "%", "oran")), ("score", ("puan", "not", "score", "grade", "point", "mark")),
-            ("kind", ("tur", "tip", "type", "kategori", "category")), ("status", ("durum", "status", "state")),
-            ("date", ("tarih", "date", "teslim", "due")),
+# a column by the words of its header (folded): the percentage, status, type and date before the score ("Puan
+# Yüzdesi" is a percentage, "Not Durumu" a status, "Etkinlik Türü" a type, "Not Tarihi" a date), the name last.
+# A word of 3 letters or fewer, or with a pattern in it, is a whole word ("tur\w*": "Tür", "Türü").
+_COLUMNS = (("percent", ("yuzde", "percent", "%", "oran")), ("status", ("durum", "status", "state")),
+            ("kind", (r"tur\w*", "tip", "type", "kategori", "category")), ("date", ("tarih", "date", "teslim", "due")),
+            ("score", ("puan", "not", "score", "grade", "point", "mark")),
             ("name", ("etkinlik", "aktivite", "activity", "item", "ad", "baslik", "name", "title", "icerik")))
 _SCORE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*/\s*(\d+(?:[.,]\d+)?)\s*$")
 _PCT = re.compile(r"%\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*%")
@@ -472,7 +474,7 @@ def _kind_of(text: str) -> str:
 def _column(header: str) -> str:
     w = _fold(header or "")
     for col, words in _COLUMNS:
-        if any((x in w) if len(x) > 3 or x == "%" else re.search(rf"\b{x}\b", w) for x in words):
+        if any((x in w) if x == "%" or (len(x) > 3 and x.isalpha()) else re.search(rf"\b{x}\b", w) for x in words):
             return col
     return ""
 
@@ -544,11 +546,27 @@ def parse_grades(page: str, course_title: str = "") -> list[GradeEntry]:
     return out
 
 
+def _empty_grades_table(page: str) -> bool:
+    """A grades table with nothing in it: its headers name a grade's columns (a name and a score, percentage or
+    status) and no row has cells of a grade (a "Henüz not yok" row across the table is no grade). Any other table, a
+    word such as "empty" in the page's styles or scripts, or a page without a table is not an empty grades tab."""
+    for table in re.findall(r"(?is)<table\b[^>]*>(.*?)</table>", page or ""):
+        rows = re.findall(r"(?is)<tr\b[^>]*>(.*?)</tr>", table)
+        if any(len(re.findall(r"(?i)<td\b", r)) > 1 for r in rows):
+            continue
+        head = next((r for r in rows if re.search(r"(?i)<th\b", r)), "")
+        cols = {_column(h) for h in _cells(head)}
+        if "name" in cols and cols & {"score", "percent", "status"}:
+            return True
+    return False
+
+
 def grades_problem(page: str, items: list[GradeEntry]) -> str:
-    """What doesn't add up on the grades tab ("" when it reads, or is empty and says so): no table, or rows not read."""
+    """What doesn't add up on the grades tab ("" when it reads, or is a grades table with no rows yet): no grades
+    table, or rows not read. Anything not "" is None for the sync, which keeps the grades read before."""
     rows = sum(len(re.findall(r"(?i)<td\b", r)) > 1 for r in re.findall(r"(?is)<tr\b[^>]*>(.*?)</tr>", page or ""))
     if not rows:
-        return "" if re.search(r"(?i)<table\b|empty|bos|henuz|no grade|not yok", _fold(page or "")) else "no grades table"
+        return "" if _empty_grades_table(page) else "no grades table"
     if not items:
         return f"{rows} rows on the grades tab, none read"
     return ""
@@ -856,10 +874,27 @@ class CourseSite:
     STATISTICS_PANEL = "statistics"
 
     def grades(self, course_id: str, course_title: str = "") -> Optional[list[GradeEntry]]:
-        """The course's graded things (None: the tab didn't read; [] it says there are none yet)."""
+        """The course's graded things (None: the tab didn't read; [] it says there are none yet). The guessed
+        address answering with a page that isn't the grades tab is looked up on the course page too, as a 404 is."""
         page = self._panel(course_id, self.GRADES_PANEL, "grades", quiet=True)
         items = parse_grades(page, course_title)
-        return self._soft("grades", page, grades_problem(page, items), items)
+        problem = grades_problem(page, items)
+        if problem and self.GRADES_PANEL not in _moved_panels:
+            guessed = f"/student/courses/{course_id}/overview/{self.GRADES_PANEL}"
+            try:
+                other = panel_link(self._get(f"/student/courses/{course_id}"), course_id, self.GRADES_PANEL)
+                there = self._get(other) if other and other != guessed else ""
+            except Exception as exc:  # noqa: BLE001 - an extra: the first page's own problem is what the log says
+                log.info("IEULearn's course page didn't say where its grades tab is: %s", exc.__class__.__name__)
+                other, there = None, ""
+            found = parse_grades(there, course_title) if there else []
+            if other and there and not grades_problem(there, found):
+                log.warning("IEULearn's grades address answered another page; reading it from %s instead",
+                            other.replace(course_id, "<id>"))
+                if "{" not in other and "}" not in other:
+                    _moved_panels[self.GRADES_PANEL] = other.replace(f"/{course_id}", "/{id}", 1)
+                return found
+        return self._soft("grades", page, problem, items)
 
     def statistics(self, course_id: str) -> Optional[Progress]:
         """The course's progress on IEULearn (None: the tab didn't read)."""

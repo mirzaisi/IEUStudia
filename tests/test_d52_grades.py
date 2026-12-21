@@ -112,6 +112,23 @@ def test_an_empty_grades_tab_is_none_yet_and_a_page_of_something_else_is_not_rea
     assert parse_grades(other) == [] and grades_problem(other, []) == "no grades table"
     odd = "<table><tr><td>x</td><td>y</td></tr></table>"           # rows, nothing a grade is made of
     assert grades_problem(odd, parse_grades(odd)) == "1 rows on the grades tab, none read"
+    # a word such as "empty" in the page's styles or scripts, "boş" in any word, or a table of something else is
+    # no empty grades tab: not read (the grades read before are kept), never [] over them
+    for page in ("<style>.x:empty{display:none}</style><p>Duyurular</p>", "<script>if (isEmpty(a)) {}</script>",
+                 "<p>Boşluk doldurma etkinliği</p>", "<table><tr><th>Hafta</th><th>Konu</th></tr></table>",
+                 '<table class="sg-table"><tr><td colspan="6">Henüz not yok.</td></tr></table>'):
+        assert parse_grades(page) == [] and grades_problem(page, []) == "no grades table", page
+    marked = ('<table><tr><th>Etkinlik</th><th>Durum</th></tr>'
+              '<tr><td colspan="2" class="sg-empty">Henüz not yok.</td></tr></table>')
+    assert parse_grades(marked) == [] and grades_problem(marked, []) == ""
+
+
+def test_a_status_type_or_date_header_is_not_taken_for_the_score_or_the_name():
+    page = """<table><tr><th>Etkinlik</th><th>Etkinlik Türü</th><th>Not Durumu</th><th>Not Tarihi</th><th>Not</th></tr>
+    <tr><td>Quiz 1</td><td>Sınav</td><td>Notlandı</td><td>04.11.2026</td><td>8 / 10</td></tr></table>"""
+    (q,) = parse_grades(page, TITLE)
+    assert (q.name, q.kind, q.status, q.date, q.percent, q.graded) == (
+        "Quiz 1", "exam", "Notlandı", "2026-11-04", 80.0, True)
 
 
 # ------------------------------------------------------------------ the statistics tab
@@ -181,6 +198,23 @@ def test_a_grades_tab_elsewhere_is_found_from_the_course_page_and_not_found_is_o
     from studia.health import ServiceChanged
 
     assert not isinstance(err.value, ServiceChanged)
+
+
+def test_a_guessed_grades_address_that_answers_another_page_is_looked_up_on_the_course_page(monkeypatch):
+    from studia import coursesite
+
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    page = '<div class="ov-intro"></div><a data-url="/student/courses/7/overview/my-grades">Notlarım</a>'
+    other = "<style>.x:empty{}</style><div><h1>Genel bakış</h1></div>"
+    site = _Site({"/student/courses/7": (200, page), "/student/courses/7/overview/grades": (200, other),
+                  "/student/courses/7/overview/my-grades": (200, GRADES_EN)})
+    assert [g.name for g in CourseSite(site).grades("7")] == ["Quiz 1", "Quiz 2", "Quiz 3"]
+    assert coursesite._moved_panels["grades"] == "/student/courses/{id}/overview/my-grades"
+    # the course page linking nothing, or not opening: not read (None), no error
+    monkeypatch.setattr(coursesite, "_moved_panels", {})
+    for course_page in ((200, '<div class="ov-intro"></div>'), (404, "nope")):
+        lone = _Site({"/student/courses/7": course_page, "/student/courses/7/overview/grades": (200, other)})
+        assert CourseSite(lone).grades("7") is None and coursesite._moved_panels == {}
 
 
 # ------------------------------------------------------------------ the sync
