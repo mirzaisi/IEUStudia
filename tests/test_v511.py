@@ -10,6 +10,15 @@ from test_examroom_page import node
 from test_v502_mac_page import run
 
 
+@pytest.fixture(autouse=True)
+def medium_hidden_on_a_mac(monkeypatch):
+    """These tests are about a Mac hiding Medium: on a real Mac the suite's no_real_mac_gpu (conftest) empties
+    MAC_HIDDEN for the tests written for Windows, so it is put back here (it runs after conftest's)."""
+    from studia.engine import models
+
+    monkeypatch.setattr(models, "MAC_HIDDEN", ("medium",))
+
+
 def test_a_mac_on_medium_moves_to_fast_and_accurate_once_and_says_so(monkeypatch, tmp_path):
     from studia import config
 
