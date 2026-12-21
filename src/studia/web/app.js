@@ -1006,8 +1006,13 @@
     const shown = (d.highlights || []).map((x) => [x, m && m.match(x.text)]).filter(([, hit]) => !m || findShows(hit));
     if (!shown.length) return "";
     return `<div class="card hl-card"><h3>${I("star")} ${t("Highlights")} <span class="count">${shown.length}</span></h3>` +
-      shown.map(([x, hit]) => `<div class="hl-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button">${whenHTML(x)}
-        <span class="tags">${esc(x.tags.join(", "))}</span><span class="para-text">${hit && hit.marks.length ? Match.html(x.text, hit.marks) : esc(x.text)}</span></div>`).join("") + `</div>`;
+      shown.map(([x, hit]) => `<div class="hl-item" data-act="jump" data-part="${x.part}" data-t="${x.t}">${whenHTML(x)}
+        <span class="tags">${esc(x.tags.join(", "))}</span>${jumpBtn(x, hit && hit.marks.length ? Match.html(x.text, hit.marks) : esc(x.text))}</div>`).join("") + `</div>`;
+  }
+  // a highlight's or a mark's row goes to its moment in the transcript with a click anywhere on it; for the keyboard
+  // and a screen reader its words are the button (the row holds buttons of its own: one can't be inside another)
+  function jumpBtn(x, inner) {
+    return `<button type="button" class="para-text hl-jump" data-act="jump" data-part="${x.part}" data-t="${x.t}">${inner}</button>`;
   }
   function dayNavHTML() {   // the course's lectures before and after this one (your section's)
     const d = S.day, c = d && findCourse(d.course.id);
@@ -1154,8 +1159,8 @@
     const ai = S.system.ai || {};
     return `<div class="card hl-card marks-card"><h3>${I("bookmark")} ${t("Your marks")} <span class="count">${m.length}</span><span class="spacer"></span>
         ${ai.available ? `<button class="btn ghost sm" data-act="marks-ask" title="${t("Start a chat about this lecture that asks about these passages")}">${I("chat", "sm")} ${t.html("Ask {ai} about them", { ai: aiName() })}</button>` : ""}</h3>` +
-      m.map((x) => `<div class="hl-item mk-item" data-act="jump" data-part="${x.part}" data-t="${x.t}" tabindex="0" role="button">
-        ${whenHTML(x)}<span class="para-text">${unclearHTML(esc(x.text))}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}</span>
+      m.map((x) => `<div class="hl-item mk-item" data-act="jump" data-part="${x.part}" data-t="${x.t}">
+        ${whenHTML(x)}${jumpBtn(x, `${unclearHTML(esc(x.text))}${x.note ? `<span class="mk-note">${I("pencil", "xs")} ${esc(x.note)}</span>` : ""}`)}
         <span class="mk-acts"><button class="btn ghost icon sm" data-act="mark-note" data-id="${esc(x.id)}" data-t="${x.t}" title="${x.note ? t("Change the note") : t("Add a note")}">${I("pencil", "sm")}</button>
         <button class="btn ghost icon sm" data-act="mark-del" data-id="${esc(x.id)}" data-t="${x.t}" title="${t("Remove the mark")}">${I("x", "sm")}</button></span></div>`).join("") + `</div>`;
   }
@@ -1643,7 +1648,7 @@
 
   // ---- the quick box: the best few results while you type, Enter for all of them on the Search page
   const QS = { q: "", res: null, sel: -1, items: [], seq: 0, timer: 0 };
-  const quickBoxHTML = () => `<div class="qs" id="qs"><label class="qs-box">${I("search", "sm")}<input id="qs-input" type="search" data-act="qs" value="${esc(QS.q)}" placeholder="${t("Search")}" aria-label="${t("Search everything")}" aria-controls="qs-pop" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label></div>`;
+  const quickBoxHTML = () => `<div class="qs" id="qs"><label class="qs-box">${I("search", "sm")}<input id="qs-input" type="search" role="combobox" data-act="qs" value="${esc(QS.q)}" placeholder="${t("Search")}" aria-label="${t("Search everything")}" aria-controls="qs-pop" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label></div>`;
   function runQuick(q) {
     QS.q = q; clearTimeout(QS.timer);
     if (q.trim().length < 2) { QS.res = null; renderQuick(); return; }
@@ -1670,8 +1675,18 @@
       : !rows && places ? ""
       : rows || `<div class="qs-none">${t.html("Nothing found for “{q}”", { q: QS.q.trim() })}${res.fixed ? ` <button class="link" data-act="qs-fix" data-q="${esc(res.fixed)}">${t.html("Did you mean {q}?", { q: res.fixed })}</button>` : ""}</div>`)
       + `<button class="qs-all" data-act="qs-all">${I("search", "sm")}<span>${t.html("All results for “{q}”", { q: QS.q.trim() })}</span><span class="spacer"></span><kbd>Enter</kbd></button>`;
-    const rowsNow = $$("#qs-pop .sr-hit, #qs-pop .qs-all");
-    rowsNow.forEach((b, k) => b.classList.toggle("on", k === QS.sel));
+    quickMarks();
+  }
+  // the pop's rows as a list box's options (the box is its combo box): which one the arrows are on, said by a screen
+  // reader as the focus stays in the box
+  function quickMarks() {
+    const inp = $("#qs-input"), rows = $$("#qs-pop .sr-hit, #qs-pop .qs-all");
+    rows.forEach((b, k) => {
+      b.classList.toggle("on", k === QS.sel);
+      b.setAttribute("role", "option"); b.id = `qs-o${k}`; b.tabIndex = -1; b.setAttribute("aria-selected", String(k === QS.sel));
+    });
+    $$("#qs-pop > :not(.sr-hit):not(.qs-all)").forEach((x) => { if (!x.querySelector(".sr-hit, .qs-all")) x.setAttribute("role", "none"); else x.setAttribute("role", "group"); });
+    if (inp) { if (rows[QS.sel]) inp.setAttribute("aria-activedescendant", rows[QS.sel].id); else inp.removeAttribute("aria-activedescendant"); }
   }
   function quickAllClear() { QS.q = ""; QS.res = null; QS.sel = -1; const inp = $("#qs-input"); if (inp) { inp.value = ""; inp.blur(); } renderQuick(); }
   function quickAll(q) {        // the Search page with this query
@@ -1689,7 +1704,7 @@
       e.preventDefault();
       if (!rows.length) return;
       QS.sel = e.key === "ArrowDown" ? Math.min(rows.length - 1, QS.sel + 1) : Math.max(-1, QS.sel - 1);
-      rows.forEach((b, k) => b.classList.toggle("on", k === QS.sel));
+      quickMarks();
       if (rows[QS.sel]) rows[QS.sel].scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -2773,16 +2788,18 @@
     const s = S.signin;
     const others = (S.profiles || []).filter((x) => !x.active && x.has_login);
     const user = s.user != null ? s.user : (S.profile || {}).username || "";      // what you typed stays after an error
+    // an error is read out at once (an alert) and marked on its fields: the empty one, or both when IEULearn refused
+    const bad = (f) => (s.error && (!s.empty || s.empty === "both" || s.empty === f) ? ' aria-invalid="true" aria-describedby="si-err"' : "");
     return `<div class="signin"><div class="card signin-card">
       <div class="si-pic">${window.Covers && Covers.entry ? Covers.entry("signin") : ""}<div class="brand"><img class="logo-img" src="../assets/logo.svg" alt="">IEUStudia</div></div>
       <form data-form="signin" autocomplete="on">
       <h1>${t("Welcome")}</h1>
       <p class="lead">${t("Sign in with your IEULearn (EkoID) account.")}</p>
-      <div class="field"><label for="si-user">${t("EkoID / username")}</label><input id="si-user" class="input" name="username" autocomplete="username" value="${esc(user)}"></div>
-      <div class="field"><label for="si-pass">${t("Password")}</label><div class="input-wrap"><input id="si-pass" class="input" type="password" name="password" autocomplete="current-password">
+      <div class="field"><label for="si-user">${t("EkoID / username")}</label><input id="si-user" class="input" name="username" autocomplete="username" value="${esc(user)}"${bad("user")}></div>
+      <div class="field"><label for="si-pass">${t("Password")}</label><div class="input-wrap"><input id="si-pass" class="input" type="password" name="password" autocomplete="current-password"${bad("pass")}>
         <button type="button" class="btn ghost icon sm" data-act="peek" title="${esc(t("Show password"))}">${I("eye", "sm")}</button></div>
         <div class="note-sm" id="si-caps" style="display:none">${I("keyboard", "sm")}<span>${t("Caps Lock is on.")}</span></div></div>
-      ${s.error ? `<div class="err">${I("alert-circle", "sm")}<span>${esc(s.error)}</span></div>` : ""}
+      ${s.error ? `<div class="err" id="si-err" role="alert">${I("alert-circle", "sm")}<span>${esc(s.error)}</span></div>` : ""}
       ${s.error && s.openSite ? `<button type="button" class="btn block" data-act="url" data-url="https://learn.ieu.edu.tr/login">${I("external", "sm")} ${t("Open learn.ieu.edu.tr in your browser")}</button>` : ""}
       <button class="btn primary block" type="submit" ${s.busy ? "disabled" : ""}>${s.busy ? signinBusy() : t("Sign in")}</button>
       <div class="si-notes"><div class="note">${I("lock", "sm")}<span>${window.LS_MAC ? t("Your password is sent only to learn.ieu.edu.tr. On this Mac it is stored encrypted with a key in your Keychain, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : window.LS_LINUX ? t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with a key in your desktop's keyring, so only your user account can read it. It never goes to any other server: IEUStudia has none.") : t("Your password is sent only to learn.ieu.edu.tr. On this PC it is stored encrypted with Windows' own protection, so only your Windows account can read it. It never goes to any other server: IEUStudia has none.")}</span></div>
@@ -2895,6 +2912,9 @@
     if (box) { if (!same) box.className = "modal"; box.innerHTML = html; }
     else over.innerHTML = `<div class="backdrop" data-act="modal-bg"><div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div></div>`;
     const m = box || $("#overlay .modal");
+    // its name for a screen reader: its heading (a quiz or a card sitting has none: what its top line says)
+    const title = m.setAttribute && (m.querySelector("h2") || m.querySelector(".fc-top b, .st-top b"));
+    if (title) { if (!title.id) title.id = "modal-title"; m.setAttribute("aria-labelledby", title.id); } else if (m.removeAttribute) m.removeAttribute("aria-labelledby");
     if (Studia.picker) Studia.picker.scan(m);      // its day and time boxes now (not a moment later): the focus finds them
     if (kept && !o.fresh) putBack(m, kept); else if (box) m.scrollTop = 0;
     const auto = m.querySelector("[autofocus]");
@@ -3607,7 +3627,7 @@
     e.preventDefault();
     const u = f.username.value.trim(), p = f.password.value;
     // (say what is missing: only the password, only the username, or both)
-    if (!u || !p) { S.signin = { busy: false, error: !u && !p ? t("Enter your username and password.") : !u ? t("Enter your username.") : t("Enter your password."), user: u }; render(); return; }
+    if (!u || !p) { S.signin = { busy: false, error: !u && !p ? t("Enter your username and password.") : !u ? t("Enter your username.") : t("Enter your password."), empty: !u && !p ? "both" : !u ? "user" : "pass", user: u }; render(); return; }
     S.signin = { busy: true, error: "", user: u }; render();
     const slow = setTimeout(() => {                  // only the button: what is typed stays as it is
       S.signin.slow = true;

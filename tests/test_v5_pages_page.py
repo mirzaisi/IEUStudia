@@ -262,9 +262,9 @@ def test_folds_and_open_weeks_survive_a_background_update(tmp_path):
   // the course page: a past week opened stays open when its details come again
   St.go({ name: "course", courseId: "c" }); await tick();
   A["week-toggle"]({ dataset: { no: "8" } });
-  out.week = /class="card week[^"]*past[^"]*" id="week-8">\\s*<div class="week-head"[^>]*aria-expanded="true"/.test(view());
+  out.week = /class="card week[^"]*past[^"]*" id="week-8">(?:(?!id="week-)[\\s\\S])*?class="week-fold"[^>]*aria-expanded="true"/.test(view());
   St.onEvents.courses({}); await St.reloadCourse("c"); await tick();
-  out.weekAfter = /id="week-8">\\s*<div class="week-head"[^>]*aria-expanded="true"/.test(view());
+  out.weekAfter = /id="week-8">(?:(?!id="week-)[\\s\\S])*?class="week-fold"[^>]*aria-expanded="true"/.test(view());
 """)
     assert out["before"] == "false" and out["opened"] == "true" and out["after"] == "true"
     assert out["week"] and out["weekAfter"]

@@ -706,15 +706,18 @@
     const summary = [!nm ? "" : saved ? t.n(nm, "{n} file ({saved} saved)", "{n} files ({saved} saved)", { saved }) : t.n(nm, "{n} file", "{n} files"),
       !nd ? "" : tx ? t.n(nd, "{n} lecture ({done} transcribed)", "{n} lectures ({done} transcribed)", { done: tx }) : t.n(nd, "{n} lecture", "{n} lectures")].filter(Boolean).join(" · ");
     const chips = shut ? weekChipsHTML(w, mats, summary) : "";
+    // the head folds the week with a click anywhere on it; for the keyboard and a screen reader its chevron is the
+    // button (the head holds buttons of its own: one can't be inside another)
+    const foldTip = esc(shut ? t("Show this week's files and lectures") : t("Hide this week's files and lectures"));
     return `<div class="card week ${w.current ? "current" : ""} ${w.past ? "past" : ""} ${w.exam ? "exam" : ""} ${quiet ? "quiet" : ""} ${shut ? "shut" : ""}" id="week-${w.no}">
-      <div class="week-head" ${foldable ? `data-act="week-toggle" data-no="${w.no}" tabindex="0" role="button" aria-expanded="${!shut}" title="${shut ? t("Show this week's files and lectures") : t("Hide this week's files and lectures")}"` : ""}>
+      <div class="week-head" ${foldable ? `data-act="week-toggle" data-no="${w.no}" title="${foldTip}"` : ""}>
         <div class="week-no">${t.html("<b>{n}</b><span>week</span>", { n: w.no })}</div>
         <div class="week-title"><div class="t">${esc(St.cap ? St.cap(title, "ui") : title)} ${w.current ? `<span class="pill now">${I("sparkle")}${t("This week")}</span>` : ""} ${duePills || (w.exam ? `<button class="pill processing pill-btn" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(examKey(w))}" data-name="${esc(w.exam_label || t("Exam"))}" title="${esc(t("Open its page: what it covers and what is missing"))}">${I("cap")}${t("Exam")}</button>` : "")}${asgPills}</div>
           <div class="s" ${also ? `title="${esc(also)}"` : ""}>${esc(sub)}${shut && summary ? `<span class="week-sum${chips ? " by-chips" : ""}"> · ${esc(summary)}</span>` : ""}</div></div>
         ${chips}
         ${quiet ? "" : weekTxHTML(c, w)}
         ${quiet || !weekItems(c, w).length ? "" : `<button class="btn ghost icon sm week-menu" data-act="menu-week" data-cid="${esc(c.id)}" data-no="${w.no}" aria-haspopup="menu" title="${esc(t("Quiz me, cards and more for this week"))}" aria-label="${esc(t("Quiz me, cards and more for this week"))}">${I("more", "sm")}</button>`}
-        ${foldable ? `<span class="week-fold">${I(shut ? "chevron-down" : "chevron-up", "sm")}</span>` : ""}
+        ${foldable ? `<button type="button" class="week-fold" data-act="week-toggle" data-no="${w.no}" aria-expanded="${!shut}" aria-label="${foldTip}">${I(shut ? "chevron-down" : "chevron-up", "sm")}</button>` : ""}
       </div>
       ${w.readings && !quiet && !shut ? `<div class="week-read">${I("book", "sm")}<span>${esc(w.readings)}</span></div>` : ""}
       ${quiet || shut ? "" : `<div class="week-body pv-week n${Math.min(nd, 3)}">
@@ -1020,7 +1023,7 @@
       const open = S.weeksOpen[cid] || (S.weeksOpen[cid] = new Set());
       if (open.has(no)) open.delete(no); else open.add(no);
       renderView();
-      const head = kb && $(`#week-${no} .week-head`);                   // the keyboard stays where it was
+      const head = kb && $(`#week-${no} .week-fold`);                   // the keyboard stays where it was
       if (head) head.focus({ preventScroll: true });
     },
     // a week card's menu: a quiz on the week, its flashcards (practice.js), a chat about its lectures, and getting what

@@ -500,11 +500,11 @@
     const n = R.pos + 1, total = R.order.length, tn = tone(R.cid), last = R.pos + 1 >= total;
     const head = `<div class="fc-top"><b>${I("timer", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${t("Question {n} of {total}", { n, total })}</span>
         <span class="qz-clock${secsLeft(R) <= 300 ? " low" : ""}" data-clock role="timer" aria-label="${esc(t("Time left"))}">${esc(clockText(R))}</span></div>
-      <div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
-    const body = q.type === "mc" ? `<div class="qz-opts" role="radiogroup">${q.options.map((o, i) => `<button type="button" class="qz-opt ${R.picked === i ? "picked" : ""}" data-act="qz-pick" data-i="${i}" role="radio" aria-checked="${R.picked === i}"><span class="qz-l">${LETTERS[i]}</span><span class="md grow">${md(o)}</span></button>`).join("")}</div>`
+      <div class="fc-bar" role="progressbar" aria-label="${esc(t("Question {n} of {total}", { n, total }))}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
+    const body = q.type === "mc" ? `<div class="qz-opts" role="radiogroup" aria-labelledby="qz-q-text">${q.options.map((o, i) => `<button type="button" class="qz-opt ${R.picked === i ? "picked" : ""}" data-act="qz-pick" data-i="${i}" role="radio" aria-checked="${R.picked === i}"><span class="qz-l">${LETTERS[i]}</span><span class="md grow">${md(o)}</span></button>`).join("")}</div>`
       : `<textarea class="input qz-input" id="qz-text" rows="${q.type === "problem" ? 6 : 4}" placeholder="${esc(q.type === "problem" ? t("Your working and your result.") : t("Your answer."))}">${esc(R.text)}</textarea>`;
     return `<div class="qz qz-q qz-mock${tn.cls}"${tn.style}>${head}<div class="st-q"><div class="qz-kind">${esc(KINDS()[q.type] || "")}</div>
-      <div class="qz-text md">${md(q.q)}</div>${body}${sureHTML(R.sure[q.n], "qz-sure")}</div>
+      <div class="qz-text md" id="qz-q-text">${md(q.q)}</div>${body}${sureHTML(R.sure[q.n], "qz-sure")}</div>
       <div class="actions">${R.pos > 0 ? `<button class="btn ghost" data-act="qz-mprev">${I("chevron-left", "sm")} ${t("Previous")}</button>` : ""}<span class="spacer"></span>
         ${last ? "" : `<button class="btn" data-act="qz-handin">${t("Hand in")}</button>`}
         <button class="btn primary" data-act="${last ? "qz-handin" : "qz-mnext"}">${last ? t("Hand in") : t("Next question")}${kbd("Enter")}</button></div></div>`;
@@ -533,11 +533,11 @@
     // (a timed exam handed in: its written answers marked one by one)
     const marking = R.mock && R.review ? t("Mark your answer {n} of {total}", { n: R.rpos + 1, total: R.review.length }) : "";
     const head = `<div class="fc-top"><b>${I(R.mock ? "timer" : "list-checks", "sm")} ${esc(R.quiz.title || t("Practice quiz"))}</b><span class="dim sm">${esc(marking) || t("Question {n} of {total}", { n, total })}</span></div>
-      <div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
+      <div class="fc-bar" role="progressbar" aria-label="${esc(marking || t("Question {n} of {total}", { n, total }))}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${R.pos}">${bar(runKey(R), Math.round((100 * R.pos) / total))}</div>`;
     const done = R.answers[q.n];
     let body = "", acts = "";
     if (q.type === "mc") {
-      body = `<div class="qz-opts" role="radiogroup">${q.options.map((o, i) => {
+      body = `<div class="qz-opts" role="radiogroup" aria-labelledby="qz-q-text">${q.options.map((o, i) => {
         const st = !R.checked ? (R.picked === i ? "picked" : "") : i === q.answer ? "right" : R.picked === i ? "wrong" : "dim";
         const mark = R.checked && i === q.answer ? I("check", "sm") : R.checked && R.picked === i ? I("x", "sm") : "";
         return `<button type="button" class="qz-opt ${st}" data-act="qz-pick" data-i="${i}" ${R.checked ? "disabled" : ""} role="radio" aria-checked="${R.picked === i}"><span class="qz-l">${LETTERS[i]}</span><span class="md grow">${md(o)}</span>${mark}</button>`;
@@ -554,7 +554,7 @@
     }
     const level = { easy: t("easy"), medium: t("medium"), hard: t("hard") }[q.level] || "";
     return `<div class="qz qz-q${tn.cls}"${tn.style}>${head}<div class="st-q"><div class="qz-kind">${esc(KINDS()[q.type] || "")}${level ? ` · ${esc(level)}` : ""}</div>
-      <div class="qz-text md">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : sureHTML(R.sure[q.n], "qz-sure")}</div>
+      <div class="qz-text md" id="qz-q-text">${md(q.q)}</div>${body}${R.checked ? sourceHTML(q.source, R.cid, q) : sureHTML(R.sure[q.n], "qz-sure")}</div>
       <div class="actions">${acts}</div></div>`;
   }
   function endHTML(R) {
@@ -694,7 +694,7 @@
   function studyProgress(X, key) {
     const total = X.total || new Set(X.queue.map((c) => c.id)).size, done = Math.min(total, doneCards(X));
     return { done, total, text: t("{n}/{total} done", { n: done, total }), pct: Math.round((100 * done) / Math.max(1, total)),
-      bar: `<div class="fc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">${bar(key || "", Math.round((100 * done) / Math.max(1, total)))}</div>` };
+      bar: `<div class="fc-bar" role="progressbar" aria-label="${esc(t("{n}/{total} done", { n: done, total }))}" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">${bar(key || "", Math.round((100 * done) / Math.max(1, total)))}</div>` };
   }
   // the head of a card: the course and what kind of sitting, how far it is, the card's ⋯ (mistakes.js), the bar
   function studyHead(X, c, key) {
@@ -804,6 +804,14 @@
     }
     const R = P.run;
     if (!m.querySelector(".qz") || !R || typing || R.pos < 0 || R.pos >= R.order.length) return;
+    // the choices are one radio group: the arrow keys pick the next or the one before, the focus going with it
+    const arrow = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (arrow && !R.checked && tgt.dataset && tgt.dataset.act === "qz-pick") {
+      const all = [...m.querySelectorAll(".qz-opt")], to = all[(all.indexOf(tgt) + arrow + all.length) % all.length], i = +to.dataset.i;
+      e.preventDefault(); step((x) => { x.picked = i; });
+      const o = $(`#overlay .qz-opt[data-i="${i}"]`); if (o) o.focus({ preventScroll: true });
+      return;
+    }
     const k = e.key.length === 1 ? e.key.toLowerCase() : "", i = k ? ("1234".includes(k) ? "1234".indexOf(k) : "abcd".indexOf(k)) : -1;
     if (!R.checked && i >= 0 && m.querySelector(`.qz-opt[data-i="${i}"]`)) {
       e.preventDefault(); step((x) => { x.picked = i; });

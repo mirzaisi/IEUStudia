@@ -185,8 +185,8 @@
         const more = Math.max(0, ev.length - 3), n = list.length + (byWeek[d] || []).length;
         const label = `${t.date(d, "long")}${n ? " · " + t.n(n, "{n} item", "{n} items") : ""}`;
         return `<div class="cal-cell ${d.slice(0, 7) !== ym ? "out" : ""} ${d === today ? "today" : ""} ${d < today ? "past" : ""} ${d === S.cal.sel ? "sel" : ""} ${hol ? "holiday" : ""} ${ev.length ? "has-ev" : ""}"
-            data-act="cal-day" data-date="${d}" role="button" tabindex="0" aria-label="${esc(label)}">
-          <div class="cal-dn"><span>${+d.slice(8)}</span>${hol ? `<em>${esc(t("Holiday"))}</em>` : ""}</div>
+            data-act="cal-day" data-date="${d}">
+          <div class="cal-dn"><button type="button" class="cal-dn-b" data-act="cal-day" aria-label="${esc(label)}" aria-pressed="${d === S.cal.sel}"${d === today ? ' aria-current="date"' : ""}><span>${+d.slice(8)}</span></button>${hol ? `<em>${esc(t("Holiday"))}</em>` : ""}</div>
           ${ev.length ? `<div class="cal-evs">${ev.slice(0, 3).map((it) => chipHTML(it, today, now, d)).join("")}${more ? `<span class="cal-more">${esc(t("+{n} more", { n: more }))}</span>` : ""}</div>` : ""}
           ${cls.length ? `<div class="cal-dots">${cls.map((it) => `<span class="cal-dot ${toneCls(it)} ${it.sure === "schedule" ? "usual" : ""}" title="${esc(clsTip(it))}"${hueAttr(it)}><i></i><small>${esc(it.time || "")}</small><b>${esc(it.code)}</b></span>`).join("")}</div>` : ""}
           ${cls.length && ev.length ? `<div class="cal-cls-more" title="${esc(cls.map(clsTip).join("\n"))}">${cls.map((it) => `<i class="${toneCls(it)}"${hueAttr(it)}></i>`).join("")}<span>${esc(t.n(cls.length, "+{n} class", "+{n} classes"))}</span></div>` : ""}
@@ -380,10 +380,13 @@
     },
     "cal-today": () => { S.cal.month = S.cal.data.today.slice(0, 7); S.cal.sel = S.cal.data.today; renderView(); },
     "cal-day": (el) => {
-      const d = el.dataset.date;
+      // (a day: a click anywhere on it, or its number, the button for the keyboard and a screen reader)
+      const d = el.dataset.date || el.closest(".cal-cell").dataset.date, kb = document.activeElement === el;
       S.cal.sel = d;
       if (d.slice(0, 7) !== S.cal.month) S.cal.month = d.slice(0, 7);
       renderView();
+      const again = kb && $(`.cal-cell[data-date="${d}"] .cal-dn-b`);
+      if (again) again.focus({ preventScroll: true });
       const head = $(".cal-day-head");
       if (head && head.getBoundingClientRect().top > window.innerHeight - 120) head.scrollIntoView({ block: "start", behavior: "instant" });
     },
@@ -430,12 +433,6 @@
       if (r.ok && S.boot) S.boot.app = r.app;
       remindDialog();
     },
-  });
-  // the keyboard: Enter or Space on a day of the month picks it
-  document.addEventListener("keydown", (e) => {
-    const el = e.target && e.target.closest && e.target.closest(".cal-cell[data-act='cal-day']");
-    if (!el || (e.key !== "Enter" && e.key !== " ") || e.target !== el) return;
-    e.preventDefault(); A["cal-day"](el);
   });
 
   // ------------------------------------------------------------------ browser preview (mock)
