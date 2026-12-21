@@ -207,7 +207,7 @@ def test_the_earlier_names_move_is_logged_only_when_something_happened(caplog):
 
 
 def test_the_version_is_5_1_1_everywhere():
-    assert studia.__version__ == "5.1.1"
-    assert re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1) == "5.1.1"
+    assert studia.__version__ == "5.2.0"
+    assert re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M).group(1) == "5.2.0"
     lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
-    assert re.search(r'name = "studia"\nversion = "([^"]+)"', lock).group(1) == "5.1.1"
+    assert re.search(r'name = "studia"\nversion = "([^"]+)"', lock).group(1) == "5.2.0"

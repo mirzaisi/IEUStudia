@@ -1161,7 +1161,7 @@ wheels = [
 
 [[package]]
 name = "studia"
-version = "5.1.1"
+version = "5.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography", marker = "sys_platform != 'win32'" },
