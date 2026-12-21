@@ -41,7 +41,7 @@
   // a course page's tab: what it shows is from before the change of the part it comes from (a part read per course:
   // only on the courses whose page changed, ``where``; ``course``: the course page's id)
   const TAB_PARTS = { weeks: ["ieulearn.unit_plan"], materials: ["ieulearn.unit_plan"], announcements: ["ieulearn.announcements"],
-    alerts: ["ieulearn.announcements"], overview: ["ieulearn.course_page"], lectures: ["panopto.*"] };
+    alerts: ["ieulearn.announcements"], overview: ["ieulearn.course_page", "ieulearn.grades", "ieulearn.statistics"], lectures: ["panopto.*"] };
   const mine = (p, course) => course == null || p.whole || !(p.where || []).length || p.where.includes(String(course));
   function note(tab, course) {
     const want = TAB_PARTS[tab || "weeks"] || [];

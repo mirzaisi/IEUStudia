@@ -121,6 +121,26 @@ def test_a_course_page_says_a_change_only_for_the_course_whose_page_changed_and_
     assert "Download the newest IEUStudia from its page on GitHub" in github
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_grades_or_statistics_tab_that_changed_is_said_on_the_course_overview(tmp_path):
+    """The course page's Grading card shows IEULearn's grades and statistics counts, but a change of either tab was
+    said only in Services: the overview kept quiet."""
+    health.changed("ieulearn", "grades", "no grade table on the page", where="7")
+    health.changed("ieulearn", "statistics", "no counts on the page", where="8")
+    script = tmp_path / "grades.js"
+    body = NOTE_SCRIPT.replace(
+        'const out = { seven: St.svcNote("materials", "7"), eight: St.svcNote("materials", "8"), banner: St.svcBanner() };',
+        'const out = { seven: St.svcNote("overview", "7"), eight: St.svcNote("overview", "8"), nine: St.svcNote("overview", "9"),'
+        ' weeks: St.svcNote("weeks", "7") };')
+    script.write_text(body % {"i18n": json.dumps(str(WEB / "i18n.js")), "services": json.dumps(str(WEB / "services.js")),
+                              "snap": json.dumps(health.snapshot())}, encoding="utf-8")
+    out = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8",
+                                    check=True).stdout)
+    assert "What you see here is what IEUStudia read before" in out["seven"]
+    assert "What you see here is what IEUStudia read before" in out["eight"]
+    assert out["nine"] == "" and out["weeks"] == ""
+
+
 COPY_SCRIPT = """
 globalThis.window = globalThis;
 globalThis.localStorage = { getItem: () => null, setItem() {} };
