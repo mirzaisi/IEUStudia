@@ -46,7 +46,9 @@ def test_claude_keeps_its_words_and_is_told_where_it_stopped(env, tmp_path):  # 
     assert final(env.events, chat["id"], seq2)["state"] == "done" and env.svc._live[chat["id"]] is first
     turn = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])[-1]["text"]
     assert turn.startswith("(You were stopped before you finished your previous answer. It ended here:\n\"…word")
-    assert turn.endswith("continue from there without repeating it.)\n\nGo on from where you stopped.")
+    # (in its language: Continue's words are in the app's, a Turkish PC's for an English chat)
+    assert turn.endswith("continue from there in the language it is written in, without repeating it.)\n\n"
+                         "Go on from where you stopped.")
     seq3 = env.svc.send(chat["id"], "Thanks")["seq"]                          # (once: the answer after it was whole)
     assert wait_for(lambda: final(env.events, chat["id"], seq3) is not None)
     assert json.loads(log.read_text(encoding="utf-8").splitlines()[-1])[-1]["text"] == "Thanks"
@@ -80,7 +82,10 @@ def test_chatgpt_keeps_what_it_wrote_and_its_conversation_says_it_stopped(env, c
     seq = env.svc.send(chat["id"], "Go on")["seq"]
     assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
     assert "[Student]\nExplain Bayes\n\n[You]\nPart one. Part two (answer was stopped early)" in got[-1]
-    assert got[-1].endswith("=== NEW QUESTION ===\nGo on") and "You were stopped" not in got[-1]    # (said once)
+    assert got[-1].count("Part two") == 1 and "It ended here" not in got[-1]                     # (said once)
+    assert got[-1].endswith("=== NEW QUESTION ===\n(You were stopped before you finished your previous answer. If I ask "
+                            "you to go on, continue from there in the language it is written in, without repeating "
+                            "it.)\n\nGo on")
     again = ai.ChatGPTSession("SYSTEM")                                       # (the chat opened again later)
     again.seed(env.lib.chat_messages(chat["id"]))
     assert again.history[0] == ("Explain Bayes", "Part one. Part two (answer was stopped early)")
@@ -151,3 +156,149 @@ def test_a_stopped_answer_is_never_taken_for_a_whole_one(env):  # noqa: F811
     assert chat_mod.stopped_last(hist) == "Sure, step by step."
     assert chat_mod.stopped_last([{**hist[0], "text": "/quiz 5"}, hist[1]]) == ""
     assert chat_mod.stopped_last([hist[0], {**hist[1], "status": "done"}]) == ""
+
+
+def test_chatgpt_s_conversation_keeps_a_stopped_answer_as_the_page_does(env):  # noqa: F811
+    """(A4 review) Stopped while it wrote a suggestion block (the page hides it while it streams), the page kept the
+    answer without it, but ChatGPT's own conversation kept it as written: its next prompt had ```ieustudia {"action":
+    "make", "kind": "qu (answer was stopped early), the fence never closed, and Continue could go on with the JSON,
+    shown as stray text that opens a code block. A note it asked to keep (never kept) stayed there too, and the chat
+    opened again later read otherwise. Now the conversation keeps what the page keeps, marked."""
+    session = ai.ChatGPTSession("SYSTEM")
+    streamed, got = threading.Event(), []
+    note = '```ieustudia\n{"action": "remember", "text": "Wants worked examples", "kind": "preference"}\n```'
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        got.append(blocks[-1]["text"])
+        if len(got) > 1:
+            on_text("Step two is the prior.")
+            return {"text": "Step two is the prior.", "usage": {}}
+        on_text(f'Sure.\n{note}\n```ieustudia\n{{"action": "make", "kind": "qu')
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain it step by step", streamed)
+    assert f["text"] == "Sure." and memory.state(env.lib)["items"] == []
+    assert session.history == [("Explain it step by step", "Sure. (answer was stopped early)")]
+    seq = env.svc.send(chat["id"], "Go on from where you stopped.")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert "[You]\nSure. (answer was stopped early)\n\n=== NEW QUESTION ===" in got[-1] and "```" not in got[-1]
+    again = ai.ChatGPTSession("SYSTEM")                                       # (opened again later: the same)
+    again.seed(env.lib.chat_messages(chat["id"])[:2])
+    assert again.history == session.history[:1]
+
+
+@pytest.mark.parametrize("when", ["looking", "going-on"])
+def test_a_lookup_a_stopped_chatgpt_answer_never_read_is_not_in_its_conversation(env, when):  # noqa: F811
+    """Stopped while a video was looked up (or as it went on from the results with only a block it was still writing),
+    ChatGPT's conversation kept the turn that asked for it as a whole one, so it took the lookup for one it had the
+    results of. Now that turn is kept as the page keeps the answer, marked as stopped."""
+    looked = []
+
+    def run_tool(chat, b, stop):
+        looked.append(b)
+        if when == "looking":
+            env.svc.stop(chat["id"])
+        return "find_video \"Bayes\": none fits.", {"action": "find_video", "topic": "Bayes", "videos": []}
+    env.mp.setattr(env.svc, "_run_tool", run_tool)
+    session, streamed = ai.ChatGPTSession("SYSTEM"), threading.Event()
+    asked = 'Let me look.\n```ieustudia\n{"action": "find_video", "topic": "Bayes"}\n```'
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        if "From the app, not the student" not in blocks[-1]["text"]:
+            on_text(asked)
+            return {"text": asked, "usage": {}}
+        on_text('```ieustudia\n{"action": "make", "ki')
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    seq = env.svc.send(chat["id"], "A video on Bayes?")["seq"]
+    if when == "going-on":
+        assert streamed.wait(10)
+        env.svc.stop(chat["id"])
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None and chat["id"] not in env.svc._running)
+    assert final(env.events, chat["id"], seq)["text"] == "Let me look." and len(looked) == 1
+    assert session.history == [("A video on Bayes?", "Let me look. (answer was stopped early)")]
+
+
+def test_steer_after_chatgpt_was_stopped_sends_what_it_wrote_once(env):  # noqa: F811
+    """Steer right after ChatGPT was stopped: what it wrote went twice, in its conversation (marked) and again as the
+    steering message's "It ended here", up to 1,500 characters each. Now once."""
+    session = ai.ChatGPTSession("SYSTEM")
+    streamed, got = threading.Event(), []
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        got.append(blocks[-1]["text"])
+        if len(got) > 1:
+            on_text("In short: the prior, updated.")
+            return {"text": "In short: the prior, updated.", "usage": {}}
+        on_text("Bayes turns P(B|A) around: the prior")
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    env.svc.send(chat["id"], "Explain Bayes")
+    assert streamed.wait(10)
+    seq = env.svc.steer(chat["id"], "Shorter please")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert got[-1].count("the prior") == 1 and "It ended here" not in got[-1]
+    assert "[You]\nBayes turns P(B|A) around: the prior (answer was stopped early)" in got[-1]
+    assert got[-1].endswith("=== NEW QUESTION ===\n(I stopped your answer while you were writing it, to redirect it. "
+                            "Don't start over and don't repeat what you wrote: take my message below into account and "
+                            "go on from where it fits.)\n\nShorter please")
+
+
+def test_the_offline_model_goes_on_from_the_end_of_a_long_stopped_answer(env):  # noqa: F811
+    """An offline answer stopped after about 2,000 characters was kept as its last 1,500 and given again as the first 800
+    of those, so "go on" never saw where it stopped (it repeated itself or started over). Now it gets the end, without
+    the block it was still writing, the same when the chat is opened again later; and no note about the language (it
+    always writes English)."""
+    env.mp.setattr(ai, "provider", lambda: "local")
+    session = local_llm.LocalSession("Instructions\n\n=== LECTURES ===\n\n# MATH 240\n## Part 1\n[00:00] Bayes.", "k")
+    env.mp.setattr(local_llm.LocalSession, "_system", lambda self, question, extra: "SYS")
+    env.mp.setattr(local_llm, "think_budget", lambda key, on: 0)
+    long = " ".join(f"w{i}" for i in range(450)) + " THE END."
+    streamed, seen = threading.Event(), []
+
+    def generate(msgs, key, max_tokens, on_text, cancel, think=0):
+        seen.append(msgs)
+        if len(seen) > 1:
+            on_text("It goes on.")
+            return {"text": "It goes on.", "usage": {}}
+        on_text(long + '\n```ieustudia\n{"action": "make", "kind": "qu')
+        streamed.set()
+        assert cancel.wait(10)
+        raise Cancelled()
+    env.mp.setattr(local_llm, "generate", generate)
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain Bayes", streamed)
+    assert f["text"] == long and len(long) > 2000
+    seq = env.svc.send(chat["id"], "Go on from where you stopped.")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    said, asked = seen[-1][-2:]
+    assert said["role"] == "assistant" and said["content"].startswith("(answer was stopped early)\n…")
+    assert said["content"].endswith("THE END.") and len(said["content"]) <= 800 and "```" not in said["content"]
+    assert asked["content"] == "Go on from where you stopped."
+    again = local_llm.LocalSession("Instructions", "k")
+    again.seed(env.lib.chat_messages(chat["id"])[:2])
+    assert again._recent()[-1]["content"] == said["content"]
+
+
+def test_after_a_stopped_answer_go_on_keeps_its_language():
+    """Continue sends its words in the app's language ("Kaldığın yerden devam et." on a Turkish PC), and the chat's
+    answers follow the student's: an English chat could go on in Turkish halfway through an answer. Each AI is told
+    to go on in the stopped answer's language (Claude's process also where it ended)."""
+    told = chat_mod.after_stop_text("", "Kaldığın yerden devam et.")
+    assert told == ("(You were stopped before you finished your previous answer. If I ask you to go on, continue from "
+                    "there in the language it is written in, without repeating it.)\n\nKaldığın yerden devam et.")
+    assert chat_mod.after_stop_text("the prior", "Go on").startswith(
+        "(You were stopped before you finished your previous answer. It ended here:\n\"…the prior\"\nIf I ask")

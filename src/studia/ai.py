@@ -1876,6 +1876,7 @@ class ChatGPTSession:
         self.system = system_prompt
         self.effort = effort
         self.history: list[tuple[str, str]] = []
+        self.turns_kept = 0                            # the turns ask added to history in all (keep_stopped)
         self.digest = ""                               # turns dropped from history, as short lines (chatcompact)
         self.slides: list[dict[str, Any]] = []         # the slide images with their labels, sent with every turn
         self.last_used = time.monotonic()
@@ -1944,12 +1945,27 @@ class ChatGPTSession:
                 # never taken for a whole answer); a turn stopped before it wrote anything is not kept
                 if said[0].strip():
                     self.history.append((question, said[0] + STOPPED_EARLY))
+                    self.turns_kept += 1
                     self.last_used = time.monotonic()
                 return {"text": said[0], "usage": {}, "stopped": True}
             self.history.append((question, r["text"]))
+            self.turns_kept += 1
             self.last_used = time.monotonic()
             return {"text": r["text"], "usage": r["usage"], "stopped": False,
                     **({"model_refused": r["model_refused"]} if r.get("model_refused") else {})}
+
+    def keep_stopped(self, since: int, keep: Callable[[str], str]) -> None:
+        """The answer the student stopped, as the conversation keeps it: the last of its turns (the ones added since
+        ``turns_kept`` was ``since``: more than one when it looked something up) as ``keep`` makes it, as the chat
+        keeps it (no lookup or note that never happened, no block it was still writing: kept, the next answer went
+        on with it), marked as stopped. A turn with nothing left goes, and the one before it is kept so instead."""
+        for _ in range(min(self.turns_kept - since, len(self.history))):
+            q, a = self.history[-1]
+            a = keep(a.removesuffix(STOPPED_EARLY)).strip()
+            if a:
+                self.history[-1] = (q, a + STOPPED_EARLY)
+                return
+            self.history.pop()
 
     def kill(self) -> None:
         pass

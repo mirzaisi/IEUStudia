@@ -594,10 +594,17 @@ def _course_essentials(brief: str) -> str:
     return "\n".join(out)
 
 
+RECENT_CHARS = 800      # what the model gets again of each message of the last exchange (LocalSession._recent)
+
+
 def _kept(text: str, stopped: bool = False) -> str:
-    """A message as the offline chat's conversation keeps it: its end (the window is small); an answer the student
-    stopped says so first, where the shortened last exchange (LocalSession._recent) still has it."""
-    return (STOPPED_EARLY.strip() + "\n" if stopped else "") + text[-1500:]
+    """A message as the offline chat's conversation keeps it: its end (the window is small). An answer the student
+    stopped says so first and keeps only as much of its end as the last exchange is given again, so that "go on" has
+    where it stopped (its first 800 of the last 1,500 characters left out the end of a 2,000-character answer)."""
+    if not stopped:
+        return text[-1500:]
+    mark = STOPPED_EARLY.strip() + "\n"
+    return mark + (text if len(mark + text) <= RECENT_CHARS else "…" + text[-(RECENT_CHARS - len(mark) - 1):])
 
 
 class LocalSession:
@@ -614,6 +621,8 @@ class LocalSession:
         self._course = _course_essentials(head.partition("\n\n=== COURSE ===\n\n")[2])
         self._cite = CITE_MANY if re.search(r"(?m)^# L\d+ · ", self._lectures) else CITE_ONE   # several: L1, L2…
         self.history: list[dict[str, str]] = []
+        self.turns_kept = 0                   # the turns ask added to history in all (keep_stopped)
+        self._said = ""                       # its last answer as it wrote it (history keeps only its end)
         self.last_used = time.monotonic()
         self._turn = threading.Lock()
 
@@ -628,9 +637,19 @@ class LocalSession:
         kept = [m for m in history if m.get("role") in ("user", "assistant") and (m.get("text") or "").strip()][-4:]
         self.history = [{"role": m["role"], "content": _kept(m["text"], m.get("status") == "stopped")} for m in kept]
 
+    def keep_stopped(self, since: int, keep: Callable[[str], str]) -> None:
+        """The answer the student stopped, as the conversation keeps it (as ai.ChatGPTSession.keep_stopped: what
+        ``keep`` leaves of it, marked; nothing left, the turn goes). One turn: the offline model looks nothing up."""
+        if self.turns_kept > since and len(self.history) >= 2:
+            said = keep(self._said).strip()
+            if said:
+                self.history[-1] = {"role": "assistant", "content": _kept(said, True)}
+            else:
+                del self.history[-2:]
+
     def _recent(self) -> list[dict[str, str]]:
         """The last exchange, shortened: the model's window is small."""
-        return [{"role": m["role"], "content": m["content"][:800]} for m in self.history[-2:]]
+        return [{"role": m["role"], "content": m["content"][:RECENT_CHARS]} for m in self.history[-2:]]
 
     def _system(self, question: str, extra: str) -> str:
         k = self.key_name
@@ -678,9 +697,11 @@ class LocalSession:
                 if said[0].strip():
                     self.history += [{"role": "user", "content": _kept(question)},
                                      {"role": "assistant", "content": _kept(said[0], True)}]
+                    self.turns_kept, self._said = self.turns_kept + 1, said[0]
                 return {"text": said[0], "usage": {}, "stopped": True}
             self.history += [{"role": "user", "content": _kept(question)},
                              {"role": "assistant", "content": _kept(r["text"])}]
+            self.turns_kept, self._said = self.turns_kept + 1, r["text"]
             self.last_used = time.monotonic()
             return {"text": r["text"], "usage": r["usage"], "stopped": stopped}
 

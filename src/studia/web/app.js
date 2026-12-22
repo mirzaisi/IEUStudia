@@ -2008,12 +2008,13 @@
   }
   // an answer stopped with Stop (5.3, A4): what it wrote stays above "Stopped". Under the chat's last one, Continue (it
   // goes on from where it stopped: the AI is told where that was, chat.py), or, when it had written nothing yet, Try
-  // again (its question asked again in its place). A quiz has its own line (chatactions.js); a reading stopped says so.
+  // again (its question asked again in its place). A quiz has its own line and Try again (chatactions.js: never
+  // "Nothing was written yet" under "Writing your quiz…"); a reading stopped says so.
   function stoppedHTML(m, isLast, acts, reading) {
     const empty = !(m.text || "").trim(), can = isLast && !acts.noCopy && (S.system.ai || {}).available !== false;
     const btn = !can ? "" : empty ? `<button class="btn ghost sm" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button>`
       : `<button class="btn ghost sm" data-act="chat-suggest" data-text="${esc(t("Go on from where you stopped."))}">${I("arrow-right", "sm")} ${t("Continue")}</button>`;
-    return `<span class="pill">${t("Stopped")}</span>${empty && !reading.body ? `<span class="dim">${t("Nothing was written yet.")}</span>` : ""}${btn}`;
+    return `<span class="pill">${t("Stopped")}</span>${empty && !reading.body && !acts.html ? `<span class="dim">${t("Nothing was written yet.")}</span>` : ""}${btn}`;
   }
   // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)
   function composerPlaceholder() {

@@ -145,8 +145,11 @@
   }
   // m: the message (its usage says whether its "/quiz" was saved, and what its "now" block started)
   St.actionCards = (text, seq, streaming, m) => {
-    const asked = text ? quizTurn(seq) : "";
-    if (asked) return quizCard(text, m, streaming, asked);
+    // (a quiz stopped before its first sentence keeps no text, its half-written questions left out: its own line
+    // still says so, unless it stopped while the slides were read, which says that)
+    const cut = m && m.status === "stopped" && !((m.usage || {}).read || {}).stopped;
+    const asked = text || cut ? quizTurn(seq) : "";
+    if (asked) return quizCard(text || "", m, streaming, asked);
     if (!text || !text.includes("```ieustudia")) return { text, html: text ? toolsHTML(m, streaming) + quizChip(seq, m, streaming) : "" };
     const blocks = [];
     const clean = text.replace(/```ieustudia\s*([\s\S]*?)(```|$)/g, (_, body) => {
