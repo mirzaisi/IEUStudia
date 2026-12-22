@@ -76,7 +76,7 @@ def test_finals_mode_puts_todays_plan_at_the_top_of_the_right_column(tmp_path):
     // each exam's day and time on one line, whole; the countdown's words 12 px at least
     out.days = $$("#view .fn-exam .fn-day").map((d) => { const r = d.getBoundingClientRect(), box = d.closest(".fn-sub").getBoundingClientRect();
       return [d.textContent, d.scrollWidth <= d.clientWidth + 1 && r.right <= box.right + 1, Math.round(r.height)]; });
-    out.sizes = $$("#view .fn-count small").map((s) => parseFloat(getComputedStyle(s).fontSize));
+    out.sizes = $$("#view .fn-count small, #view .fn-num small, #view .fn-num b").map((s) => parseFloat(getComputedStyle(s).fontSize));
     // with no exam on a cover there is no right column for it: the plan stays beside the exams
     const soon = St.soonExams; St.soonExams = () => []; St.renderView(); await tick(100);
     out.noHero = { inBlock: !!$("#view .fn-block .fn-plan"), top: !!$("#view .fn-today") };

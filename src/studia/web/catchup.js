@@ -1,5 +1,6 @@
 /* IEUStudia — full sync (every course) and course sync: sync, then transcribe the lectures of your sections that
- * aren't transcribed yet (newest first, so the lecturer's latest heads-ups appear first) and download the materials.
+ * aren't transcribed yet (newest first, so the lecturer's latest heads-ups appear first; in finals mode the exams'
+ * weeks first, the nearest exam's first: catchup.queue_order) and download the materials.
  * No AI is used here: notes, plans and chats stay on demand. Plugs into app.js through window.Studia. */
 (function () {
   "use strict";
