@@ -3224,7 +3224,9 @@ class ChatService:
                     shown += notices.fresh([notices.notice("codex_model", "info", model=res["model_refused"])], history)
                 if not quiz:              # it asked the app to look something up (find_video): the results, then the rest
                     res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
-            text = without_call_markup(res["text"]) if res["text"] else text    # (no stray tool-call markup)
+            # no stray tool-call markup; a stopped answer is kept as the page showed it while it streamed (``live``:
+            # a call's input or a tag not finished when Stop was pressed goes too, never said again on Continue)
+            text = without_call_markup(res["text"], live=bool(res["stopped"])) if res["text"] else text
             state = "stopped" if res["stopped"] else "done"
             if state == "done" and not text.strip() and res["text"].strip():     # only a stray tool call: it failed,
                 raise RuntimeError(t("{ai} could not answer.", ai=ai.ai_name()))  # and Try again asks once more
@@ -3238,7 +3240,7 @@ class ChatService:
                 text = cut_short(text)              # is remembered, started, looked up or saved as a quiz)
                 if hasattr(session, "keep_stopped"):        # and so in the conversation ChatGPT and the offline
                     session.keep_stopped(kept_from,         # model get again: what the page keeps (no stray tool-call
-                                         lambda a: cut_short(without_call_markup(a)))   # markup either), marked
+                                         lambda a: cut_short(without_call_markup(a, live=True)))   # markup), marked
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
                      **({"tools": tools_used} if tools_used else {}),
                      **({"remembered": remembered} if remembered else {}),

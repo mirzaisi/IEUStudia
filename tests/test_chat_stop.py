@@ -223,6 +223,118 @@ def test_a_stopped_answer_s_stray_tool_call_markup_is_not_kept_in_chatgpt_s_conv
     assert "<invoke" not in got[-1] and "function_calls" not in got[-1] and "<parameter" not in got[-1]
 
 
+STRAY_INPUT = 'Here is the idea.\n\n<function_calls>\n<invoke name="find_video">\n<parameter name="topic">Bayes th'
+STRAY_HALF_TAG = 'Here is the idea.\n\n<function_calls>\n<invoke name="find_vi'
+
+
+@pytest.mark.parametrize("written", [STRAY_INPUT, STRAY_HALF_TAG], ids=["input", "half-tag"])
+def test_stopped_while_a_stray_tool_call_was_written_keeps_what_the_page_showed(env, written):  # noqa: F811
+    """While a stray tool call streams in, the page hides it (the answer looks stuck, so that is when Stop is pressed),
+    but the stopped answer was cleaned as a whole one: the call's input not closed yet ("Bayes th") or half a tag
+    ('<invoke name="find_vi') stayed in it, on the page and in ChatGPT's conversation, and Continue sent it back.
+    Now the stopped answer is kept as the page showed it."""
+    session = ai.ChatGPTSession("SYSTEM")
+    streamed, got = threading.Event(), []
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        got.append(blocks[-1]["text"])
+        if len(got) > 1:
+            on_text("Bayes turns it around.")
+            return {"text": "Bayes turns it around.", "usage": {}}
+        on_text(written)
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain Bayes", streamed)
+    shown = [e["text"] for e in env.events
+             if e.get("type") == "chat" and e.get("seq") == f["seq"] and e.get("state") == "streaming"]
+    assert shown[-1] == "Here is the idea."                                      # (what the page showed)
+    assert f["state"] == "stopped" and f["text"] == "Here is the idea."
+    assert env.lib.chat_messages(chat["id"])[-1]["text"] == "Here is the idea."
+    assert session.history == [("Explain Bayes", "Here is the idea. (answer was stopped early)")]
+    seq = env.svc.send(chat["id"], "Go on from where you stopped.")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert "[You]\nHere is the idea. (answer was stopped early)\n\n=== NEW QUESTION ===" in got[-1]
+    assert "Bayes th" not in got[-1] and "<invoke" not in got[-1] and "function_calls" not in got[-1]
+
+
+def test_claude_is_told_where_it_stopped_without_a_stray_tool_call_s_input(env):  # noqa: F811
+    asked = []
+
+    class Cut:
+        def alive(self):
+            return True
+
+        def ask(self, content, on_text, stop):
+            asked.append(content[-1]["text"])
+            if len(asked) == 1:
+                on_text(STRAY_INPUT)
+                return {"text": STRAY_INPUT, "usage": {}, "stopped": True}
+            on_text("ok")
+            return {"text": "ok", "usage": {}, "stopped": False}
+    env.mp.setattr(env.svc, "_session", lambda c: (Cut(), None))
+    chat = env.svc.create("c", [DAY1])
+    seq = env.svc.send(chat["id"], "Explain Bayes")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert final(env.events, chat["id"], seq)["text"] == "Here is the idea."
+    seq2 = env.svc.send(chat["id"], "Go on from where you stopped.")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq2) is not None)
+    assert asked[-1].startswith("(You were stopped before you finished your previous answer. It ended here:\n"
+                                "\"…Here is the idea.\"\n")
+    assert "Bayes th" not in asked[-1] and "<invoke" not in asked[-1]
+
+
+def test_the_offline_model_stopped_in_a_stray_tool_call_keeps_what_the_page_showed(env):  # noqa: F811
+    session = local_llm.LocalSession("Instructions\n\n=== LECTURES ===\n\n# MATH 240\n## Part 1\n[00:00] Bayes.", "k")
+    env.mp.setattr(local_llm.LocalSession, "_system", lambda self, question, extra: "SYS")
+    env.mp.setattr(local_llm, "think_budget", lambda key, on: 0)
+    streamed = threading.Event()
+
+    def generate(msgs, key, max_tokens, on_text, cancel, think=0):
+        on_text(STRAY_INPUT)
+        streamed.set()
+        assert cancel.wait(10)
+        raise Cancelled()
+    env.mp.setattr(local_llm, "generate", generate)
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain Bayes", streamed)
+    assert f["text"] == "Here is the idea."
+    assert session.history[-1]["content"] == "(answer was stopped early)\nHere is the idea."
+
+
+def test_an_answer_stopped_while_it_was_only_a_stray_tool_call_can_be_tried_again(env):  # noqa: F811
+    """Stopped while it wrote only a stray tool call (the page showed nothing), the call's input was kept as what it
+    wrote: Try again was refused and only Continue offered. Now nothing was written, and Try again asks again."""
+    session = ai.ChatGPTSession("SYSTEM")
+    streamed, got = threading.Event(), []
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        got.append(blocks[-1]["text"])
+        if len(got) > 1:
+            on_text("Bayes turns it around.")
+            return {"text": "Bayes turns it around.", "usage": {}}
+        on_text('<function_calls>\n<invoke name="find_video">\n<parameter name="topic">Bayes th')
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain Bayes", streamed)
+    assert f["state"] == "stopped" and f["text"] == "" and session.history == []
+    env.svc.retry(chat["id"], f["seq"])                       # (waited for in the library: the stopped answer's
+                                                              # final event may be the one found for its seq)
+    assert wait_for(lambda: env.lib.chat_messages(chat["id"])[-1]["status"] == "done"
+                    and chat["id"] not in env.svc._running)
+    msgs = env.lib.chat_messages(chat["id"])
+    assert [(m["role"], m["status"], m["text"]) for m in msgs] == [
+        ("user", "done", "Explain Bayes"), ("assistant", "done", "Bayes turns it around.")]
+
+
 @pytest.mark.parametrize("when", ["looking", "going-on"])
 def test_a_lookup_a_stopped_chatgpt_answer_never_read_is_not_in_its_conversation(env, when):  # noqa: F811
     """Stopped while a video was looked up (or as it went on from the results with only a block it was still writing),
