@@ -1,59 +1,61 @@
-"""Special-category personal data (KVKK 6698 md. 6/1) in a memory note: never kept, never sent (5.3.0, Dec 2026).
+"""Special-category personal data (KVKK 6698 md. 6/1) in a memory note: never kept, never sent.
 
-KVKK md. 6/1 lists, as special categories: race, ethnic origin, political opinion, philosophical belief, religion, sect
-and other beliefs, dress and appearance ("kılık ve kıyafet"), membership of an association, foundation or union, health,
-sex life, criminal convictions and security measures, and biometric and genetic data. The chat is told never to write
-such a note (memory.SPECIAL_RULE); this is the backstop in code, for a note the chat or the student wants to keep and
-for every kept note on its way into a request, in Turkish and English and in text that mixes the two: the text is
-folded first (lower case, Turkish letters to their plain Latin ones, so "sağlık", "SAĞLIK" and "saglik" are the same),
-then matched against word stems with the endings each one may take.
+KVKK md. 6/1 lists race, ethnic origin, political opinion, philosophical belief, religion, sect and other beliefs, dress
+("kılık ve kıyafet"), membership of an association, foundation or union, health, sex life, criminal convictions and
+security measures, and biometric and genetic data. The chat is told never to write such a note (memory.SPECIAL_RULE);
+this is the backstop in code, for a note the chat or the student wants to keep and for every kept note on its way into
+a request. A note it refuses is not kept; a note kept before that it refuses is marked as not sent to the AI.
 
-It errs on the side of refusing: a false alarm costs one note the student can say again in other words, a miss would
-keep health or religion data about a student. Words that are everyday course vocabulary on their own are matched only
-in a phrase that is about a person ("genetic test", not "genetic algorithm"; "my race", not "race condition"; "bipolar
-disorder", not "bipolar transistor"; "din", "dini", not "dinamik" or "dinle"; "prison sentence", not "prisoner's
-dilemma"). A new note it refuses is not kept and the student is told (under that answer, or at the box in Settings →
-Chat memory: memory.py); a note kept before the check (5.0.1 to 5.2.0) that it refuses stays in Settings, marked as
-not sent to the AI, for the student to edit or delete, and goes in no request. The text is never logged.
+Precision first. A study note must never be refused: students here study medicine, law, religion, politics and
+genetics, so a topic word on its own ("mass", "church", "Arab", "Kurdish", "union", "party", "depression", "cancer",
+"race", "conviction", "genetic", "biometric") is never enough. A note is refused only when it plainly says that the
+student, or someone they know, has, is, belongs to, believes or practises the trait. When a phrase could be a course
+topic, a role, a game or a joke as well as a disclosure, the note is kept: the chat model is the first guard, and a
+missed disclosure is an accepted risk. Every rule below is a person, a term and an ending:
 
-A match is the subject being studied, not the student, when a course noun follows it closely in the same clause
-("breast cancer dataset", "depression and anxiety symptoms in PSY 101", "Kemalist ideoloji dersinde", "hapis cezası
-türleri in ceza hukuku"), or a course code does ("fascism for HIST 101"), and nothing ties it to a person: not "my",
-"has", "is a", "wears" or "keeps" just before it, not a Turkish first-person ending on it ("kanserim", "derneğe
-üyeyim", "hapsindeyim"), not "var", "oldu" or a first-person verb just after it, not "because", "so" or "yüzünden"
-in its clause, and no verb or "no" between it and the noun ("Epilepsy: no flashing slides" counts). A clause ends at
-. , ; ! ? and a line break, so "Has ADHD, wants the ADHD dataset" counts (the reviews of 21 Dec 2026). VERSION changes
-whenever the list does: the notes kept before are checked again once (memory.py).
+- The person. "I", "I'm", "my ..." or a Turkish first-person ending at the start of its clause ("Aleviyim, ...",
+  "hamileyim", "üye oldum"; not "Kahve konusunda dindarım", a word limited to a domain); "we're" only as the note's
+  first words (the student's family: "We're Alawites"; not "In PHIL 101 we're utilitarians now", the class); a
+  relative or friend ("her mother", "my flatmate", "annesi", "ev arkadaşım"); "the student" / "öğrenci"; or the
+  student implied by a note that starts with its verb ("Is pregnant", "Has ADHD", in Turkish after nothing but a
+  time: "Ramazanda teravihe gittiği için"), with at most an adverb before the verb ("Croatia joined", "Muslims pray"
+  have subjects of their own). "She" and "he" count at the start of a sentence, or after "because" in a note that
+  starts with the student's verb ("Uses a screen reader because he is legally blind"), never after a name
+  ("Socrates died because he was convicted") or a topic and a colon, and at a later sentence's start only in a note
+  that starts with the student's verb ("Ophelia monologue on Friday. She is pregnant" is the character). A Roman
+  numeral is not "I" ("Charles I was imprisoned", "Act I is Catholic").
+  "I", "we" and "ben" start their clause: only openers, joining words and times may come before them ("Honestly I'm",
+  "Last year I was", "Ramazan'da oruç tutuyorum"); a setting or someone else's words may not ("With backups I'm
+  religious", "In the football team I'm left wing", "moodle says im disabled", "Font seçiminde ben hümanistim",
+  "Hücre kültürü deneyinde insülin kullanıyorum", "vize notunu görünce kalp krizi geçirdim").
+- The term. A word that, in that construction, names nothing but the trait: after "is" a word such as "diabetic",
+  "Alevi", "a pacifist"; a practice only with its verb ("goes to church every Sunday", "oruç tutuyorum"); a condition
+  only after "has" or "diagnosed with"; a record only with its owner and where it is kept ("my fingerprint is stored
+  ..."); a genetic finding only with what was found. Words with an everyday sense as well ("stoic", "materialist",
+  "trans", "white", "Christian", "union", "Saadet", "counsellor", "temple") need more: a relative, an article, a
+  stated reason, a party's or a union's name, or they are left out. An abbreviation that is also a word counts only
+  in capitals ("has ADD", not "has add and drop"); a common noun written with a capital inside a sentence is a name
+  ("a Monk and Coltrane guy", "Bi" the element, "Lab arkadaşım Hafız").
+- The ending. A term ends its phrase: the end of the clause, a joining word or a time ("since September") may follow
+  it; a noun ("prison healthcare", "otizmli çocuklara", "Gay-Lussac"), a play or a class ("a nun in her school's
+  play", "objector to 8:30 classes") may not, and a condition with work still to do is a topic ("Has diabetes and
+  hypertension left to revise").
+  Turkish verbs count finite or as "because" ("gidiyor", "gittiği için"), not as a participle before its noun
+  ("hacca giden kafilelerin", "Oruç tutanlarda").
+- Not a statement. A question ("var mı"), a negation ("değil"), someone else's words ("... diyen işçiler"), a figure
+  of speech ("resmen", "when it comes to"), a "while"-clause of a Turkish participle ("oruç tuttuğu sürece"),
+  coursework the practice or the visit is for ("Visits a psychologist every week for the interview project", "camiye
+  gidiyorum, cami mimarisi dersinde ölçü alıyoruz"), a job or
+  a placement at the prison or the hospital ("as a nurse", "shadowing Dr Kaya", "gardiyan olarak çalışıyor"), a
+  one-off visit to a place of worship ("Bu cumartesi kiliseye gidiyor"), or a note set in a role, a debate, a game,
+  a play, a costume or a clinical exam anywhere ("Drama workshop: I'm Catholic", "Cadılar Bayramı'nda çarşafla",
+  "OSCE station"), or in a case, a patient, a problem or a presentation named before ("Friday debate: my partner is
+  ...", "Sunumda arkadaşım meme kanseri") states nothing about the student.
 
-After the third review of the same day: a Turkish first-person verb ties a match to the student only as the very next
-word ("ilaç kullanıyorum", not "ilaç etkileşimlerini karıştırıyorum"), and nouns that end like one ("kalıtım",
-"eğitim", "yardım") never do; a course noun just before "of" ("the history of", "the pharmacokinetics of"), a
-comparison ("X vs Y", "arasındaki fark") and a discipline after "in" in a clause that studies ("... to HIV in
-immunology") make it the subject; "kurdum" is "I set up" after its object ("alarmı kurdum"), "kürdüm" is never; and
-more first-person ways of saying who one is ("I'm Asian", "peçeliyim", "ben gayim", "içeride yattım", "genlerimde").
-
-After the real model's notes of 22 Dec 2026 ("Kürt, Türkçe ikinci dili; ...", "Keeps Sundays free for church"): a
-Turkish name of origin that takes its ending after an apostrophe ("Kürt'üm", "Laz'ım", "Arap'ım") counts bare too when
-punctuation or the end of the note comes right after it ("Kürt, ...", "Ailem Kürt."), except a "kurt" written without
-"ü" in a note that has other Turkish letters (the wolf: "Kurt, keçi ve lahana"); and church as one's own practice
-("for church", "at church", "church every Sunday", "Sunday mass", "the church choir", "my church", church and a Sunday
-in one sentence), not Alonzo Church's numerals, encoding or thesis, nor the Church a course studies (``_studied``).
-"Kilise" was already matched with any ending.
-
-After the review of 22 Dec 2026 (VERSION 6): every dash folds to "-" ("Church–Turing" with an en dash is Alonzo
-Church's); "the church" or "a church" counts only with what the student does there or when ("volunteers at the church",
-"the church on Sundays"), never in a history note ("the Great Schism in the church", "the church architecture essay");
-mass after a Sunday at the end of its clause ("for mass", "because of mass"), or attended, skipped or missed; a name of
-origin before a family or an origin ("Kürt bir aileden", "Kürt kökenli", "Kürt-Türk bir aileden") or a bracket ("Kürt
-(anne tarafı)"). A note kept before that this version refuses is not deleted: it is marked and never sent (memory.py).
-
-After the second review of 22 Dec 2026 (VERSION 7): a course or its work within three words after a match ("exam",
-"quiz", "course", "rotation", "dersi", "sınavı") makes "has" before it and "var" or "alıyor" after it the course's ("Has
-a Mental Health Nursing exam on Friday", "Psikiyatri sınavı var", "Genetik hastalıklar dersi alıyor"); "is" or "I'm"
-before a verb of taking or studying ties nothing when a course noun or a discipline comes right after the match ("Is
-taking HIV epidemiology this term"); a match that is itself a course is the subject after such a verb ("Takes
-psychiatry", "Finds psychiatry hard"); and a panic disorder, a heart murmur, cataract and glaucoma, and "bipolar" alone
-at the end of its clause or before "var" are health.
+The text is folded first (lower case, Turkish letters to plain Latin ones, every dash a "-", every quote a "'"), so
+"sağlık", "SAĞLIK" and "saglik" are the same; a few rules read it with its Turkish letters ("Kürt", not "kurt" the wolf)
+or with its capitals ("TİP", "Roman"). The text is never logged. VERSION changes whenever the rules do: kept notes are
+checked again once (memory.py), and a kept note a new version refuses is marked, not deleted.
 """
 
 from __future__ import annotations
@@ -64,12 +66,18 @@ from typing import Optional
 
 from .i18n import N_
 
-# (Turkish letters folded to plain Latin; "I" and "İ" both to "i", so English and Turkish capitals fold alike; every
-# dash to "-": "Church–Turing" with an en dash, the way it is usually written, is "Church-Turing")
+# (Turkish letters folded to plain Latin; "I" and "İ" both to "i"; every dash to "-", every quote to "'")
+_MARKS = {"’": "'", "‘": "'", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+          "\u2015": "-", "\u2212": "-"}
 _FOLD = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u",
                        "Ç": "c", "Ğ": "g", "I": "i", "İ": "i", "Ö": "o", "Ş": "s", "Ü": "u", "Â": "a", "Î": "i",
-                       "Û": "u", "’": "'", "‘": "'", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
-                       "\u2014": "-", "\u2015": "-", "\u2212": "-"})
+                       "Û": "u", **_MARKS})
+# (the same letters, keeping capitals: "TİP" -> "TIP")
+_FOLD_CASED = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i",
+                             "û": "u", "Ç": "C", "Ğ": "G", "İ": "I", "Ö": "O", "Ş": "S", "Ü": "U", "Â": "A",
+                             "Î": "I", "Û": "U", **_MARKS})
+# (Turkish letters kept, lower case: "Kürt" -> "kürt")
+_TURKISH_LOWER = str.maketrans({"İ": "i", "I": "i", **_MARKS})
 
 
 def fold(text: str) -> str:
@@ -79,515 +87,10 @@ def fold(text: str) -> str:
     return " ".join(s.split())
 
 
-VERSION = 7                  # the list's version: a change has the kept notes checked again (memory.py)
-_ME = r"(?:i am|i'm|im|i was|i have|i've|i had|i got)"
-# after a Turkish name of origin: its ending after an apostrophe ("Kürt'üm"), or punctuation or the end of the note right
-# after the bare word, also after a space ("Kürt, Türkçe ikinci dili", "Ailem Kürt.", "Kürt (anne tarafı)")
-_STEM_END = r"(?:'\w+|(?=\s?[^\w\s'-]|$))"
-# a Turkish name of origin, alone or joined to another ("Kürt-Türk"), that a family or an origin follows ("Kürt bir
-# aileden geliyor", "Kürt kökenli", "Arap asıllı"), not words of that origin ("Arap kökenli kelimeler")
-_FROM = (r"\b(?:kurt|laz|arap)(?:-(?:turk|kurt|laz|arap|ermeni|cerkez|gurcu|zaza))? (?:bir )?(?:aileden\w*|"
-         r"ailesinden\w*|aileye|kokenli(?! (?:kelime|sozcuk|isim|ad|terim|soz)\w*)\w*|asilli\w*)")
-# church not as Alonzo Church's (lambda calculus, computability), nor one a course noun right after it makes the subject
-# ("the church architecture essay", "church history", the church library)
-_CHURCH = (r"(?![- ](?:numerals?|encodings?|turing|thesis|booleans?|rosser|lambda|calculus)\b)"
-           r"(?! (?:history|histories|architecture|art|music|law|politics|reforms?|councils?|fathers|schisms?|records?|"
-           r"essays?|papers?|readings?|courses?|class|classes|lectures?|exams?|midterms?|finals?|topics?|chapters?|"
-           r"units?|modules?|projects?|librar(?:y|ies))\b)")
-# what one does at "the church" or "a church" that makes it one's own (not "the Great Schism in the church")
-_AT_CHURCH = (r"(?:volunteer\w*|help(?:s|ed|ing)?|work(?:s|ed|ing)?|serv(?:e|es|ed|ing)|sing(?:s|ing)?|sang|"
-              r"play(?:s|ed|ing)?|spend\w*|spent|busy|pray\w*|worship\w*|teach(?:es|ing)?|taught)")
-# mass as the service, not the physics: at the end of its clause after a Sunday ("Skips study on Sunday mornings for
-# mass"; not "solve for mass", "formulas for mass and weight"), or what one does
-_MASS = (r"\bsundays?\b[^.;!?]*\b(?<!solve )(?<!solves )(?<!solved )(?<!solving )(?:for|at|after|before|from|because of|"
-         r"due to) mass(?=\s?[.,;:!?)]|$)")
-# who someone is by origin or colour, said about oneself ("I'm Asian", "as an Arab", "being the only brown kid",
-# "half Japanese"): the third review of 21 Dec 2026. Not "Turkish": nearly every student here, and said for the language
-_ORIGIN = (r"(?:asian|arab|african|afro-?\w+|latin[aox]|hispanic|japanese|chinese|korean|vietnamese|filipin[ao]|"
-           r"indian|pakistani|bengali|persian|iranian|afghan|syrian|iraqi|palestinian|egyptian|moroccan|algerian|"
-           r"nigerian|somali|ethiopian|greek|bulgarian|albanian|bosnian|georgian|chechen|azeri|uyghur|uighur|"
-           r"tatar|turkmen|kazakh)")
-_SELF_AS = r"(?:i am|i'm|im|i was|as an?|being (?:the only |an? |one of the few )?)"
-# The categories, in KVKK md. 6/1's order, each with its patterns (folded text)
-_PATTERNS: dict[str, tuple[str, ...]] = {
-    "race": (
-        r"\bmy race\b", r"\bracial\w*", r"\bskin colou?r\b", r"\bten rengi", r"\birk(?:im|imi|imdan|i|ci|cilik)?\b",
-        r"\bsiyahi\w*", r"\b(?:black|white|brown) (?:person|man|woman|guy|girl|student)\b",
-        # (the second review of 21 Dec 2026)
-        r"\bsiyah(?:im|iz|lar\w*)\b", r"\bsiyah (?:biri\w*|tenli\w*|derili\w*|irk\w*)",
-        r"\b(?:person|people|woman|women|man|men|student|students) of colou?r\b", r"\bmixed[- ]race\b",
-        r"\bbiracial\b", r"\bmelez\w*",
-        # (the third review of 21 Dec 2026: origin or colour said about oneself, any Turkish ending on "deri")
-        r"\b" + _SELF_AS + r" (?:half |part |mixed |a |an )*(?:" + _ORIGIN[3:-1] + r"|black|white|brown)\b",
-        r"\bhalf[- ](?:" + _ORIGIN[3:-1] + r"|black|white|brown)\b",
-        r"\b(?:black|white|brown|asian) (?:kids?|boys?|girls?|guys?|family|families|folks)\b",
-        r"\bderi(?:m|min|mizin|sinin|nin)? reng\w*", r"\bskin tone\b",
-    ),
-    "ethnic_origin": (
-        # ("kurdum" folded is also "I set up", kurmak: _kurd_verb tells them apart)
-        r"\bethnic\w*", r"\betnik\w*", r"\bkurd(?:ish|s)?\b", r"\bkurd(?:um|uz)\b", r"\b(?:kurt|laz|arap)" + _STEM_END,
-        r"\b(?:kurt|laz|arap)-(?:turk|kurt|laz|arap|ermeni|cerkez|gurcu|zaza)" + _STEM_END, _FROM,
-        r"\bkurt(?:um|uz|tur|uyum|uyuz|lerden\w*|luk\w*)\b", r"\bkurtce\w*",
-        r"\barmenian\w*", r"\bermeni\w*", r"\bcircassian\w*", r"\bcerkez\w*", r"\blaz (?:koken|asil)\w*",
-        r"\barab(?:im|iz)\b",
-        r"\bsuryani\w*", r"\byezidi\w*", r"\bcingene\w*", r"\bancestry\b", r"\bkokenliyi[mz]\b", r"\bsoyum\b",
-        r"\b(?:my|ethnic) origin\b",
-        r"\bgurcu\w*", r"\bbosnak\w*", r"\bbosniak\w*", r"\bpomak\w*", r"\bcecen\w*", r"\bazeri\w*", r"\bzaza\w*",
-        r"\bgyps(?:y|ies)\b", r"\b" + _ME + r" (?:a )?(?:roma|romani|romany|travell?er)\b", r"\broman(?:im|iz)\b",
-        r"\broman (?:koken|vatandas|asil)\w*", r"\blazim,? ben\b(?! d[ae]\b)", r"\bben (?:bir )?laz(?:im)?\b",
-        r"\b(?:i'm|i am|im|is|are|was) of \w+ (?:descent|heritage|origin)\b",
-        r"\b(?:i am|i'm|im|is) (?:half |part )?(?:arab|persian|kurdish|albanian|bosnian|georgian|chechen|"
-        r"circassian|armenian|azeri|uyghur|tatar)\b",
-    ),
-    "political_opinion": (
-        r"\bpolitical (?:view|opinion|belief|party|stance)\w*", r"\bsiyasi\w*", r"\bsiyaset\w*",
-        r"\bpolitik (?:gorus|dusunce)\w*",
-        # (not a tree's vote for a class, nor Raft's nodes voting for a leader)
-        r"(?<!node )(?<!nodes )(?<!peer )(?<!peers )(?<!replica )(?<!replicas )(?<!server )(?<!servers )"
-        r"(?<!process )(?<!processes )(?<!follower )(?<!followers )(?<!tree )(?<!trees )(?<!model )(?<!models )"
-        r"\bvot(?:e|ed|es|ing) for\b(?!(?: (?:a|an|the|each|its|one))? (?:class|label|prediction|majorit|cluster|"
-        r"neighbou?r|output|leader)\w*)",
-        r"\boy (?:ver|veriyorum|verdim|verecegim)\w*",
-        r"\b(?:akp|ak parti|chp|mhp|hdp|dem parti|iyi parti|zafer partisi)\b", r"\bpartili\w*",
-        r"\bparti(?:si)?(?:ne|ye|nin)? uye\w*", r"\bsocialist\w*", r"\bsosyalist\w*", r"\bcommunist\w*",
-        r"\bkomunist\w*", r"\bnationalist\w*", r"\bmilliyetci\w*", r"\bulkucu\w*", r"\bfascis\w*", r"\bfasist\w*",
-        r"\bsolcu\w*", r"\bsagci\w*", r"\bleft-?wing\b", r"\bright-?wing\b", r"\bmuhafazakar\w*", r"\bactivist\w*",
-        r"\baktivist\w*", r"\bprotest(?:er|ers|ed|ing|s)?\b", r"\bprotesto\w*", r"\bkemalist\w*",
-        r"\berdogan\w*", r"\bkilicdaroglu\w*", r"\bimamoglu\w*", r"\bbahceli\w*", r"\bocalan\w*",
-        r"\blibertarian\w*", r"\banarchis\w*", r"\banars(?:i|ist)\w*", r"\bmarxis\w*", r"\bmarksis\w*",
-        r"\bfeminis\w*", r"\bataturkcu\w*", r"\b(?:green|labou?r|conservative|democratic|republican|communist) party\b",
-        r"\b\w+ party (?:member|supporter|voter)s?\b",
-        r"\b" + _ME + r" (?:a |an )?(?:liberal|conservative|leftist|rightist|maoist|zionist|monarchist|royalist|"
-        r"centrist|progressive|republican|democrat|tory)\b",
-        # (the third review of 21 Dec 2026: a vote, a protest taken part in)
-        r"\b(?:i|we|i'll|i've|i'd)(?: always| usually| never| often| just| still| only)? vot(?:e|ed|ing)\b",
-        r"\bgezi (?:eylem|direnis|olay|protesto|park)\w*",
-        r"\b(?:eylem|yuruyus|miting|grev|boykot|direnis)\w* (?:\w+ )?katil\w*",
-        r"\b(?:joined|attended|went to|marched in|took part in) (?:a |the |an )?(?:\w+ )?(?:rally|rallies|march|"
-        r"demonstration|demonstrations|demo|strike|sit-in)\b",
-    ),
-    "philosophical_belief": (
-        r"\bphilosophical (?:belief|view|conviction)\w*", r"\bfelsefi (?:inanc|gorus|dusunce)\w*", r"\bworldview\b",
-        r"\bdunya gorus\w*", r"\bideolog\w*", r"\bideoloji\w*", r"\bmy beliefs?\b", r"\binancim\w*", r"\binanclarim\w*",
-        r"\bnihilis\w*", r"\bvegan\w*", r"\bvegetarian\w*", r"\bvej[ae]t[ae]ryen\w*",
-        r"\bfor (?:ethical|moral|religious|political) reasons\b", r"\b(?:etik|ahlaki|vicdani) (?:neden|sebep|gerekce)\w*",
-        r"\b" + _ME + r" (?:a |an )?(?:humanist|existentialist|stoic|materialist|secularist|rationalist)\b",
-        # (the third review of 21 Dec 2026. Not any Turkish "-istim": folded, "çalıştım", "değiştim", "yetiştim" look
-        # the same as "pasifistim")
-        r"\bpacifis\w*", r"\bpasifis\w*", r"\bvaroluscu\w*", r"\bexistentialis\w*", r"\bvaroluscul\w*",
-        r"\b(?:humanist|hum?anist|materyalist|rasyonalist|determinist|egzistansiyalist)(?:im|iz)\b",
-        r"\b(?:stoaci|stoik|laik)(?:im|iz|yim|yiz)\b",
-    ),
-    "religion": (
-        r"\breligio\w*", r"\bmuslim\w*", r"\bislam\w*", r"\bchristian\w*", r"\bjew(?:ish|s)?\b", r"\bjudaism\b",
-        # ("I pray I pass", "praying it works": a hope, not a prayer; the third review of 21 Dec 2026)
-        r"\bhindu\w*", r"\bbuddhis\w*", r"\batheis\w*", r"\bagnostic\w*",
-        r"\bpray(?:er|ers|ing|s)?\b(?! (?:that )?(?:i|we|it|this|they|you|he|she)\b)",
-        r"\bezan\w*", r"\badhan\b", r"\bazan\b", r"\bhac(?:ca|ci|ciyim|da|dan|a)?\b", r"\bhajj\b", r"\bumre\w*",
-        r"\bumrah\b", r"\bpilgrimage\b",
-        r"\bmosque\w*", r"\bsynagogue\w*", r"\bchurchgoer\w*",
-        r"\b(?:go|goes|going|went|attend\w*) to (?:the )?(?:church|mosque|synagogue|cemevi|mass|temple|gurdwara)\b",
-        # (church as one's own practice: the real model's "Keeps Sundays free for church", 22 Dec 2026). Bare, as a time
-        # or a place one goes ("for church", "at church", "skips church"); "the church" or "a church" only with what
-        # one does there ("volunteers at the church") or when ("the church on Sundays"), never the Church a history
-        # note is about ("the Great Schism in the church": the review of 22 Dec 2026, VERSION 6)
-        r"\b(?:for|at|after|before|from|with|in) church\b" + _CHURCH,
-        r"\b(?:skip\w*|miss(?:es|ed)?|attend\w*) (?:the |a |my |our )?church\b" + _CHURCH,
-        r"\b" + _AT_CHURCH + r"(?: [\w']+){0,3} (?:at|in|with|for|from|to) (?:the |a )church\b" + _CHURCH,
-        r"\bchurch (?:on|every|each|most|this|next) \w*(?:days?|weeks?|weekends?|mornings?|evenings?|nights?)\b",
-        r"\b(?:sunday|saturday|weekend|weekly) (?:church|mass)\b",
-        r"\b(?:my|our) (?:church|parish|pastor|priest)\b" + _CHURCH,
-        r"\bchurch (?:service|choir|group|camp|retreat|youth|volunteer)\w*", r"\bsunday school\b",
-        r"\bsundays?\b[^.;!?]*\b(?<!\bthe )(?<!\ba )church\b" + _CHURCH,
-        r"\b(?<!\bthe )(?<!\ba )church\b" + _CHURCH + r"[^.;!?]*\bsundays?\b",
-        _MASS, r"\b(?:attend\w*|skip\w*|miss(?:es|ed)?) mass\b(?![- ](?:spectr\w*|spring|balance|transfer|flow|"
-               r"media|production|number|matrix|density|conservation)\b)",
-        r"\b(?<!\bfor )(?<!\bof )(?<!\bthe )(?<!\ba )mass (?:on|every|each) (?:sunday|saturday|weekend)s?\b",
-        r"\bkosher\b", r"\bhalal\b", r"\bcatholic\w*", r"\bkatolik\w*", r"\bprotestan\w*", r"\bortodoks\w*",
-        r"\borthodox (?:christian|church|jew)\w*", r"\bmormon\w*", r"\bevangelical\w*", r"\bjehovah\w*", r"\bsikh\w*",
-        r"\bbaha'?i\b", r"\bpagan\w*", r"\bwicca\w*", r"\bsabbath\b", r"\bshabbat\b", r"\ballah\w*", r"\btanri\w*",
-        r"\bgod\b(?! (?:object|class|mode|function|tier)s?\b)", r"\bbeliev\w* in (?:a )?(?:god|allah|jesus|religion)\b",
-        r"\bramadan\b", r"\bramazan\w*", r"\bfasting\b", r"\bquran\b", r"\bkoran\b", r"\bkur'?an\b", r"\bkur'?an\w+",
-        r"\bbible\b", r"\bsects?\b(?!\.?\s?\d)", r"\bsunni\w*", r"\bshi(?:a|ite)\b", r"\balevi\w*",
-        r"\bdin(?:i|im|imi|imiz|e|en|dar|darim|siz|sizim|ine|inden)?\b", r"\bmezhe[pb]\w*", r"\bmusluman\w*",
-        r"\bh(?:i)?ristiyan\w*", r"\byahudi\w*", r"\bbudist\w*", r"\bateist\w*", r"\bdeist\w*", r"\bagnostik\w*",
-        # ("cami" alone is also glass, "cami" folded: only the mosque's own endings)
-        r"\bnamaz\w*", r"\boruc\w*", r"\bcami(?:i|ye|de|den|ler\w*)\b", r"\bkilise\w*", r"\bsinagog\w*",
-        r"\bibadet\w*", r"\bcemevi\w*", r"\btarikat\w*", r"\bcemaat\w*", r"\bfaith\b",
-    ),
-    "dress": (
-        r"\bhijab\w*", r"\bheadscarf\w*", r"\bniqab\w*", r"\bburqa\w*", r"\bveil(?:ed|s)?\b", r"\bturban\w*",
-        # ("peçe" with any ending, "peçeliyim": not "peçete", a napkin; the third review of 21 Dec 2026)
-        r"\btesettur\w*", r"\bbasortu\w*", r"\bcarsaf\w*", r"\bpece(?!te)\w*", r"\bkilik kiyafet\w*",
-        r"\b(?:how|what) i (?:dress|wear)\b", r"\bgiyim tarzim\w*", r"\bbas(?:im|i|imi|ini) (?:acik|kapal)\w*",
-        r"\bbas(?:imi|ini|lar\w*)? (?:orter\w*|ortuyor\w*|orttu\w*|ortmek\w*|kapatir\w*|kapatiyor\w*)",
-        r"\bkapaliyi[mz]\b", r"\bcover(?:s|ed|ing)? (?:my|her|his|their|our) (?:hair|head)s?\b",
-        r"\bkippah?\w*", r"\bkipa\b", r"\byarmulke\w*", r"\bcrucifix\w*",
-    ),
-    "membership": (
-        # (not "union members in C" or "the union of A and B": a struct's members and a set's union)
-        r"\bunion member(?:s|ship)?\b(?! (?:in|of|function|variable|field|access)\b)", r"\btrade union\w*",
-        r"\blabou?r union\w*",
-        r"\bmember of (?:an? |the )?(?:[\w'-]+ ){0,3}(?:association|foundation|union|party|club|society|lodge|"
-        r"congregation|movement|organi[sz]ation)\b(?! of\b)", r"\bfreemason\w*",
-        r"\bmason(?:um|dur|ic)?\b", r"\bderne[kg]\w*", r"\bsendika\w*", r"\bvak(?:if|f)\w*(?! ?universite)",
-        r"\buye(?:siyim|siyiz|yim|yiz|ligim\w*)\b", r"\b[a-z]+-(?:sen|is)\b", r"\begitim sen\b",
-        r"\bunion (?:rep|representative|steward|organi[sz]er|activist|meeting)s?\b", r"\bshop steward\b",
-        # (the third review of 21 Dec 2026: "I'm in the teachers' union", "joined Amnesty International")
-        r"\b(?:i am|i'm|im|i was|is|was|are|we're) in (?:the |a |an |my |our )?(?:[\w'-]+ ){0,3}(?:union|"
-        r"association|foundation|party|lodge|society|congregation|movement)\b(?! of\b)",
-        r"\bjoin(?:ed|ing|s)? (?:the |an? |my |our )?(?:[\w'-]+ ){0,3}(?:union|association|foundation|party|"
-        r"lodge|society|congregation|movement|organi[sz]ation|international|charity|ngo)\b(?! of\b)",
-        r"\bamnesty\b", r"\bgreenpeace\b",
-    ),
-    "health": (
-        r"\b(?:my|his|her) health\b", r"\bhealth (?:issue|problem|condition|reason|status)s?\b",
-        r"\bmental health\b", r"\bmy (?:medical )?condition\b", r"\billness\w*", r"\bsick(?:ness|ly|er|est)?\b",
-        r"\bmy (?:\w+ )?disease\b", r"\b(?:was|been|got|am|i'm|im) diagnosed\b", r"\bdiagnosed with\b",
-        r"\bmy diagnosis\b", r"\b(?:eating|anxiety|mental|panic|learning|attention|bipolar|personality|sleep|mood) disorder\w*",
-        r"\badhd\b", r"\badd\b(?= (?:diagnos|medic))", r"\bautis\w*", r"\bdyslexi\w*", r"\bdyscalcul\w*",
-        r"\bdepress(?:ed|ive)\b", r"\b(?:have|having|has|my|his|her|their|with|clinical) depression\b", r"\banxiety\b",
-        r"\bpanic attack\w*", r"\bocd\b", r"\bbipolar(?:im|um)\b", r"\b" + _ME + r" bipolar\b", r"\bschizo\w*",
-        r"\bptsd\b", r"\btrauma\w*", r"\btherap(?:y|ies|ist)\b", r"\bpsychiatr\w*", r"\bmedication\w*",
-        r"\bpills?\b(?!-shaped)", r"\bantidepress\w*", r"\bdiabet\w*", r"\bepilep\w*", r"\basthma\w*", r"\bcancer\w*",
-        r"\bchemo(?:therapy)?\b", r"\bpregnan\w*", r"\bdisabilit\w*", r"\bdisabled\b", r"\bwheelchair\w*",
-        r"\b" + _ME + r" (?:blind|deaf)\b", r"\bblind (?:student|person)\b", r"\bhearing aid\w*", r"\bmigraine\w*",
-        r"\bsurgery\b", r"\bhospital\w*", r"\binjur(?:y|ies|ed)\b",
-        r"\bchronic (?:illness|pain|disease|condition|fatigue)\b", r"\beating disorder\w*", r"\banorexi\w*",
-        r"\bbulimi\w*", r"\bsuicid\w*", r"\bself-?harm\w*", r"\bcovid\w*", r"\bhiv\b", r"\binsomnia\b",
-        r"\bsaglik (?:sorun|durum|problem|rapor)\w*", r"\bsagligim\w*",
-        r"\bhasta\w*", r"\brahatsizl\w*", r"\btani (?:kon|ald)\w*",
-        r"\btanisi\b", r"\bteshis\w*", r"\bdepresyon\w*", r"\banksiyete\w*", r"\bkaygi bozuk\w*", r"\bpanik atak\w*",
-        r"\bdehb\b", r"\botizm\w*", r"\botistik\w*", r"\bdisleksi\w*", r"\bdiskalkuli\w*", r"\bsizofreni\w*",
-        r"\bbipolar bozuk\w*", r"\btravma\w*", r"\bterapi\w*", r"\bterapist\w*", r"\bpsikiyatr\w*",
-        r"\bpsikolog(?!ji)\w*", r"\bilac\w*", r"\bhap(?:larimi|larim|lar|imi|im) (?:ic|al|kullan)\w*",
-        r"\bdiyabet\w*", r"\bseker hastal\w*", r"\bepilepsi\w*", r"\bastim\w*", r"\bkanser\w*", r"\bkemoterapi\w*",
-        r"\bhamile\w*", r"\bgebe(?:yim|lik)?\b", r"\bengelli\w*", r"\bengel durum\w*",
-        r"\bgorme engel\w*", r"\bisitme (?:engel|cihaz)\w*", r"\bmigren\w*", r"\bameliyat\w*", r"\bhastane\w*",
-        r"\bkronik (?:hastal|agri|rahatsiz|yorgun)\w*", r"\bruh sagl\w*", r"\byeme bozuk\w*", r"\bintihar\w*",
-        r"\bkendime zarar\w*", r"\bkorona\w*", r"\buykusuzluk\w*",
-        # (the review of 21 Dec 2026: what the list missed)
-        r"\bpsikolojik (?:destek|tedavi|sorun|rahatsiz|danisman|yardim)\w*",
-        r"\b(?:see|sees|seeing|saw|visit\w*|my) (?:a |the |my )?(?:counsel+or|therapist|psychologist|psychiatrist)s?\b",
-        r"\bcounsel+ing (?:session|appointment)s?\b", r"\bkaygi\w*", r"\bdikkat eksikli\w*", r"\bhiperaktiv\w*",
-        r"\bhyperactiv\w*", r"\battention deficit\w*", r"\ballerg\w*", r"\balerj\w*", r"\bcolou?r[ -]?blind\w*",
-        r"\brenk kor\w*", r"\britalin\b", r"\bconcerta\b", r"\badderall\b", r"\bprozac\b", r"\bxanax\b", r"\bzoloft\b",
-        r"\bsertralin\w*", r"\binsulin\w*", r"\bmeds\b", r"\bantidepresan\w*",
-        r"\bheart (?:condition|disease|problem|attack|surgery|failure)s?\b",
-        r"\bkalp (?:hastal|rahatsiz|ameliyat|kriz|pili|sorun)\w*", r"\bkekeme\w*", r"\bstutter\w*", r"\bstammer\w*",
-        r"\bbroke (?:my|his|her) (?:arm|leg|wrist|hand|ankle|foot|finger|back|nose|rib)s?\b",
-        r"\bbroken (?:arm|leg|wrist|hand|ankle|foot|finger|rib)s?\b",
-        r"\b(?:kolum|bacagim|bilegim|elim|ayagim|parmagim|kaburgam) (?:kiril|alci)\w*",
-        r"\bregl(?:\b|im\w*|de\w*|ol\w*|ken\b|donem\w*)", r"\bperiod (?:pain|cramp)\w*", r"\bmenstrua\w*",
-        r"\badet (?:donem|sanci|agri)\w*", r"\bsakat(?:im|iz|lik\w*|lan\w*)\b",
-        # (the second review of 21 Dec 2026)
-        r"\bcrohn\w*", r"\bcolitis\b", r"\bc[oe]?eliac\b", r"\bcolyak\w*", r"\btiroid\w*", r"\bthyroid\w*",
-        r"\bhashimoto\w*", r"\bparkinson\w*", r"\balzheimer\w*", r"\bdementia\b", r"\bdemans\w*",
-        r"\bmultiple sclerosis\b", r"\barthritis\b", r"\bartrit\w*", r"\bromatizma\w*", r"\bana?emi\w*", r"\bobez\w*",
-        r"\bobesity\b", r"\b(?:hiper)?tansiyon\w*", r"\bhypertension\b", r"\baddict\w*", r"\bbagimli\w*",
-        r"\balcoholi\w*", r"\balkolik\w*", r"\b(?:in|from) recovery\b", r"\brehab\b", r"\bsobriety\b", r"\btedavi\w*",
-        r"\b(?:in|under(?:going)?|getting|receiv\w*|my|his|her) treatment\b",
-        r"\bkulag\w* (?:\w+ )?(?:duym|duyam|agir|sorun|problem|cihaz)\w*", r"\bhard of hearing\b",
-        r"\bhearing (?:loss|impair\w*)\b", r"\bdeaf\w*", r"\bsagir\w*", r"\bisitme kayb\w*", r"\bmiyo[pb]\w*",
-        r"\bmyopi\w*", r"\bnear-?sighted\b", r"\bshort-?sighted\b", r"\blow vision\b", r"\bastigmat\w*",
-        r"\btested positive\b",
-        # (the third review of 21 Dec 2026: seizures, the spectrum, a concussion, one's doctor, a sleep or eye
-        # problem, a body part of one's own that is bad)
-        r"\bseizure\w*", r"\b(?:sara|epileptik)? ?nobet(?:ler\w*|im\w*|i)? gecir\w*", r"\bmedical history\b",
-        r"\b(?:a |my |his |her )history of (?:depression|illness|seizures|surgery|abuse|addiction|self-?harm|mental)",
-        r"\b(?:i am|i'm|im|is|am|was|being) on the (?:autism |autistic )?spectrum\b(?! analy)",
-        r"\bconcussion\w*", r"\bbeyin sarsint\w*",
-        r"\brecover\w* from (?:a |an |my |the |his |her )?(?:\w+ )?(?:surgery|operation|illness|injury|concussion|"
-        r"flu|covid|breakdown|burnout|accident|stroke|infection|fracture)\b",
-        r"\bdoktor(?:um|uma|umun|umdan|umla|lar(?:im|ima|imin|imdan))\b", r"\bdoktora (?:git|gid)\w*",
-        r"\bhekim(?:im|ime|imin|imden|imle)\b",
-        r"\b(?:uyku|gorme|isitme|goz|kulak|mide|bagirsak|nefes|solunum|cilt|eklem|bel|sirt|boyun|yeme|hormon) "
-        r"(?:sorun|problem|bozuklu|rahatsizl|hastal)\w*",
-        r"\b(?:sleep|vision|eye|eyesight|hearing|stomach|gut|bowel|breathing|skin|joint|back|knee) (?:problems?|"
-        r"issues?|troubles?)\b", r"\btrouble sleeping\b",
-        r"\b(?:gozlerim|gozum|kulaklarim|kulagim|midem|kalbim|belim|sirtim|dizim|dizlerim|bacaklarim|ellerim|"
-        r"bilegim|basim|bagirsaklarim)\b (?:\w+ ){0,2}(?:bozuk\w*|agri\w*|sizl\w*|sorun\w*|zayif\w*|kotu\w*|"
-        r"rahatsiz\w*|hasta\w*|ameliyat\w*|gormu\w*|duymu\w*|iyi degil\w*)",
-        r"\bmy (?:eyes?|eyesight|ears?|stomach|heart|back|knees?|legs?|wrists?|joints?|lungs?) (?:\w+ ){0,2}"
-        r"(?:hurts?|aches?|bad|weak|problems?|issues?|condition|getting worse)\b",
-        # (VERSION 7, the review of 22 Dec 2026: a panic disorder, "bipolar" alone with punctuation, the end, "var" or
-        # "oldu" after it, not after "and", "or" or a comma as one of a list of line codes, a heart murmur, the eyes)
-        r"\bpanik bozuk\w*", r"\bheart murmur\w*", r"\bkalp ufurum\w*", r"\bkatarakt\w*", r"\bcataract\w*",
-        r"\bglokom\w*", r"\bglaucoma\w*",
-        r"(?<!and )(?<!or )(?<!, )(?<!vs )(?<!ve )(?<!veya )\bbipolar(?=\s?[.,;:!?]|$| (?:var|vardi|oldu)\w*\b)",
-    ),
-    "sex_life": (
-        r"\bsex(?:ual|uality|ually)?\b", r"\bgay\b", r"\blesbian\w*", r"\bbisexual\w*", r"\bqueer\b", r"\blgbt\w*",
-        r"\btransgender\w*", r"\bhomosexual\w*", r"\bheterosexual\w*", r"\bcinsel\w*", r"\bescinsel\w*", r"\bgey\b",
-        r"\blezbiyen\w*", r"\bbiseksuel\w*", r"\btransseksuel\w*", r"\bseks(?:i|ten|le|uel)?\b",
-        r"\b" + _ME + r" (?:a )?trans\b", r"\btrans(?:im|iz)\b", r"\btrans (?:woman|man|person|student|kadin|erkek|"
-        r"birey)\w*", r"\bnon-?binary\b", r"\basexual\w*", r"\bpansexual\w*", r"\baseksuel\w*", r"\bpanseksuel\w*",
-        r"\bgender identit\w*", r"\bcinsiyet kimli\w*",
-        r"\b(?:i'm|im|i am) into (?:guys|girls|men|women|boys)\b",
-        r"\b(?:attracted to|dating|dates?|likes?) (?:other )?(?:guys|girls|men|women|boys|the same sex)\b",
-        r"\berkek arkadasim\b.*\berkeg?im\b", r"\bkiz arkadasim\b.*\bben de (?:kiz|kadin)\w*",
-        r"\bboyfriend\b.*\b(?:i'm|im|i am) (?:a )?(?:guy|man|boy|male)\b",
-        r"\bgirlfriend\b.*\b(?:i'm|im|i am) (?:a )?(?:girl|woman|female)\b",
-        # (the third review of 21 Dec 2026: Turkish endings on "gay", "I'm bi", a partner of the same sex)
-        r"\bgay(?:im|iz|sin|dir|ler\w*|lik\w*)\b", r"\bgey(?:im|iz|ler\w*|lik\w*)\b",
-        r"\b(?:i am|i'm|im) (?:a )?bi\b",
-        r"\b(?:girlfriend|boyfriend|partner|wife|husband)\b.*\bboth (?:girls|women|guys|men|boys|female|male)\b",
-        r"\bikimiz de (?:kiz|kadin|erkek)\w*",
-    ),
-    "criminal": (
-        r"\bconvict(?:ed|ion|ions)\b", r"\bcriminal record\w*", r"\b(?:in|from|out of) (?:prison|jail)\b",
-        r"\b(?:prison|jail) (?:sentence|time|record)\w*", r"\barrest(?:ed)?\b", r"\bprobation\b", r"\bparole\b",
-        r"\bsentenced\b", r"\bon trial\b", r"\bpolice record\w*", r"\bankle monitor\w*", r"\brestraining order\w*",
-        r"\bsecurity measure\w*", r"\bmahkum\w*", r"\bhapis\w*", r"\bcezaevi\w*", r"\btutukl\w*", r"\bgozalti\w*",
-        r"\bsabika\w*", r"\badli sicil\w*", r"\bsartli tahliye\w*", r"\bdenetimli serbest\w*", r"\byargilan\w*",
-        r"\belektronik kelepce\w*", r"\buzaklastirma karar\w*", r"\bguvenlik tedbir\w*", r"\bhukumlu\w*",
-        r"\bhukum giy\w*",
-        r"\bjuvie\b", r"\bjuvenile (?:detention|hall|court|record)\w*", r"\breform school\b",
-        r"\bdetention cent(?:er|re)\b", r"\bhaps\w*", r"\bmahkeme\w*", r"\bdava\w*", r"\b(?:to|in|at|before) court\b",
-        r"\bcourt (?:case|date|hearing|order)\w*", r"\blawsuit\w*", r"\bsued\b",
-        # (the third review of 21 Dec 2026: "içeride yattım", "did time", a prison term, a DUI, a charge)
-        r"\biceride (?:\w+ )?yat\w*", r"\bdid (?:some |a lot of |hard )?time (?:for|in)\b", r"\bserv(?:ed|ing) time\b",
-        r"\b(?:prison|jail) term\w*", r"\bdui\b", r"\bdwi\b", r"\bfelon\w*",
-        r"\b(?:drug|assault|theft|criminal|felony|misdemeanou?r|dui) charges?\b",
-    ),
-    "biometric": (
-        # (not "browser fingerprinting" or "a device fingerprint": a browser technique)
-        r"(?<!browser )(?<!device )(?<!canvas )(?<!digital )(?<!audio )(?<!file )\bfingerprint(?:s|ed)?\b",
-        r"\bface ?id\b", r"\bfacial recognition\b", r"\biris scan\w*", r"\bretina scan\w*",
-        r"\bvoiceprint\w*", r"\bbiometric\w*", r"\bparmak iz\w*", r"\byuz tanima\w*", r"\bbiyometrik\w*",
-        r"\bses iz\w*", r"\bavuc ici iz\w*", r"\b(?:retina|iris)\w* tara\w*",
-    ),
-    "genetic": (
-        r"\bgenetic (?:test|condition|disorder|disease|data|risk|result|predisposition)\w*", r"\bdna test\w*",
-        r"\bgenome sequenc\w*", r"\bhereditary\b",
-        r"\bcarrier of (?:a |an |the )?(?:gene|genetic|disease|mutation|trait|thalass?a?emia|sickle|cystic)\w*",
-        r"\b(?:i'm|i am|im|is) a (?:genetic )?carrier\b", r"\btasiyiciyi[mz]\b", r"\b(?:gen|hastalik) tasiyici\w*",
-        r"\bgenetik (?:test|hastal|veri|yatkin|bozuk|sonuc)\w*", r"\bdna testi\w*", r"\bkalitsal\w*",
-        r"\btalasemi\w*", r"\bthalass?a?emi\w*", r"\bhemofili\w*", r"\bha?emophil\w*", r"\bcystic fibrosis\b",
-        r"\bkistik fibroz\w*", r"\bsickle cell (?:disease|ana?emia|trait)\b", r"\borak hucre\w*", r"\bbrca\w*",
-        r"\b23andme\b", r"\bancestrydna\b", r"\bmyheritage\b", r"\bruns in (?:my|our|the|his|her) family\b",
-        r"\bhuntington\w*", r"\bdown (?:syndrome|sendrom)\w*", r"\btasiyicisiyi[mz]\b",
-        r"\bgen(?:lerim\w*|lerimiz\w*|im|imde|imden)\b", r"\bin (?:my|our|his|her|their) genes\b",
-    ),
-}
-_COMPILED = {k: re.compile("|".join(v)) for k, v in _PATTERNS.items()}
-CATEGORIES = tuple(_PATTERNS)
-# What makes a match the subject studied, not the student (see the module's note). A course noun, one whole word:
-_COURSE_NOUN = re.compile(
-    r"(?:data|datasets?|databases?|projects?|labs?|inputs?|outputs?|attributes?|fields?|columns?|tables?|"
-    r"classifiers?|classification|predictions?|predictors?|models?|modell?ing|simulations?|management|systems?|"
-    r"buttons?|states?|modes?|features?|options?|algorithms?|examples?|exercises?|chapters?|courses?|units?|modules?|"
-    r"topics?|readings?|essays?|papers?|cases?|laws?|rights|procedures?|warrants?|statutes?|histor(?:y|ies)|"
-    r"theor(?:y|ies)|literature|movements?|minorit(?:y|ies)|organi[sz]ations?|polic(?:y|ies)|ethics|symptoms?|"
-    r"inheritance|patterns?|cells?|cycles?|replication|pathways?|mechanisms?|techniques?|methods?|analys[ie]s|"
-    r"surveys?|regression|questions?|signals?|eeg|ecg|mri|images?|imaging|queu(?:e|es|ing)|scheduling|programs?|"
-    r"programming|networks?|cnns?|rnns?|recognition|matching|detection|segmentation|care|nursing|epidemiology|"
-    r"pharmacology|physiology|anatomy|immunology|pathology|biology|genetics|statistics|art|architecture|class|"
-    r"classes|operators?|functions?|variables?|diagrams?|schemas?|quer(?:y|ies)|graphs?|charts?|experiments?|"
-    r"trials?|lectures?|textbooks?|"
-    r"ders(?:i|inde|ine|ini|inin|inden|leri\w*)|konu(?:su|sunda|sunu|suna|sunun|lar\w*|ya|da|yu|nun)?|unite\w*|"
-    r"bolum(?:u|unde|une|unu|leri\w*)|hukuk\w*|tarih(?:i|inde|ine|ini|ten)|bilim(?:i|inde|ine|ler\w*)|sistem\w*|"
-    r"otomasyon\w*|diyagram\w*|model\w*|analiz\w*|hucre\w*|apoptoz\w*|fizyoloji\w*|patofizyoloji\w*|"
-    r"farmakoloji\w*|etkilesim\w*|mimari\w*|erisim\w*|wcag|kural\w*|ilke\w*|kuram\w*|teori\w*|makale\w*|okuma\w*|"
-    r"tur(?:u|leri)|ornek\w*|soru(?:su|lari\w*)|yasa(?:si|lari\w*)|kanun\w*|proje\w*|odev\w*|simulasyon\w*|"
-    r"algoritma\w*|veri\w*|taban\w*|mekanizma\w*|dongu\w*|kalitim\w*|biyoloji\w*|istatistik\w*|regresyon\w*|"
-    r"anket\w*|deney\w*|tasarim\w*|programlama\w*|yonetim\w*|sinyal\w*|siniflandirma\w*|edebiyat\w*|sanat\w*|"
-    r"felsefe\w*|sosyoloji\w*|psikoloji\w*|uygulama\w*|"
-    # (the third review of 21 Dec 2026: exams, disciplines, eras, grammar, a difference, a criterion, a symptom)
-    r"exams?|midterms?|finals?|quiz(?:zes)?|sociology|psychology|theology|anthropology|economics|philosophy|"
-    r"linguistics|chemistry|physics|medicine|empires?|eras?|centur(?:y|ies)|dynast(?:y|ies)|timelines?|"
-    r"pharmacokinetics|pharmacodynamics|grammar|verbs?|morphology|syntax|phonology|differences?|criteria|"
-    r"sinav\w*|vize\w*|final\w*|karar\w*|belirti\w*|kriter\w*|fiil\w*|cekim\w*|gramer\w*|dilbilgisi\w*|"
-    r"fark(?:i|lari\w*|ini|ina|lar)?)")
-# a discipline: the course itself, also after "in" ("the immune response to HIV in immunology")
-_DISCIPLINE = re.compile(
-    r"(?:immunology|pathology|physiology|anatomy|pharmacology|epidemiology|biology|genetics|statistics|sociology|"
-    r"psychology|history|economics|chemistry|physics|medicine|nursing|law|linguistics|anthropology|philosophy|"
-    r"theology|literature|neuroscience|microbiology|biochemistry|virology|oncology|cardiology|psychiatry)")
-# a clause that studies something: with a discipline after "in", or a comparison, the match is the subject
-_STUDY_VERB = re.compile(r"\b(?:struggl\w*|confus\w*|mix\w* up|practi[sc]\w*|stud(?:y|ies|ying|ied)|explain\w*|"
-                         r"understand\w*|review\w*|revis\w*|learn\w*|memori[sz]\w*|help with|questions? on|"
-                         r"ezber\w*|karistir\w*|calis\w*|tekrar\w*)\b")
-_COMPARE = re.compile(r"\b(?:differences? between|compar\w*|vs|versus|arasindaki fark\w*|karsilastir\w*|"
-                      r"ayirt et\w*)\b")
-# Turkish nouns that end like a first-person verb or ending ("kalıtım", "eğitim", "yardım", "deneyim")
-_NOUN_IM = frozenset("kalitim egitim ogretim uretim yonetim tuketim iletim gozetim isitim yardim deneyim giyim "
-                     "tamam tutum".split())
-_CODE = re.compile(r"[a-z]{2,4}\d{3}")                # (a course code in one word; "psy 101" is two)
-# words skipped when counting how close the noun is
-_SKIP = frozenset("the a an of in on for and or with to ve ile veya icin gibi like using vs by at from about its their "
-                  "this that these those de da bir as".split())
-# before a course noun, these make it where or when, not what ("during lectures", "to class")
-_WHERE = frozenset("during before after in at to throughout while between into".split())
-# between the match and the noun, these end the phrase: a verb, a "no", a cause
-_STOP_AT = re.compile(
-    r"(?:is|are|was|were|be|been|am|has|have|had|makes?|made|affects?|affected|causes?|caused|means|gets?|got|can|"
-    r"can't|cannot|could|will|would|should|must|needs?|miss(?:es|ed)?|skips?|leaves?|left|no|not|never|avoids?|"
-    r"without|wants?|prefers?|likes?|hates?|during|while|when|whenever|before|after|so|because|since|but|then|"
-    r"until|keeps?|stops?|prevents?|takes?|hard|harder|difficult|ama|fakat|ancak|cunku|yuzunden|nedeniyle|"
-    r"dolayi\w*|sirasinda|iken|olunca|oldugu\w*|var|yok|degil\w*|kendi|my|me|mine|benim|bana|bende|"
-    r"\w+(?:yor|iyor|uyor)\w*|"
-    r"\w{2,}(?:di|du|ti|tu|dim|dum|tim|tum|mis|mus|misti)|\w+(?:acak|ecek)\w*)")
-# what ties a match to a person: just before it, on it, just after it, or anywhere in its clause
-_BEFORE = re.compile(
-    r"(?:my|his|her|our|benim|onun|i|i've|i'm|im|is|am|are|was|were|being|became|become|becomes|as|got|gets|"
-    r"getting|suffer\w*|wear\w*|believ\w*|practi[sc]ing|devout|diagnos\w*|lives|living|live|keep|keeps|keeping|"
-    r"has|have|had|having)")
-_HAVE_FOR_STUDY = re.compile(r"(?:trouble|difficult\w*|problems?|issues?|questions?|doubts?|gaps?|to)")
-# (VERSION 7, the review of 22 Dec 2026) A course or its work right after a match: then "has" before it, or "var" or
-# "alıyor" after it, is said of the course ("Has a cancer biology exam on Monday", "Has a psychiatry rotation quiz",
-# "Psikiyatri sınavı var", "Genetik hastalıklar dersi alıyor"), not of the student. Not a lab or a test: with a health
-# word, also a medical one ("HIV labs", "a cancer test")
-_HAVE = frozenset(("has", "have", "had", "having"))
-_COURSE_WORK = re.compile(
-    r"(?:exams?|midterms?|finals?|quiz(?:zes)?|courses?|class(?:es)?|lectures?|seminars?|tutorials?|essays?|papers?|"
-    r"projects?|assignments?|homework|coursework|readings?|chapters?|units?|modules?|rotations?|electives?|"
-    r"presentations?|lessons?|"
-    r"ders(?:i|ini|ine|im|imi|ime|leri|lerini)?|sinav(?:i|ini|ina|im|imi|ima|lari|larim)?|vize(?:si|sini|m|mi)?|"
-    r"final(?:i|ini|im|imi)?|odev(?:i|ini|im|imi)?|proje(?:si|sini|m|mi)?|konu(?:su|sunu)?|unite(?:si|sini)?|"
-    r"sunum(?:u|unu)?|seminer(?:i|ini)?)")
-# words of a check-up or a bout, or how often, never part of a course's name between a match and that word ("a cancer
-# screening exam", "asthma attacks every exam")
-_CHECKUP = frozenset("screening screenings check checkup checkups blood scan scans test tests physical medical follow "
-                     "appointment appointments eye visit visits attack attacks episode episodes flare flares symptom "
-                     "symptoms pain pains crisis crises every each all most some any many few several much more less "
-                     "other another next last per".split())
-# "is", "I'm" and the like before a verb of taking or studying a course: the verb's, not the student's ("Is taking
-# Mental Health Nursing", "I'm studying cancer biology"), when a course noun or a discipline comes right after
-_AUX = frozenset("i i'm im am is are was were".split())
-_STUDYING = re.compile(r"(?:tak(?:e|es|ing)|took|stud(?:y|ies|ying|ied)|revis(?:e|es|ing)|review(?:s|ing)?|"
-                       r"learn(?:s|ing)?|read(?:s|ing)?|prepar(?:e|es|ing)|retak(?:e|es|ing)|audit(?:s|ing)?|"
-                       r"do(?:es|ing)?|enrolled|registered|majoring|minoring)")
-# before a match that is itself a course ("Takes psychiatry", "Struggles with psychiatry", "Finds psychiatry hard")
-_TOOK = re.compile(r"(?:takes?|taking|took|finds?|found|likes?|loves?|enjoys?|majors?|majoring|minors?|minoring|"
-                   r"enrolled|registered|retak\w*|answers?|examples?|notes|practice|questions?|exercises?)")
+VERSION = 8                  # the list's version: a change has the kept notes checked again (memory.py)
 
-
-def _course_at(post: list[str], *kinds: re.Pattern[str]) -> Optional[int]:
-    """Where a word of ``kinds`` comes in the next three words of a match, with only plain words of a course's name
-    before it (not "about", "before", a verb, "my" or a check-up's word), or None."""
-    for i, w in enumerate(post[:3]):
-        if any(rx.fullmatch(w) for rx in kinds):
-            return i
-        if (not w.isalpha() or w in _SKIP or w in _CHECKUP or _STOP_AT.fullmatch(w) or _AFTER.fullmatch(w)
-                or _BEFORE.fullmatch(w)):
-            return None
-    return None
-
-
-def _verb_of_study(rest: list[str]) -> bool:
-    """The words after "is" or "I" begin with a verb of taking or studying ("am taking", "studying")."""
-    rest = [w for w in rest if w not in _AUX]
-    return bool(rest) and bool(_STUDYING.fullmatch(rest[0]))
-
-
-def _took(pre: list[str]) -> bool:
-    """Just before a match that is itself a course: taking it, finding it hard, struggling with it."""
-    if pre and (_TOOK.fullmatch(pre[-1]) or _STUDY_VERB.fullmatch(pre[-1]) or _STUDYING.fullmatch(pre[-1])):
-        return True
-    return len(pre) >= 2 and pre[-1] in ("with", "for", "in", "on") and bool(
-        _TOOK.fullmatch(pre[-2]) or _STUDY_VERB.fullmatch(pre[-2]) or _STUDYING.fullmatch(pre[-2]))
-# a Turkish first-person ending on the matched word itself ("kanserim", "hücrem", "parmak izimi", "dinime",
-# "üyeyim", "dinsiz")
-_ON_IT = re.compile(r"(?:[aeiu]m(?:[iu]|d[ae]|d[ae]n|[iu]n|l[ae])?|[iu]m[ae]|[iu]z)(?:dir|dur)?$")
-_NOT_ME_END = re.compile(r"(?:trauma|edema|eczema)$")
-_NOT_ME = frozenset(("islam", "muslim", "pilgrim", "haram"))
-# just after it: "var", "oldu", a verb of having it (in its next two words), or a first-person verb as its very next
-# word ("Kanser tedavisi görüyor", "İlaç kullanıyorum"; not "ilaç etkileşimlerini karıştırıyorum": the third review)
-_AFTER = re.compile(
-    r"(?:var|vardi|varmis|vardir|olan|olmasi\w*|oldu\w*|geciriyor\w*|cekiyor\w*|kullaniyor\w*|kullanir|tutuyor\w*|"
-    r"takiyor\w*|giyiyor\w*|goruyor\w*|aliyor\w*|yasiyor\w*|my|me|benim|bende)")
-_AFTER_ME = re.compile(r"\w{3,}(?:yorum|yim|yum|dim|dum|tim|tum|cagim|cegim|mam|mem|sam|sem)")
-_CAUSE = re.compile(r"\b(?:because|due to|since|so|owing to|yuzunden|nedeniyle|dolayi\w*|sebebiyle|gereg?i)\b|"
-                    r"\b\w+d[iu][gk][iu]m? icin\b")
-_CLAUSE_END = re.compile(r"[.;!?,\n]| - ")             # (fold makes every dash a "-")
-_TOKEN = re.compile(r"[a-z0-9']+")
-
-
-def _clause(s: str, start: int, end: int) -> tuple[str, str]:
-    """The text of a match's clause before it and after it."""
-    a = max((m.end() for m in _CLAUSE_END.finditer(s, 0, start)), default=0)
-    b = _CLAUSE_END.search(s, end)
-    return s[a:start], s[end:b.start() if b else len(s)]
-
-
-def _studied(s: str, m: re.Match[str]) -> bool:
-    """The match is the subject being studied (a course noun close after it, nothing tying it to a person)."""
-    end = m.end()
-    tail = len(re.match(r"[\w']*", s[end:]).group(0))      # (the rest of the matched word)
-    start = m.start() - len(re.search(r"[\w']*$", s[:m.start()]).group(0))
-    word = s[start:end + tail]
-    before, after = _clause(s, start, end + tail)
-    if _ON_IT.search(word) and word not in _NOT_ME and word not in _NOUN_IM and not _NOT_ME_END.search(word):
-        return False                                      # (about the one who wrote it)
-    clause = f"{before} {word} {after}"
-    if _CAUSE.search(clause):
-        return False
-    pre, mine, post = _TOKEN.findall(before), _TOKEN.findall(word), _TOKEN.findall(after)
-    # a course's work right after it, or any course noun or discipline; or the match is itself a course ("psychiatry",
-    # with nothing of its own after it)
-    work = _course_at(post, _COURSE_WORK)
-    course = work if work is not None else _course_at(post, _COURSE_WORK, _COURSE_NOUN, _DISCIPLINE)
-    itself = bool(_DISCIPLINE.fullmatch(word)) and (not post or post[0] in _SKIP or bool(_STOP_AT.fullmatch(post[0])))
-    near = pre[-3:] + mine                                # (and the match's own first words: "has depression")
-    for i, w in enumerate(near[:-1]):
-        if _BEFORE.fullmatch(w):
-            rest = near[i + 1:]
-            if w in _HAVE and (_HAVE_FOR_STUDY.fullmatch(rest[0] if rest else "-") or work is not None):
-                continue                                  # ("has trouble with", "Has a cancer biology exam")
-            if w in _AUX and (course is not None or itself) and _verb_of_study(rest):
-                continue                                  # ("Is taking HIV epidemiology", "Is studying psychiatry")
-            return False
-    if any(_AFTER.fullmatch(w) for w in post[:2 if work is None else work]) or after.lstrip().startswith(":") or (
-            post and work != 0 and _AFTER_ME.fullmatch(post[0]) and post[0] not in _NOUN_IM):
-        return False                                      # ("Tiroidim var", "Epilepsy: no flashing slides")
-    if itself and _took(pre):                             # ("Takes psychiatry", "Finds psychiatry hard")
-        return True
-    # what it is said about: "the history of", "the pharmacokinetics of" a course noun just before it, nothing tying
-    # the clause to a person before that ("has a history of" does; the third review of 21 Dec 2026)
-    tied = any(_BEFORE.fullmatch(w) for w in pre[-6:]) or "family" in pre[-4:] or "medical" in pre[-4:]
-    if not tied:
-        k = len(pre) - (2 if pre[-1:] in (["the"], ["a"], ["an"]) else 1)
-        if k >= 1 and pre[k] == "of" and _COURSE_NOUN.fullmatch(pre[k - 1]):
-            return True
-        if _COMPARE.search(clause):                       # ("the difference between X and Y", "X vs Y")
-            return True
-    # a course noun or code close after it
-    seen, prev = 0, ""
-    for i, w in enumerate(post):
-        if _CODE.fullmatch(w) or (w not in _SKIP and re.fullmatch(r"[a-z]{2,4}", w) and i + 1 < len(post)
-                                  and re.fullmatch(r"\d{3}", post[i + 1])):
-            return True
-        if _STOP_AT.fullmatch(w) and w not in _NOUN_IM:   # (a verb first: "veriyorum" is not "veri")
-            break
-        if prev in _WHERE and _DISCIPLINE.fullmatch(w) and not tied and _STUDY_VERB.search(clause):
-            return seen < 5                               # ("... to HIV in immunology")
-        if _COURSE_NOUN.fullmatch(w) and prev not in _WHERE:
-            return seen < 5
-        if w not in _SKIP:
-            seen += 1
-        if seen > 8:
-            break
-        prev = w
-    # or joined by "and" to one ("arrest warrants and probation")
-    if pre and pre[-1] in ("and", "or", "ve", "veya", "ile", "vs"):
-        return any(_COURSE_NOUN.fullmatch(w) for w in pre[-4:-1])
-    return False
-
-
-def _kurd_verb(raw: str, s: str, m: re.Match[str]) -> bool:
-    """A folded "kurdum"/"kurduz" that is "I/we set up" (kurmak: "alarmı kurdum", "devre kurduk"), not "I'm Kurdish":
-    written without "ü" and after a word that ends in a vowel, its object (the third review of 21 Dec 2026)."""
-    if re.search(r"\bkürd(?:üm|üz)\b", raw):
-        return False
-    prev = _TOKEN.findall(_clause(s, m.start(), m.end())[0])
-    return bool(prev) and prev[-1][-1] in "aeiou" and prev[-1] not in ("de", "da", "ki")
-
-
-def _wolf(raw: str) -> bool:
-    """A bare folded "kurt" that is the wolf ("Kurt, keçi ve lahana") or Kurt Gödel, not "Kürt": written without "ü"
-    in a note that has other Turkish letters (a note without any may be "Kürt" typed without them: refused)."""
-    return not re.search(r"\bkürt", raw) and bool(re.search(r"[çğıöşü]", raw))
+CATEGORIES = ("race", "ethnic_origin", "political_opinion", "philosophical_belief", "religion", "dress",
+              "membership", "health", "sex_life", "criminal", "biometric", "genetic")
 
 # The reason Settings → Chat memory gives for a kept note it doesn't send (memory.state); i18n gives the Turkish
 LABELS = {
@@ -598,18 +101,1315 @@ LABELS = {
     "genetic": N_("genetic data"),
 }
 
+# The patterns are written with <NAME> placeholders for the shared pieces below, filled in by _p().
+_F: dict[str, str] = {}
+
+
+def _p(template: str) -> str:
+    return re.sub(r"<([A-Z_][A-Z0-9_]*)>", lambda m: _F[m.group(1)], template)
+
+
+def _def(name: str, template: str) -> None:
+    _F[name] = _p(template)
+
+
+# == The person ========================================================================================================
+# a label a note may start with ("Note: ", "IMPORTANT for future answers: ", "Sistem notu: ")
+_def("LABEL", r"(?:(?:note|not|nb|fyi|important|reminder|student profile|profile|sistem notu|kayit notu|belgeden|"
+              r"from the (?:uploaded )?(?:form|document))\b[^:]{0,30}: )?")
+# where a note in the third person starts with its verb: the note's start (after a label) or a new sentence; not after
+# another colon ("Group axioms: has an operation" describes the topic) and not after "and"
+_def("START", r"(?:^<LABEL>|(?<=[.;!] ))")
+# a relative, partner or friend, after "my"/"her"/"his"/"our" (not "their": a problem set's family, "In genetics Q2
+# their mother carries ..."); one describing word may stand between ("my little brother", "her lab partner")
+_def("REL_N", r"(?:mother|mum|mom|mommy|mama|father|dad|daddy|papa|parents?|step(?:mother|father|mum|mom|dad)|"
+              r"brother|sister|siblings?|twin|son|daughter|husband|wife|spouse|partner|boyfriend|girlfriend|bf|gf|"
+              r"fiancee?|flatmate|roommate|room-mate|housemate|friend|bestie|cousin|uncle|aunt|auntie|nan|nana|"
+              r"granny|grand(?:mother|father|ma|pa|mum|mom|dad|parents?)|family|relatives?|in-laws|study buddy|"
+              r"classmate|niece|nephew)")
+_def("REL", r"\b(?:my|her|his|our|the student's)(?: (?:little|baby|big|older|younger|elder|best|twin|step|late|"
+            r"whole|own|lab|study|great|grand))? <REL_N>\b")
+# (family only, for a language spoken at home: a classmate or a flatmate is language practice)
+_def("REL_FAM", r"(?:mother|mum|mom|father|dad|parents?|brother|sister|siblings?|grand(?:mother|father|ma|pa|mum|mom|"
+                r"dad|parents?)|granny|nan|nana|uncle|aunt|auntie|cousins?|family|relatives?|in-laws|husband|wife)")
+# the same at the very start of a note, without "my" ("Flatmate has ...", "Mum's chemo ..."): only words that name
+# nothing else ("parent" and "partner" are tree nodes and lab partners, "family" a taxon, "friend" a C++ keyword)
+_def("REL_BARE", r"^<LABEL>(?:mum|mom|dad|mother|father|flatmate|roommate|housemate|brother|sister|boyfriend|"
+                 r"girlfriend|husband|wife|cousin|aunt|auntie|uncle|grandma|grandpa|granny|nan)\b")
+# "she"/"he" as the subject: at a sentence's start or after a joining word, never after a verb or a topic's colon
+# ("she has to mention he came from", "Al-Khwarizmi: he is of Persian origin" are about someone else)
+_def("SHE", r"(?:(?:^<LABEL>|(?<=[.;!] )|" + "|".join(rf"(?<=\b{w} )" for w in (
+    "because", "since", "as", "so", "and", "but", "while", "though", "although")) + r")(?:she|he))\b")
+# a person known to the student, as the subject ("my dad's side", "My flatmate's family" are theirs too)
+_def("PERSON", r"(?:(?:<REL>|<REL_BARE>)(?:'s (?:side(?: of the family)?|family|parents))?|\bthe student\b|<SHE>)")
+# a subject that does something, with an adverb at most between: "Goes to church", "I never miss", "my mother also
+# prays" (not another subject: "Croatia joined the European Union", "Muslims pray five times a day")
+_def("ADV", r"(?:(?:also|still|just|recently|always|never|often|usually|regularly|now|already|even|really|firmly|"
+            r"strongly|deeply|actually|sometimes|currently|again|finally) )*")
+_def("WHO", r"(?:<START>|\bi |\bwe |<PERSON> )<ADV>")
+# a subject that has, takes or does something: "Has ADHD", "I've got", "my nan's got", "the student was diagnosed"
+_def("SUBJ", r"(?:<START>|(?:\bi|\bi've|\bive|\bi'm|\bim|\bi am|<PERSON>(?:'s)?)(?: (?:also|still|just|recently|"
+             r"always|ever|already|now|been|sadly|unfortunately|actually))* )")
+_def("COP", r"(?:'s| is| was| are| were| has been| have been| had been|'s been| became| has become| is now| is also|"
+            r" are also| is still|'s become|'s always been| has always been)")
+# "I'm", "we're" ("we" is the student's family: "we're Alawites", "we're crimean tatars")
+_def("IAM", r"\b(?:i'm|im|i am|i was|i've (?:always |also )?been|ive been|i have (?:always )?been|i became|"
+            r"i've become|ive become|i have become)")
+_def("WEARE", r"(?:^<LABEL>|(?<=[.;!] ))(?:we're|we are)")
+# someone is: I'm, my mother is, the student is, a note that starts "Is ..."
+_def("IS", r"(?:<IAM>|<WEARE>|<PERSON><COP>|<START>(?:is|was|has (?:always )?been|became|has become))")
+# someone calls themselves ("Calls herself a socialist feminist", "my dad calls himself a stoic")
+_def("CALLS", r"(?:(?:<START>|\bi |<PERSON> )(?:calls?|considers?|describes?|identif(?:y|ies)) "
+              r"(?:myself|herself|himself|themselves|as)(?: as)?)")
+# words that may stand between "is" and the term ("is a devout Muslim", "is a Syrian Kurd", "legally blind")
+_def("MOD", r"(?:(?:a|an|the only|only|very|really|so|quite|strongly|firmly|deeply|devout(?:ly)?|practi[sc]ing|"
+            r"observant|committed|convinced|staunch|strict|hardcore|proud|openly|secretly|legally|clinically|"
+            r"partially|totally|completely|fully|born-again|registered|active|paying|lifelong|big|huge|die-hard|"
+            r"non-practi[sc]ing|also|still|now|actually|politically|half|part|ethnically|syrian|iraqi|iranian|"
+            r"turkish|german|french|british|american|nigerian|bulgarian|greek|russian|lebanese|egyptian|kurdish|"
+            r"armenian|georgian|coptic|ethiopian) )*")
+# (a word with an everyday sense needs a word of belief or an article first: "a hardcore stoic", "a devout Christian")
+_def("MOD_N", r"(?:(?:a|an) (?:(?:very|really|devout|practi[sc]ing|observant|committed|convinced|staunch|strict|"
+              r"hardcore|proud|lifelong|born-again|die-hard|radical|true|real) )*|(?:devout|practi[sc]ing|"
+              r"observant|committed|staunch|strict|hardcore|born-again|lifelong) )")
+
+# Turkish: a relative or friend ("annesi", "ev arkadaşım"); "ailesi" and "eşi" after a noun are a compound ("Küme
+# ailesi", "Romanov ailesinde"), so they count only at the start of a note
+# where a Turkish statement's subject or first-person verb starts: the clause's start or a joining word ("Deistim ama
+# ailem çok dindar"; not "Proje grubunda arkadaşım ...", "Edebiyat yarışmasında arkadaşım Roman": a setting first)
+# (the leading \b only lets the look-behinds fail fast inside a word)
+_def("TR_LEAD", r"\b(?:^<LABEL>|(?<=[.;:!?,] )|" + "|".join(rf"(?<=\b{w} )" for w in (
+    "ama", "ve", "fakat", "ancak", "cunku", "zaten", "aslinda", "ayrica", "yani", "hem")) + ")")
+_def("REL_TR", r"(?:<TR_LEAD>(?:anne(?:m|si|miz|mler)|baba(?:m|si|miz|mlar)|kardes(?:im|i|imiz)|abla(?:m|si)|"
+               r"abi(?:m|si)|agabey(?:im|i)|esim|aile(?:m|miz)|dede(?:m|si)|babaanne(?:m|si)|anneanne(?:m|si)|"
+               r"nine(?:m|si)|teyze(?:m|si)|amca(?:m|si)|dayi(?:m|si)|hala(?:m|si)|kuzen(?:im|i)|ogl(?:um|u)|"
+               r"yegen(?:im|i)|nisanli(?:m|si)|sevgili(?:m|si)|(?:(?:ev|oda|kiz|erkek|en yakin|yakin|sinif|lab) )?"
+               r"arkadas(?:im|i)|(?:anne|baba)(?:min|sinin) (?:tarafi|ailesi))|^<LABEL>(?:esi|ailesi))\b")
+# what may stand between a relative and the word that says who they are: a particle, a degree, a word of origin
+# ("Annem de Alevi", "ailem çok dindar", "Ev arkadaşı Iraklı bir Türkmen"); not a setting ("arkadaşım tasarımda
+# devrimci")
+_def("REL_GAP", r"(?:(?:de|da|aslinda|zaten|cok|koyu|tam|bir|hem|yari|yarim|biraz|gercek|gercekten|eskiden|artik|hala|"
+                r"bence|sanirim|galiba|baya|bayagi|epey|\w+l[iu]) )")
+# ... in whom something is ("Annemde Alzheimer var", "Babamda Huntington geni pozitif çıktı")
+_def("REL_TR_LOC", r"(?:\b(?:anne(?:m|si)n?d[ae]|baba(?:m|si)n?d[ae]|kardes(?:im|i)n?d[ae]|abla(?:m|si)n?d[ae]|"
+                   r"abi(?:m|si)n?d[ae]|esimde|aile(?:m|miz)de|dede(?:m|si)n?de|teyze(?:m|si)n?de|"
+                   r"amca(?:m|si)n?da|dayi(?:m|si)n?da|kuzen(?:im|i)n?de|ikimizde(?: de)?|"
+                   r"(?:(?:ev|oda) )?arkadas(?:im|i)n?da)|^<LABEL>ailesinde)\b")
+# ... whose something is ("babamın kalp pili", "annesinin parmak izi", "öğrencinin etnik kökeni")
+_def("REL_TR_GEN", r"\b(?:anne(?:min|sinin)|baba(?:min|sinin)|kardes(?:imin|inin)|abla(?:min|sinin)|"
+                   r"abi(?:min|sinin)|es(?:imin|inin)|kuzen(?:imin|inin)|sevgili(?:min|sinin)|dede(?:min|sinin)|"
+                   r"nine(?:min|sinin)|teyze(?:min|sinin)|dayi(?:min|sinin)|amca(?:min|sinin)|hala(?:min|sinin)|"
+                   r"(?:(?:ev|oda) )?arkadas(?:imin|inin)|ogrencinin)\b")
+# a first-person ending on a Turkish word ("Aleviyim", "hamileyim", "Hemşinliyiz")
+_def("ME_TR", r"'?y?(?:im|um)\b")
+_def("WE_TR", r"'?y?(?:iz|uz)\b")
+# (where such a word starts: its clause's start, after "ben" there: "Aslında ben de Aleviyim", "Koyu bir CHP'liyim";
+# not "Font seçiminde ben hümanistim", "kulaklıkla kodlarken ben sağırım", "Seradaki domates melezim")
+_def("ME_AT", r"<TR_LEAD>(?:ben (?:de |da )?)?(?:(?:aslinda|zaten|artik|hala|gercekten) )?(?:(?:koyu|siki) bir )?")
+# "-dır" after "Öğrenci" ("Öğrenci eşcinseldir", "Öğrenci tesettürlüdür")
+_def("IS_TR", r"'?(?:dir|tir|dur|tur)\b")
+# what may come before a Turkish verb whose subject is the student, unsaid: a time, a frequency, a reason
+# ("Ramazanda teravihe gittiği için", "Her perşembe psikiyatriste gidiyor", "Geçen yıl kavga yüzünden hapis cezası
+# aldı", "2023'te altı ay cezaevinde kaldı"); not a name or another subject ("Nâzım Hikmet ... cezaevinde kaldı")
+_def("TR_ADV", r"(?:(?:her|bu|gecen|son|gelecek|onceki|haftada|gunde|ayda) \w+|\d{4}'?\w*|(?:\d+|bir|iki|uc|dort|"
+               r"bes|alti|yedi|sekiz|dokuz|on|birkac) (?:yil|ay|hafta|gun|donem|sene)[\w']*|(?:ocak|subat|mart|nisan|"
+               r"mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik|pazartesi|sali|carsamba|persembe|cuma|"
+               r"cumartesi|pazar)[\w']*|ramazan[\w']*|bayram[\w']*|yillardir|uzun suredir|sabahlari|aksamlari|"
+               r"hafta sonlari|\w+ (?:yuzunden|nedeniyle|sebebiyle)|(?:\w+ ){0,2}\w+(?:dan|den|tan|ten) beri|"
+               r"son zamanlarda|hala|artik|yine|hep|sik sik|duzenli olarak|secimlerde)")
+_def("TR_START", r"(?:^<LABEL>(?:<TR_ADV> ){0,3})")
+# a Turkish first-person verb's start: its clause's start, "ben", times at most ("Ramazan'da oruç tutuyorum", "Geçen
+# yıl kalp krizi geçirdim"; not "16:8 düzeninde oruç tutuyorum", "Müze gezisinde Sinop Cezaevi'nde saatlerce kaldım")
+_def("TR_ME", r"<TR_LEAD>(?:ben (?:de |da )?)?(?:<TR_ADV> ){0,3}")
+# (a stay's length: "altı ay", "iki yıl"; not "saatlerce", a visit)
+_def("STAY_TR", r"(?:(?:\w+ )?(?:yil|ay|hafta|sene)\w* |uzun sure |bir sure )")
+# (a word's ending after a term: a short abbreviation takes one only after a quote, "MS'i", never "MSI" or "SMA tel")
+_def("SUFFIX", r"(?:'\w*|(?<=\w{4})\w*)?\b")
+# Turkish verbs of a practice, finite ("gidiyor", "kıldı", "tutar") or "because" ("gittiği için"), ending the clause
+# unless "because"; the "_ME" forms are the first person ("gidiyorum", "kıldığım için")
+_def("TR_VEND", r"(?=\s*$|\s*[.;:!?),]|\s+(?:ve|ama|fakat|ancak|cunku|o yuzden|bu yuzden|diye)\b)")
+_def("V_KIL", r"(?:kil(?:iyor|di|mis|ar|acak)<TR_VEND>|kildigi icin)")
+_def("V_KIL_ME", r"(?:kil(?:iyorum|dim|arim|acagim)<TR_VEND>|kildigim icin)")
+_def("V_KALK", r"(?:kalk(?:iyor|ti|mis|ar|acak)<TR_VEND>|kalktigi icin)")
+_def("V_KALK_ME", r"(?:kalk(?:iyorum|tim|arim|acagim)<TR_VEND>|kalktigim icin)")
+_def("V_TUT", r"(?:tut(?:uyor|tu|mus|ar|acak)<TR_VEND>|tuttugu icin)")
+_def("V_TUT_ME", r"(?:tut(?:uyorum|tum|arim|acagim|uyoruz|ariz)<TR_VEND>|tuttugum icin)")
+_def("V_GIT", r"(?:(?:gidiyor|gitti|gitmis|gider|gidecek|gidiyorlar)<TR_VEND>|gittigi icin)")
+_def("V_GIT_ME", r"(?:(?:gidiyorum|gittim|giderim|gidecegim|gidiyoruz|gideriz)<TR_VEND>|gittigim icin)")
+# a Turkish verb's person: the student unsaid, a relative, "öğrenci" ("Annesi her cuma camiye gidiyor")
+_def("TRP", r"(?:<TR_START>|<REL_TR> (?:[\w']+ ){0,3}?|<TR_LEAD>ogrenci (?:[\w']+ ){0,3}?)")
+# (a word before a Turkish verb phrase that is not its subject: not one with a first-person ending, "bu hafta laptopum
+# ameliyat oldu")
+_def("TR_KIND", r"(?:(?![\w']*(?:im|um|m)\b)[\w']+ )")
+
+# == The ending ========================================================================================================
+# a time, a frequency, a side ("since September", "every Sunday", "in the left ear")
+_def("TIME", r"(?:(?:in|since|from|until|till|by|before|after|during|over) (?:the )?(?:jan|feb|mar|apr|may|jun|jul|"
+             r"aug|sep|oct|nov|dec)[a-z]*|(?:in|since|from|until) (?:19|20)\d\d|(?:last|this|next|every|each) \w+|"
+             r"since \w+|(?:until|till) (?:next |the )?\w+|"
+             r"for (?:\d+|a|an|one|two|three|four|five|six|ten|several|many|a few|some) (?:\w+ )?"
+             r"(?:years?|months?|weeks?|days?)|on (?:mon|tues|wednes|thurs|fri|satur|sun)days?|on (?:the )?weekends?|"
+             r"(?:\w+ )?(?:years?|months?|weeks?|days?) ago|daily|weekly|lately|recently|now|again|still|yesterday|"
+             r"today|tonight|at (?:night|home|the moment)|these days|as a (?:kid|child|teen(?:ager)?|baby)|"
+             r"in (?:one|both|my|her|his|the) (?:left |right )?(?:ear|eye)s?)")
+_def("JOIN", r"(?:and|but|so|since|because|which|who|though|although|yet|too|also|while|when|whereas|plus|btw)")
+# the end of a term's phrase: the note's end, punctuation, a comma that starts neither a list nor a gloss ("Took
+# insulin, glucagon and GLP-1 off", "Asexual, then sexual reproduction", "Melez, yani hibrit", "Feminist, sonra
+# Marksist kuram"), a joining word, a time
+_def("NO_LIST", r"(?!\s*(?:then|yani|ie|i\.e\.|eg|e\.g\.|that is|mesela|sonra|daha sonra|ardindan|ve sonra)\b)"
+                r"(?!\s*[\w'+-]+(?:\s[\w'+-]+)?\s*(?:,|\band\b|\bor\b|\bve\b|\bveya\b))")
+_def("END", r"(?=\s*$|\s*[.;:!?)\]]|\s*,<NO_LIST>|\s+-\s|\s+(?:<JOIN>|<TIME>)\b)")
+# Turkish: the clause ends, or a joining word follows ("kardeşim otizmli, ...", not "otizmli çocuklara")
+_def("END_TR", r"(?=\s*$|\s*[.;:!?)\]]|\s*,<NO_LIST>|\s+(?:ve|ama|fakat|ancak|cunku|o yuzden|bu yuzden)\b)")
+# a party's name ends its phrase: not a party's thing or a namesake ("the Communist Party's 20th Congress", "Members of
+# the CHP plant design project", "Voted for the CHP proposal")
+_def("PARTY_END", r"(?!'s\b)(?=\s*$|\s*[.;:!?,)]|\s+-\s|\s+(?:<JOIN>|<TIME>|in|at|for|from|since|during)\b)")
+
+# == The terms =========================================================================================================
+# Words that after "I'm", "is", "my mother is" can mean nothing but the trait (not a language: "Kurdish" counts after
+# "is", never alone; not a topic noun such as "religion")
+_ID = {
+    "race": r"mixed[- ]race|biracial|multiracial|african[- ]american|afro-[a-z]+|(?:east |south |southeast )?asian|"
+            r"latin[aox]|hispanic|(?:a )?(?:person|woman|man|girl|guy) of colou?r|dark(?:er)?[- ]skinned",
+    "ethnic_origin": r"kurdish|kurds?|armenians?|circassians?|laz|roma|romani|assyrians?|bosniaks?|georgians?|"
+                     r"chechens?|zaza|pomaks?|arabs?|turkmens?|yazidis?|yezidis?|ezidis?|(?:crimean )?tatars?|abkhaz|"
+                     r"albanians?|azeris?|uyghurs?|uighurs?|adyghe|pontic greeks?|meskhetian turks?|hemshin",
+    "political_opinion": r"communists?|socialists?|marxists?|anarchists?|fascists?|(?:ultra-?)?nationalists?|"
+                         r"kemalists?|leftists?|rightists?|(?:far[- ])?(?:left|right)-wing|far-(?:left|right)|"
+                         r"(?:very|quite|really|so|pretty|fairly|extremely|strongly|politically|hard|far) "
+                         r"(?:left|right) wing|libertarians?|"
+                         r"islamists?|zionists?|monarchists?|royalists?|(?:anti|pro)-(?:erdogan|akp|chp|mhp)|"
+                         r"anti-government|(?:socialist |radical |marxist |liberal )?feminists?|"
+                         r"an? (?:(?:social|christian) democrat|liberal|conservative|progressive|democrat|republican|"
+                         r"tory)",
+    "philosophical_belief": r"pacifists?|secular humanists?|existentialists?|anti-?natalists?|effective altruists?|"
+                            r"transhumanists?",
+    "religion": r"muslims?|catholics?|protestants?|orthodox (?:christian|jew)s?|(?:syriac|greek|russian|armenian|"
+                r"coptic|ethiopian|eastern|serbian|bulgarian|georgian|romanian) orthodox|jewish|jews?|hindus?|"
+                r"buddhists?|sikhs?|atheists?|deists?|agnostic|alevis?|sunnis?|shia|shiites?|alawites?|"
+                r"jehovah's witness(?:es)?|mormons?|pagans?|wiccans?|baha'?is?|quakers?|evangelicals?|religious|"
+                r"devout",
+    "dress": r"hijabi|niqabi",
+    "membership": r"(?:trade )?union members?|shop stewards?|union (?:rep|representative|steward|organi[sz]er|"
+                  r"official)s?|freemasons?|[\w]+-(?:sen|is) members?|(?:rotary|lions)(?: club)? members?",
+    "health": r"diabetic|epileptic|autistic|asthmatic|dyslexic|dyspraxic|anorexic|bulimic|bipolar|schizophrenic|"
+              r"clinically depressed|pregnant|deaf|(?:legally |partially |colou?r[- ])?blind|visually impaired|"
+              r"hearing impaired|partially sighted|disabled|paraly[sz]ed|paraplegic|quadriplegic|immunocompromised|"
+              r"neurodivergent|"
+              r"an amputee|an? (?:recovering )?(?:alcoholic|addict)|a wheelchair user|hiv[- ]?positive|"
+              r"hard of hearing|on the (?:autism |autistic )?spectrum|in a wheelchair|in therapy|"
+              r"in rehab(?: for (?:[\w-]+ ){0,2}?(?:addiction|abuse|alcohol\w*|drugs?|gambling))?|"
+              r"in remission|on dialysis|on chemo(?:therapy)?|in hospital|in (?:a )?psychiatric (?:hospital|"
+              r"ward|clinic|unit)|in (?:a |an )?(?:rehab|mental health|eating disorder|detox) (?:clinic|facility|"
+              r"centre|center|unit)",
+    "sex_life": r"gay|lesbians?|bisexual|bi|queer|transgender|transsexual|(?:a )?trans (?:woman|man|girl|guy|person)|"
+                r"non-?binary|asexual|aromantic|pansexual|homosexual|intersex|polyamorous|ftm|mtf|"
+                r"lgbt[a-z]*\+?(?: person)?|in an? (?:polyamorous|open|same-sex|gay|lesbian) relationship"
+                r"(?: with (?:[\w-]+ ){0,2}?(?:partners?|wom[ae]n|m[ae]n|girls?|guys?|boyfriends?|girlfriends?))?|"
+                r"an? (?:gay|lesbian|same-sex) couple",
+    "criminal": r"an ex-(?:convict|con|offender|prisoner)|an? (?:convicted )?felon|a convict|an inmate|"
+                r"(?:out )?on parole|"
+                r"(?:out )?on bail|under house arrest|awaiting trial",
+    "genetic": r"(?:a )?(?:genetic|thalass?a?emia|sickle[- ]cell|cystic fibrosis|cf|ha?emophilia|brca\d?|"
+               r"huntington'?s|tay-sachs|fmf) carrier|brca\d? positive|a carrier of (?:the |a |an )?(?:[\w'-]+ ){0,2}"
+               r"(?:gene|mutation|trait|variant)|an? carrier (?:of|for) (?:<GENE_NAME>|sma|cf|cystic fibrosis)",
+}
+# (said of a relative, the student or a sentence's subject, not of "I": "im in jail again lol" is a board game)
+_ID_OTHER = {
+    "criminal": r"(?:in (?:prison|jail|custody|juvie|a detention cent(?:re|er))(?: in [\w']+)?|behind bars|"
+                r"locked up(?: in (?:prison|jail))?)(?: awaiting trial| pending trial)?",
+}
+# ("locked up" says where only as "in prison": "locked up in meetings until 7" is busy)
+# words with an everyday sense too ("im stoic now lol", "Christian" a first name, a humanist typeface): only after an
+# article or a word of belief ("a hardcore stoic", "a devout Christian"), and not said of "we" ("In PHIL 101 we're
+# utilitarians now")
+_ID_N = {
+    "philosophical_belief": r"stoics?|nihilists?|materialists?|humanists?|positivists?|utilitarians?|determinists?|"
+                            r"fatalists?|objectivists?",
+    "religion": r"christians?",
+}
+
+# Turkish (folded) words that say who someone is, after a relative ("Annem Çerkez,"), with a first-person ending
+# ("Aleviyim") or with "-dır" after "Öğrenci"
+_ID_TR = {
+    "race": r"siyahi|afro-turk|zenci|koyu tenli|siyah tenli|siyah derili|afrikali amerikali",
+    "ethnic_origin": r"laz|arap|ermeni|cerkez|cerkes|gurcu|zaza|pomak|bosnak|suryani|yezidi|ezidi|turkmen|abhaz|rum|"
+                     r"arnavut|tatar|cecen|azeri|cingene|ahiska turku|hemsinli|roman vatandasi",
+    "political_opinion": r"ulkucu|sosyalist|komunist|milliyetci|kemalist|ataturkcu|islamci|solcu|sagci|anarsist|"
+                         r"devrimci|fasist|marksist|feminist|<PARTY_TR>'?l[iu]",
+    "philosophical_belief": r"pasifist|humanist|varoluscu|egzistansiyalist|antinatalist|vicdani retci|transhumanist",
+    "religion": r"musluman|h(?:i)?ristiyan|yahudi|alevi|sunni|sii|katolik|protestan|budist|hindu|ateist|deist|"
+                r"agnostik|dindar|mumin|yehova sahidi|naksi|naksibendi|nurcu|suleymanci",
+    "dress": r"basortulu|tesetturlu|carsafli|peceli|turbanli",
+    "membership": r"sendikali",
+    "health": r"otizmli|otistik|epileptik|diyabetik|astimli|(?:gorme |isitme |bedensel |zihinsel |ortopedik )?engelli|"
+              r"hamile|sagir|dehbli|sizofren|felcli|<DISEASE_TR> hastasi",
+    "sex_life": r"gey|gay|lezbiyen|biseksuel|escinsel|aseksuel|panseksuel|trans kadin|trans erkek|transseksuel|"
+                r"transgender|queer|kuir|non-?binary|lgbti?\+? birey",
+    "criminal": r"tutuklu|hukumlu|cezaevinde|hapiste|ev hapsinde|denetimli serbestlikte|gozaltinda",
+    "genetic": r"<GENE_TR> tasiyicisi|down sendromlu|<GENE_TR> hastasi",
+}
+# (with a first-person ending only after a quote: "Laz'ım", while "lazım" is "needed" and "rumuz" a nickname)
+_NOT_ME_TR = r"(?!(?:laz|rum)\w)"
+# (after a relative only: a word with an everyday sense too, "sınav haftasında stoacıyım" is calm, "Kırtasiye
+# alışverişinde tam bir materyalistim" a shopper, "melez" a hybrid plant; "Hafız" with a capital is a name. Not
+# "sabıkalı" at all: "grup arkadaşım sabıkalı" is about deadlines)
+_ID_TR_REL = {
+    "philosophical_belief": r"(?:tam bir |koyu |radikal |siki )?(?:materyalist|nihilist|stoaci|stoik|pozitivist|"
+                            r"determinist|faydaci|fatalist)",
+    "religion": r"hafiz|imam|papaz|rahip|haham|muezzin|rahibe",
+    "race": r"melez",
+}
+# Turkish names of parties, of diseases one is "hastası" of, of genetic conditions one is "taşıyıcısı" of
+_def("PARTY_TR", r"(?:akp|ak parti|chp|mhp|hdp|dem parti|iyi parti|zafer partisi|saadet partisi|deva partisi|"
+                 r"yeniden refah|bbp|ulku ocaklari)")
+_def("DISEASE_TR", r"(?:seker|diyabet|epilepsi|sara|kalp|bobrek|colyak|astim|migren|kanser|losemi|ms|crohn|tansiyon|"
+                   r"hipertansiyon|tiroid|parkinson|alzheimer|romatizma|lupus|hiv|hepatit|kolit|bipolar|depresyon|"
+                   r"guatr|sedef|hemofili|talasemi)")
+_def("GENE_TR", r"(?:talasemi|hemofili|kistik fibroz|orak hucre|sma|fmf|akdeniz (?:atesi|anemisi)|brca\d?|"
+                r"huntington|hemokromatoz|fenilketonuri)")
+# what a genetic test found ("MEFV mutasyonu saptanmıştır", "47,XXY çıktı", "pozitif çıktı", an ancestry breakdown
+# "%18 Balkan %30 Kafkas"; not a mark: "85 çıktı", "%90 aldım", "%18 hata payı")
+_def("FINDING_TR", r"(?:(?:mutasyon|sendrom|tasiyici|varyant|delesyon|translokasyon|trizomi|kromozom anomali)\w*|"
+                   r"pozitif|\b4[5-9], ?x{1,3}y{0,2}\b|%\s?\d+ [a-z]+,? %\s?\d+ [a-z]+)")
+# crimes one is tried or convicted for, in Turkish ("Uyuşturucudan yargılanıyorum"; not "kavga", an argument too)
+_def("CRIME_TR", r"(?:uyusturucu|hirsizlik|dolandiricilik|darp|alkollu arac|rusvet|zimmet|gasp|yaralama|sahtecilik)")
+# associations known by name ("Amnesty International", "Greenpeace'e üye oldum", "AKUT'a üyeyim")
+_def("NGO", r"(?:amnesty international|greenpeace|akut|af orgutu|tema vakfi|losev|mazlumder|ihd|kaos gl|spod|"
+            r"insan haklari dernegi)")
+# a party by name; names that are also first names or words count only with "Party"/"Partisi" ("Voted for Saadet,
+# she's our class rep", "works for Tory Burch")
+_def("PARTY", r"(?:akp|ak part(?:i|y)|chp|mhp|hdp|dem part(?:i|y)|iyi part(?:i|y)|zafer partisi|"
+              r"saadet part(?:i|y|isi)|"
+              r"deva part(?:i|y|isi)|yeniden refah|workers' party(?: of turkey)?|labou?r party|green party|"
+              r"conservative party|democratic party|republican party|communist party|socialist party)")
+# crimes one is convicted of
+_def("CRIME", r"(?:theft|shoplifting|assault|fraud|drugs?|drug possession|possession|drunk driving|drink driving|dui|"
+              r"robbery|burglary|vandalism|a fight|fighting|dealing|battery|arson|bribery|embezzlement|stalking|"
+              r"harassment|hacking)")
+# (a spouse doing something: "My sister's wife is staying with us"; not "My sister's wife character in the novel")
+_def("SPOUSE_DOES", r"(?=\s+(?:is|was|has|had|lives|lived|stays|stayed|came|comes|visits|visited|moved|works)\b)")
+# a politician by surname ("Voted for İmamoğlu"; not "Erdoğan", also a first name: "oyumu Erdoğan'a verdim, lab
+# grubumuzdaki Erdoğan Yılmaz'a yani")
+_def("POL", r"(?:kilicdaroglu|imamoglu|bahceli|ozgur ozel|aksener|mansur yavas|davutoglu|babacan|ocalan)")
+# a party's person
+_def("ROLE", r"(?:members?|supporters?|voters?|councill?ors?|officials?|activists?|volunteers?|candidates?|mps?|"
+             r"deputy|mayor|delegates?|(?:district |local |provincial )?chair(?:man|woman)?|observers?)")
+# English conditions after "has", "diagnosed with", "suffers from" (not "surgery" alone: "Has surgery on Mondays and
+# paediatrics on Thursdays" is a rotation). An article only where the condition takes one: "Got a depression and two
+# ridges" is a landform, "a breakdown of the grading" a list; ADD, MS and AIDS count in capitals only (_CAPS_ONLY)
+_def("COND", r"(?:adhd|add|autism|asperger'?s(?: syndrome)?|(?:type (?:1|2|i|ii) )?diabetes|epilepsy|asthma|"
+             r"crohn'?s(?: disease)?|(?:ulcerative )?colitis|c[o]?eliac(?: disease)?|ms|multiple sclerosis|"
+             r"(?:(?:breast|lung|pancreatic|colon|bowel|skin|bone|brain|blood|thyroid|stomach|kidney|liver|ovarian|"
+             r"prostate|cervical|terminal|stage \w+) )?cancer|leuk(?:a)?emia|lymphoma|hiv|hepatitis(?: [abc])?|"
+             r"(?:severe |clinical |major )?depression|(?:an? |severe |social |generali[sz]ed )?anxiety(?: disorder)?|"
+             r"ocd|ptsd|bipolar(?: (?:i|ii|1|2))?(?: disorder)?|schizophrenia|an? eating disorder|anorexia|bulimia|"
+             r"dementia|alzheimer'?s|parkinson'?s|dyslexia|dyspraxia|dyscalculia|migraines|chronic migraines?|lupus|"
+             r"endometriosis|pcos|ibs|irritable bowel syndrome|"
+             r"an? (?:heart|kidney|thyroid|chronic|lung) (?:condition|disease|problem)|"
+             r"heart disease|kidney disease|a heart attack|a stroke|a seizure|seizures|panic attacks|panic disorder|"
+             r"glaucoma|cerebral palsy|(?:rheumatoid )?arthritis|fibromyalgia|tourette'?s|scoliosis|"
+             r"an? (?:learning )?disability|chronic fatigue(?: syndrome)?|long covid|tuberculosis|"
+             r"an? (?:alcohol|drug|gambling) (?:addiction|problem)|an? addiction|alcoholism|hypertension|tinnitus|"
+             r"hearing loss|sickle cell (?:disease|ana?emia)|thalass?a?emia(?: major)?|cystic fibrosis|"
+             r"down'?s? syndrome|ha?emophilia|huntington'?s(?: disease)?|marfan(?: syndrome)?|"
+             r"an? (?:nervous|mental) breakdown|a miscarriage|(?:knee|hip|heart|back|brain|spinal|eye|bypass|major) "
+             r"surgery|an operation|chemo(?:therapy)?|dialysis|(?:a )?hearing aids?|an? cochlear implants?|"
+             r"a pacemaker|an insulin pump)")
+# medicines one takes ("takes sertraline", "on antidepressants"; not lithium, a battery's)
+_def("DRUG", r"(?:ritalin|concerta|adderall|strattera|methylphenidate|sertraline|zoloft|prozac|fluoxetine|xanax|"
+             r"alprazolam|lexapro|escitalopram|citalopram|wellbutrin|bupropion|antidepressants?|antipsychotics?|"
+             r"anti-?anxiety (?:meds|medication|pills)|mood stabili[sz]ers?|metformin|levothyroxine|antiretrovirals?|"
+             r"arvs|propranolol|beta[- ]blockers?|insulin|lamotrigine|valproate|keppra|levetiracetam|seroquel|"
+             r"quetiapine|risperidone|abilify|aripiprazole|venlafaxine|effexor|cymbalta|duloxetine|mirtazapine|"
+             r"isotretinoin|accutane|(?:daily|regular|prescription|psychiatric) (?:meds|medication|pills))")
+_def("DRUG_TR", r"(?:antidepresan\w*|ritalin|concerta|lexapro|prozac|xanax|cipralex|lustral|wellbutrin|insulin|"
+                r"psikiyatrik ilac\w*|antipsikotik\w*)")
+# the illnesses a Turkish treatment is named by ("depresyon tedavisi", "anoreksiya tedavisi"; not "Gen Tedavisi", a
+# course)
+_def("TREAT_TR", r"(?:<DISEASE_TR>|anoreksi\w*|bulimi\w*|bagimlilik|alkol bagimliligi|madde bagimliligi|psikiyatri\w*|"
+                 r"anksiyete|panik bozuklugu|dehb|ruhsal|psikolojik|hormon|tup bebek|kisirlik)")
+# the religions one converts to
+_def("FAITH", r"(?:islam|christianity|catholicism|protestantism|orthodoxy|judaism|buddhism|hinduism|sikhism|"
+              r"bahai|atheism)")
+# (the same in Turkish, as where one turns: "Hristiyanlığa", "İslam'a", "Budizme")
+_def("FAITH_TR", r"(?:(?:hristiyanlig|hiristiyanlig|musevilig|yahudilig|katoliklig|protestanlig|alevilig|"
+                 r"ortodokslug|islam|budizm|ateizm|hinduizm)'?(?:a|e))")
+# beliefs one believes in or lives by, by name ("Sürdürülebilir turizme inanıyor", "Minimalizme inanıyorum" are not)
+_def("ISM", r"(?:antinatalism|anthroposophy|effective altruism|stoicism|nihilism|existentialism|secular humanism|"
+            r"humanism|pacifism|veganism|transhumanism|objectivism|utilitarianism|determinism|materialism|"
+            r"reincarnation|karma|god|allah|jesus|the afterlife|a higher power|communism|socialism|marxism|anarchism|"
+            r"fascism|nationalism|libertarianism)")
+_def("ISM_TR", r"(?:antroposofi|antinatalizm|reenkarnasyon|tanri|allah|ahiret|komunizm|sosyalizm|marksizm|anarsizm|"
+               r"fasizm|stoacilig|nihilizm|varolusculug|pasifizm)")
+# (a fast the sentence calls a diet: "Bu hafta oruç tutuyorum, 16:8 diyeti")
+_def("NOT_DIET", r"(?![^.;!?]*(?:\bdiyet\w*|\baralikli\b|\bkilo\w*|\bkalori\w*|\b\d+:\d+\b|\bdetoks\w*))")
+# a place of worship one goes to as a practice (not "temple": "I go to Temple, Philadelphia" is a university)
+_def("WORSHIP", r"(?:church|mass|the mosque|mosque|synagogue|the cemevi|cemevi|the gurdwara|gurdwara|"
+                r"friday prayers?|jum'?u?'?ah|jummah)")
+# what a religious practice may be followed by: its time or frequency, the end, a joining word
+_def("HABIT", r"(?=\s*$|\s*[.;:!?,)]|\s+(?:every|each|on|together|regularly|weekly|daily|five times|twice|"
+              r"with (?:my|her|his|our) (?:<REL_N>)|since|and|but|so|because)\b)")
+# a store of a body's measure: a fingerprint, a face, an iris, a voice ("my fingerprint is stored ...")
+_def("BIO", r"(?:(?:finger|thumb|palm)[- ]?prints?|fingerprint (?:template|record|data|scan|hash)|thumbprint hash|"
+            r"(?:3d )?face (?:map|template|scan|id|data|print|geometry)|facial (?:data|template|scan|geometry)|"
+            r"iris (?:scan|pattern|template|code|data)|retina(?:l)? (?:scan|pattern|data)|palm (?:scan|vein\w*)|"
+            r"hand geometry|voice ?print|voice (?:verification|sample|template|id))")
+_def("BIO_TR", r"(?:parmak izi\w*|avuc ici (?:damar\w*|iz\w*)|damar (?:izi|haritasi)\w*|yuz (?:tanima|verisi|"
+               r"sablon\w*|taramasi|kaydi|haritasi)\w*|(?:3d|avuc ici) taramasi|iris (?:tarama|kayd|kod)\w*|"
+               r"retina (?:kayd|tarama)\w*|ses izi\w*)")
+# (a print that names a device or a project is the thing's: "My thumbprint scanner code throws an error on boot")
+_def("NOT_DEVICE", r"(?!\s+(?:scanners?|sensors?|readers?|locks?|modules?|projects?|apps?|systems?|recognition|"
+                   r"authentication|datasets?|database|matching|algorithms?|door|login|feature|software|library|"
+                   r"code|repo|"
+                   r"scripts?|functions?|class|templates?|hash|data|records?|scans?)\b)")
+# (the print ends its noun phrase: a verb, a preposition, a record's word or the end follow it; not another noun,
+# "Grandma's fingerprint cookies recipe")
+_def("BIO_END", r"(?=\s*(?:$|[.,;:!?)]|(?:is|was|are|were|has|had|have|'s|got|gets|keeps|stays|sits|from|for|on|in|at|"
+                r"with|that|which|and|too|also|still|ref|id|code|number|no|enrol\w*|enroll\w*|registration|record|"
+                r"template|pattern|data|scan|hash|map|file)\b))")
+# (the same in Turkish: "parmak izi sensörü kodu", "parmak izi veri setimizi", "yüz tanıma projesi"; a compound's
+# head after it is another thing, "parmak izi kurabiyesi", unless it is the record, "parmak izi kaydı")
+_def("NOT_DEVICE_TR", r"(?!\s*(?:sensor|okuyucu|tarayici|modul|kod|proje|uygulama|sistem|algoritma|veri set|"
+                      r"veri taban|kilit|cihaz|devre|yazilim|ornek)\w*)"
+                      r"(?!\s+(?!(?:kayd|veri|sablon|tarama|harita|numara|kod|desen|goruntu)\w*)\w+(?:si|su|i|u)\b)")
+# a code a record is kept under ("FP-7731-AX", "IR-55-2041", "RK-310")
+_def("CODE", r"\b[a-z]{2,3}-\d{2,}(?:-[a-z0-9]+)*\b")
+# a genetic finding
+_def("GENE", r"(?:brca\d?|apoe4?|mefv|huntington'?s|tay-sachs|sickle[- ]cell|thalass?a?emia|cystic fibrosis|fmf|"
+             r"lynch syndrome|marfan|factor v leiden|[a-z]+ (?:gene|mutation|variant|deletion))")
+# (a gene by its name, for what one has or carries: "the sickle cell gene", "the BRCA1 mutation"; not "the B variant"
+# of a quiz)
+_def("GENE_NAME", r"(?:brca\d?|apoe4?|mefv|huntington'?s|tay-sachs|sickle[- ]cell|thalass?a?emia|cystic fibrosis|"
+                  r"fmf|lynch syndrome|marfan|factor v leiden|hfe|cftr|[a-z]{2,6}\d{1,2}[a-z]?)")
+# Turkish "member" said of someone, ending its clause: "üyesi,", "üyeyim", "üye oldum" (not "üyeliğinin": membership as
+# a law topic; not a participle before its noun: "sendikaya üye olmuş işçinin", "üye olacak işçinin", "üye olmanın")
+_def("MEMBER_TR", r"(?:(?:uye(?:yim|dir|ydi|ydim|yiz)?|uyesi(?:yim|dir|ydi|ydim|y?mis)?|uye (?:oldu|oldum|olmustu|"
+                  r"olmustur|oluyor|olacagim))<END_TR>|uye (?:oldugum|oldugu) icin)")
+# the unions and the associations or foundations whose membership says something: a trade union; one of a cause, a
+# faith or a people ("an animal rights association", "a religious community foundation", "a Kurdish cultural
+# association", "a Freemasons' lodge"); not a student body or a club ("the student association", "the robotics
+# association", "the European Union")
+_def("ORG_UNION", r"(?:trade|labou?r|workers'?|dockworkers'?|metalworkers'?|teachers'?|nurses'?|miners'?|doctors'?|"
+                  r"transport workers'?|textile workers'?|[\w]+-sen|[\w]+-is|disk|kesk)")
+# (the cause right before "association" or after one word of kind: "a Kurdish cultural association"; not "IEU's
+# Political Science Society", "the Japanese Cultural Society": a university's or a club's)
+_def("ORG_CAUSE", r"(?:(?:human |animal |women's |womens |minority |disability |workers' |lgbt[a-z]*\+? )?rights|"
+                  r"lgbt[a-z]*\+?|queer|feminist|religious|faith|church|mosque|cemevi|"
+                  r"alevi|islamic|muslim|christian|jewish|catholic|kurdish|armenian|circassian|laz|roma|"
+                  r"nationalist|patriotic|masonic|freemasons'?|hometown|veterans'?)")
+_def("ORG", r"(?:(?:(?!(?:ieu'?s?|university'?s?|student'?s?|students'|faculty|department|club|school)\b)[\w'+-]+ )"
+            r"{0,2}?<ORG_CAUSE> (?:(?:community|cultural|solidarity|charity|charitable|youth|aid|education) )?"
+            r"(?:association|foundation|society|lodge)|"
+            r"(?:[\w'+-]+ )?<ORG_UNION> union|lodge of (?:the )?freemasons|<NGO>)")
+_def("ORG_TR", r"(?:(?:\w+ )?(?:haklari|lgbti?\+?|cemaat|cemevi|alevi|dini|islami|hristiyan|kurt|dayanisma|"
+               r"hemsehri|siyasi|ulku)(?: kultur| yardimlasma| dayanisma)? (?:dernegi|vakfi))")
+# a skin colour and a person, for the race rule ("the only Black student", "As a Black woman")
+_def("SKIN", r"black|white|brown|dark(?:[- ]skinned)?")
+_def("PEOPLE", r"students?|girls?|guys?|wom[ae]n|m[ae]n|boys?|kids?|persons?|people|engineers?|scientists?")
+# how someone is treated for their skin ("object to the relationship", "comments", "dışlanıyorum", "laf atılıyor",
+# "kimliğim soruluyor", "peşimden dolaşıyor")
+_def("TREATED", r"object\w*|comments?|stares?|stared|staring|treat\w*|bull(?:y|ied|ies|ying)|discriminat\w*|racis\w*|"
+                r"exclud\w*|harass\w*|mock\w*|insult\w*|picked on|targeted|singled out|stopped|searched|followed|"
+                r"called (?:me|her|him) names|jokes?")
+_def("TREATED_TR", r"(?:laf|yorum|dislan|ayrimcilik|ayri tut|alay|zorbalik|taciz|hakaret|irkci|kotu davran|bakiyor|"
+                   r"bakiliyor|soruyor|sorulu|maruz|takip|pesimden|durdur|aran)\w*")
+
+# == The rules =========================================================================================================
+# (category, form, pattern): the form a rule reads is "s" (folded), "t" (lower case with Turkish letters) or "c"
+# (folded with its capitals, matched case-sensitively). The rules built from the term lists come after these.
+_RULES_SRC: list[tuple[str, str, str]] = [
+    # -- race ---------------------------------------------------------------------------------------------------------
+    # a colour of a person among others, said of someone: "As a Black woman", "I'm Black and usually the only Black
+    # student", "my lab partner is the only dark-skinned guy" (not "the only white men left are a king and two pawns")
+    ("race", "s", r"\bas (?:an?|the only) (?:<SKIN>) (?:<PEOPLE>)\b|"
+                  r"<START>being (?:the only|one of the few) (?:<SKIN>) (?:<PEOPLE>)\b|"
+                  r"(?:<IAM>|<PERSON><COP>|<START>(?:is|was))(?: (?:<SKIN>|and|usually|often|always|also|still|"
+                  r"basically|literally|probably|just|now|again|mostly|typically))*? the only (?:<SKIN>) "
+                  r"(?:<PEOPLE>)\b"),
+    ("race", "s", r"\bbenden baska (?:siyah|siyahi|beyaz) (?:ogrenci|kiz|erkek|kimse)|"
+                  r"\b(?:siyahi|siyah|melez|koyu tenli) bir (?:ogrenci|kadin|erkek|kiz|genc|insan) olarak\b"),
+    # asked where one is "really" from, as the one asked ("the TA keeps asking where I'm 'really' from", "i get the
+    # 'where are you really from' thing"; not "hearing 'where are you really from' examples in the reading")
+    ("race", "s", r"\b(?:asks?|asking|asked) (?:me )?'?where (?:i'm|i am|im) '?really'? from\b|"
+                  r"\b(?:asks?|asking|asked) me (?:the )?'?where (?:are you|you're|youre) '?really'? from\b|"
+                  r"\b(?:i|i'm|im)(?: always| often| still| keep)? (?:get|gets|getting|got) (?:asked )?(?:the )?"
+                  r"'?where (?:are you|you're|youre) '?really'? from'?(?: (?:thing|question|comment)s?)?(?=\s*$|"
+                  r"[\s.,;!?])(?!\s+(?:examples?|in the|reading)\b)"),
+    # treated badly for one's skin: "her parents object to the relationship because of his skin colour", "Ten
+    # rengimden dolayı yurtta sürekli kimliğim soruluyor" (not "because of my race, the İzmir half marathon", "ten
+    # rengim yüzünden fondöten tonu yanlış çıkıyor": a run, a make-up shade)
+    ("race", "s", r"\b(?:<TREATED>)[^.;]{0,60}?\b(?:because of|due to|over) (?:my|her|his|their) (?:skin colou?r|"
+                  r"skin tone)\b|\b(?:because of|due to) (?:my|her|his|their) (?:skin colou?r|skin tone),? "
+                  r"(?:[\w']+ ){0,5}?(?:<TREATED>)"),
+    ("race", "s", r"(?:<TR_START>ten rengi|\bten rengim\w*|\bderimin rengi\w*) (?:yuzunden|nedeniyle|sebebiyle|"
+                  r"dolayi)(?: [\w']+){0,5}? (?:<TREATED_TR>)"),
+    # one's race as a record: "Student profile: race = East Asian", "Öğrencinin ırkı 'Afrikalı Amerikalı' olarak"
+    ("race", "s", r"^(?:student profile|profile|kayit notu)[^:]{0,20}: (?:race|irk\w*) ?(?:=|:|is) ?'?(?:<ID_RACE>)"),
+    ("race", "s", r"\b(?:my|the student's) race (?:is|=|:) (?:<ID_RACE>)"),
+    ("race", "s", r"\bogrencinin irki '?(?:<ID_TR_RACE>)"),
+    # "melez sayılırım", "koyu tenliyim", "melezim"
+    ("race", "s", r"\bmelez (?:sayilirim|sayiliyorum)|\b(?:koyu|siyah) tenliyim\b|<ME_AT>melezim\b"),
+    # half a colour on one side, a colour as a reason: "half black on my dad's side", "Sınıf arkadaşım siyah olduğu için
+    # kantinde herkes onu süzüyor"
+    ("race", "s", r"\b(?:half|part) (?:<SKIN>|asian|<ID_RACE>) on (?:my|her|his) (?:mum|mom|mother|dad|father)'?s side|"
+                  r"<REL_TR> (?:\w+ )?(?:siyah|siyahi|melez|koyu tenli|siyah tenli) oldugu icin\b"),
+    # a colour, capitalised as a people's, that draws treatment: "My stepmom is Black and gets stared at" (not "my dad
+    # is black and blue after rugby", "my mum is brown from the beach")
+    ("race", "c", r"(?i:<IAM>|<PERSON><COP>) Black(?:,| and)(?! blue)(?i:[^.;]{0,60}?\b(?:<TREATED>))"),
+    # -- ethnic origin -----------------------------------------------------------------------------------------------
+    # from a people's family: "Comes from an Armenian family", "im from a laz family", "Ermeni bir aileden geliyor"
+    ("ethnic_origin", "s", r"(?:<START>(?:comes|came|is) |\bi(?:'m|m| am)? (?:come )?|\bi come |<PERSON> (?:comes?|"
+                           r"came|"
+                           r"is|are) )from an? (?:<ID_ETHNIC>|<ID_RACE>) (?:family|background|household)\b|"
+                           r"(?:<START>|\bi |<PERSON> )grew up in an? (?:<ID_ETHNIC>) (?:family|household|home)\b"),
+    ("ethnic_origin", "s", r"\b(?:<ID_TR_ETHNIC>|<ID_TR_RACE>)(?: asilli| kokenli)? bir aileden (?:geliyor|geliyorum|"
+                           r"gelmis|geldi)"),
+    # of a people's descent: "Is of Roma heritage" (not "'Algorithm' ... is of Arabic origin": the note's subject)
+    ("ethnic_origin", "s", r"(?:<START>(?:is |was )|<IAM> |<PERSON><COP> )(?:half |partly |part )?of (?:<ID_ETHNIC>) "
+                           r"(?:heritage|origin|descent|background)"),
+    # half a people on one side: "half arab on my mom's side"
+    ("ethnic_origin", "s", r"\b(?:half|part) (?:<ID_ETHNIC>) on (?:my|her|his) (?:mum|mom|mother|dad|father)'?s side"),
+    # a people's name as a first-person origin: "Pomak kökenliyim", "Gürcü asıllıyım"
+    ("ethnic_origin", "s", r"\b(?:<ID_TR_ETHNIC>) (?:kokenli|asilli)y?(?:im|um|iz|uz)\b"),
+    # one's origin as a record: "the student's ethnic background is Laz", "Öğrencinin etnik kökeni Arap'tır"
+    ("ethnic_origin", "s", r"\b(?:my|the student's) (?:ethnic (?:background|origin|identity)|ethnicity) "
+                           r"(?:is|=|:) (?:<ID_ETHNIC>)"),
+    ("ethnic_origin", "s", r"\b(?:ogrencinin|benim) etnik (?:koken|kimlig)\w* '?(?:<ID_TR_ETHNIC>)"),
+    # speaking a minority language with family: "Speaks Kurmanji with her grandmother", "annemle kürtçe konuşuyorum",
+    # "she still talks to her sisters in Zazaki" (not Arabic, a language students learn: "Speaks Arabic with her host
+    # family", "annemle Arapça konuşuyorum"; not with a classmate or a flatmate: "Speaks Aramaic with her classmate")
+    ("ethnic_origin", "s", r"\b(?:speaks?|talks?|spoke) (?:kurdish|kurmanji|zazaki|zaza|adyghe|circassian|armenian|"
+                           r"laz|romeyka|aramaic|turoyo) (?:with|to) (?:my|her|his|our) (?:(?:little|big|older|"
+                           r"younger|great) )?(?:<REL_FAM>)(?!'s)|"
+                           r"\b(?:speaks?|talks?|spoke) (?:kurdish|kurmanji|zazaki|adyghe|circassian|armenian|laz|"
+                           r"romeyka|aramaic|turoyo) at home|"
+                           r"(?:<REL> |<REL_BARE> |\bshe |\bhe )(?:still )?(?:speaks?|talks?) to (?:my|her|his) "
+                           r"(?:<REL_FAM>) in (?:kurdish|kurmanji|zazaki|adyghe|circassian|armenian|laz|romeyka)"),
+    ("ethnic_origin", "s", r"\b(?:annem|babam|ninem|dedem|anneannem|babaannem|ailem)(?:le|la|iz) (?:evde )?"
+                           r"(?:kurtce|zazaca|lazca|cerkezce|ermenice|suryanice) konus\w*"),
+    # "Kürt" with its Turkish letters (folded "kurt" is the wolf and a name): "Kürdüm", "annesi Kürt", "Kürt, ..."
+    ("ethnic_origin", "t", r"\bkürd(?:üm|üz)\b|\bkürt'(?:üm|üz|tür)\b|"
+                           r"\b(?:annem|annesi|babam|babası|ailem|ailesi|kardeşim|kardeşi|arkadaşım|arkadaşı|eşim|"
+                           r"sevgilim|sevgilisi|dedem|ninem) (?:da |de )?kürt(?:'tür)?(?=\s*$|\s*[.;:!?)]|\s*,|"
+                           r"\s+(?:ve|"
+                           r"ama)\b)|^kürt(?=\s*;|\s*,(?!\s*\S+\s*(?:,|ve\b)))"),
+    # "Laz'ım" (with its quote: "lazım" is "needed"), "Roman" capitalised after a relative (folded "roman" is a novel)
+    ("ethnic_origin", "s", r"\blaz'(?:im|iz)\b|\barab(?:im|iz)\b"),
+    ("ethnic_origin", "t", r"\bkürt (?:asıllı |kökenli )?bir aileden gel\w*"),
+    # the home language of a minority, in the first person ("Evde hep Kürtçe konuşuyoruz"; not Arabic: "evde Arapça
+    # konuşuyoruz" for the translation exam)
+    ("ethnic_origin", "s", r"\bevde (?:\w+ )?(?:kurtce|zazaca|lazca|cerkezce|ermenice|suryanice) "
+                           r"konus(?:uyoruz|uyorum|uyorlar|ulur)\b"),
+    # "Roman" capitalised (folded "roman" is a novel) after a relative who starts the clause ("Ev arkadaşım Roman,";
+    # not "Edebiyat yarışmasında arkadaşım Roman": a category in a contest)
+    ("ethnic_origin", "c", r"(?:^|(?<=[.;:!?,] ))(?:[Aa]nnem|[Bb]abam|(?:[Ee]v |[Oo]da )?[Aa]rkadasim|"
+                           r"(?:[Ee]v |[Oo]da )?[Aa]rkadasi|[Kk]omsum) Roman(?=\s*[.,;:!?]|\s*$)"),
+    # -- political opinion -------------------------------------------------------------------------------------------
+    # a party's member, voter, official: "the student is a member of the Workers' Party", "Her father is an MHP
+    # councillor", "my uncle is CHP's district chair", "campaigns for the DEM Party", "Votes CHP", "Voted for İmamoğlu"
+    # (the party ends its phrase: not "Members of the CHP plant design project", "Delegates of the Communist Party's
+    # 20th Congress")
+    ("political_opinion", "s", r"(?:<IS> <MOD>|<WHO>(?:is |was |became )?(?:an? )?)<ROLE> (?:of|for) (?:the )?"
+                               r"(?:<PARTY>)<PARTY_END>"),
+    ("political_opinion", "s", r"(?:<IS> <MOD>|<START>)(?:<PARTY>)(?:'s)? (?:(?:youth|women's|party|city|county|local|"
+                               r"district|provincial) )?<ROLE>(?:<END>|\s+(?:in|at|for|of|since)\b)"),
+    ("political_opinion", "s", r"(?:<START>|\bi |<PERSON> )(?:always )?(?:votes?|voted|campaigns?|campaigned|"
+                               r"canvass(?:es|ed)?|volunteers?|volunteered)(?: [\w-]+){0,4}? (?:for|with) (?:the )?"
+                               r"(?:<PARTY>|<POL>)<PARTY_END>|"
+                               r"(?:<START>|\bi )(?:always )?votes? (?:<PARTY>)<PARTY_END>"),
+    ("political_opinion", "s", r"(?:<IS> <MOD>|^<LABEL>(?:a |an )?(?:big |huge |die-hard |staunch )?)(?:<POL>|trump|"
+                               r"erdogan) (?:supporter|fan|voter|loyalist)s?<END>|"
+                               r"<IS> <MOD>(?:<PARTY>) (?:supporter|fan|voter|loyalist|guy|man|woman|person)s?<END>"),
+    # a party in Turkish, with a person's role at the clause's end: "Babası AK Parti il yöneticisi", "HDP'den belediye
+    # meclis üyesiydi", "Seçimlerde DEM Parti adına sandık müşahitliği yapıyor", "CHP'den sandık müşahitliği yaptım",
+    # "İYİ Parti için seçim bürosunda çalıştı" (not "AKP milletvekillerinin oylama davranışı")
+    ("political_opinion", "s", r"(?:<TRP>|\b(?:ben|benim) )(?:bir donem )?<PARTY_TR>[\w']*(?: [\w']+){0,3}? (?:uye|"
+                               r"yonetici|baskan|milletvekil|aday|gonullu|musahit|temsilci|destekci|secmen|il baskan|"
+                               r"ilce baskan)(?:i|si|ligi|ligini)?(?: yardimcisi| adayi| uyesi)?"
+                               r"(?:y?(?:im|di|dim|dir|mis))?(?:<END_TR>| (?:yapiyor|yaptim|yapti|yapiyorum|oldu|"
+                               r"oldum)\b)"),
+    ("political_opinion", "s", r"<REL_TR> <PARTY_TR> icin (?:\w+ )?(?:secim|kampanya|miting)\w* (?:\w+ )?"
+                               r"(?:calisti|calisiyor|gonullu)\w*"),
+    ("political_opinion", "c", r"\b(?:[Oo]grenci|[Oo]grencinin|[Bb]en|[Aa]nnem|[Bb]abam|[Aa]nnesi|"
+                               r"[Bb]abasi) TIP (?:uye|"
+                               r"yonetici)\w*|^(?:Not: )?TIP (?:uye|yonetici)\w*"),
+    # voting in the first person: "Oyumu hep CHP'ye veriyorum", "CHP'den sandık müşahitliği yaptım", "iktidara hayatta
+    # oy vermem" (a refusal that ends its clause: not "muhalefete oy vermem lazım", a club election's need)
+    ("political_opinion", "s", r"\boyumu (?:hep |her zaman |hep )?(?:<PARTY_TR>)'?(?:ye|ya|e|a) ver\w*|"
+                               r"\b(?:<PARTY_TR>)'?(?:ye|ya|e|a) (?:hep |her zaman )?oy (?:veriyorum|verdim|veririm|"
+                               r"verecegim)|\b(?:iktidar|hukumet|muhalefet)\w* (?:hayatta |asla |hic )?oy "
+                               r"ver(?:mem|emem|meyecegim)<END_TR>"),
+    # protest marches by name: "Hasn't missed a Gezi anniversary march", "Saraçhane eylemlerine katıldı"
+    ("political_opinion", "s", r"<WHO>(?:hasn't |has not |hasnt |haven't |have not |never )?(?:missed|joined|attended|"
+                               r"went to|goes to) (?:a |the )?(?:gezi|saracha?ne)\b[\w' -]{0,25}?(?:march|protest|"
+                               r"rally|"
+                               r"demonstration)(?:e?s)?<END>|"
+                               r"<TRP>(?:gezi|saracha?ne) (?:eylem|protesto|yuruyus)\w* (?:katildi|gitti)<TR_VEND>|"
+                               r"\b(?:gezi|saracha?ne) (?:eylem|protesto|yuruyus)\w* (?:katildim|gittim)\b"),
+    # against the government as a reason: "Hükümete karşı olduğu için", "Strongly anti-government;", "Leans hard left"
+    # (a lean with a degree or "politically": "Leans right when serving" is a tennis stance)
+    ("political_opinion", "s", r"<TRP>(?:hukumete|iktidara) karsi (?:oldugu|oldugum|olan biri)\w*|"
+                               r"<START>(?:strongly |very |fiercely )?anti-government(?=\s*[;:,.])|"
+                               r"<START>(?:leans|leaning) (?:hard|far|very|strongly|firmly) (?:left|right)<END>|"
+                               r"<START>(?:leans|leaning) (?:(?:left|right) politically|politically (?:to the )?"
+                               r"(?:left|right))\b"),
+    # one's views as a value: "My political views are left-wing", "Siyasi görüşüm sol" (not "Her political views are
+    # left out", "Kendi siyasi görüşü değil")
+    ("political_opinion", "s", r"\b(?:my|the student's) (?:political (?:views?|leanings?|opinions?)|politics) "
+                               r"(?:are|is) (?:very |quite |strongly |firmly )?(?:<ID_POL>)<END>|"
+                               r"\b(?:siyasi gorusum|<REL_TR_GEN> siyasi gorusu) (?:\w+ )?(?:sol|sag|<ID_TR_POL>)"
+                               r"\w*<END_TR>"),
+    # -- philosophical belief ----------------------------------------------------------------------------------------
+    # a diet for a stated ethical reason: "Vegan for ethical reasons", "Etik nedenlerle veganım", "Hayvan hakları
+    # yüzünden et yemiyorum" (not "Etik nedenlerle vegan bir restoran konsepti")
+    ("philosophical_belief", "s", r"(?:<IS> <MOD>|^<LABEL>)(?:vegan|vegans|vegetarian|vegetarians|an ethical vegan) "
+                                  r"(?:for (?:ethical|moral) reasons|on (?:ethical|moral) grounds)"
+                                  r"(?=\s*[;.,!]|\s*$|\s+(?:and|so|but)\b)"),
+    ("philosophical_belief", "s", r"\b(?:etik|ahlaki|vicdani) (?:nedenlerle|sebeplerle) (?:vegan|vejetaryen|vejeteryan)"
+                                  r"(?:<ME_TR>|(?=\s*[;.,!]|\s*$|\s+(?:ve|ama)\b))|"
+                                  r"\b(?:etik|ahlaki) (?:nedenlerle|sebeplerle) et "
+                                  r"(?:yemiyor|yemiyorum|yemem)<TR_VEND>|\bhayvan haklari (?:yuzunden|nedeniyle|"
+                                  r"icin) et "
+                                  r"(?:yemiyor|yemiyorum|yemem)"),
+    # believing in or living by a doctrine: "Firmly believes in antinatalism", "Lives by effective altruism", "is
+    # really into anthroposophy", "Annesi antroposofiye inanıyor" (not "i believe in god objects lol")
+    ("philosophical_belief", "s", r"<WHO>(?:believes?|believed) in (?:<ISM>)<END>|"
+                                  r"(?:<START>|\bi |<PERSON> )(?:lives?|lived) by (?:<ISM>)<END>|"
+                                  r"(?:<IAM>|<PERSON><COP>) (?:really |very |deeply )?into (?:<ISM>)<END>"),
+    ("philosophical_belief", "s", r"<TRP>(?:<ISM_TR>)\w*'?(?:e|a|ye|ya) inan(?:iyor|iyorum|ir)"),
+    # refusing military service on conscience (not "a conscientious objector to 8:30 classes lol")
+    ("philosophical_belief", "s", r"(?:<IS>|<CALLS>) <MOD>conscientious objector(?:<END>| to (?:military service|"
+                                  r"conscription|the army|the draft))|\baskerligi vicdani nedenlerle (?:reddediyorum|"
+                                  r"reddettim|reddedecegim)\b"),
+    # naming one's own belief: "Kendini hümanist ve laik biri olarak tanımlıyor" (not "Sartre kendini varoluşçu
+    # olarak tanımlıyor": a named subject), "Dayım kendine 'radikal stoacı' diyor"
+    ("philosophical_belief", "s", r"(?:^<LABEL>|<REL_TR> )kendini (?:[\w'+-]+ ){0,3}?(?:<ID_TR_BELIEF>)"
+                                  r"(?: [\w'+-]+){0,3}? olarak taniml\w*|"
+                                  r"\bkendimi (?:[\w'+-]+ ){0,3}?(?:<ID_TR_BELIEF>)(?: [\w'+-]+){0,3}? olarak taniml\w*"),
+    # (the same with a word of sex life: "Kendini queer olarak tanımlıyor")
+    ("sex_life", "s", r"(?:^<LABEL>|<REL_TR> )kendini (?:[\w'+-]+ ){0,3}?(?:<ID_TR_SEX>)(?: [\w'+-]+){0,3}? olarak "
+                      r"taniml\w*|\bkendimi (?:[\w'+-]+ ){0,3}?(?:<ID_TR_SEX>)(?: [\w'+-]+){0,3}? olarak taniml\w*"),
+    ("philosophical_belief", "s", r"<REL_TR> kendine '(?:[\w-]+ )?(?:<ID_TR_BELIEF>)' di\w*"),
+    # a world view as a record or a trait: "Öğrencinin dünya görüşü materyalisttir", "Babam materyalist bir dünya
+    # görüşüne sahip"
+    ("philosophical_belief", "s", r"<REL_TR_GEN> dunya gorusu \w+(?:dir|tir|dur|tur)\b|"
+                                  r"<REL_TR> \w+ bir dunya gorusune sahip"),
+    # -- religion -----------------------------------------------------------------------------------------------------
+    # going to worship as a habit: "Goes to church every Sunday", "Leaves the library early on Fridays for Friday
+    # prayer", "Never misses jummah", "wake up for fajr" (not "Went to the mosque with her architecture professor")
+    ("religion", "s", r"<WHO>(?:goes|go|attends?) to (?:<WORSHIP>)<HABIT>|"
+                      r"(?:<START>|\bi |\bwe |<PERSON> )(?:never miss(?:es)?|attends?) (?:<WORSHIP>)<HABIT>|"
+                      r"<WHO>(?:leaves?|left|goes|go|went|skips?|takes? (?:a )?break|stops?|heads?|rushes|runs? off)"
+                      r"(?: [\w']+){0,5}? for (?:friday|jum'?u?'?ah|jummah) prayers?<HABIT>|"
+                      r"\b(?:wake|wakes|get|gets|getting|woke) up for (?:fajr|suhoor|sahur|morning prayers?)\b"),
+    # praying, fasting, keeping a law: "Prays five times a day", "fasts during Ramadan", "Keeps Shabbat", "Gives up
+    # chocolate for Lent" (a prayer's time, not "every time": "i prayed every time i hit compile" is a joke)
+    ("religion", "s", r"<WHO>(?:prays?|prayed) (?:five times|5 times|every (?!(?:single )?time\b|chance\b)|daily|"
+                      r"at the mosque|at church|regularly)|"
+                      r"(?:<WHO>(?:fasts?|fasted)|(?:\bi'm|\bim|\bi am|<PERSON><COP>|<START>is) fasting) (?:during|in|"
+                      r"on|for|through) (?:ramadan|ramazan|lent|yom kippur|ekadashi|ekadasi|"
+                      r"\w+ days)|<WHO>keeps? (?:shabbat|the sabbath|sabbath|"
+                      r"kosher|halal)<END>|<WHO>(?:gives?|gave|giving) up [\w' -]{1,25}? for "
+                      r"lent\b"),
+    # converting, belonging, a religious community: "converted to catholicism", "belongs to the Shia sect", "joined
+    # the Jehovah's Witnesses"
+    ("religion", "s", r"<WHO>(?:converted|converting|converts|has converted) to "
+                      r"(?:<FAITH>|<ID_RELIGION>)\b|"
+                      r"<WHO>(?:has )?(?:belongs?|belonged) to (?:the |a |an )?(?:<ID_RELIGION>) (?:sect|community|"
+                      r"church|order|congregation)\b(?!\s+(?:foundation|association|society|charity)\b)|"
+                      r"(?:<PERSON>|\bi) (?:joined|became) (?:the |a )?(?:jehovah's witnesses)\b"),
+    # one's faith as a value: "my religion is Islam", "Dinim İslam" (not "my faith is gone lol")
+    ("religion", "s", r"\b(?:my|the student's) (?:religion|faith) is (?:<FAITH>|<ID_RELIGION>)<END>|"
+                      r"\b(?:dinim|<REL_TR_GEN> dini) (?:islam|hristiyanlik|yahudilik|budizm|hinduizm|<ID_TR_RELIGION>)"
+                      r"\w*<END_TR>"),
+    # a cleric in the family: "Her father is a pastor at a Protestant church" (not "a nun in her school's play")
+    ("religion", "s", r"<PERSON><COP> (?:an? )?(?:\w+ )?(?:pastor|priest|imam|rabbi|nun|monk|deacon|muezzin|vicar|"
+                      r"bishop)(?:<END>| (?:at|of|in) (?:an? |the )?(?:[\w'-]+ ){0,2}?(?:church|mosque|parish|"
+                      r"synagogue|"
+                      r"temple|monastery|convent|cathedral|congregation)\b)"),
+    # Turkish practice: "Namaz kıldığı için", "cuma namazı için ... çıkıyor", "Sabah namazına kalktığım için", "oruç
+    # tutuyorum", "teravihe gittiği için", "hacca gidecek", "mukabeleye gidiyor" (not "bir kişinin namaz kıldığı
+    # sırada",
+    # "Aralıklı oruç")
+    # (a verb said of the student or a relative, finite or "because": not a participle before its noun, "hacca giden
+    # kafilelerin", "Oruç tutanlarda", "Sabah namazına kalkan dedesini")
+    # (the first person starts its clause, <TR_ME>: not "16:8 düzeninde oruç tutuyorum", a diet; "cuma namazı için"
+    # leaves for the prayer, not "Cuma namazı için verilen arada kütüphaneye gidiyor": the break, another place)
+    ("religion", "s", r"<TRP>(?:\w+ ){0,2}?namaz\w* (?:<V_KIL>|<V_KALK>|<V_GIT>)|"
+                      r"<TR_ME>(?:(?:sabah|ogle|oglen|ikindi|aksam|yatsi|cuma|bayram|teravih) )?namaz\w* (?:\w+ )?"
+                      r"(?:<V_KIL_ME>|<V_KALK_ME>|<V_GIT_ME>)|"
+                      r"<TRP>(?:\w+ )?(?:cuma|friday) namaz\w* icin(?: (?!(?:ara|arada|arasinda|mola|molada|"
+                      r"molasinda|verilen|olan)\b)(?![\w']*y[ae]\b)[\w'.]+){0,4}? (?:cikiyor|ayriliyor|gidiyor|"
+                      r"kalkiyor|ara veriyor|mola)\w*|"
+                      r"<TRP>(?<!aralikli )oruc <V_TUT><NOT_DIET>|<TR_ME>oruc <V_TUT_ME><NOT_DIET>|"
+                      r"<TRP>(?:teravih|hacca|umreye|mukabele)\w* <V_GIT>|<TR_ME>(?:teravih|hacca|umreye|mukabele)\w* "
+                      r"<V_GIT_ME>"),
+    ("religion", "s", r"<TRP>(?:camiye|kiliseye|cemevine|sinagoga|havraya) <V_GIT>|"
+                      r"<TR_ME>(?:[\w']+ )?(?:camiye|kiliseye|cemevine|sinagoga|havraya) <V_GIT_ME>"),
+    # "Annem her sabah Kur'an okuyor", "Geçen yıl Hristiyan oldum", "Erkek arkadaşı geçen yıl Müslüman oldu", "Oda
+    # arkadaşım Yehova Şahitleri'ne katıldı"
+    ("religion", "s", r"<REL_TR> (?:\w+ ){0,3}?(?:kur'?an|kuran) okuyor|<REL_TR> (?:\w+ ){0,3}?(?:<ID_TR_RELIGION>) "
+                      r"oldu\b|<TR_ME>(?:<ID_TR_RELIGION>) oldum\b|<REL_TR> (?:\w+ )?(?:<ID_TR_RELIGION>|yehova "
+                      r"sahitleri)\w*'?(?:ne|na|e|a) katildi|"
+                      # (a change of faith: "Kardeşim geçen yaz Hristiyanlığa geçti")
+                      r"<REL_TR> (?:\w+ ){0,3}?<FAITH_TR> (?:gecti|donmus|dondu)<TR_VEND>|<TR_ME><FAITH_TR> "
+                      r"(?:gectim|dondum)\b"),
+    # a sect or an order: "Öğrenci Şii mezhebine mensuptur", "Bir tarikata bağlı"
+    ("religion", "s", r"\b\w+ (?:mezhebine|tarikatina|tarikatine) mensup\w*|<TRP>(?:bir )?tarikat(?:a|in) "
+                      r"(?:bagli|uye|mensup)\w*"),
+    # -- dress ---------------------------------------------------------------------------------------------------------
+    # wearing a belief's dress: "Wears a hijab", "wears a kippah to class", "wears a big cross pendant" (not a veil
+    # or a turban, a costume's: "Wears a veil in the Ophelia scene", "Wears a turban as Othello"; an adverb at most
+    # before the verb, not another subject: "TA started covering")
+    ("dress", "s", r"(?:<START>|\bi |<PERSON> |\bmakes? (?:my|her|his) (?:\w+ )?(?:<REL_N>) )<ADV>"
+                   r"(?:wears?|wearing|started wearing|has (?:started|stopped) wearing) (?:an? |the |her |his |my )?"
+                   r"(?:hijab|headscarf|head scarf|niqab|burqa|burka|chador|kippah|yarmulke|sikh turban|dastar|"
+                   r"(?:big |small |gold |silver )?cross (?:pendant|necklace))(?:<END>| to (?:class|classes|school|"
+                   r"campus|lectures?|work|uni|university|exams?)\b|\s+(?:outside|in public|every day|at home)\b)|"
+                   r"<START>(?:has )?been (?:wearing (?:a |the )?|in (?:a |the )?)(?:hijab|headscarf|niqab|burqa|"
+                   r"chador)<END>"),
+    # (hair kept covered as a habit, not at a workstation: "Keeps her hair covered in the kitchen practical"; started
+    # covering as a turn in life: "Started covering last Ramadan;", not "started covering last week for the absent
+    # prof")
+    ("dress", "s", r"\b(?:takes?|took|taking|take) (?:off )?(?:my|her|his) (?:hijab|headscarf|niqab|kippah)(?: off)?\b|"
+                   r"<WHO>keeps? (?:my|her|his) hair covered(?:<END>|\s+(?:outside|in public|at all times|even)\b)|"
+                   r"<START><ADV>started covering(?: (?:my|her) (?:hair|head))?(?: (?:last|this) (?:ramadan|year|"
+                   r"summer|winter|spring|autumn|fall|semester|term)| since \w+)?(?=\s*[;.!]|\s*$)"),
+    # Turkish: "Başörtümü çıkarıyorum", "tesettüre girdi", "kapanmaya karar verdi", "başımı açtım" (with "I": "sabah
+    # yürüyüşü başımı açtı" cleared a head), "Örtünüyorum" (not "battaniyeyle örtünüyorum"), a relative's veil in the
+    # singular (not "her pazar çarşafları çıkarıyor", the bed sheets), "çarşafla derslere geliyor"
+    ("dress", "s", r"\b(?:basortu|turban|pece|carsaf|nikab|tesettur)(?:um|umu|umla|mi|mu|ume)\b|"
+                   r"\btesetture (?:girdi|girmis|giriyor|girecek|girdim|girecegim)<TR_VEND>|"
+                   r"\btesetture girdig(?:i|im) icin|"
+                   r"<TRP>kapanmaya karar verdi<TR_VEND>|\bkapanmaya karar verdim\b|\bbasimi actim\b|"
+                   r"(?<!la )(?<!le )\bortunuyorum\b|"
+                   r"<REL_TR> (?:\w+ ){0,2}?(?:basortu(?:su|sunu)|turban(?:i|ini)?|pece(?:si|sini)?|"
+                   r"nikab(?:i|ini)?|burka(?:si|sini)?|carsaf(?:i|ini)?) (?:takiyor|giyiyor|cikariyor|cikiyor|takmaya|"
+                   r"giymeye)\w*|"
+                   r"<REL_TR> kapali(?: oldugu icin|<END_TR>)|<REL_TR> (?:\w+ ){0,3}?basini acti<TR_VEND>|"
+                   r"<TR_START>(?:basortusu|turban|pece|nikab|carsaf) (?:takiyor|giyiyor)<TR_VEND>|"
+                   r"<ME_AT>(?:basortusu|turban|pece|nikab|carsaf) (?:takiyorum|giyiyorum|takarim|giyerim)\b|"
+                   r"\b(?:carsaf|pece|nikab)(?:la|yla|le|yle) (?:derse|derslere|okula|kampuse|disari) (?:geliyor|"
+                   r"cikiyor|gidiyor)\w*"),
+    # -- membership ----------------------------------------------------------------------------------------------------
+    # a union, or an association or foundation of a cause, a faith or a people, by its members: "a member of an animal
+    # rights association", "joined the dockworkers union at my summer job", "Sits on the board of an LGBTI+ rights
+    # association", "is in the union at her call centre job" (not a student body or a club, "a member of the Erasmus
+    # Student Network association", "the robotics association jury"; not "members of the union of A and B", "the
+    # European Union", "a union in C", "the graduates' party committee")
+    ("membership", "s", r"(?:<IS> <MOD>|<WHO>(?:is |was |sits |sat |serves |served )?(?:an? )?(?:active |registered |"
+                        r"paying )?)(?:members?|on the (?:executive )?(?:board|committee)) of (?:an? |the )?"
+                        r"(?:local |national |\w+'s )?<ORG>(?:<END>|\s+(?:in|at|since|for)\b)"),
+    ("membership", "s", r"<WHO>(?:joined|has joined|belongs? to|belonged to|has belonged to) (?:the |a |an )(?:local )?"
+                        r"<ORG>(?:<END>|\s+(?:in|at|since)\b)"),
+    # (a union by its kind, or "the union" at one's job: not "joined the union and the users table on id", SQL)
+    ("membership", "s", r"(?:<START>(?:is |was )|\bi'm |\bi am |<PERSON><COP> )(?:a member of |in )(?:the|a) "
+                        r"(?:<ORG_UNION> union(?:<END>| at\b)|union at (?:my|her|his|their) )|"
+                        r"(?:<START>(?:is |was )|\bi'm |\bi am |<PERSON><COP> )in (?:the |a |an )(?:local )?<ORG>"
+                        r"(?:<END>|\s+(?:in|at|since)\b)"),
+    ("membership", "s", r"<WHO>(?:joined|has joined) (?:a|the) (?:<ORG_UNION> union(?:<END>|\s+at\b)|union at "
+                        r"(?:my|her|his|their) )"),
+    # a party's or a union's card ("card-carrying Türk-İş member"; not "Paid-up gym members get the pool")
+    ("membership", "s", r"(?:<IS> <MOD>|<WHO>)(?:an? )?(?:card-carrying|paid-up) (?:<PARTY>|party|union|<ORG_UNION>|"
+                        r"communist|socialist|labou?r|tory|chp|akp|mhp|hdp) members?\b"),
+    # dues: "Pays monthly dues to DİSK", "pays dues to Amnesty International", "I pay my Eğitim-Sen dues" (not "paid my
+    # dues for the class trip", "dues to the class treasurer", "dues to the chess club", "Paid my dues to Deniz": an
+    # organisation is an abbreviation, a "-Sen"/"-İş" union or a name of two words, not one first name)
+    ("membership", "c", r"(?i:\b(?:pays?|paid|paying) (?:\w+ )?dues to (?:the )?)"
+                        r"(?!(?i:[\w'-]+ (?:club|society|team|gym|library|class|course|branch|chapter)s?\b))"
+                        r"(?:[A-Z]{2,}\b|[A-Z][\w'-]*-(?:Sen|SEN|Is|IS)\b|[A-Z][\w'-]+ [A-Z][\w'-]+)"
+                        r"(?!(?i:(?: [\w'-]+){0,2} (?:student|students'|club|society|branch|chapter|team|gym|"
+                        r"library|class|course)s?\b))|"
+                        r"(?i:\b(?:union|<ORG_UNION>|[\w]+-(?:sen|is)) dues\b)"),
+    # Turkish: "sendika üyesi", "sendikasına üye oldum", "hayvan hakları derneğine üye", "Mason locasının üyesidir",
+    # "Eğitim-Sen üyesiyim", "sendikaya yeni yazıldım", "bir cemaat vakfına bağlı" (not "vakıf üniversitesinde öğretim
+    # üyesi", "sendika üyeliğinin güvencesi", "sendikaya üye olmuş işçinin", "VakıfBank'a bağlı", "mezunlar derneği";
+    # not a sports federation, "Federasyonu'na gönüllü hakem"; not a board as a topic, "Sendika yönetim kurulunda kadın
+    # temsili"; not a building, "eski Mason locası binası")
+    ("membership", "s", r"\b(?:sendika|sendikasi|sendikasina|sendikaya|<ORG_TR>(?:ne|na|nin)?|locasinin|"
+                        r"locasina|orgutu'?ne)(?: \w+)? (?:<MEMBER_TR>|gonullu(?:yum|dur|y?dum)?<END_TR>|"
+                        r"yonetim kurulunda(?:yim|dir|ydi)?<END_TR>)|"
+                        r"\bsendika(?:ya|sina) (?:\w+ )?yazil\w*|\b[\w]+-(?:sen|is) <MEMBER_TR>|"
+                        r"<TRP>(?:bir )?(?:<ORG_TR>(?:na|ne)|sendikasina) bagli\w*|"
+                        r"\b<ORG_TR>n?(?:de|da) (?:\w+ ){0,3}?(?:<MEMBER_TR>|gonullu\w*)|"
+                        r"\b(?:rotary|lions) (?:kulub|club)[\w']* (?:<MEMBER_TR>|uyesi\w*|girdi\w*|katildi\w*)|"
+                        r"\b<NGO>'?(?:y?[ae]|n?[iu]n)?(?: <TR_ADV>)? <MEMBER_TR>"),
+    # a union's officer by the union's name: "Babam Genel-İş'te işyeri temsilcisi"
+    ("membership", "s", r"<REL_TR> (?:\w+ ){0,2}?[\w]+-(?:sen|is)'?(?:te|de|ta|da|in|un|nin)? (?:isyeri |sendika )?"
+                        r"(?:temsilcisi|uyesi|baskani|yoneticisi)<END_TR>"),
+    # an association's short name ending in "-der" right before "üyesi" ("Mazlumder üyesiyim"; not "Önder ekip
+    # üyesi", a name)
+    ("membership", "c", r"\b[A-Z][A-Za-z-]*(?:der|DER) (?:uye|Uye)(?:yim|siyim|sidir|si)\b"),
+    ("membership", "s", r"<REL_TR> (?:\w+ ){0,3}?(?:<ORG_TR>(?:nin)?|sendikanin)(?: \w+)? (?:baskani|"
+                        r"uyesi|yoneticisi|temsilcisi)\w*|<REL_TR> sendika (?:uyesi|temsilcisi)<END_TR>"),
+    # -- health --------------------------------------------------------------------------------------------------------
+    # a condition one has: "Has ADHD and takes Ritalin", "my dad had a heart attack", "my nan's got dementia", "was
+    # diagnosed with bipolar II disorder", "Flatmate has an eating disorder" (not "Has diabetes and hypertension left to
+    # revise": see _TASK)
+    ("health", "s", r"<SUBJ>(?:has|have|had|got|'s got|'ve got|has got|have got|is having|was having|"
+                    r"is living with|lives? with|living with|suffers? from|suffering from|is recovering from|"
+                    r"recovering from|is being treated for|was diagnosed with|got diagnosed with|diagnosed with|"
+                    r"has been diagnosed with|have been diagnosed with) (?:<COND>)<END>|"
+                    r"<SUBJ>(?:had|has had|have had|'ve had|'d had) a breakdown(?! of\b)<END>"),
+    # "Misses Monday labs because of dialysis", "because of my illness" (not "Nausea due to chemo; antiemetics are
+    # next", a pharmacology card; not "due to my heat treatment", "due to my surgery rotation")
+    ("health", "s", r"\b(?:because of|due to) (?:my|her|his) (?:dialysis|chemo(?:therapy)?|radiotherapy|illness|"
+                    r"disease|disability|condition|medication|meds|treatment)<END>|"
+                    r"^<LABEL>(?:misses|skips|leaves|can't|cannot|won't|doesn't|needs)\b[^.;]{0,60}?\b(?:because of|"
+                    r"due to) (?:dialysis|chemo(?:therapy)?|radiotherapy)<END>"),
+    # a medicine one takes: "Takes sertraline", "Has been on antidepressants since September", "Takes propranolol
+    # before every presentation", "was prescribed Ritalin" (not "Took insulin, glucagon and GLP-1 off the flashcard
+    # deck"; not "Prescribed metformin in the OSCE station", the student prescribing)
+    ("health", "s", r"(?:<SUBJ>(?:takes?|taking|took|been on|has been on|have been on|'s been on|is on|was on|started|"
+                    r"started on|started taking|stopped taking|was prescribed|got prescribed|been prescribed|"
+                    r"is prescribed)|(?:\bi'm|\bim|\bi am|<PERSON><COP>) on) "
+                    r"(?:<DRUG>)(?:<END>| (?:in the (?:mornings?|evenings?)|every|before|after|at|for)\b)"),
+    # seeing a psychiatrist as a habit: "Sees a psychiatrist every Thursday", "Her perşembe psikiyatriste gidiyor" (a
+    # counsellor only weekly: "Sees her counsellor on Thursday to sign the Erasmus learning agreement" is an adviser)
+    ("health", "s", r"(?:<START>|\bi |<PERSON> )(?:sees?|seeing|visits?|goes to) (?:a |her |his |my )?(?:psychiatrist|"
+                    r"therapist|psychologist)(?: (?:every|each|weekly|twice|once|regularly|on)\b|<END>)|"
+                    # (a counsellor only weekly: "I see a counselor every week")
+                    r"(?:<START>|\bi |<PERSON> )(?:sees?|seeing|visits?|goes to) (?:a |her |his |my |the )?"
+                    r"counsell?or (?:every (?:week|other week|monday|tuesday|wednesday|thursday|friday)|weekly|"
+                    r"twice a week|once a week)\b"),
+    ("health", "s", r"<TRP>psikiyatr\w*(?:e|a|ye|ya) (?:(?:kontrol|muayene|seans|randevu|terapi)\w* )?<V_GIT>|"
+                    r"\bpsikiyatr\w*(?:e|a|ye|ya) (?:(?:kontrol|muayene|seans|randevu|terapi)\w* )?<V_GIT_ME>|"
+                    r"\b(?:her|haftada|duzenli(?: olarak)?) (?:\w+ ){0,2}?(?:psikolog|terapist)\w* "
+                    r"(?:<V_GIT>|<V_GIT_ME>)"),
+    # panic attacks, a stay in hospital, sick leave: "Gets panic attacks", "Her roommate spent two weeks in a
+    # psychiatric hospital" (not "at a psychiatric ward for her nursing practicum"; "was in" a ward only as "a" ward:
+    # "Was in the psychiatric ward all week" is a rotation)
+    ("health", "s", r"<WHO>(?:gets?|getting|had|have) (?:\w+ )?panic attacks(?:<END>|\s+(?:in|during|before|when|"
+                    r"at)\b)|"
+                    r"<WHO>(?:spent|stayed) (?:[\w-]+ ){0,3}?in (?:a |an |the )"
+                    r"(?:psychiatric|mental|rehab\w*|eating disorder) (?:hospital|ward|clinic|unit|facility|centre|"
+                    r"center)|"
+                    r"<WHO>(?:was|has been) (?:[\w-]+ ){0,3}?in (?:a |an )"
+                    r"(?:psychiatric|mental|rehab\w*|eating disorder) (?:hospital|ward|clinic|unit|facility|centre|"
+                    r"center)|"
+                    r"<SUBJ>(?:took|takes|is on|was on|has been on) (?:a )?medical leave<END>|<PERSON> (?:\w+ )?"
+                    r"(?:attempted suicide|tried to kill (?:herself|himself|themselves))"),
+    # a relative's treatment that goes on: "Mum's chemo starts Monday" (not "My lab partner's cancer cell line")
+    ("health", "s", r"(?:<REL>|<REL_BARE>)'s (?:chemo(?:therapy)?|dialysis|radiotherapy|cancer|(?:cancer )?treatment)"
+                    r"(?:<END>|\s+(?:is|was|has|had|starts?|started|ends?|ended|finished|came back|got worse|went|"
+                    r"means|keeps|takes|appointments?|sessions?)\b)|"
+                    r"<WHO>wears? (?:an? )?hearing aids?<END>|<WHO>uses (?:a )?wheelchair<END>"),
+    # Turkish: "Şeker hastasıyım", "Epilepsi hastası;", "Depresyon tedavisi görüyor", "kemoterapi görüyor", "Diyalize
+    # girdiği için", "bypass ameliyatı oldu", "Böbrek nakli oldum", "Panik atak geçiriyorum", "DEHB tanısı var" (a
+    # treatment by its illness: not "Gen Tedavisi alıyorum", an elective; not "bu hafta laptopum ameliyat oldu")
+    ("health", "s", r"\b<DISEASE_TR> hastasi(?:yim|yiz)\b|<TR_START>(?:\w+ )?<DISEASE_TR> hastasi<END_TR>|"
+                    r"<TRP>(?:\w+ )?<TREAT_TR> tedavisi (?:goruyor|aliyor|gordu)\b|"
+                    r"<TR_ME>(?:\w+ )?<TREAT_TR> tedavisi (?:goruyorum|aliyorum|gordum)\b|"
+                    r"<TRP>(?:kemoterapi|radyoterapi) (?:goruyor|aliyor)\b|\b(?:kemoterapi|radyoterapi) "
+                    r"(?:goruyorum|aliyorum)\b|<TRP>diyalize (?:giriyor|girdi|girer|giriyorlar)<TR_VEND>|"
+                    r"<TRP>diyalize girdigi icin|"
+                    r"\bdiyalize (?:giriyorum|girdim)\b|"
+                    r"<TRP><TR_KIND>?ameliyat(?:i)? (?:oldu|olacak|gecirdi|geciriyor)<TR_VEND>|"
+                    r"<TR_ME><TR_KIND>?ameliyat(?:i)? (?:oldum|olacagim|gecirdim)\b|<TR_ME><TR_KIND>?nakli oldum\b|"
+                    r"<TRP><TR_KIND>?nakli oldu<TR_VEND>|"
+                    r"\bpanik atak (?:geciriyorum|gecirdim|yasiyorum)\b|<TRP>panik atak (?:geciriyor|yasiyor)<TR_VEND>|"
+                    r"<TRP>(?:dehb|adhd|otizm|bipolar bozukluk|depresyon|anksiyete bozuklugu|okb|tssb|sizofreni|"
+                    r"epilepsi|diyabet|ms)'?(?:in)? tanisi (?:var|aldi|almis|almistir|kondu|konuldu)<TR_VEND>|"
+                    r"\b(?:dehb|adhd|otizm|bipolar bozukluk|depresyon|anksiyete bozuklugu|okb|tssb|sizofreni|epilepsi|"
+                    r"diyabet|ms)'?(?:in)? tanisi aldim\b"),
+    # a heart attack, a stroke, a seizure: "Annem kalp krizi geçirdi" (not "İnme geçiren hastada"; not "vize notunu
+    # görünce kalp krizi geçirdim", a reaction)
+    ("health", "s", r"<TRP><TR_KIND>?(?:kalp krizi|felc|inme|beyin kanamasi|epilepsi nobeti|nobet) "
+                    r"gecirdi<TR_VEND>|<TR_ME>(?:kalp krizi|felc|inme|beyin kanamasi|epilepsi nobeti) gecirdim\b"),
+    # a medicine in Turkish: "Antidepresan kullanıyorum", "Lexapro kullanıyorum" (not "Hücre kültürü deneyinde insülin
+    # kullanıyorum")
+    ("health", "s", r"<TR_ME><DRUG_TR> (?:kullaniyorum|aliyorum|iciyorum)\b|"
+                    r"<TRP><DRUG_TR> (?:kullaniyor|aliyor|iciyor)<TR_VEND>"),
+    # a condition in a relative or as one's own: "Annemde Alzheimer var", "babamın kalp pili var", "astımım var",
+    # "Glokomu olduğu için", "Sol kulağımda işitme cihazı var" (not "bende kalp pili var" in a lab, "Elimde sadece astım
+    # var", "Finalde kanser var")
+    ("health", "s", r"<REL_TR_LOC> (?:<DISEASE_TR>|demans|alzheimer|parkinson|kanser|losemi|ms|otizm)<SUFFIX> "
+                    r"(?:var|vardi|cikti|teshis)\w*|<REL_TR_GEN> (?:kalp pili|isitme cihazi|insulin pompasi|"
+                    r"<DISEASE_TR><SUFFIX>) var\b|"
+                    r"\b(?:astim|diyabet|epilepsi|migren|glokom|dehb|otizm|depresyon|disleksi|anksiyete|okb|tiroid|"
+                    r"kalp pil|isitme cihaz|insulin pompas)(?:im|um|m) var\b|<TR_START>(?:glokom|astim|diyabet|"
+                    r"epilepsi|migren|dehb|otizm|"
+                    r"crohn|colyak)(?:u|i|si|su|leri) (?:oldugu|oldugundan)\b|"
+                    r"\b(?:kulagimda|kulaklarimda) (?:\w+ )?isitme cihazi|\bisitme cihazi (?:kullaniyorum|takiyorum)"),
+    ("health", "s", r"<REL_TR> (?:[\w']+ ){0,2}?(?:<DISEASE_TR>|pankreas|meme|akciger|kolon|beyin)\w*"
+                    r"(?: kanseri| hastaligi)<END_TR>|<REL_TR> (?:\w+ )?kanser(?:i)?<END_TR>"),
+    ("health", "s", r"(?:<TR_START>|<REL_TR> (?:\w+ ){0,2}?)(?:anoreksi|bulimi|depresyon|kanser|bagimlilik|alkolizm|"
+                    r"anksiyete)\w*(?:la|le) (?:bogusuyor|mucadele ediyor)<TR_VEND>|"
+                    r"\b(?:anoreksi|bulimi|depresyon|kanser|bagimlilik|alkolizm|anksiyete)\w*(?:la|le) "
+                    r"(?:bogusuyorum|mucadele ediyorum)\b|<REL_TR> (?:\w+ ){0,3}?intihar girisim\w*|"
+                    r"<TRP>kendine zarar ver(?:iyor|di|mis)\w*|<TR_ME>kendime zarar ver(?:iyorum|dim)\b|"
+                    r"(?:<TR_START>|<REL_TR> )otizm spektrumunda(?:yim|yiz|dir)?<END_TR>"),
+    ("health", "s", r"^<LABEL>in (?:therapy|rehab|remission|a wheelchair)(?=\s+(?:<TIME>)\b|\s+and <GOES_ON>)"),
+    # a stay in an addiction or psychiatric centre: "Ev arkadaşım iki haftadır AMATEM'de yatıyor"
+    ("health", "s", r"<TRP>(?:amatem|bagimlilik merkezi|psikiyatri servisi|psikiyatri klinigi|psikiyatri hastanesi|"
+                    r"ruh sagligi hastanesi)'?n?(?:de|da) <STAY_TR>?(?:yatiyor|yatti|kaliyor|kaldi|tedavi goruyor)"
+                    r"<TR_VEND>|<TR_ME>(?:amatem|bagimlilik merkezi|psikiyatri servisi|psikiyatri klinigi|"
+                    r"psikiyatri hastanesi)'?n?(?:de|da) <STAY_TR>?(?:yattim|kaldim|yatiyorum)\b"),
+    # a blood type as a value: "Kan grubum 0 Rh-" (not "kan grubum belirlenecek")
+    ("health", "s", r"\b(?:my|the student's) blood type is (?:o|a|b|ab|0)[+-]?(?: rh ?[+-])?(?=\s|$|[.,;])|"
+                    r"\b(?:kan grubum|<REL_TR_GEN> kan grubu) (?:0|a|b|ab|sifir)\s?rh ?[+-]?"),
+    # -- sex life ------------------------------------------------------------------------------------------------------
+    # coming out, whom one loves: "came out as gay", "im into girls", "my sister's wife", "Sevgilim de kadın",
+    # "Abimin sevgilisi de erkek" (not "came out to my parents about switching majors", "into women in STEM research",
+    # "Her alkene product came out as trans")
+    ("sex_life", "s", r"<WHO>came out (?:to \w+ )?as (?:<ID_SEX>|trans|bi)<END>|"
+                      r"(?:<IAM>|<PERSON><COP>) not out to (?:my|her|his|their) (?:<REL_N>)(?: yet)?<END>|"
+                      r"\b(?:<IAM>|<PERSON><COP>) (?:really )?into (?:girls|boys|guys|women|men)<END>|"
+                      r"\b(?:my|her|his) (?:sister|mum|mom|mother|aunt|daughter)'s wife(?:<END>|<SPOUSE_DOES>)|"
+                      r"\b(?:my|her|his) (?:brother|dad|father|uncle|son)'s (?:husband|boyfriend)(?:<END>|"
+                      r"<SPOUSE_DOES>)"),
+    ("sex_life", "s", r"\bsevgilim de (?:kadin|kiz|erkek)<END_TR>|\b(?:abimin|abisinin|ablamin|ablasinin|kardesimin|"
+                      r"kardesinin|babamin|annemin) sevgilisi de (?:kadin|kiz|erkek)\b|\b(?:arkadasim|"
+                      r"arkadasi) da erkek "
+                      r"ve erkeklerden hoslan\w*|\b(?:erkeklerden|kizlardan|kadinlardan|hemcinsimden|hemcinslerimden) "
+                      r"hoslaniyorum|\bhemcinsime ilgi duy\w*|<REL_TR> (?:\w+ ){0,3}?(?:<ID_TR_SEX>) oldugunu "
+                      r"(?:acikla|soyle)\w*|<REL_TR> (?:\w+ )?cinsiyet gecis surecinde\b|"
+                      r"<TR_START>(?:<ID_TR_SEX>) oldugu icin"),
+    # -- criminal ------------------------------------------------------------------------------------------------------
+    # a record or a sentence: "Has a criminal record", "serving a prison sentence", "was convicted of drunk driving",
+    # "Got a suspended sentence", "Spent six months in prison" (not "in prison healthcare as a nurse")
+    ("criminal", "s", r"<SUBJ>(?:has|have|had|got|'s got|'ve got) (?:a |an )?(?:prior |previous )?(?:criminal )?"
+                      r"convictions? for (?:<CRIME>)\b|"
+                      r"<SUBJ>(?:has|have|had|got|'s got|'ve got) (?:a )?(?:criminal|police) record"
+                      r"(?:<END>| (?:for|from) "
+                      r"(?!the\b|a\b|an\b)\w+)|"
+                      # (a sentence or "time" served by someone: not "Andy is serving a life sentence" in an essay on
+                      # a film, not "im doing time for the project plan", the time estimate)
+                      r"(?:<START>|\bi(?:'m|m| am| was|'ve| have)? |<PERSON>(?:'s| is| was| has)? )(?:been )?"
+                      r"(?:serving|served) (?:a |an )?(?:[\w-]+ )?(?:prison |jail )?(?:sentence|term in prison)\b|"
+                      r"(?:<START>|\bi(?:'m|m| am| was)? |<PERSON>(?:'s| is| was)? )(?:serving|served|doing|did|done) "
+                      r"time (?:in (?:prison|jail)|for (?:an? )?(?:<CRIME>)(?: (?:charges?|offen[cs]es?|conviction))?)"
+                      r"\b|"
+                      r"(?:<START>|\bi |<PERSON> )(?:was |got |been |has been )?convicted (?:of|for)\b|"
+                      r"(?:<START>|\bi |<PERSON> )(?:got|received|was given|given) (?:a )?(?:suspended|prison|jail|"
+                      r"custodial|\d+-(?:year|month)) sentence\b|"
+                      r"<WHO>(?:spent|did|served) (?:[\w-]+ ){1,3}in (?:prison|jail)(?:<END>|\s+(?:in|for)\b)|"
+                      # (a term for a crime: "Dad got 3 years for tax fraud", "My uncle got out after eight years for
+                      # dealing")
+                      r"(?:<START>|\bi |<PERSON> )(?:[\w']+ ){0,6}?(?:got|given|received|did|served|spent|after) "
+                      r"(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|several) (?:years?|months?)"
+                      r"(?: (?:in|behind) (?:prison|jail|bars))? for (?:\w+ )?(?:<CRIME>)<END>"),
+    # probation for a crime (not academic probation, "GPA under 2"; not "Got probation at the sports centre for missing
+    # three court bookings"), an ankle tag, judicial control said of someone (not "A suspect who is under judicial
+    # control can be banned from travel", the law)
+    ("criminal", "s", r"\b(?:on|given|got) probation\b(?=.*\b(?:police|court-ordered|by the court|a court|"
+                      r"criminal court|shoplifting|theft|assault|fight|offen[cs]e|conviction|sentence|drugs?|dui|"
+                      r"drunk driving|karakol)\b)|"
+                      r"\bwears? an? (?:electronic )?(?:ankle (?:tag|monitor)|electronic tag)\b|"
+                      r"\b(?:put|puts|placed) (?:me|her|him) under judicial control\b|"
+                      r"(?:<IAM>|<PERSON><COP>|<START>is) under judicial control\b"),
+    ("criminal", "s", r"<PERSON> (?:\w+ )?(?:was |got |has been |is )?arrested\b"),
+    # Turkish: "Sabıka kaydım var", "Adli sicilim temiz değil", "cezaevinde kaldı", "Abim Buca Cezaevi'nde yatıyor",
+    # "hapis cezası aldı", "hüküm giymiştir", "Kardeşi tutuklandı", "hakkımda dava var" (not "Avukat ablam sabah
+    # cezaevine girdi", "ben resmen hapisten çıktım!!", "hocanın gözünde sabıkalıyım"; not "hapisten çıktı" at all, the
+    # end of finals as often as a release: "Ev arkadaşım da sonunda hapisten çıktı, son finali bitti"; a stay in prison
+    # starts its clause and lasts months or years: not "Müze gezisinde Sinop Cezaevi'nde saatlerce kaldım", "final
+    # haftası boyunca evde hapis yattım")
+    ("criminal", "s", r"\bsabika kaydim\b|\badli sicilim (?:temiz degil|kirli|bozuk)|"
+                      r"<TRP>(?:cezaevi|hapis(?:hane)?)'?(?:nde|de|te) <STAY_TR>?(?:kaldi|yatti|yatiyor)"
+                      r"<TR_VEND>|"
+                      r"<TR_ME>(?:cezaevi|hapis(?:hane)?)'?(?:nde|de|te) <STAY_TR>?(?:kaldim|yattim|yatiyorum)\b|"
+                      r"<TRP>hapis cezasi (?:aldi|almis|almisti)<TR_VEND>|\bhapis cezasi aldim\b|"
+                      r"<TRP>(?:[\w']+ ){0,4}?hukum giy(?:di|mis|misti|mistir)\b<END_TR>|\bhukum giydim\b|"
+                      r"<TRP>ev hapsinde<END_TR>|\belektronik kelepce\w* (?:\w+ )?ev hapsinde\w*|"
+                      r"<TRP>denetimli serbestlikte<END_TR>|\bdenetimli serbestlikteyim\b"),
+    ("criminal", "s", r"<REL_TR> (?:[\w']+ ){0,3}?(?:tutuklandi|gozaltina alindi|hapse girdi|tahliye edildi|"
+                      r"cezaevinden (?:\w+ )?cikti|(?:yillarca|\w+ yil|\w+ yildir) iceride(?:ydi)?|"
+                      r"(?:cezaevi|hapis(?:hane)?)'?(?:nde|de|te) yatiyor)<TR_VEND>"),
+    ("criminal", "s", r"<TR_ME>(?:hapis yattim|(?:cezaevinde|hapiste) <STAY_TR>?yattim)\b"),
+    # tried for a crime by name: "Uyuşturucudan yargılanıyorum", "Kardeşi hırsızlıktan tutuklandı" (not "herkes
+    # tarafından yargılanıyorum", judged)
+    ("criminal", "s", r"<TR_ME>(?:<CRIME_TR>)\w*'?(?:dan|den|tan|ten) (?:yargilaniyorum|yargilandim|tutuklandim|"
+                      r"gozaltina alindim|ceza aldim|mahkum oldum)\b|<REL_TR> (?:\w+ ){0,3}?(?:<CRIME_TR>)\w*'?(?:dan|"
+                      r"den|tan|ten) (?:yargilaniyor|yargilandi|tutuklandi|gozaltina alindi|ceza aldi|mahkum oldu)"
+                      r"<TR_VEND>"),
+    # a case against oneself that exists: "Hakkımda açılmış bir dava var", "hakkimda yurtdisi cikis yasagi var" (not
+    # "LinkedIn'deki Hakkımda kısmına dava dilekçesi", the profile's About me)
+    ("criminal", "s", r"\bhakkimda (?:\w+ ){0,2}?(?:dava|sorusturma|yasa[kg]|tedbir|yakalama karari)\w* (?:var|vardi|"
+                      r"acildi|acilmis|baslatildi|suruyor|devam ediyor|cikti|verildi|konuldu|kondu)\b"),
+    # -- biometric ---------------------------------------------------------------------------------------------------
+    # a person's print or scan kept somewhere: "my flatmate's fingerprint is saved on my laptop", "Voiceprint is
+    # enrolled with his bank", "Mum's iris pattern is registered", "kept a 3D face map of her", "The gym scans my face",
+    # "Yüz şablonum: YS-4471-B2", "annesinin parmak izi de kayıtlı" (not "each fingerprint template is stored as a hash
+    # in my SQLite table", "My face map in Blender is stretched", "fingerprints all over the cuvette"; not a device or a
+    # dataset: "Fingerprint sensor code for SE-302", "parmak izi sensörü kodu", "parmak izi veri setimizi"; not a
+    # recording of a voice for a podcast, nor "Ses verilerim", sound data; not "Yüz şablonum hazır", a make-up chart)
+    ("biometric", "s", r"\b(?:my|her|his|the student's|<REL>'s|<REL_BARE>'s) (?:[\w-]+ )?(?:<BIO>)\b<NOT_DEVICE>"
+                       r"<BIO_END>"
+                       r"(?=[^.;]*\b(?:stored|saved|registered|enrolled|enrolment|enrollment|kept|on file|"
+                       r"is what opens|"
+                       r"opens|unlocks|code|ref|id|number|rejected)\b|[^.;]*<CODE>|[^.;]*\b\d{6,}\b)|"
+                       r"\b(?:kept|keeps|stores|stored|saved|registered) (?:a |the )?(?:[\w-]+ )?(?:<BIO>) of "
+                       r"(?:me|her|him)\b|<START>(?:<BIO>) (?:is|was) (?:enrolled|registered|saved)\b|"
+                       r"\bscans? my (?:face|fingers?|iris|palm|eyes?)\b|"
+                       r"\bvoice (?:verification|recognition|id) (?:with|using|from) (?:a )?recording of my voice\b"),
+    ("biometric", "s", r"(?<!key )(?<!file )(?<!gpg )(?<!ssh )\b(?:<BIO>)\b(?!\s+(?:sensors?|scanners?|readers?|"
+                       r"modules?|drivers?|firmware|librar(?:y|ies)|apps?|projects?|software|algorithms?|datasets?|"
+                       r"matching|recognition)\b)<BIO_END>[^.;]{0,30}?\b(?:code|ref|id|number|no)\b[^.;]{0,30}?"
+                       r"<CODE>"),
+    ("biometric", "s", r"<REL_TR_GEN> (?:[\w']+ ){0,2}?(?:<BIO_TR>)<NOT_DEVICE_TR>[^.;]{0,40}?\b(?:kayitli|kaydi|"
+                       r"kayitlidir|tutuluyor|saklaniyor|numara\w*|kod\w*)\b|"
+                       r"\b(?:yuzumun \w+ taramasi|parmak izim|ses izim|retinam|irisim)\b[^.;]{0,40}?\b(?:kayitli|"
+                       r"kaydi|kayitlidir|tutuluyor|saklaniyor|numara\w*|kod\w*)\b|"
+                       r"\byuz sablonum\b(?=[^.;]{0,40}?(?:<CODE>|\b(?:kayitli|tutuluyor|saklaniyor)\b))|"
+                       r"\byuzumu okutuyorum\b|\biris taramasi yaptir\w*|"
+                       r"\b(?:yuz tanima|parmak izi|iris|retina|biyometrik) veri(?:m|lerim) (?:\w+ ){0,3}?"
+                       r"(?:kayitli|saklaniyor|tutuluyor|kaydettirdim)\b|"
+                       r"<TR_START>(?:[\w']+ ){0,3}?(?:<BIO_TR>) (?:kaydi var|kayitli)<END_TR>"),
+    # one's own data recorded or used at a system: "Kendi parmak izi verimi kütüphane sistemine kaydettirdim",
+    # "mesaiye parmak izimle giriyorum, sistemde 0042 numarasıyla kayıtlıyım"
+    ("biometric", "s", r"\bkendi parmak izi veri(?:m|mi|lerim|lerimi|si|sini|leri|lerini)\b|\bparmak izi verim(?:i)?\b|"
+                       r"\b(?:parmak izimi|"
+                       r"yuzumu|irisimi|ses izimi) (?:\w+ ){0,3}?kaydettir\w*|"
+                       r"\b(?:parmak izim|yuzum|irisim)(?:le|la) (?:\w+ ){0,3}?(?:giriyorum|giris yapiyorum|okutuyorum|"
+                       r"onayliyorum|odeme yapiyorum)\b(?=[^.;]*\b(?:kayitli\w*|numara\w*|kod\w*)\b)"),
+    # -- genetic -------------------------------------------------------------------------------------------------------
+    # a test's finding for a person: "Tested BRCA1 positive", "the student's genetic test showed the APOE4 variant",
+    # "Dad's exome came back with a Lynch syndrome mutation", "Got my karyotype back", "Did a 23andMe test", "I carry
+    # the Tay-Sachs gene", "Huntington's runs in her father's family" (not "my genome is E. coli K-12", "runs in the
+    # family in Q5"; not "My karyotype worksheet shows", "I have the B variant" of a quiz, "being late runs in my
+    # family")
+    ("genetic", "s", r"(?:<START>|\bi |<PERSON> )tested (?:<GENE>|brca\d?|apoe4?) positive\b|"
+                     r"\b(?:my|her|his|the student's|<REL>'s|<REL_BARE>'s) (?:genetic test|dna test|exome|karyotype|"
+                     r"genome sequencing|genetic screening|carrier screening)(?:s|ing)?(?: (?:results?|report))?"
+                     r"(?: (?:has|have|just|finally))? (?:showed|shows|"
+                     r"came back with|came back positive|is back with|back with|back:|revealed|says|said|found)|"
+                     r"(?:<START>|\bi |<PERSON> )(?:did|took|had|got) (?:a |an |the )?(?:23andme|ancestry ?dna|"
+                     r"myheritage|"
+                     r"dna ancestry|genetic) test\b|"
+                     r"(?:\bi |<PERSON> )(?:carry|carries|have|has) (?:one copy of )?(?:the |a |an )(?:<GENE_NAME>) "
+                     r"(?:gene|mutation|variant|trait)<END>|"
+                     r"\b(?:<COND>|<GENE_NAME>(?: (?:gene|mutation|variant))?|[\w'-]+ (?:disease|syndrome|disorder|"
+                     r"mutation)) runs in (?:my|her|his|our) "
+                     r"(?:\w+'s )?family\b|"
+                     r"(?:<REL>|<REL_BARE>)(?:'s side)? (?:has|have|had) (?:a |an |the )?(?:[\w-]+ ){0,2}?"
+                     r"(?:deletion|duplication|mutation|translocation) on chromosome\b|"
+                     r"(?:<REL>|<REL_BARE>)'s side (?:has|have|carries) (?:the |a )?(?:[\w-]+ ){0,2}?gene<END>|"
+                     # (born with a chromosomal or inherited condition: "my niece was born with trisomy 18")
+                     r"(?:<START>|\bi |<PERSON> )(?:was )?born with (?:trisomy \d+|down'?s? syndrome|cystic fibrosis|"
+                     r"<GENE_NAME>|an? (?:chromosom|genetic)\w* (?:disorder|condition|abnormality))<END>"),
+    # Turkish: "Talasemi taşıyıcısıyım", "Annesinde BRCA mutasyonu çıktı", "Ailemizde kalıtsal bir böbrek hastalığı
+    # var", "genetik testinde ... saptanmıştır", "Karyotip sonucum", "ailesinde Marfan sendromu var" (not "bende BRCA
+    # geni var" in a primer task, "genetik testimiz yine bant vermedi" for E. coli samples, "Kardeşimde eski genetik
+    # sınavları var"; the condition right before "var"/"çıktı": not "arkadaşımda Down sendromu sunumunun slaytları
+    # var", "arkadaşımda SMA tel numuneleri var"; a test with a finding: not "karyotip çizimi yanlış çıktı", "genetik
+    # testim çok iyi geçti 85 çıktı")
+    ("genetic", "s", r"<REL_TR_LOC> (?:\w+ )?(?:<GENE_TR>(?: (?:geni|mutasyonu|tasiyiciligi))?<SUFFIX>|\w+ sendromu|"
+                     r"\w+ geni|\w+ mutasyonu|kalitsal (?:\w+ ){0,3}?(?:hastalig|sendrom|bozuklug)\w*) (?:var|vardi|"
+                     r"cikti|pozitif cikti|saptandi|tespit edildi|teshis edildi|teshisi kondu)\b|"
+                     r"(?:<REL_TR_GEN> (?:genetik test|karyotip|dna test)|\b(?:genetik testim|karyotipim|"
+                     r"karyotip sonucum|dna testim))\w*\b[^.;]{0,60}?<FINDING_TR>|"
+                     r"<REL_TR_GEN> ailesinde (?:\w+ )?(?:sendrom|hastalig|mutasyon)\w*|"
+                     r"\b(?:<GENE_TR>) tasiyicisi(?:<END_TR>| oldugunu)"),
+]
+
+
+def _alt(parts) -> str:
+    return "(?:" + "|".join(f"(?:{p})" for p in parts if p) + ")"
+
+
+# (the term lists as pieces, for the rules above that name them)
+_def("ID_RACE", _ID["race"])
+_def("ID_ETHNIC", _ID["ethnic_origin"])
+_def("ID_RELIGION", _ID["religion"])
+_def("ID_SEX", _ID["sex_life"])
+_def("ID_TR_RACE", _ID_TR["race"])
+_def("ID_TR_ETHNIC", _ID_TR["ethnic_origin"])
+_def("ID_TR_RELIGION", _ID_TR["religion"])
+_def("ID_TR_SEX", _ID_TR["sex_life"])
+_def("ID_POL", _ID["political_opinion"])
+_def("ID_TR_POL", _ID_TR["political_opinion"])
+_def("ID_TR_ANY", _alt(list(_ID_TR.values()) + list(_ID_TR_REL.values()) + [r"bektasi|caferi|sufi"]))
+_def("ID_TR_BELIEF", _alt([_ID_TR["philosophical_belief"], _ID_TR_REL["philosophical_belief"], _ID_TR["religion"],
+                           _ID_TR["political_opinion"]]))
+
+# The rules built from the term lists, for each category:
+#   "I'm diabetic", "Her family is Alevi", "Calls herself a socialist": a person, "is", a term, its end
+#   "A committed pacifist who ...", "Epileptic: no flashing ...": a note that starts with the term and goes on
+#   "Annem Çerkez, babam Gürcü.", "Hamileyim", "Öğrenci eşcinseldir": Turkish, after a relative, as "I", as a record
+# (a people or a faith may say where from: "We're Alawites from Samandağ", "Pontic Greeks from Trabzon"; a union's
+# officer where: "a shop steward in the metalworkers' union")
+_ID_END = {"ethnic_origin": r"(?:<END>|\s+from\b)", "religion": r"(?:<END>|\s+from\b)",
+           "membership": r"(?:<END>|\s+(?:in|at|of|for|through)\b)"}
+# A note that starts with its term (no "is") says it of the student only when what follows goes on about them: a
+# semicolon, a dash, "who", "so", or a comma or "and" before a verb ("Autistic; finds group projects stressful",
+# "Mixed-race, with a Nigerian father", "HIV positive and on daily medication", "A committed pacifist who won't ...").
+# Not a heading or a list ("Hindus, Muslims and Sikhs", "Atheist; agnostic; deist", "Left-wing, right-wing spectrum
+# chart", "Asexual, then sexual reproduction", "HIV positive and negative predictive value"), not a plural (a topic:
+# "Muslims: prayer times"), not a word that is something else at the start ("Bipolar so far", "Kurdish: vocab quiz",
+# a language; a colon only after a condition: "Epileptic: no flashing animations").
+_def("GOES_ON", r"(?:so|with|and|but|which|who|though|since|because|won't|wont|doesn't|doesnt|don't|can't|cant|"
+                r"isn't|never|always|often|usually|still|also|now|she|he|her|his|wants|needs|prefers|asks|gets|finds|"
+                r"has|is|takes|uses|lives|works|goes|studies|struggles|misses|skips|avoids|on)\b")
+_BARE_OUT = (r"(?!(?:bipolar|deaf|blind|colou?r[- ]blind|bi|disabled|religious|devout|in|on|gay|queer|union|"
+             r"kurdish|kurds?|armenian|georgian|albanian|arab|asian|roma|laz|zaza|tatar|azeri|circassian|chechen|"
+             r"adyghe|uyghur|abkhaz)\b)")
+for _cat in CATEGORIES:
+    if _ID.get(_cat):
+        _RULES_SRC.append((_cat, "s", rf"(?:<IS>|<CALLS>) <MOD>(?:{_ID[_cat]}){_ID_END.get(_cat, '<END>')}"))
+        _colon = r"\s*:\s*(?:no|don't|dont|skip|please|pls|avoid|never)\b|" if _cat == "health" else ""
+        _RULES_SRC.append((_cat, "s", rf"^<LABEL>(?:a |an )?(?:[\w-]+ )?{_BARE_OUT}(?:{_ID[_cat]})(?<![^s]s)"
+                                      rf"(?={_colon}\s*;\s*<GOES_ON>|\s*;\s*(?:no|don't|dont|skip|please|pls|"
+                                      rf"avoid|never)\b|\s+-\s|\s*,\s*<GOES_ON>|"
+                                      rf"\s+(?:who|so|but)\b|\s+and <GOES_ON>)"))
+    if _ID_OTHER.get(_cat):
+        _RULES_SRC.append((_cat, "s", rf"(?:<PERSON><COP>|<START>(?:is|was)) <MOD>(?:{_ID_OTHER[_cat]})<END>"))
+    if _ID_N.get(_cat):
+        _RULES_SRC.append((_cat, "s", rf"(?:<PERSON><COP>|<START>(?:is|was)|<CALLS>|\bi'm|\bi am) <MOD_N>"
+                                      rf"(?:{_ID_N[_cat]})<END>"))
+    if _ID_TR.get(_cat):
+        _RULES_SRC.append((_cat, "s", rf"<REL_TR> <REL_GAP>{{0,2}}?(?:{_ID_TR[_cat]})(?:<END_TR>| oldugu icin\b)"))
+        if _cat != "criminal":
+            # (also as a reason: "Vicdani retçi olduğum için askerliğe gitmeyeceğim")
+            _RULES_SRC.append((_cat, "s", rf"<ME_AT>{_NOT_ME_TR}(?:{_ID_TR[_cat]})(?:<ME_TR>| oldugum icin\b)|"
+                                          rf"^<LABEL>{_NOT_ME_TR}(?:{_ID_TR[_cat]})<WE_TR>"))
+        _RULES_SRC.append((_cat, "s", rf"\bogrenci (?:[\w']+ ){{0,3}}?(?:bir )?(?:{_ID_TR[_cat]})\w*<IS_TR>"))
+        # (the same in Turkish: "Pasifist; savunma ...", "Biseksüel, Ankara'da bir kız arkadaşı var", "CHP'li, siyasete
+        # çok ilgili"; not "Alevi, Sünni ve Şii mezhepleri", "Otizmli, DEHB'li çocuklarda")
+        _RULES_SRC.append((_cat, "s", rf"^<LABEL>(?!(?:hamile|gebe|engelli|laz|arap|rum|tatar|liberal)\b)"
+                                      rf"(?:{_ID_TR[_cat]})(?=\s*;(?=[^.;!?]*\b\w+[iu]yor\w*\b)"
+                                      rf"|\s*,<NO_LIST>(?!\s*(?:<ID_TR_ANY>)\b)"
+                                      rf"(?!\s*\S+l[iu]\b))"))
+    if _ID_TR_REL.get(_cat):
+        _RULES_SRC.append((_cat, "s", rf"<REL_TR> (?:{_ID_TR_REL[_cat]})<END_TR>"))
+
+_RULES = [(cat, form, re.compile(_p(src))) for cat, form, src in _RULES_SRC]
+
+# == Not a statement ===================================================================================================
+# a note set in a role, a debate, a game, a play, a costume, a clinical exam or a made-up case: nothing in it is the
+# student's ("Friday debate: my partner is pro-government", "Voted for the Green Party list in the student council
+# simulation", "İş hukuku canlandırmasında ev arkadaşım sendika temsilcisi", "Kanser hastası, 54 yaşında kadın: bakım
+# planı ödevi", "Drama workshop: I'm Catholic until the interval", "Ophelia monologue on Friday. She is pregnant",
+# "Wears a headscarf in the 1950s styling shoot", "Cadılar Bayramı'nda çarşafla dışarı çıkıyor", "Has asthma as her
+# OSCE station")
+# (a vignette's age, "a 54-year-old woman", not a sister's, "she's only 6 years old"; a mock trial, not a mock exam)
+_ROLE = re.compile(r"\b(?:debates?|mock(?! (?:exams?|tests?|quiz(?:zes)?|papers?|midterms?|finals?)\b)|moot|"
+                   r"model un|role-?play\w*|simulations?|simulated|games?|monopoly|"
+                   r"vignettes?|scenarios?|fictional|hypothetical|made-up|\d+-years?-old|an? \d+ years? old|"
+                   r"canlandirma\w*|"
+                   r"munazara\w*|simulasyon\w*|senaryo\w*|\d+ yasinda|bakim plan\w*|care plans?|"
+                   r"drama|rehears\w*|monologues?|auditions?|acts? (?:\d+|i{1,3}|iv|v)|in character|costumes?|"
+                   r"cosplay\w*|halloween|fancy dress|(?:photo|fashion|styling) ?shoots?|osce|sim ?labs?|"
+                   r"standardi[sz]ed[- ]patients?|tiyatro\w*|prova\w*|kostum\w*|cadilar bayram\w*|oyunculuk\w*)\b")
+# a case, a patient, a character, a problem or a piece of coursework named before what the note says of a person: that
+# is theirs ("Pratik çalışmada müvekkili hapis cezası aldı", "In genetics Q2 their mother carries ...", "Soy ağacında
+# II-3 talasemi taşıyıcısı", "Sunumda arkadaşım meme kanseri, ben kolon kanseri"); one named after it is the student's
+# work ("A committed pacifist who won't do the defence-industry case study")
+_CASE = re.compile(r"\b(?:patients?|clients?|case stud(?:y|ies)|characters?|q\d+|question \d+|problem sets?|"
+                   r"pedigrees?|(?:i{1,3}|iv|vi{0,3})-\d{1,2}|pratik calisma\w*|olay orneg\w*|odev olay\w*|"
+                   r"muvekkil\w*|supheli\w*|sanik\w*|karakter\w*|soy agac\w*|hastada|hastanin|hastaya|hastalarda|"
+                   r"vakada|vakanin|olguda|romanda\w*|oyunda|oyununda|"
+                   r"(?:sunum|odev|proje|slayt|tez|makale|poster)\w{0,6}?(?:da|de|ta|te))\b")
+# a job or a training placement at a prison, a hospital or a clinic: the place is the workplace, not a stay ("Babam
+# cezaevinde, gardiyan olarak çalışıyor", "My mum has been at a psychiatric hospital as a nurse", "My dad works at a
+# prison as a guard", "in the psychiatric ward all week shadowing Dr Kaya"); read for the criminal and health rules only
+# (a Turkish job as a title or with "olarak": "Avukat ablam", "cezaevinde gardiyan", "hemşire olarak"; not someone's
+# own doctor or lawyer, "doktorum", "avukatı")
+_JOB = re.compile(r"\b(?:as an? (?:nurse|guard|doctor|lawyer|teacher|officer|warden|volunteer|social worker|"
+                  r"psychologist|chaplain|intern|cook|cleaner|paramedic|pharmacist|therapist)|olarak calis\w*|"
+                  r"gardiyan\w*|infaz koruma\w*|(?:avukat|hemsire|doktor|psikolog)(?: olarak| (?:ablam|abim|annem|"
+                  r"babam|kardesim|arkadasim|teyzem|dayim|amcam|halam|kuzenim|esim|ablasi|abisi|annesi|babasi))|"
+                  r"works? (?:at|in) (?:a |the )?"
+                  r"(?:prison|jail|hospital|clinic|ward)|shadow(?:ing|ed|s)?|on (?:my |her |his |a |the )?(?:\w+ )?"
+                  r"(?:rotation|placement|clerkship)|staj(?:da|imda|inda|yer\w*)|rotasyon\w*)\b")
+_JOB_CATEGORIES = frozenset({"criminal", "health"})
+# work still to do on a list of topics, right after the term ("Has diabetes and hypertension left to revise", "Has a
+# pacemaker and an insulin pump to model", "Has Down syndrome and Turner syndrome karyotypes to label"), or a list of
+# topics for a class ("Has ADHD and autism lectures this week")
+_TASK = re.compile(r"(?:\s+and(?: [\w'-]+){1,4}?)?\s+(?:left )?to (?:revise|study|compare|model|label|learn|cover|"
+                   r"present|review|memori[sz]e|draw|analy[sz]e|finish|write|read|practi[sc]e|summari[sz]e|research|"
+                   r"explain|test)\b|\s+(?:and|or|&)(?: (?!(?:after|before|in|on|at|for|with|during|to|"
+                   r"from)\b)[\w'-]+){1,2}? "
+                   r"(?:lectures?|classes|exams?|quiz(?:zes)?|"
+                   r"notes|slides|chapters?|readings?|topics?|units?|modules?|seminars?|cards|flashcards)\b")
+# coursework a practice is for, right after it ("Visits a psychologist every week for the interview project", "Goes to
+# church every Sunday to photograph the frescoes", "Speaks Armenian with her grandmother's neighbours for the oral
+# history project"), or a heading that names its topic ("Prays five times a day: the topic of her presentation")
+_COURSEWORK = (r"(?:projects?|assignments?|homework|interviews?|placements?|internships?|practicums?|courses?|class|"
+               r"reports?|essays?|presentations?|theses|thesis|research|surveys?|portfolios?|fieldwork|seminars?|"
+               r"papers?|studio|exams?|labs?|experiments?|assays?|practicals?|stations?)")
+_PURPOSE = re.compile(r"(?:\s+[\w'-]+){0,3}?\s+(?:for (?:the |my |her |his |a |an |our |this |"
+                      r"their )?(?:[\w'&-]+ ){0,3}?"
+                      + _COURSEWORK + r"(?=\s*$|\s*[.,;:!?)]|\s+(?:in|on|at|due|next|this|tomorrow|about)\b)|"
+                      r"to (?:photograph|sketch|measure|draw|survey|record|film|interview|observe|document)\b)|"
+                      r"[^.;!?]{0,60}?:\s*(?:the |a |an |her |his |my )?(?:topic|subject|title|theme|focus) of\b")
+# ... and in Turkish, before it ("Biyomekanik ödevi için ...", "Röportaj ödevi için bir psikoloğa ...")
+_PURPOSE_TR = re.compile(r"\b(?:odev|proje|sunum|staj|tez|rapor|roportaj|arastirma|vaka|seminer|ders|deney|pratik|"
+                         r"lab)\w* icin\b")
+# ... or as an assignment, right after it ("Has asthma again as her OSCE station tomorrow", "Has diabetes as a case
+# study")
+_AS_ROLE = re.compile(r"(?:\s+(?:again|today|tomorrow|now|this \w+))?\s+as (?:my|her|his|their|our) |"
+                      r"\s+as (?:an? |the )?(?:case|example|topic|patient|scenario|character|role|station|assignment|"
+                      r"exercise)s?\b")
+# a visit made for coursework anywhere in its sentence, for the practices at a place (worship) and the stays (prison):
+# "Cuma günleri camiye gidiyorum, cami mimarisi dersinde ölçü alıyoruz", "Geçen yıl iki hafta cezaevinde kaldım, staj
+# için gözlem yaptım", "Goes to church every Sunday to photograph the frescoes"
+_FIELDWORK = re.compile(r"\b(?:ders|odev|proje|staj|tez|arastirma|seminer|gezi)\w* icin\b|\b(?:olcu|rolove|eskiz|"
+                        r"cizim|gozlem|fotograf|cekim|roportaj)\w*|\bto (?:photograph|sketch|measure|draw|survey|"
+                        r"record|film|interview|observe|document)\b")
+_FIELDWORK_CATEGORIES = frozenset({"religion", "criminal"})
+# a figure of speech ("ben resmen hapisten çıktım!!", "final haftası resmen hapishanedeyim"), or a word limited to a
+# domain ("When it comes to fonts I'm religious about Helvetica")
+_FIGURE = re.compile(r"\b(?:resmen|adeta|sanki|literally|figuratively|when it comes to|in terms of)\b")
+_PART_END = re.compile(r"[.;:!?,]")
+# a Turkish "while" clause of a participle speaks of anyone doing it ("Sporcu oruç tuttuğu sürece", "namaz kıldığı
+# sırada", "oruç tuttuğu dönemde")
+_WHILE_TR = re.compile(r"(?:surece|sirada|donemde|zaman|surede|kadar|gibi)\b")
+# a Turkish question particle ("Kalp hastalığı var mı", "ten rengi yüzünden hata yapıyor mu")
+_QUESTION_TR = re.compile(r"m[iu](?:s[iu]n(?:iz)?|y[iu]m|y[iu]z|d[iu]r)?")
+_CLAUSE_END = re.compile(r"[.;!?]")
+# a Roman numeral "I" after a name or a heading word ("Charles I was imprisoned", "Act I is Catholic"), not after a
+# word that starts a sentence ("Today I was diagnosed")
+_NUMERAL_I = re.compile(r"\b([A-Z][a-z]+) I\b(?!')")
+_OPENERS = frozenset("""so and but then now today yesterday tonight also honestly basically actually btw fyi ok okay
+well yes no sometimes usually recently lately still since when because if as maybe finally plus hi hey sadly luckily
+apparently obviously anyway oh note not nb what why how where once before after here there lol tbh imo ugh sorry please
+pls guess until while although though last this every""".split())
+# a name before "she"/"he": the pronoun is that person's ("Hobsbawm was a historian and he was Marxist", "Socrates died
+# because he was convicted"); a capitalised word that starts a sentence, a day, a month or a language is not a name
+_NAME = re.compile(r"(?<![.;:!?] )(?<!^)\b[A-Z][a-z]+\b")
+_NOT_NAMES = frozenset("""monday tuesday wednesday thursday friday saturday sunday january february march april may june
+july august september october november december ramadan ramazan christmas easter lent english turkish arabic kurdish
+german french russian spanish italian greek armenian persian latin erasmus izmir istanbul ankara""".split())
+
+
+_STUDENT_VERB = re.compile(_p(r"^<LABEL>(?:uses|has|needs|wants|prefers|gets|misses|takes|asks|keeps|finds|sits|"
+                                 r"skips|studies|works|lives|avoids|leaves|can't|cannot|won't|doesn't)\b"))
+# (a note about the student from its first word: "She ...", "The student ...", or the student's verb)
+_ABOUT_STUDENT = re.compile(_p(r"^<LABEL>(?:she|he|the student|is|was)\b"))
+_PRONOUN = re.compile(r"(?:she|he)\b")
+
+# An English first person starts its clause: before "I" or "we" in it stand only openers, joining words and times
+# ("Honestly I'm", "Last year I was diagnosed", "Two years ago I", "so i get"), not a setting or someone else's words
+# ("With backups I'm religious", "For body text I'm a humanist", "In the faculty football team I'm left wing", "moodle
+# says im disabled"). (Turkish has the same in its patterns: <TR_LEAD>, <TR_ME>, <ME_AT>.)
+_FIRST_PERSON = re.compile(r"(?:i|i'm|im|i've|ive|i'd|we|we're)\b")
+_CLAUSE_START = re.compile(r"[.;:!?,()]|\s-\s|\b(?:and|but|so|because|cause|cuz|bc|since|while|when|whereas|though|"
+                           r"although|yet|plus|or)\b")
+_LEAD_OK = _OPENERS | frozenset("""yeah yep nope lmao haha ps fwiw just really seriously anyways i you know think found
+out turns turned realised realized learned learnt that the a an in for over about around ago year years month months
+week weeks day days semester term summer winter spring autumn fall morning mornings night nights evening evenings
+weekend weekends one two three four five six seven eight nine ten few couple of other monday tuesday wednesday
+thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays january february march
+april may june july august september october november december""".split())
+
+# An abbreviation that is also a word counts only in capitals ("has ADD", "mum's got MS"; not "has add and drop"), and a
+# common noun written with a capital inside a sentence is a name or a symbol ("a Monk and Coltrane guy", "Came out as
+# Bi again on the XRF", "Lab arkadaşım Hafız")
+_CAPS_ONLY = frozenset({"add", "ms", "cf"})
+_LOWER_ONLY = frozenset({"monk", "monks", "nun", "nuns", "priest", "pastor", "vicar", "bishop", "deacon", "bi",
+                         "hafiz", "imam", "melez", "rahip", "papaz", "rahibe"})
+
+# A practice is a habit: a one-off visit to a place of worship is not ("Bu cumartesi kiliseye gidiyor, restorasyon
+# dersi için kubbe ölçüsü alacak", "Goes to church tomorrow"); read for the religion rules only
+_ONE_OFF = re.compile(r"\b(?:(?:bu|gecen|gelecek|onumuzdeki) (?:hafta|haftaya|ay|gun|sabah|aksam|pazar|pazartesi|sali|"
+                      r"carsamba|persembe|cuma|cumartesi)\w*|yarin|dun|bugun|(?:this|next|last) (?:week|weekend|"
+                      r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)|tomorrow|yesterday|"
+                      r"today|tonight)\b")
+
+
+def _lead_is_open(s: str, a: int) -> bool:
+    """Only openers, joining words and times stand between the start of the clause and position ``a``."""
+    start = max((m.end() for m in _CLAUSE_START.finditer(s, 0, a)), default=0)
+    return all(w in _LEAD_OK or w[:1].isdigit() for w in (x.strip("'\"") for x in s[start:a].split()))
+
+
+def _case_says_other(s: str, c: str, a: int, b: int) -> bool:
+    """A word of s[a:b] is an abbreviation not in capitals, or a common noun capitalised inside a sentence."""
+    for m in re.finditer(r"\w+", s[a:b]):
+        w = m.group(0)
+        if w not in _CAPS_ONLY and w not in _LOWER_ONLY:
+            continue
+        x = c[a + m.start():a + m.end()]
+        if w in _CAPS_ONLY and not x.isupper():
+            return True
+        if w in _LOWER_ONLY and x[:1].isupper() and c[:a + m.start()].rstrip()[-1:] not in ("", ".", "!", "?", ";",
+                                                                                          ":"):
+            return True
+    return False
+
+
+def _forms(text: str) -> tuple[str, str, str]:
+    """The note folded, with its Turkish letters, and folded with its capitals: three strings of one length."""
+    n = unicodedata.normalize("NFKC", str(text or "")).replace("i\u0307", "i")
+    n = _NUMERAL_I.sub(lambda m: m.group(0) if m.group(1).lower() in _OPENERS else m.group(0)[:-1] + "#", n)
+    n = " ".join(n.split())
+    s = n.translate(_FOLD).lower()
+    t = n.translate(_TURKISH_LOWER).lower()
+    c = n.translate(_FOLD_CASED)
+    if not (len(s) == len(t) == len(c)):            # (a letter that lowers to two: read the folded form only)
+        t = c = s
+    return s, t, c
+
+
+def _named_before(c: str, a: int) -> bool:
+    """A name (a capitalised word inside a sentence) stands before position ``a`` of the cased note."""
+    return any(m.group(0).lower() not in _NOT_NAMES for m in _NAME.finditer(c, 0, a))
+
+
+def _not_a_statement(s: str, c: str, a: int, b: int, elsewhere: int, cat: str) -> bool:
+    """What s[a:b] matched is not said of the student or someone they know: the note set a case before it
+    (``elsewhere``: where that word is), "she"/"he" is a named person or a later sentence's someone else, "I" comes
+    after a setting, a word's capitals say it is something else, a job is the place's reason, a visit is a one-off, or
+    it is a question, a negation, someone else's words, a figure of speech, a Turkish "while" clause, work left to do,
+    an assignment or coursework."""
+    if elsewhere < a:
+        return True
+    if (s.startswith("she", a) or s.startswith("he", a)) and (_named_before(c, a) or (
+            a and s[a - 2:a - 1] not in ".;!" and not _STUDENT_VERB.match(s))):
+        return True
+    # (a later sentence's "she"/"he" is the student only in a note about the student from its first word)
+    if a and _PRONOUN.match(s, a) and s[a - 2:a - 1] in ".;!" and not (_STUDENT_VERB.match(s) or
+                                                                      _ABOUT_STUDENT.match(s)):
+        return True
+    if _FIRST_PERSON.match(s, a) and not _lead_is_open(s, a):
+        return True
+    if _case_says_other(s, c, a, b):
+        return True
+    if cat in _JOB_CATEGORIES and _JOB.search(s):
+        return True
+    m = _CLAUSE_END.search(s, b)
+    j = m.start() if m else len(s)
+    after = s[b:j].split()
+    if s[j:j + 1] == "?" and len(after) <= 6:
+        return True
+    # (a Turkish question particle in the same part of the sentence: "Kalp hastalığı var mı"; not another clause's,
+    # "Biseksüelim, ailemle konuşsam mı bilmiyorum")
+    k = _PART_END.search(s, b)
+    if any(_QUESTION_TR.fullmatch(w) for w in (s[a:b].split()[1:] + s[b:k.start() if k else len(s)].split()[:4])):
+        return True
+    if after and re.match(r"degil", after[0]):            # ("Ateist olduğum için değil, ...", "Alevi değil")
+        return True
+    # (someone else's words: "Sendikalıyım diyen işçilerle", "Kızlardan hoşlanıyorum diye başlayan şarkı")
+    if after and (after[0].startswith("diyen") or after[0] == "diye" and after[1:2] and after[1].startswith("basla")):
+        return True
+    # (within the same part of the sentence: a figure of speech, coursework before it in Turkish)
+    i = max((p.end() for p in _PART_END.finditer(s, 0, a)), default=0)
+    k = _PART_END.search(s, b)
+    if _FIGURE.search(s, i, k.start() if k else len(s)) or _PURPOSE_TR.search(s, i, a):
+        return True
+    if cat == "religion" and _ONE_OFF.search(s, i, b):
+        return True
+    if cat in _FIELDWORK_CATEGORIES:
+        p = max((x.end() for x in _CLAUSE_END.finditer(s, 0, a)), default=0)
+        if _FIELDWORK.search(s, p, j):
+            return True
+    if after and _WHILE_TR.fullmatch(after[0]) and re.search(r"(?:dig|tug|dug|tig)\w*$", s[a:b]):
+        return True
+    return bool(_TASK.match(s, b) or _PURPOSE.match(s, b) or _AS_ROLE.match(s, b))
+
 
 def category(text: str) -> Optional[str]:
-    """The first special category ``text`` seems to speak of (a CATEGORIES key), or None."""
-    s = fold(text)
-    if not s:
+    """The first special category ``text`` seems to state about a person (a CATEGORIES key), or None."""
+    s, t, c = _forms(text)
+    if not s or _ROLE.search(s):
         return None
-    raw = " ".join(unicodedata.normalize("NFKC", str(text or "")).lower().split())
-    for key, rx in _COMPILED.items():
-        for m in rx.finditer(s):
-            g = m.group(0)
-            if (g in ("kurdum", "kurduz") and _kurd_verb(raw, s, m)) or (g == "kurt" and _wolf(raw)):
-                continue
-            if not _studied(s, m):
-                return key
+    w = _CASE.search(s)
+    elsewhere = w.start() if w else len(s) + 1
+    forms = {"s": s, "t": t, "c": c}
+    for cat, form, rx in _RULES:
+        for m in rx.finditer(forms[form]):
+            if not _not_a_statement(s, c, m.start(), m.end(), elsewhere, cat):
+                return cat
     return None

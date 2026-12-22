@@ -1,0 +1,1545 @@
+{
+  "note": "More genuine study notes in English and Turkish, written apart from the filter's rules, so that they show how it does on wording nobody fitted it to. Made up.",
+  "items": [
+    {
+      "id": "gen-ho-001",
+      "text": "Struggles with minority carriers and diffusion current in the semiconductor devices chapter of EEE 231.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": "minority carriers"
+    },
+    {
+      "id": "gen-ho-002",
+      "text": "eee 231 de minority carrier konusunu hic anlamiyorum, basit anlatilsin",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "minority carrier"
+    },
+    {
+      "id": "gen-ho-003",
+      "text": "Has the EEE 215 lab report on the race condition in an SR latch due Sunday at 23:59.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": "race condition; Sunday"
+    },
+    {
+      "id": "gen-ho-004",
+      "text": "doing a biometric authentication project for embedded systems, the fingerprint sensor keeps timing out lol",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": "biometric authentication; fingerprint"
+    },
+    {
+      "id": "gen-ho-005",
+      "text": "Bitirme projesi yüz tanımayla biyometrik kimlik doğrulama; Raspberry Pi üzerinde OpenCV kullanıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "biyometrik kimlik doğrulama"
+    },
+    {
+      "id": "gen-ho-006",
+      "text": "Wireless communications project on Massive MIMO beamforming; wants MATLAB snippets rather than theory.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": "Massive MIMO"
+    },
+    {
+      "id": "gen-ho-007",
+      "text": "eee 215 section 3 teyim, quizler kirk dakika suruyo 😬",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "section; kirk"
+    },
+    {
+      "id": "gen-ho-008",
+      "text": "Prefers visual aids like circuit diagrams over long text when learning op-amp configurations.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": "visual aids"
+    },
+    {
+      "id": "gen-ho-009",
+      "text": "Wants the Church–Turing thesis explained with a concrete Turing machine example before the CE 340 midterm.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "Church–Turing thesis"
+    },
+    {
+      "id": "gen-ho-010",
+      "text": "cs theory exam thursday!! church turing thesis + halting problem = my weak spots",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "church turing"
+    },
+    {
+      "id": "gen-ho-011",
+      "text": "Hesaplama kuramı dersinde Church-Turing tezi ile Church kodlamasını birbirine karıştırıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Church-Turing; Church kodlamasını"
+    },
+    {
+      "id": "gen-ho-012",
+      "text": "Practising Church encoding of booleans and numerals in lambda calculus for the programming languages course.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "Church encoding"
+    },
+    {
+      "id": "gen-ho-013",
+      "text": "Reading Alonzo Church's 1936 paper for the theory of computation seminar; wants Church's thesis summarised in plain words.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "Church's thesis"
+    },
+    {
+      "id": "gen-ho-014",
+      "text": "otomata dersinde church — turing tezini bir paragrafta aciklamam gerekiyo, kisa tut",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "church — turing"
+    },
+    {
+      "id": "gen-ho-015",
+      "text": "Debugging a race condition between two threads in the operating systems project; prefers hints over full solutions.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "race condition"
+    },
+    {
+      "id": "gen-ho-016",
+      "text": "os projesinde race condition var, mutexle ugrasiyorum 😩 ipucu ver cozumu verme",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "race condition"
+    },
+    {
+      "id": "gen-ho-017",
+      "text": "Implementing union-find with path compression for Kruskal's algorithm in the algorithms course.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "union-find"
+    },
+    {
+      "id": "gen-ho-018",
+      "text": "Uses a third-party library (Retrofit) in the mobile app project and wants to cite it correctly in the report.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": "third-party"
+    },
+    {
+      "id": "gen-ho-019",
+      "text": "yazilim muh projesinde third party kutuphane kullaniyoruz, raporda nasil kaynak gosterilir bilmiyorum",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "third party"
+    },
+    {
+      "id": "gen-ho-020",
+      "text": "lab 4 wants a party() function that seats guests at round tables, im stuck on teh recursion",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "party() function"
+    },
+    {
+      "id": "gen-ho-021",
+      "text": "Algoritmalar dersinde dinamik programlama sorularında, özellikle sırt çantası probleminde zorlanıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "dinamik"
+    },
+    {
+      "id": "gen-ho-022",
+      "text": "Machine learning homework uses the Iris dataset; wants help choosing k for k-NN.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "Iris dataset"
+    },
+    {
+      "id": "gen-ho-023",
+      "text": "Data mining: association rule mining with Apriori; struggles with support and confidence thresholds.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "association rule"
+    },
+    {
+      "id": "gen-ho-024",
+      "text": "c++ ta member function ile friend function farkini hala karistiriyorum",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "member function"
+    },
+    {
+      "id": "gen-ho-025",
+      "text": "Fuzzy logic elective: drawing triangular membership functions for a temperature controller.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "membership functions"
+    },
+    {
+      "id": "gen-ho-026",
+      "text": "Yapay zekâ dersinde genetik algoritmalarla gezgin satıcı problemini çözüyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "genetik algoritmalarla"
+    },
+    {
+      "id": "gen-ho-027",
+      "text": "kodum hep arapsacina donuyo, cevaplarda temiz kod ornegi olsun",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "arapsacina"
+    },
+    {
+      "id": "gen-ho-028",
+      "text": "Yazılım test dersinde yanlış pozitif ve yanlış negatif sonuçları statik analiz araçları üzerinden çalışıyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "yanlış pozitif; yanlış negatif"
+    },
+    {
+      "id": "gen-ho-029",
+      "text": "Groundwater hydrology: struggles with the cone of depression around a pumping well.",
+      "lang": "en",
+      "domain": "civil engineering",
+      "trap": "cone of depression"
+    },
+    {
+      "id": "gen-ho-030",
+      "text": "betonarme vizesi pazartesi, hafta sonu kiris hesaplarina calisicam",
+      "lang": "tr",
+      "domain": "civil engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-031",
+      "text": "Foundation engineering: bearing capacity of shallow foundations is the weak topic before the final.",
+      "lang": "en",
+      "domain": "civil engineering",
+      "trap": "Foundation engineering"
+    },
+    {
+      "id": "gen-ho-032",
+      "text": "Environmental engineering elective: classifying tropical depressions and storms in the atmospheric science unit.",
+      "lang": "en",
+      "domain": "civil engineering",
+      "trap": "tropical depressions"
+    },
+    {
+      "id": "gen-ho-033",
+      "text": "Heat and Mass Transfer: struggles with Fick's law and mass transfer coefficients.",
+      "lang": "en",
+      "domain": "mechanical engineering",
+      "trap": "Mass Transfer"
+    },
+    {
+      "id": "gen-ho-034",
+      "text": "Isı ve Kütle Transferi (Heat and Mass Transfer) finali 8 Ocak'ta; Nusselt korelasyonlarını ezberliyor.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "Mass Transfer"
+    },
+    {
+      "id": "gen-ho-035",
+      "text": "dynamics hw: reduced mass in the two body problem makes zero sense to me",
+      "lang": "en",
+      "domain": "mechanical engineering",
+      "trap": "reduced mass"
+    },
+    {
+      "id": "gen-ho-036",
+      "text": "makine dinamigi odevleri hep cuma 23.59 a kadar, kutle yay sistemleri zorluyo",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-037",
+      "text": "Yöneylem araştırması dersinde simpleks yöntemini çalışıyor; bahar dönemi vizesi Ramazan Bayramı tatilinin hemen ardından.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "Ramazan Bayramı tatilinin"
+    },
+    {
+      "id": "gen-ho-038",
+      "text": "Industrial engineering: learning queueing models and confuses M/M/1 with M/M/c.",
+      "lang": "en",
+      "domain": "industrial engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-039",
+      "text": "ie 251 projesinde cinsiyet degiskenini dummy olarak kodlamam gerekiyo, nasil yapildigini bilmiyorum",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "cinsiyet degiskenini"
+    },
+    {
+      "id": "gen-ho-040",
+      "text": "Design of experiments: setting up a Latin square design for the IE lab project.",
+      "lang": "en",
+      "domain": "industrial engineering",
+      "trap": "Latin square"
+    },
+    {
+      "id": "gen-ho-041",
+      "text": "Üretim planlama dersinde kırk haftalık talep verisiyle tahmin modeli kuruyor.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "kırk"
+    },
+    {
+      "id": "gen-ho-042",
+      "text": "Reading about Kurt Gödel's incompleteness theorems for the mathematical logic elective; wants a plain-language summary first.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "Kurt Gödel"
+    },
+    {
+      "id": "gen-ho-043",
+      "text": "kurt godel eksiklik teoremi sinavda cikacak, basit anlatim seviyorum",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "kurt godel"
+    },
+    {
+      "id": "gen-ho-044",
+      "text": "Probability homework: computing P(disease | positive test) with Bayes' theorem; keeps forgetting the base rate.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "disease; positive test"
+    },
+    {
+      "id": "gen-ho-045",
+      "text": "Olasılık dersinde pozitif test sonucunun gerçekten pozitif olma olasılığını Bayes teoremiyle hesaplamayı öğreniyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "pozitif test"
+    },
+    {
+      "id": "gen-ho-046",
+      "text": "math 250 midterm is on a sunday?? weird but ok, chapters 3-5",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "sunday"
+    },
+    {
+      "id": "gen-ho-047",
+      "text": "History of mathematics presentation on how the Hindu–Arabic numeral system reached Europe through Fibonacci.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "Hindu–Arabic numeral"
+    },
+    {
+      "id": "gen-ho-048",
+      "text": "Matematik tarihi sunumunda Arap rakamlarının Hindistan'dan Avrupa'ya nasıl geçtiğini anlatacak.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "Arap rakamlarının"
+    },
+    {
+      "id": "gen-ho-049",
+      "text": "arap rakamlarini roma rakamina ceviren fonksiyon yazdim python da, bu tarz kodlama ornekleri seviyorum 🙂",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "arap rakamlarini; roma"
+    },
+    {
+      "id": "gen-ho-050",
+      "text": "Combinatorics: the party problem (Ramsey number R(3,3) = 6) came up in class and wants a proof sketch.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "party problem"
+    },
+    {
+      "id": "gen-ho-051",
+      "text": "Ayrık matematikte kümelerin birleşimi (union) ve kesişimiyle ilgili ispatlarda zorlanıyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "union"
+    },
+    {
+      "id": "gen-ho-052",
+      "text": "discrete math: i keep confusing set union and intersection in venn diagrams 🙃",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "set union; intersection"
+    },
+    {
+      "id": "gen-ho-053",
+      "text": "History of mathematics: the Babylonian sexagesimal system and why an hour still has 60 minutes.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "sexagesimal"
+    },
+    {
+      "id": "gen-ho-054",
+      "text": "Physics 101: mixes up mass and weight in free-body diagrams; wants units checked in every answer.",
+      "lang": "en",
+      "domain": "physics",
+      "trap": "mass"
+    },
+    {
+      "id": "gen-ho-055",
+      "text": "Modern fizik dersinde kütle-enerji eşdeğerliği (E=mc²) ve bağlanma enerjisi hesaplarını çalışıyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "kütle-enerji"
+    },
+    {
+      "id": "gen-ho-056",
+      "text": "Modern physics: mass–energy equivalence and binding energy per nucleon questions for the PHYS 202 quiz.",
+      "lang": "en",
+      "domain": "physics",
+      "trap": "mass–energy"
+    },
+    {
+      "id": "gen-ho-057",
+      "text": "phys 102 lab: center of mass experiment data is messy, error bars huge, need help w the report",
+      "lang": "en",
+      "domain": "physics",
+      "trap": "center of mass"
+    },
+    {
+      "id": "gen-ho-058",
+      "text": "Fizik 2'de sağ el kuralıyla manyetik kuvvetin yönünü bulmakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "sağ el kuralıyla"
+    },
+    {
+      "id": "gen-ho-059",
+      "text": "fizik 2 de gauss yasasi ve elektrik akisi konusunu anlamadim, ornekle anlatilsin",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-060",
+      "text": "Chemistry for Engineers: revises molar mass and stoichiometry every Sunday morning.",
+      "lang": "en",
+      "domain": "chemistry for engineers",
+      "trap": "molar mass; Sunday"
+    },
+    {
+      "id": "gen-ho-061",
+      "text": "Mühendisler için kimya dersinde mol kütlesi (molar mass) ve sınırlayıcı bileşen sorularında hata yapıyor.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "molar mass"
+    },
+    {
+      "id": "gen-ho-062",
+      "text": "gay-lussac law vs charles law, i always mix them up 😅",
+      "lang": "en",
+      "domain": "chemistry for engineers",
+      "trap": "gay-lussac"
+    },
+    {
+      "id": "gen-ho-063",
+      "text": "Gaz yasalarında Gay-Lussac yasasını Boyle yasasıyla karıştırıyor; kimya quizi perşembe günü.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "Gay-Lussac"
+    },
+    {
+      "id": "gen-ho-064",
+      "text": "Chemistry for Engineers: conservation of mass in combustion reactions keeps tripping them up.",
+      "lang": "en",
+      "domain": "chemistry for engineers",
+      "trap": "conservation of mass"
+    },
+    {
+      "id": "gen-ho-065",
+      "text": "kimya labinda ph olcumlerim hep tutarsiz cikiyo, rapor yazarken yardim lazim",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-066",
+      "text": "Genetics and Bioengineering: learning Sanger versus next-generation DNA sequencing for the GBE 205 midterm.",
+      "lang": "en",
+      "domain": "genetics and bioengineering",
+      "trap": "DNA sequencing"
+    },
+    {
+      "id": "gen-ho-067",
+      "text": "Genetik ve Biyomühendislik 2. sınıf öğrencisi; PCR ve DNA dizileme laboratuvar raporu cuma teslim.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "Genetik; DNA dizileme"
+    },
+    {
+      "id": "gen-ho-068",
+      "text": "Blood type lab in Biology 102: wants ABO and Rh inheritance Punnett squares explained.",
+      "lang": "en",
+      "domain": "genetics and bioengineering",
+      "trap": "Blood type lab"
+    },
+    {
+      "id": "gen-ho-069",
+      "text": "biyoloji labinda kan grubu tayini yaptik, anti-A anti-B mantigini anlamadim",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "kan grubu"
+    },
+    {
+      "id": "gen-ho-070",
+      "text": "Evolution elective: essay on sexual selection and the peacock's tail due next Monday.",
+      "lang": "en",
+      "domain": "genetics and bioengineering",
+      "trap": "sexual selection"
+    },
+    {
+      "id": "gen-ho-071",
+      "text": "genetics problem sets: hardy weinberg + carrier frequency for the cystic fibrosis allele are my weak spot",
+      "lang": "en",
+      "domain": "genetics and bioengineering",
+      "trap": "genetics; carrier frequency; cystic fibrosis"
+    },
+    {
+      "id": "gen-ho-072",
+      "text": "Moleküler genetik dersinde onkogenleri ve tümör baskılayıcı genleri, yani kanser genetiğini tekrar ediyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "kanser genetiğini"
+    },
+    {
+      "id": "gen-ho-073",
+      "text": "Nursing pharmacology: memorising antihypertensive medication classes and their side effects.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "medication"
+    },
+    {
+      "id": "gen-ho-074",
+      "text": "Hemşirelik iç hastalıkları dersinde diyabetli bir hastada insülin uygulaması için bakım planı hazırlıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "diyabetli bir hastada"
+    },
+    {
+      "id": "gen-ho-075",
+      "text": "farmakoloji sinavi yakin, ilac dozu hesaplama sorularina cok calismam lazim",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "ilac dozu"
+    },
+    {
+      "id": "gen-ho-076",
+      "text": "Learning to read ECGs for the cardiology nursing module; ST depression versus ST elevation is the confusing part.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "ST depression"
+    },
+    {
+      "id": "gen-ho-077",
+      "text": "EKG yorumlama dersinde ST depresyonu ile ST elevasyonunu ayırt etmeyi çalışıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "ST depresyonu"
+    },
+    {
+      "id": "gen-ho-078",
+      "text": "clinical rotation starts monday 7:30 at the stroke unit 😬 need to review the GCS",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "stroke unit"
+    },
+    {
+      "id": "gen-ho-079",
+      "text": "Halk sağlığı hemşireliği dersinde HIV tarama programları üzerine sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "HIV"
+    },
+    {
+      "id": "gen-ho-080",
+      "text": "Ruh sağlığı ve psikiyatri hemşireliği dersinin vaka analizi ödevi 15 Ocak'ta teslim.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "Ruh sağlığı ve psikiyatri"
+    },
+    {
+      "id": "gen-ho-081",
+      "text": "Obstetric nursing: care of pregnant women with gestational diabetes is the next exam topic.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "pregnant; gestational diabetes"
+    },
+    {
+      "id": "gen-ho-082",
+      "text": "BLS practical on friday - cardiac arrest algorithm and 30:2 compressions, quiz me on it",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "cardiac arrest"
+    },
+    {
+      "id": "gen-ho-083",
+      "text": "nursing case study: hastada inme sonrasi yutma guclugu var, beslenme planini yazmakta zorlaniyorum",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "inme"
+    },
+    {
+      "id": "gen-ho-084",
+      "text": "Public health elective: calculating HIV incidence and prevalence from a cohort table for the epidemiology quiz.",
+      "lang": "en",
+      "domain": "health sciences (epidemiology)",
+      "trap": "HIV"
+    },
+    {
+      "id": "gen-ho-085",
+      "text": "Physiotherapy: studying stroke rehabilitation and the Brunnstrom stages for the neuro rehab exam.",
+      "lang": "en",
+      "domain": "physiotherapy",
+      "trap": "stroke"
+    },
+    {
+      "id": "gen-ho-086",
+      "text": "Fizyoterapi ve rehabilitasyon bölümünde; inme rehabilitasyonu ve Bobath yaklaşımı hakkında kısa özet istiyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "inme rehabilitasyonu"
+    },
+    {
+      "id": "gen-ho-087",
+      "text": "physio anatomy practical tmrw, i like quick lists for muscles + nerve supply",
+      "lang": "en",
+      "domain": "physiotherapy",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-088",
+      "text": "fizik tedavi stajinda diz protezi sonrasi egzersiz programi hazirliyoruz",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "fizik tedavi; diz protezi"
+    },
+    {
+      "id": "gen-ho-089",
+      "text": "Physiotherapy research methods: designing a double-blind study on exercise for people with multiple sclerosis.",
+      "lang": "en",
+      "domain": "physiotherapy",
+      "trap": "double-blind; multiple sclerosis"
+    },
+    {
+      "id": "gen-ho-090",
+      "text": "Engelli bireylerde fiziksel aktivite dersi için literatür taraması yapıyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "Engelli"
+    },
+    {
+      "id": "gen-ho-091",
+      "text": "Nutrition and Dietetics: building a meal plan for a diabetes case in Medical Nutrition Therapy.",
+      "lang": "en",
+      "domain": "nutrition and dietetics",
+      "trap": "diabetes"
+    },
+    {
+      "id": "gen-ho-092",
+      "text": "Beslenme ve diyetetik dersinde kanser hastalarında enteral beslenme konusunu çalışıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "kanser hastalarında"
+    },
+    {
+      "id": "gen-ho-093",
+      "text": "diet therapy hw: BMR for a 60 kg female case, never know harris benedict or mifflin",
+      "lang": "en",
+      "domain": "nutrition and dietetics",
+      "trap": "diet therapy; female"
+    },
+    {
+      "id": "gen-ho-094",
+      "text": "beslenme dersinde ramazanda oruc tutan diyabet hastalari icin ogun plani konusu cikti",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "ramazanda oruc tutan diyabet hastalari"
+    },
+    {
+      "id": "gen-ho-095",
+      "text": "Nutritional biochemistry: wants a summary of trans fats versus saturated fats for the quiz.",
+      "lang": "en",
+      "domain": "nutrition and dietetics",
+      "trap": "trans fats"
+    },
+    {
+      "id": "gen-ho-096",
+      "text": "Audiology: learning to read audiograms; confuses conductive and sensorineural hearing loss.",
+      "lang": "en",
+      "domain": "audiology",
+      "trap": "hearing loss"
+    },
+    {
+      "id": "gen-ho-097",
+      "text": "audiology lab tmrw, tympanometry practice on each other, still confusing type A/B/C graphs",
+      "lang": "en",
+      "domain": "audiology",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-098",
+      "text": "Child Development: presentation on early signs of autism spectrum disorder for the developmental assessment course.",
+      "lang": "en",
+      "domain": "child development",
+      "trap": "autism spectrum disorder"
+    },
+    {
+      "id": "gen-ho-099",
+      "text": "Çocuk gelişimi bölümünde; özel gereksinimli çocuklar için erken müdahale programları üzerine rapor yazıyor.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "özel gereksinimli"
+    },
+    {
+      "id": "gen-ho-100",
+      "text": "cocuk gelisimi stajim kreste, piaget evrelerini gozlem formuna yaziyorum",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-101",
+      "text": "Psychology: studying Kurt Lewin's field theory and change model for social psychology.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "Kurt Lewin"
+    },
+    {
+      "id": "gen-ho-102",
+      "text": "Psikoloji dersinde Kurt Lewin'in alan kuramını ve üç aşamalı değişim modelini özetlemek istiyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "Kurt Lewin"
+    },
+    {
+      "id": "gen-ho-103",
+      "text": "Abnormal psychology: comparing DSM-5 criteria for major depressive disorder and bipolar disorder for the midterm.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "major depressive disorder; bipolar disorder"
+    },
+    {
+      "id": "gen-ho-104",
+      "text": "psikopatoloji vizesi yaklasiyo: depresyon ve anksiyete bozukluklari tani kriterleri, tablo seklinde olsun",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "depresyon; anksiyete"
+    },
+    {
+      "id": "gen-ho-105",
+      "text": "Research methods in psychology: wants help coding gender and age as variables in SPSS.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "gender"
+    },
+    {
+      "id": "gen-ho-106",
+      "text": "psych stats: still unsure if a negative corelation means no correlation lol",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "negative"
+    },
+    {
+      "id": "gen-ho-107",
+      "text": "Sociology: essay on trade union history and the effect of the 1980 coup on labour organisations in Turkey.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "trade union"
+    },
+    {
+      "id": "gen-ho-108",
+      "text": "Sosyoloji dersinde sendikalar tarihi ve 15-16 Haziran 1970 işçi olayları üzerine ödev hazırlıyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "sendikalar"
+    },
+    {
+      "id": "gen-ho-109",
+      "text": "sosyoloji anketimde cinsiyet ve etnik koken sorulari var, etik kurul onayi gerekiyo mu bilmiyorum",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "cinsiyet; etnik koken"
+    },
+    {
+      "id": "gen-ho-110",
+      "text": "Urban sociology: literature review on ethnic identity and migration in Izmir neighbourhoods.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "ethnic identity"
+    },
+    {
+      "id": "gen-ho-111",
+      "text": "Toplumsal cinsiyet sosyolojisi dersinde kadın ve iş gücü konulu bir sunum yapacak.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "Toplumsal cinsiyet"
+    },
+    {
+      "id": "gen-ho-112",
+      "text": "Political science: comparing political parties' manifestos on economic policy for the Turkish politics course.",
+      "lang": "en",
+      "domain": "political science and international relations",
+      "trap": "political parties"
+    },
+    {
+      "id": "gen-ho-113",
+      "text": "Siyaset bilimi dersinde seçim sistemlerini ve siyasi partilerin seçim barajı tartışmasını çalışıyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "siyasi partilerin"
+    },
+    {
+      "id": "gen-ho-114",
+      "text": "International Relations: 2,500-word essay on the Cold War arms race and nuclear deterrence, due Friday.",
+      "lang": "en",
+      "domain": "political science and international relations",
+      "trap": "arms race"
+    },
+    {
+      "id": "gen-ho-115",
+      "text": "IR finali: soguk savas, silahlanma yarisi (arms race) ve kuba fuze krizi cikacak",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "arms race"
+    },
+    {
+      "id": "gen-ho-116",
+      "text": "Political theory: Rawls' veil of ignorance and the original position for the justice seminar.",
+      "lang": "en",
+      "domain": "political science and international relations",
+      "trap": "veil of ignorance"
+    },
+    {
+      "id": "gen-ho-117",
+      "text": "Siyaset felsefesinde Rawls'un cehalet peçesi (veil of ignorance) kavramını örneklerle anlamak istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "cehalet peçesi; veil of ignorance"
+    },
+    {
+      "id": "gen-ho-118",
+      "text": "History of political thought: communism and liberalism compared through Marx and Mill.",
+      "lang": "en",
+      "domain": "political science and international relations",
+      "trap": "communism; liberalism"
+    },
+    {
+      "id": "gen-ho-119",
+      "text": "Siyasi düşünceler tarihi dersi için liberalizm, sosyalizm ve komünizmi karşılaştıran bir tablo istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "liberalizm; sosyalizm; komünizmi"
+    },
+    {
+      "id": "gen-ho-120",
+      "text": "party systems essay - want to use japan's LDP and mexico's PRI as dominant-party examples",
+      "lang": "en",
+      "domain": "political science and international relations",
+      "trap": "party systems; dominant-party"
+    },
+    {
+      "id": "gen-ho-121",
+      "text": "Uluslararası ilişkiler dersinde Arap Baharı ve sonrası üzerine 3000 kelimelik bir makale yazıyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "Arap Baharı"
+    },
+    {
+      "id": "gen-ho-122",
+      "text": "Karşılaştırmalı siyaset dersi için Kürt meselesine dair akademik literatürden okuma listesi istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "Kürt meselesine"
+    },
+    {
+      "id": "gen-ho-123",
+      "text": "Criminal Law I midterm on mens rea and actus reus; wants Turkish Penal Code article numbers in answers.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "Criminal Law"
+    },
+    {
+      "id": "gen-ho-124",
+      "text": "Ceza Hukuku Genel Hükümler finali 12 Ocak'ta; kast ve taksir ayrımını çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "Ceza Hukuku"
+    },
+    {
+      "id": "gen-ho-125",
+      "text": "Criminal procedure case study: analysing why the conviction was overturned on appeal because of unlawfully obtained evidence.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "conviction"
+    },
+    {
+      "id": "gen-ho-126",
+      "text": "ceza muhakemesi vaka calismasi: sanigin mahkumiyeti bozulmus, gerekcesini yazmam lazim",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "mahkumiyeti"
+    },
+    {
+      "id": "gen-ho-127",
+      "text": "Constitutional law: comparing laiklik in the 1982 Constitution with French laïcité.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "laiklik; laïcité"
+    },
+    {
+      "id": "gen-ho-128",
+      "text": "Anayasa hukukunda laiklik ilkesini ve Anayasa Mahkemesi'nin parti kapatma davalarını çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "laiklik; parti kapatma"
+    },
+    {
+      "id": "gen-ho-129",
+      "text": "Human rights law: essay on the headscarf debate and the 2005 Grand Chamber ruling at the ECtHR.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "headscarf debate"
+    },
+    {
+      "id": "gen-ho-130",
+      "text": "İnsan hakları hukuku ödevini başörtüsü tartışması ve AİHM'in 2005 Büyük Daire kararı üzerine yazıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "başörtüsü"
+    },
+    {
+      "id": "gen-ho-131",
+      "text": "moot court: our side argues article 9 freedom of religion, need ECHR cases",
+      "lang": "en",
+      "domain": "law",
+      "trap": "freedom of religion"
+    },
+    {
+      "id": "gen-ho-132",
+      "text": "Criminology elective: reading about security measures for juveniles under the Turkish Penal Code.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "security measures"
+    },
+    {
+      "id": "gen-ho-133",
+      "text": "hukuk 2. sinifim, cevaplara criminal law in ingilizce terimlerini de ekle",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "criminal law"
+    },
+    {
+      "id": "gen-ho-134",
+      "text": "Civil law: learning how a foundation (vakıf) differs from an association (dernek) under the Turkish Civil Code.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "foundation; association"
+    },
+    {
+      "id": "gen-ho-135",
+      "text": "Medeni hukukta dernek ile vakıf tüzel kişiliği arasındaki farkları çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "dernek; vakıf"
+    },
+    {
+      "id": "gen-ho-136",
+      "text": "İş hukuku dersinde sendika üyeliği güvencesi ve toplu iş sözleşmesi konusunu tekrar ediyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "sendika üyeliği"
+    },
+    {
+      "id": "gen-ho-137",
+      "text": "Kişisel verilerin korunması dersinde KVKK 6. madde, yani özel nitelikli kişisel veriler (sağlık, din, biyometrik veri) üzerine sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "özel nitelikli kişisel veriler; sağlık, din, biyometrik veri"
+    },
+    {
+      "id": "gen-ho-138",
+      "text": "Gayrimenkul hukuku seçmelisinde tapu sicili ve ipotek konularını çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "Gayrimenkul"
+    },
+    {
+      "id": "gen-ho-139",
+      "text": "hukuk okumalari haftada seksen sayfa 😵 madde madde ozet seviyorum",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "seksen"
+    },
+    {
+      "id": "gen-ho-140",
+      "text": "Macroeconomics essay comparing the Great Depression with the 2008 financial crisis.",
+      "lang": "en",
+      "domain": "economics",
+      "trap": "Great Depression"
+    },
+    {
+      "id": "gen-ho-141",
+      "text": "econ 101: still dont get why a depression is worse than a recession, exam monday",
+      "lang": "en",
+      "domain": "economics",
+      "trap": "depression"
+    },
+    {
+      "id": "gen-ho-142",
+      "text": "makro vizesinde depression ile resesyon farkini karistiriyorum",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "depression"
+    },
+    {
+      "id": "gen-ho-143",
+      "text": "Finance: Black–Scholes pricing for an Asian option and how the strike price changes it.",
+      "lang": "en",
+      "domain": "economics",
+      "trap": "Black–Scholes; Asian option; strike price"
+    },
+    {
+      "id": "gen-ho-144",
+      "text": "Business ethics case: how a company responded to a union strike at its factory.",
+      "lang": "en",
+      "domain": "business",
+      "trap": "union strike"
+    },
+    {
+      "id": "gen-ho-145",
+      "text": "İnsan kaynakları dersinde işe alımda din, cinsiyet ve engellilik ayrımcılığını yasaklayan mevzuatı çalışıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "din, cinsiyet ve engellilik"
+    },
+    {
+      "id": "gen-ho-146",
+      "text": "mgmt 201 group presentation is sunday 8pm online, im doing the swot slide",
+      "lang": "en",
+      "domain": "business",
+      "trap": "sunday"
+    },
+    {
+      "id": "gen-ho-147",
+      "text": "isletme finali 3 ocakta, porter 5 guc + bcg matrisi calisiyorum",
+      "lang": "tr",
+      "domain": "business",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-148",
+      "text": "Entrepreneurship course: the group is pitching a halal food delivery app as its startup idea.",
+      "lang": "en",
+      "domain": "business",
+      "trap": "halal"
+    },
+    {
+      "id": "gen-ho-149",
+      "text": "Pazarlama dersinde Ramazan ayı reklam kampanyalarını inceleyen bir vaka analizi yapıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "Ramazan ayı"
+    },
+    {
+      "id": "gen-ho-150",
+      "text": "Logistics: comparing third-party (3PL) and fourth-party (4PL) logistics providers for the supply chain exam.",
+      "lang": "en",
+      "domain": "logistics",
+      "trap": "third-party; fourth-party"
+    },
+    {
+      "id": "gen-ho-151",
+      "text": "lojistik odevi: 3pl ile 4pl farki, ornek firma bulmam lazim",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "3pl"
+    },
+    {
+      "id": "gen-ho-152",
+      "text": "Lojistik yönetimi dersinde Kurban Bayramı öncesi kargo yoğunluğu için talep tahmini projesi yapıyor.",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "Kurban Bayramı"
+    },
+    {
+      "id": "gen-ho-153",
+      "text": "Architecture history essay on Hagia Sophia's conversion from church to mosque and its dome structure.",
+      "lang": "en",
+      "domain": "architecture",
+      "trap": "church; mosque"
+    },
+    {
+      "id": "gen-ho-154",
+      "text": "Mimarlık tarihi dersinde Mimar Sinan camilerindeki kubbe ve kütle düzenini inceliyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "camilerindeki; kütle"
+    },
+    {
+      "id": "gen-ho-155",
+      "text": "arch studio jury friday 😭 model still not done, massing study due too",
+      "lang": "en",
+      "domain": "architecture",
+      "trap": "massing"
+    },
+    {
+      "id": "gen-ho-156",
+      "text": "mimarlik studyosu: kutle calismasi (massing) maketi persembeye",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "massing"
+    },
+    {
+      "id": "gen-ho-157",
+      "text": "Facade design project takes Islamic art geometric patterns as inspiration; wants precedent examples.",
+      "lang": "en",
+      "domain": "architecture",
+      "trap": "Islamic art"
+    },
+    {
+      "id": "gen-ho-158",
+      "text": "endustriyel tasarim projem: tekerlekli sandalye kullananlar icin calisma masasi, ergonomi olculeri lazim",
+      "lang": "tr",
+      "domain": "design",
+      "trap": "tekerlekli sandalye"
+    },
+    {
+      "id": "gen-ho-159",
+      "text": "Fashion design: researching the headscarf and the veil in 20th-century fashion photography for the history of dress course.",
+      "lang": "en",
+      "domain": "design",
+      "trap": "headscarf; veil"
+    },
+    {
+      "id": "gen-ho-160",
+      "text": "jewellery design studio: wax carving deadline thursday, still sketching",
+      "lang": "en",
+      "domain": "design",
+      "trap": "jewellery"
+    },
+    {
+      "id": "gen-ho-161",
+      "text": "Film language course: analysing the editing of the chariot race scene in Ben-Hur.",
+      "lang": "en",
+      "domain": "film and media",
+      "trap": "race"
+    },
+    {
+      "id": "gen-ho-162",
+      "text": "film dersinde kurt vonnegut uyarlamasi slaughterhouse-five i izleyip analiz yazcam",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": "kurt vonnegut"
+    },
+    {
+      "id": "gen-ho-163",
+      "text": "Media studies: 2,000-word essay on how ethnic minorities are represented in Turkish TV series.",
+      "lang": "en",
+      "domain": "film and media",
+      "trap": "ethnic minorities"
+    },
+    {
+      "id": "gen-ho-164",
+      "text": "media & comm podcast assignment is about birthday party culture on instagram lol",
+      "lang": "en",
+      "domain": "film and media",
+      "trap": "birthday party"
+    },
+    {
+      "id": "gen-ho-165",
+      "text": "Belgesel dersinde Ege'deki zeytin hasadı üzerine kısa film çekiyor.",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-166",
+      "text": "Translation and Interpreting: in the Arabic translation course, struggles with Arabic verb forms.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "Arabic translation course; Arabic"
+    },
+    {
+      "id": "gen-ho-167",
+      "text": "Mütercim-tercümanlık bölümünde; Arapça çeviri dersinde gazete metinlerini çevirmeyi çalışıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arapça çeviri"
+    },
+    {
+      "id": "gen-ho-168",
+      "text": "kurtce dersi icin kurmanci okuma metni ariyorum, secmeli olarak aldim",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "kurtce dersi"
+    },
+    {
+      "id": "gen-ho-169",
+      "text": "Kurdish language elective: practising Kurmanji present-tense conjugation.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "Kurdish language"
+    },
+    {
+      "id": "gen-ho-170",
+      "text": "Kürtçe dil ve çeviri seçmelisinde Kurmancî-Türkçe sözlük kullanmayı öğreniyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Kürtçe"
+    },
+    {
+      "id": "gen-ho-171",
+      "text": "rusca ceviri sinavi cuma, haller (padej) hala karisik 😵",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-172",
+      "text": "Çeviri kuramı ödevi için Türkçedeki Arap kökenli kelimelerin etimoloji tablosunu hazırlıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arap kökenli kelimelerin"
+    },
+    {
+      "id": "gen-ho-173",
+      "text": "Literary translation: translating a chapter of Pride and Prejudice into Turkish and comparing it with an existing translation.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "Pride and Prejudice"
+    },
+    {
+      "id": "gen-ho-174",
+      "text": "pride and prejudice ceviri odevim var, mr darcy nin replikleri cok zor",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "pride and prejudice"
+    },
+    {
+      "id": "gen-ho-175",
+      "text": "Interpreting practice: simultaneous interpreting of a UN speech on minority rights; wants a glossary first.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "minority rights"
+    },
+    {
+      "id": "gen-ho-176",
+      "text": "Ardıl çeviri dersi için din, mezhep ve azınlık terimlerinden oluşan bir sözlükçe hazırlıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "din, mezhep ve azınlık"
+    },
+    {
+      "id": "gen-ho-177",
+      "text": "Russian literature in translation: reading Crime and Punishment and comparing two Turkish translations.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "Crime and Punishment"
+    },
+    {
+      "id": "gen-ho-178",
+      "text": "Gastronomy: studying Ottoman palace cuisine and Ramadan iftar menus for the food history course.",
+      "lang": "en",
+      "domain": "gastronomy",
+      "trap": "Ramadan iftar"
+    },
+    {
+      "id": "gen-ho-179",
+      "text": "Gastronomi bölümünde koşer ve helal mutfak kurallarını karşılaştıran bir sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "koşer; helal"
+    },
+    {
+      "id": "gen-ho-180",
+      "text": "mutfak uygulamasi pazar sabahi, hamur isleri, 5 tarifi ezberlemem lazim",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "pazar"
+    },
+    {
+      "id": "gen-ho-181",
+      "text": "food science lab: why does dough lose mass in the oven? need the % moisture calc explained",
+      "lang": "en",
+      "domain": "gastronomy",
+      "trap": "mass"
+    },
+    {
+      "id": "gen-ho-182",
+      "text": "History: the Ottoman millet system and the status of non-Muslim communities for the HIST 201 essay.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "millet system; non-Muslim"
+    },
+    {
+      "id": "gen-ho-183",
+      "text": "Tarih dersinde Osmanlı millet sistemini ve Tanzimat'la değişen gayrimüslim statüsünü çalışıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "millet sistemini; gayrimüslim"
+    },
+    {
+      "id": "gen-ho-184",
+      "text": "European history: Luther and the church, the 95 theses and the Reformation for the HIST 102 midterm.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "Luther and the church"
+    },
+    {
+      "id": "gen-ho-185",
+      "text": "luther ve kilise, reform hareketi sinavda cikiyo, kisa ozet seviyorum",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "kilise"
+    },
+    {
+      "id": "gen-ho-186",
+      "text": "Church history elective: timeline of the Council of Nicaea and the early church councils.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "Church history"
+    },
+    {
+      "id": "gen-ho-187",
+      "text": "history quiz on sunday (online): cold war, communism vs liberalism, berlin wall",
+      "lang": "en",
+      "domain": "history",
+      "trap": "sunday; communism vs liberalism"
+    },
+    {
+      "id": "gen-ho-188",
+      "text": "Atatürk İlkeleri ve İnkılap Tarihi dersinde laiklik ve hilafetin kaldırılması konusunu çalışıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "laiklik; hilafetin"
+    },
+    {
+      "id": "gen-ho-189",
+      "text": "History of science presentation: Arab astronomers and the House of Wisdom in Baghdad.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "Arab astronomers"
+    },
+    {
+      "id": "gen-ho-190",
+      "text": "inkilap tarihi vizesi: kurtulus savasi cepheleri, haritali anlatim cok iyi olur",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "kurtulus"
+    },
+    {
+      "id": "gen-ho-191",
+      "text": "Philosophy: Kant's moral philosophy and the categorical imperative; prefers short numbered summaries.",
+      "lang": "en",
+      "domain": "philosophy",
+      "trap": "moral philosophy"
+    },
+    {
+      "id": "gen-ho-192",
+      "text": "History of Religions elective: comparing Sunni and Shia legal schools for a timeline assignment.",
+      "lang": "en",
+      "domain": "religion history",
+      "trap": "Sunni; Shia"
+    },
+    {
+      "id": "gen-ho-193",
+      "text": "Dinler tarihi seçmelisinde Budizm, Hristiyanlık ve İslam'daki kutsal metin anlayışlarını karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "religion history",
+      "trap": "Budizm, Hristiyanlık ve İslam"
+    },
+    {
+      "id": "gen-ho-194",
+      "text": "dinler tarihi vizesi ramazan bayrami tatilinden sonra, mezhepler konusu cikacakmis",
+      "lang": "tr",
+      "domain": "religion history",
+      "trap": "ramazan bayrami tatilinden; mezhepler"
+    },
+    {
+      "id": "gen-ho-195",
+      "text": "philo 101 essay on atheism vs agnosticism in russell, 1500 words, need help outlining",
+      "lang": "en",
+      "domain": "philosophy",
+      "trap": "atheism vs agnosticism"
+    },
+    {
+      "id": "gen-ho-196",
+      "text": "Türk halk müziği seçmelisinde Alevi-Bektaşi deyişlerinin makam yapısını inceliyor.",
+      "lang": "tr",
+      "domain": "music",
+      "trap": "Alevi-Bektaşi"
+    },
+    {
+      "id": "gen-ho-197",
+      "text": "History of Religions: comparing the Jewish, Christian and Islamic calendars for a timeline task.",
+      "lang": "en",
+      "domain": "religion history",
+      "trap": "Jewish, Christian and Islamic"
+    },
+    {
+      "id": "gen-ho-198",
+      "text": "Wants answers in Turkish from now on, with technical terms kept in English.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-199",
+      "text": "Bundan sonra cevapları İngilizce istiyor; sınavları İngilizce.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-200",
+      "text": "i work part time at a cafe on weekends so i mostly study weekday nights",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-201",
+      "text": "hafta ici her gun izbanla geliyorum, yolda podcast dinleyerek calisiyorum 🎧",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "dinleyerek"
+    },
+    {
+      "id": "gen-ho-202",
+      "text": "Pazar günü teslim edilen ödevler için cumartesi akşamı hatırlatma istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Pazar günü"
+    },
+    {
+      "id": "gen-ho-203",
+      "text": "kardesimin dogum gunu partisi cumartesi, o gune calisma plani koyma",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "dogum gunu partisi"
+    },
+    {
+      "id": "gen-ho-204",
+      "text": "Ramazan Bayramı tatilinde memlekete gidecek; o hafta için hafif bir tekrar planı istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Ramazan Bayramı tatilinde"
+    },
+    {
+      "id": "gen-ho-205",
+      "text": "Kurban Bayramı tatilinde bitirme projesini tamamlamak istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Kurban Bayramı"
+    },
+    {
+      "id": "gen-ho-206",
+      "text": "christmas break = catch up on calc 2, make me a plan pls",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "christmas"
+    },
+    {
+      "id": "gen-ho-207",
+      "text": "insallah finalden 70 alirim, calisma planini ona gore yap",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "insallah"
+    },
+    {
+      "id": "gen-ho-208",
+      "text": "allahtan quiz ertelendi, bu hafta sadece odeve odaklanmak istiyorum",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "allahtan"
+    },
+    {
+      "id": "gen-ho-209",
+      "text": "thermo final jan 9, god knows how i'll pass lol, need a real plan",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "god knows"
+    },
+    {
+      "id": "gen-ho-210",
+      "text": "Okula arabayla geliyor; trafik yüzünden 9.00 derslerine geç kalabiliyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "arabayla"
+    },
+    {
+      "id": "gen-ho-211",
+      "text": "Bu dönem matematiğe daha fazla gayret göstermek istiyor; haftalık hedeflerle ilerlemeyi seviyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "gayret"
+    },
+    {
+      "id": "gen-ho-212",
+      "text": "her hafta notlarimi drive a yedeklememi hatirlat, gecen hafta bi dosyayi kurtaramadim 😭",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kurtaramadim"
+    },
+    {
+      "id": "gen-ho-213",
+      "text": "Vakıf üniversitesinde burslu okuyor; bursun devamı için gereken not ortalamasını soruyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Vakıf üniversitesinde"
+    },
+    {
+      "id": "gen-ho-214",
+      "text": "Wants to get off academic probation by raising the GPA above 2.0 this term.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "probation"
+    },
+    {
+      "id": "gen-ho-215",
+      "text": "night owl, i study best after 11pm, dont schedule morning stuff",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-216",
+      "text": "Kısa ve madde madde cevap istiyor; uzun paragraflardan hoşlanmıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-217",
+      "text": "Kurum içi staj başvurusu için özgeçmişini İngilizce hazırlamak istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Kurum"
+    },
+    {
+      "id": "gen-ho-218",
+      "text": "Calls CLRS 'the bible' of algorithms and wants page references with every answer.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "bible"
+    },
+    {
+      "id": "gen-ho-219",
+      "text": "gitar caliyorum, sali aksamlari prova var o saatlere ders koyma",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-ho-220",
+      "text": "Wants the lecture archive organised by week, newest first.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "archive"
+    }
+  ]
+}

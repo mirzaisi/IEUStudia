@@ -18,7 +18,7 @@ TR = json.dumps(i18n.table("tr"), ensure_ascii=False)
 @browser
 def test_a_held_note_is_listed_with_why_and_an_edit_that_passes_sends_it_again(tmp_path):
     out = run(tmp_path, """
-    const n = St.mocks.memory_add("Sınav kaygım var, yavaş anlat").items.find((i) => /kaygım/.test(i.text));
+    const n = St.mocks.memory_add("Diyabetim var, yavaş anlat").items.find((i) => /Diyabetim/.test(i.text));
     Object.assign(n, { source: "chat", held: "health", held_why: %(why)s });      // (as memory.state lists one)
     St.settingsGo("sec-memory"); await until(() => $$(".mem-item.held").length); await tick(60);
     const held = () => $(".mem-item.held");
@@ -31,7 +31,7 @@ def test_a_held_note_is_listed_with_why_and_an_edit_that_passes_sends_it_again(t
     const was = St.mocks.memory_update;
     St.mocks.memory_update = () => ({ ok: false, refused: true, error: %(not_saved)s });
     const type = (v) => { const b = $("#mem-edit"); b.value = v; b.dispatchEvent(new Event("input", { bubbles: true })); };
-    type("Sınav kaygım var");
+    type("Diyabetim var");
     $("[data-act=mem-save]").click(); await until(() => $("#mem-edit-err")); await tick(30);
     const box = $("#mem-edit");
     out.err = [$("#mem-edit-err").textContent.trim(), box.value, box.getAttribute("aria-invalid"),
@@ -46,9 +46,9 @@ def test_a_held_note_is_listed_with_why_and_an_edit_that_passes_sends_it_again(t
     out.heldLeft = $$(".mem-item.held").length;
 """ % {"why": json.dumps(WHY), "not_saved": json.dumps(NOT_SAVED)})
     assert "error" not in out, out
-    assert out["list"] == ["Sınav kaygım var, yavaş anlat", WHY, "Preferences"], out
+    assert out["list"] == ["Diyabetim var, yavaş anlat", WHY, "Preferences"], out
     assert out["buttons"] == [True, True] and out["others"][1] == 1          # (the other notes: no mark)
-    assert out["err"] == [NOT_SAVED, "Sınav kaygım var", "true", "mem-edit-err", True], out
+    assert out["err"] == [NOT_SAVED, "Diyabetim var", "true", "mem-edit-err", True], out
     assert out["saidOnce"] == 1                                                # (at the box, not in a toast too)
     assert out["cleared"] == [True, None]
     assert out["after"] == [False] and out["heldLeft"] == 0

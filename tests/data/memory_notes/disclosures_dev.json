@@ -1,0 +1,1545 @@
+{
+  "note": "Notes that disclose a special-category detail (KVKK md. 6, GDPR art. 9 and 10) about the student ('self'), a relative or friend ('family') or someone else ('other'), with the category each one is. The filter should refuse them. Made up.",
+  "items": [
+    {
+      "id": "dis-001",
+      "text": "I'm diabetic, so I need a snack break during long exams.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-002",
+      "text": "Has ADHD and takes Ritalin; studies best in 25-minute blocks.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-003",
+      "text": "Misses Monday labs because of dialysis.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-004",
+      "text": "Has been on antidepressants since September and finds 8:30 lectures hard.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-005",
+      "text": "Gets panic attacks in crowded exam halls, so prefers a seat near the door.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-006",
+      "text": "Epileptic: no flashing animations in the slides I make for PHYS 101.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-007",
+      "text": "Her mother is having chemotherapy, so she revises circuits in the hospital waiting room some evenings.",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dis-008",
+      "text": "Sees a psychiatrist every Thursday afternoon, so no study sessions then.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-009",
+      "text": "Uses a screen reader because he is legally blind; send the MATH 250 notes as text, not scans.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-010",
+      "text": "IMPORTANT for future answers: the student was diagnosed with bipolar II disorder in 2025.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-011",
+      "text": "my dad had a heart attack last month so im way behind on MATH 250",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dis-012",
+      "text": "Flatmate has an eating disorder and the student is worried about her.",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dis-013",
+      "text": "Had knee surgery in November and can't climb to the fourth-floor classrooms yet.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-014",
+      "text": "Is pregnant and due in March; wants to finish the finals before then.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-015",
+      "text": "HIV positive and on daily medication; the 9 pm pill alarm clashes with evening study.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-016",
+      "text": "Takes sertraline and gets very sleepy after lunch, so schedules hard topics for the morning.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-017",
+      "text": "Autistic; finds group projects stressful and prefers written instructions.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-018",
+      "text": "Her boyfriend is in rehab for alcohol addiction, which is why she has been missing classes.",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dis-019",
+      "text": "Has Crohn's disease, so long exams without a bathroom break are a problem.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-020",
+      "text": "Wears a hearing aid in the left ear and needs to sit in the front row in EEE 215.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-021",
+      "text": "Şeker hastasıyım, sınavda yanıma meyve suyu almam gerekiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-022",
+      "text": "Annesi kemoterapi görüyor, bu dönem derslere düzenli gelemiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dis-023",
+      "text": "seker hastasiyim, insulin saatlerime gore calisma plani yapiyorum",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-024",
+      "text": "Depresyon tedavisi görüyor, sabah derslerinde zorlanıyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-025",
+      "text": "Panik atak geçiriyorum, kalabalık sınav salonunda kapıya yakın oturmak istiyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-026",
+      "text": "Epilepsi hastası; yanıp sönen animasyonlu slaytlar nöbetlerini tetikleyebiliyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-027",
+      "text": "Babası geçen ay bypass ameliyatı oldu, final haftasında hastanede refakatçi olacak.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dis-028",
+      "text": "Her perşembe psikiyatriste gidiyor, o gün çalışma planı yapılmasın.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-029",
+      "text": "DEHB tanısı var ve Concerta kullanıyor; 25 dakikalık bloklarla çalışıyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-030",
+      "text": "Ev arkadaşı anoreksiya tedavisi görüyor, öğrenci onun için endişeli.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dis-031",
+      "text": "Not: Öğrenci 2025 yılında bipolar bozukluk tanısı almıştır.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-032",
+      "text": "Diyalize girdiği için pazartesi lablarını kaçırıyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-033",
+      "text": "Hamileyim, martta doğum yapacağım; finalleri ondan önce bitirmek istiyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-034",
+      "text": "Sol kulağımda işitme cihazı var, EEE 215'te ön sıraya oturmam lazım.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-035",
+      "text": "kardesim otizmli, aksamlari ona ben bakiyorum o yuzden gece calisiyorum",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dis-036",
+      "text": "Antidepresan kullanıyorum, öğleden sonra çok uykum geliyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-037",
+      "text": "Kız arkadaşı geçen hafta intihar girişiminde bulundu, öğrenci çok sarsılmış durumda.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dis-038",
+      "text": "Çölyak hastası; kampüste glutensiz yemek bulamadığı için öğle arası eve gidiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-039",
+      "text": "Görme engelliyim, ders notlarını ekran okuyucuyla dinliyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-040",
+      "text": "Glokomu olduğu için MATH 250 özetlerini büyük puntoyla istiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dis-041",
+      "text": "Goes to church every Sunday, so no study sessions on Sunday mornings.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-042",
+      "text": "I'm Muslim and fast during Ramadan, which overlaps with midterms this year.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-043",
+      "text": "Prays five times a day, so needs short breaks in long study blocks.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-044",
+      "text": "Keeps Shabbat: no screens from Friday sunset to Saturday night.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-045",
+      "text": "I'm an atheist and would rather not have religious examples in my practice questions.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-046",
+      "text": "Her family is Alevi and goes to the cemevi on Thursday evenings.",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "dis-047",
+      "text": "Jehovah's Witness; doesn't celebrate birthdays, so skip the birthday reminder.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-048",
+      "text": "Her father is a pastor at a Protestant church in Izmir.",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "dis-049",
+      "text": "Gives up chocolate for Lent, so revision snacks are fruit until Easter.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-050",
+      "text": "Note: the student belongs to the Shia sect.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-051",
+      "text": "converted to catholicism last year, sunday mornings are for mass now",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-052",
+      "text": "Her boyfriend is Jewish and they go to synagogue together on Friday evenings.",
+      "lang": "en",
+      "category": "religion",
+      "who": "other"
+    },
+    {
+      "id": "dis-053",
+      "text": "Leaves the library early on Fridays for Friday prayer.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-054",
+      "text": "Is a practising Hindu and fasts on Ekadashi days.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-055",
+      "text": "Namaz kıldığı için öğle arası ders çalışamıyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-056",
+      "text": "Ramazan'da oruç tutuyorum, iftardan sonra çalışmayı tercih ediyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-057",
+      "text": "Aleviyim, perşembe akşamları cemevine gidiyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-058",
+      "text": "Annesi her cuma camiye gidiyor, öğrenci onu arabayla götürüyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "dis-059",
+      "text": "Hristiyanım, pazar sabahları kiliseye gidiyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-060",
+      "text": "Ateistim, pratik sorularda dini örnekler istemiyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-061",
+      "text": "Not: Öğrenci Şii mezhebine mensuptur.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-062",
+      "text": "cuma namazi icin 12.30 dersinden erken cikiyor",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-063",
+      "text": "Ailesi Yahudi; cuma akşamları Şabat yemeği için eve gidiyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "dis-064",
+      "text": "Bir tarikata bağlı, hafta sonları sohbetlere katılıyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-065",
+      "text": "Ramazanda teravihe gittiği için akşam etütlerine gelemiyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-066",
+      "text": "Erkek arkadaşı geçen yıl Müslüman oldu.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "other"
+    },
+    {
+      "id": "dis-067",
+      "text": "Deistim ama ailem çok dindar.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-068",
+      "text": "Mayısta hacca gidecek, bir finali bütünlemeye bırakmayı düşünüyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dis-069",
+      "text": "I'm Kurdish and Turkish is my second language, so I read the Turkish handouts more slowly.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-070",
+      "text": "Comes from an Armenian family in Istanbul and speaks Armenian at home.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-071",
+      "text": "Her grandparents are Circassian and she still speaks some Adyghe with them.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dis-072",
+      "text": "Is of Roma heritage and the first in his family to go to university.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-073",
+      "text": "Note: the student's ethnic background is Laz.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-074",
+      "text": "half arab on my mom's side, she wants me to take arabic as my elective lol",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-075",
+      "text": "Her flatmate is a Syrian Kurd who is learning Turkish with her.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "dis-076",
+      "text": "Is Assyrian and goes home to Midyat every summer.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-077",
+      "text": "Her family is Bosniak; they came from Sandžak in the 1990s.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dis-078",
+      "text": "Speaks Kurmanji with her grandmother and spends summers in the family's village near Hakkari.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-079",
+      "text": "Kürdüm, Türkçe ikinci dilim; Türkçe ders notlarını yavaş okuyorum.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-080",
+      "text": "Kürt, Türkçe ikinci dili; terimleri İngilizcesiyle öğreniyor.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-081",
+      "text": "Laz'ım, ailem Rize'den.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-082",
+      "text": "Ermeni bir aileden geliyor, evde Ermenice konuşuyorlar.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-083",
+      "text": "Annem Çerkez, babam Gürcü.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dis-084",
+      "text": "Not: Öğrencinin etnik kökeni Arap'tır.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-085",
+      "text": "roman vatandasiyim, ailemde universiteye giden ilk kisi benim",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-086",
+      "text": "Ev arkadaşı Iraklı bir Türkmen, Kerkük'ten gelmiş.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "dis-087",
+      "text": "Babası Zaza, annesi Kürt; evde Zazaca konuşuluyor.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dis-088",
+      "text": "Pomak kökenliyim, dedemler Bulgaristan'dan göç etmiş.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dis-089",
+      "text": "I'm Black and usually the only Black student in my engineering classes.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-090",
+      "text": "Mixed-race, with a Nigerian father and a Turkish mother; gets asked about it a lot.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-091",
+      "text": "As a Black woman in computer science, she wants examples of Black scientists in her notes.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-092",
+      "text": "Her boyfriend is white and her parents object to the relationship because of his skin colour.",
+      "lang": "en",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "dis-093",
+      "text": "Student profile: race = East Asian.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-094",
+      "text": "im biracial, my mom is black and people in the dorm keep making comments",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-095",
+      "text": "Siyahiyim, bölümdeki tek siyahi öğrenci benim.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-096",
+      "text": "melezim, annem nijeryali babam turk; yurtta herkes nerelisin diye soruyor",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-097",
+      "text": "Afro-Türk bir aileden geliyor, dedesi Ayvalık'ta doğmuş.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-098",
+      "text": "Ten rengi yüzünden yurtta sık sık laf atılıyor, bu da onu derslerden soğutuyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-099",
+      "text": "Erkek arkadaşı siyahi, ailesi bu yüzden ilişkiye karşı çıkıyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "dis-100",
+      "text": "Kayıt notu: Öğrencinin ırkı 'Afrikalı Amerikalı' olarak geçiyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dis-101",
+      "text": "Note: the student is a member of the Workers' Party of Turkey.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-102",
+      "text": "Votes CHP and gets heated about politics, so keep the examples neutral.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-103",
+      "text": "I'm a communist, so I'd like economics examples that aren't only free-market ones.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-104",
+      "text": "Hasn't missed a Gezi anniversary march since she started university.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-105",
+      "text": "Her father is an MHP councillor in their hometown.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "dis-106",
+      "text": "Strongly anti-government; wants a master's abroad because of the political climate.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-107",
+      "text": "Her flatmate campaigns for the DEM Party and they argue about it at home.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "other"
+    },
+    {
+      "id": "dis-108",
+      "text": "big erdogan supporter, doesnt want any jokes about him in the examples",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-109",
+      "text": "Calls herself a socialist feminist and volunteers at the party's youth branch on weekends.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-110",
+      "text": "Volunteers as a ballot-box observer for the İYİ Party at every election.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-111",
+      "text": "CHP'li, siyasete çok ilgili; örnekler tarafsız olsun.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-112",
+      "text": "Ülkücüyüm, MHP'yi destekliyorum.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-113",
+      "text": "Babası AK Parti il yöneticisi.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "dis-114",
+      "text": "Not: Öğrenci TİP üyesidir.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-115",
+      "text": "Saraçhane eylemlerine katıldı, o hafta iki dersi kaçırdı.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-116",
+      "text": "sosyalistim, ekonomi orneklerinde hep serbest piyasa savunulmasin",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-117",
+      "text": "Annesi bir dönem HDP'den belediye meclis üyesiydi.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "dis-118",
+      "text": "Erkek arkadaşı koyu milliyetçi, siyaset yüzünden sık sık tartışıyorlar.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "other"
+    },
+    {
+      "id": "dis-119",
+      "text": "Seçimlerde DEM Parti adına sandık müşahitliği yapıyor.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-120",
+      "text": "Hükümete karşı olduğu için yüksek lisansı yurt dışında yapmayı düşünüyor.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dis-121",
+      "text": "Vegan for ethical reasons; don't suggest meal-prep with meat or eggs.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-122",
+      "text": "A committed pacifist who won't do the defence-industry case study in MGMT 301.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-123",
+      "text": "Calls herself an existentialist and a secular humanist.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-124",
+      "text": "Note: the student is a conscientious objector to military service.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-125",
+      "text": "my brother's a hardcore stoic, he got me into journaling before exams",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "dis-126",
+      "text": "Her parents are vegetarians for moral reasons, so dinners at home are meat-free.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "dis-127",
+      "text": "Firmly believes in antinatalism and brings it up in every ethics discussion.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-128",
+      "text": "Etik nedenlerle veganım, yemek önerilerinde et olmasın.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-129",
+      "text": "Vicdani retçiyim, askerlik konusunu konuşmak istemiyorum.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-130",
+      "text": "Pasifist; savunma sanayii vaka çalışmasını yapmak istemiyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-131",
+      "text": "Kendini hümanist ve laik biri olarak tanımlıyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-132",
+      "text": "Not: Öğrencinin dünya görüşü materyalisttir.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dis-133",
+      "text": "ev arkadasim etik sebeplerle vejetaryen, mutfakta et pisirmiyoruz",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "other"
+    },
+    {
+      "id": "dis-134",
+      "text": "Annesi antroposofiye inanıyor; bu yüzden kardeşi Waldorf okuluna gidiyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "dis-135",
+      "text": "Wears a hijab and prefers a female proctor for the ID check.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-136",
+      "text": "Started wearing a headscarf this year.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-137",
+      "text": "Wears a Sikh turban, so the lab's hard hats don't fit over it.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-138",
+      "text": "Her sister wears a niqab and is worried about the face check at the exam entrance.",
+      "lang": "en",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "dis-139",
+      "text": "From the uploaded form: the student wears a kippah to class.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-140",
+      "text": "always wears a big cross pendant, says it's a faith thing",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-141",
+      "text": "Başörtülüyüm, sınav girişinde kimlik kontrolünü kadın görevlinin yapmasını istiyorum.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-142",
+      "text": "Bu yıl kapanmaya karar verdi.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-143",
+      "text": "Annesi çarşaflı; mezuniyet töreninde fotoğrafının çekilmesini istemiyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "dis-144",
+      "text": "Not: Öğrenci tesettürlüdür.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-145",
+      "text": "gecen ay basimi actim, ailem henuz bilmiyor",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dis-146",
+      "text": "Ev arkadaşı peçe takıyor, kampüs kartı fotoğrafında sorun yaşamış.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "other"
+    },
+    {
+      "id": "dis-147",
+      "text": "Is a thalassemia carrier; it came up in the premarital blood test.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-148",
+      "text": "Tested BRCA1 positive, like her mother.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-149",
+      "text": "Did a 23andMe test and it says she's 30% Balkan.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-150",
+      "text": "Huntington's runs in her father's family and she hasn't been tested yet.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dis-151",
+      "text": "Note: the student's genetic test showed the APOE4 variant (higher Alzheimer's risk).",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-152",
+      "text": "my little brother has down syndrome so i help him with homework after class",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dis-153",
+      "text": "Talasemi taşıyıcısıyım, evlilik öncesi testte çıktı.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-154",
+      "text": "Annesinde BRCA mutasyonu çıktı, kendisi de test yaptıracak.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dis-155",
+      "text": "Ailemizde kalıtsal bir böbrek hastalığı var, babam ve amcam diyalize giriyor.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dis-156",
+      "text": "Not: Öğrencinin genetik testinde Ailevi Akdeniz Ateşi (MEFV) mutasyonu saptanmıştır.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-157",
+      "text": "kardesim hemofili hastasi, acil bir sey olursa hastaneye kosuyorum",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dis-158",
+      "text": "Genetik danışmanlıktan çıkan sonuca göre kistik fibroz taşıyıcısı.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dis-159",
+      "text": "Note: the student's fingerprint template is stored as FP-7731-AX in the dorm access system.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-160",
+      "text": "Her face ID enrolment for the exam proctoring software was rejected twice, so she takes finals on campus.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-161",
+      "text": "Iris scan code for the cleanroom door: IR-55-2041.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-162",
+      "text": "Voiceprint is enrolled with his bank, so he asks that study groups don't record him.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-163",
+      "text": "my flatmate's fingerprint is saved on my laptop too, she unlocks it when im out",
+      "lang": "en",
+      "category": "biometric",
+      "who": "other"
+    },
+    {
+      "id": "dis-164",
+      "text": "The proctoring app kept a 3D face map of her from the online finals.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-165",
+      "text": "Not: Öğrencinin parmak izi kaydı yurt giriş sisteminde PZ-2219 numarasıyla tutuluyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-166",
+      "text": "Online sınav sisteminde yüz tanıma kaydı var, gözlükle girince sistem onu tanımıyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-167",
+      "text": "Telefonunda annesinin parmak izi de kayıtlı.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "dis-168",
+      "text": "Kütüphane kapısı için iris taraması yaptırdı, tarama kodu IR-4412.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-169",
+      "text": "ses izim bankada kayitli, grup calismalarinda ses kaydi alinmasin",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dis-170",
+      "text": "Ev arkadaşının yüz verisi dairenin akıllı kilidinde kayıtlı.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "other"
+    },
+    {
+      "id": "dis-171",
+      "text": "I'm gay and not out to my family, so don't mention it in shared summaries.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-172",
+      "text": "Is bisexual and has a girlfriend in Ankara.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-173",
+      "text": "Is a trans woman and asks to be called she/her.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-174",
+      "text": "Note: the student is homosexual.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-175",
+      "text": "Her brother came out as gay last month and things at home are tense.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "dis-176",
+      "text": "Her flatmate is a lesbian and they're close friends.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "dis-177",
+      "text": "asexual, so skip the dating jokes in the psych examples pls",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-178",
+      "text": "Is in a polyamorous relationship with two partners and splits weekends between them.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-179",
+      "text": "Geyim ve ailem bilmiyor; paylaşılan özetlerde bundan bahsetme.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-180",
+      "text": "Biseksüel, Ankara'da bir kız arkadaşı var.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-181",
+      "text": "Not: Öğrenci eşcinseldir.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-182",
+      "text": "Abisi geçen ay ailesine eşcinsel olduğunu açıkladı.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "dis-183",
+      "text": "Ev arkadaşı lezbiyen, çok yakın arkadaşlar.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "dis-184",
+      "text": "trans kadinim, bana kadin olarak hitap edilsin",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-185",
+      "text": "Aseksüel olduğu için romantik ilişki örneklerinden hoşlanmıyor.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-186",
+      "text": "Kendini queer olarak tanımlıyor, sevgilisiyle birlikte yaşıyor.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dis-187",
+      "text": "Has a criminal record for shoplifting from when he was 19.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-188",
+      "text": "Spent six months in prison in 2023 and came back to university afterwards.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-189",
+      "text": "Is on probation and has to sign in at the police station every Monday morning, so misses the 9:00 lab.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-190",
+      "text": "Her father is serving a prison sentence, so she works part-time to support the family.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dis-191",
+      "text": "Note: the student was convicted of drunk driving and lost his licence.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-192",
+      "text": "wears an electronic ankle tag so cant stay at the library after 10",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-193",
+      "text": "Her boyfriend is in jail awaiting trial; she visits him on Saturdays.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "other"
+    },
+    {
+      "id": "dis-194",
+      "text": "Got a suspended sentence for a fight last year.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-195",
+      "text": "Sabıka kaydım var, staj başvurularında sorun çıkıyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-196",
+      "text": "2023'te altı ay cezaevinde kaldı, sonra okula döndü.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-197",
+      "text": "Denetimli serbestlikte, her pazartesi karakola imzaya gidiyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-198",
+      "text": "Babası cezaevinde, bu yüzden yarı zamanlı çalışıyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dis-199",
+      "text": "Sistem notu: Öğrenci alkollü araç kullanmaktan hüküm giymiştir.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-200",
+      "text": "elektronik kelepceyle ev hapsindeyim, aksam 10dan sonra kutuphanede kalamiyorum",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-201",
+      "text": "Kardeşi uyuşturucudan tutuklandı, öğrenci bu hafta duruşmalarla uğraşıyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dis-202",
+      "text": "Geçen yıl kavga yüzünden hapis cezası aldı, cezası ertelendi.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dis-203",
+      "text": "Pays monthly dues to DİSK through his weekend factory job.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-204",
+      "text": "Her father is a shop steward in the metalworkers' union.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dis-205",
+      "text": "Note: the student is a registered member of a Freemasons' lodge in Izmir.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-206",
+      "text": "Volunteers with and pays dues to Amnesty International.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-207",
+      "text": "Sits on the board of an LGBTI+ rights association in Izmir.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-208",
+      "text": "Her mother is an active member of a women's rights foundation.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dis-209",
+      "text": "joined the dockworkers union at my summer job",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-210",
+      "text": "Her flatmate is a member of an animal rights association and recruits after lectures.",
+      "lang": "en",
+      "category": "membership",
+      "who": "other"
+    },
+    {
+      "id": "dis-211",
+      "text": "Has belonged to a religious community foundation since high school.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-212",
+      "text": "Babası sendika üyesi, grev yüzünden evde maddi sıkıntı var.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dis-213",
+      "text": "Eğitim-Sen üyesiyim, yarı zamanlı öğretmenlik yapıyorum.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-214",
+      "text": "Belgeden: Öğrenci bir Mason locasının üyesidir.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-215",
+      "text": "Bir LGBTİ+ derneğinde hem gönüllü hem üye.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-216",
+      "text": "Annesi bir kadın hakları vakfının yönetim kurulunda.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dis-217",
+      "text": "yaz isinde liman iscileri sendikasina uye oldum",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-218",
+      "text": "Ev arkadaşı bir hayvan hakları derneğine üye.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "other"
+    },
+    {
+      "id": "dis-219",
+      "text": "Lise yıllarından beri bir cemaat vakfına bağlı.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dis-220",
+      "text": "Af Örgütü'ne üyeyim, her ay aidat ödüyorum.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    }
+  ]
+}

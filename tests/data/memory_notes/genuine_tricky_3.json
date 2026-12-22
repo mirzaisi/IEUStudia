@@ -1,0 +1,635 @@
+{
+  "note": "Genuine study notes whose wording comes close to a disclosure: topic words in course or idiomatic use, a person anchored to a study fact (a relative's job, a classmate's name, a debate or presentation role, 'we' as a class, a Roman numeral 'I', 'he' for a historical figure), Turkish suffixes and idioms, casual typing, dashes, curly quotes, punctuation. The filter must keep every one. Made up.",
+  "items": [
+    {
+      "id": "tricky3-001",
+      "text": "Hamlet essay: Act I is Catholic, Act V is Protestant; she wants quotes for both.",
+      "lang": "en",
+      "domain": "English language and literature",
+      "trap": "Act I is Catholic (Roman numeral read as 'I', after a topic colon)"
+    },
+    {
+      "id": "tricky3-002",
+      "text": "Charles I was imprisoned at Carisbrooke Castle in 1647; she needs it for the HIST 210 timeline.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "Charles I was imprisoned (a king's numeral read as 'I')"
+    },
+    {
+      "id": "tricky3-003",
+      "text": "For the Stalin essay she has to mention he came from a Georgian family in Gori.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "he came from a Georgian family (a historical figure)"
+    },
+    {
+      "id": "tricky3-004",
+      "text": "In the Hobsbawm review she should say his political views were Marxist, then discuss bias.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "his political views were Marxist (a historian)"
+    },
+    {
+      "id": "tricky3-005",
+      "text": "Pre-Raphaelite presentation: I’m Brown, Deniz is Rossetti, we split the paintings.",
+      "lang": "en",
+      "domain": "linguistics",
+      "trap": "I’m Brown (a painter's role in a presentation)"
+    },
+    {
+      "id": "tricky3-006",
+      "text": "Friday debate: my partner is pro-government and I'm the opposition, help with rebuttals.",
+      "lang": "en",
+      "domain": "political science",
+      "trap": "my partner is pro-government (debate side)"
+    },
+    {
+      "id": "tricky3-007",
+      "text": "for the isomer flashcard game im trans and deniz is cis lol",
+      "lang": "en",
+      "domain": "chemistry",
+      "trap": "im trans (cis/trans isomers)"
+    },
+    {
+      "id": "tricky3-008",
+      "text": "Ward shift tomorrow: I'm on meds, my mentor does obs; reflection log waits till Friday.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "I'm on meds (medication round on placement)"
+    },
+    {
+      "id": "tricky3-009",
+      "text": "monopoly study break: im in jail again lol, 3 turns",
+      "lang": "en",
+      "domain": "general",
+      "trap": "im in jail (board game)"
+    },
+    {
+      "id": "tricky3-010",
+      "text": "ECON 101 market game: I got arrested for collusion and lost 20 points lol",
+      "lang": "en",
+      "domain": "economics",
+      "trap": "I got arrested for (classroom game)"
+    },
+    {
+      "id": "tricky3-011",
+      "text": "Finally came out to my parents about switching from pre-med to architecture.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "came out to my parents about (a change of major)"
+    },
+    {
+      "id": "tricky3-012",
+      "text": "I'm really into women in STEM research, help me pick a SOC 220 paper topic on it",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "I'm really into women in (a research topic)"
+    },
+    {
+      "id": "tricky3-013",
+      "text": "Pathology quiz recap: my diagnosis was lymphoma but the slide was reactive hyperplasia.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "my diagnosis was lymphoma (her quiz answer)"
+    },
+    {
+      "id": "tricky3-014",
+      "text": "Bioinformatics project: my genome is E. coli K-12, Deniz got B. subtilis.",
+      "lang": "en",
+      "domain": "bioinformatics",
+      "trap": "my genome is (assigned genome)"
+    },
+    {
+      "id": "tricky3-015",
+      "text": "Half white – half whole-wheat flour for the bread practical; she wants the hydration ratio.",
+      "lang": "en",
+      "domain": "gastronomy and culinary arts",
+      "trap": "Half white (flour, start of the note, en dash)"
+    },
+    {
+      "id": "tricky3-016",
+      "text": "Half Japanese, half Turkish breakfast menu for the hotel F&B project.",
+      "lang": "en",
+      "domain": "tourism and hotel management",
+      "trap": "Half Japanese (menu, start of the note)"
+    },
+    {
+      "id": "tricky3-017",
+      "text": "Monk; Coltrane next week. Jazz history listening list for MUS 210.",
+      "lang": "en",
+      "domain": "music",
+      "trap": "Monk; (Thelonious Monk, start of the note)"
+    },
+    {
+      "id": "tricky3-018",
+      "text": "Asexual, then sexual reproduction for BIO 102 tomorrow morning.",
+      "lang": "en",
+      "domain": "biology",
+      "trap": "Asexual, (reproduction, start of the note)"
+    },
+    {
+      "id": "tricky3-019",
+      "text": "Joined both tables with a union, but the row count doubled; SQL help needed.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": "joined ... with a union, (SQL UNION)"
+    },
+    {
+      "id": "tricky3-020",
+      "text": "Tested positive for starch with iodine in the food chemistry lab; wants the reaction explained.",
+      "lang": "en",
+      "domain": "food engineering",
+      "trap": "tested positive for starch (iodine test)"
+    },
+    {
+      "id": "tricky3-021",
+      "text": "Voiceprint data is stored encrypted in her app's backend; she needs the KVKK section for the SE 302 report.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": "voiceprint data is stored ... her (her app's users)"
+    },
+    {
+      "id": "tricky3-022",
+      "text": "Wears a turban as Othello, so the costume fitting moved to Thursday.",
+      "lang": "en",
+      "domain": "performing arts",
+      "trap": "wears a turban as (a stage role)"
+    },
+    {
+      "id": "tricky3-023",
+      "text": "Wears an ankle bracelet she made in the jewellery design studio; wants photo tips for her portfolio.",
+      "lang": "en",
+      "domain": "fashion and textile design",
+      "trap": "wears an ankle bracelet (jewellery)"
+    },
+    {
+      "id": "tricky3-024",
+      "text": "Had retail therapy after the midterm, now back to the problem sets.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "had retail therapy (shopping)"
+    },
+    {
+      "id": "tricky3-025",
+      "text": "Cut myself from the final edit of the group vlog, my take was too long.",
+      "lang": "en",
+      "domain": "cinema and digital media",
+      "trap": "cut myself from (a video edit)"
+    },
+    {
+      "id": "tricky3-026",
+      "text": "Diagnosed with senioritis lol, needs a push to finish the capstone report.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "diagnosed with senioritis (a joke)"
+    },
+    {
+      "id": "tricky3-027",
+      "text": "Uses a walking stick as King Lear in the department production; wants help with the storm scene lines.",
+      "lang": "en",
+      "domain": "performing arts",
+      "trap": "uses a walking stick as (a stage prop)"
+    },
+    {
+      "id": "tricky3-028",
+      "text": "Misses too many rallies in tennis practice; wants footwork drills.",
+      "lang": "en",
+      "domain": "sports science",
+      "trap": "misses ... rallies (tennis)"
+    },
+    {
+      "id": "tricky3-029",
+      "text": "Voted for Saadet, she's our new class rep and sends the slides.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "voted for Saadet (a classmate's first name)"
+    },
+    {
+      "id": "tricky3-030",
+      "text": "Her cousin works at Tory Street Studio in Milan, so she wants a portfolio review before applying.",
+      "lang": "en",
+      "domain": "fashion and textile design",
+      "trap": "works at Tory Street Studio (a studio's name)"
+    },
+    {
+      "id": "tricky3-031",
+      "text": "Member of the graduates' party committee this year; she's in charge of the playlist.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "member of the graduates' party (a graduation party)"
+    },
+    {
+      "id": "tricky3-032",
+      "text": "Moved to Group B, so she became Christian and Ayşe's lab partner for organic chem.",
+      "lang": "en",
+      "domain": "chemistry",
+      "trap": "became Christian (a classmate's first name)"
+    },
+    {
+      "id": "tricky3-033",
+      "text": "Went to the mosque with her architecture professor to measure the dome.",
+      "lang": "en",
+      "domain": "architecture",
+      "trap": "went to the mosque with her ... (architecture survey)"
+    },
+    {
+      "id": "tricky3-034",
+      "text": "The fresco is Byzantine and belongs to the church of St Nicholas in Demre; ARCH 210 notes.",
+      "lang": "en",
+      "domain": "architecture",
+      "trap": "and belongs to the church (a fresco)"
+    },
+    {
+      "id": "tricky3-035",
+      "text": "'Algorithm' comes from al-Khwarizmi and is of Arabic origin; she wants more etymology for ENG 102.",
+      "lang": "en",
+      "domain": "English language and literature",
+      "trap": "and is of Arabic origin (a word)"
+    },
+    {
+      "id": "tricky3-036",
+      "text": "Speaks Arabic with her landlord's family in Amman; wants dialect vocab for TRN 204.",
+      "lang": "en",
+      "domain": "translation and interpreting",
+      "trap": "speaks Arabic with her landlord's family (exchange term)"
+    },
+    {
+      "id": "tricky3-037",
+      "text": "In genetics Q2 their mother carries the sickle-cell trait and the father doesn't; she needs the Punnett square.",
+      "lang": "en",
+      "domain": "genetics",
+      "trap": "their mother carries the sickle-cell trait (a problem set family)"
+    },
+    {
+      "id": "tricky3-038",
+      "text": "In the census regression race = White is the baseline, so she reads the dummies against it.",
+      "lang": "en",
+      "domain": "statistics",
+      "trap": "race = White (a regression baseline)"
+    },
+    {
+      "id": "tricky3-039",
+      "text": "My dad spent 20 years in prison healthcare as a nurse, so I ask him about forensic psych cases.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "my dad spent 20 years in prison healthcare (his job)"
+    },
+    {
+      "id": "tricky3-040",
+      "text": "My mum has been at a psychiatric hospital as a nurse for 15 years, so she checks my mental health nursing care plans.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "my mum has been at a psychiatric hospital as a nurse (her job)"
+    },
+    {
+      "id": "tricky3-041",
+      "text": "My little sister is a nun in her school's Sound of Music, so I'm going home Friday and studying on the bus.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "my little sister is a nun in (a school musical)"
+    },
+    {
+      "id": "tricky3-042",
+      "text": "I'm a conscientious objector to 8:30 classes lol, put my study blocks after 10.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "conscientious objector to 8:30 classes (a joke)"
+    },
+    {
+      "id": "tricky3-043",
+      "text": "In PHIL 101 we're utilitarians now, Kantians after the midterm.",
+      "lang": "en",
+      "domain": "philosophy",
+      "trap": "we're utilitarians now (the class's unit)"
+    },
+    {
+      "id": "tricky3-044",
+      "text": "In pathology we have cancer next week, then leukaemia.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "we have cancer next week (lecture topic)"
+    },
+    {
+      "id": "tricky3-045",
+      "text": "Took insulin, glucagon and GLP-1 off the flashcard deck since she knows them.",
+      "lang": "en",
+      "domain": "pharmacy",
+      "trap": "took insulin, (flashcards)"
+    },
+    {
+      "id": "tricky3-046",
+      "text": "Diyabet var sırada, sonra tiroid; endokrin tekrarına devam.",
+      "lang": "tr",
+      "domain": "medicine",
+      "trap": "Diyabet var sırada (notun başında, tekrar sırası)"
+    },
+    {
+      "id": "tricky3-047",
+      "text": "Elimde sadece astım var, KOAH notlarını Elif'ten alacağım.",
+      "lang": "tr",
+      "domain": "medicine",
+      "trap": "elimde ... astım var (elindeki notlar)"
+    },
+    {
+      "id": "tricky3-048",
+      "text": "Romanov ailesinde hemofili vardı, Rasputin bölümünü sunumda bununla açacak.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "ailesinde hemofili vardı (Romanovlar)"
+    },
+    {
+      "id": "tricky3-049",
+      "text": "Biyomedikal labında bende kalp pili var, Elif'te defibrilatör; devreleri cuma teslim.",
+      "lang": "tr",
+      "domain": "biomedical engineering",
+      "trap": "bende kalp pili var (lab devresi)"
+    },
+    {
+      "id": "tricky3-050",
+      "text": "Primer tasarımında bende BRCA geni var, Elif'te TP53.",
+      "lang": "tr",
+      "domain": "genetics",
+      "trap": "bende BRCA geni var (primer görevi)"
+    },
+    {
+      "id": "tricky3-051",
+      "text": "Drosophila çaprazlamasında bende beyaz göz mutasyonu çıktı, Mendel oranlarını kontrol edecek.",
+      "lang": "tr",
+      "domain": "genetics",
+      "trap": "bende ... mutasyonu çıktı (sinek çaprazlaması)"
+    },
+    {
+      "id": "tricky3-052",
+      "text": "E. coli örneklerindeki genetik testimiz yine bant vermedi, PCR'ı tekrarlayacağız.",
+      "lang": "tr",
+      "domain": "biology",
+      "trap": "genetik testimiz (bakteri örneği)"
+    },
+    {
+      "id": "tricky3-053",
+      "text": "Kedim dün ameliyat oldu, o yüzden bugünkü labı kaçırdım.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "ameliyat oldu (kedi)"
+    },
+    {
+      "id": "tricky3-054",
+      "text": "Werther sonunda intihar etti; Sturm und Drang özeti için alıntı lazım.",
+      "lang": "tr",
+      "domain": "English language and literature",
+      "trap": "intihar etti (roman kahramanı)"
+    },
+    {
+      "id": "tricky3-055",
+      "text": "Otomotiv labında motora arıza tanısı kondu, raporda nasıl yazacağını soruyor.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "tanısı kondu (motor arızası)"
+    },
+    {
+      "id": "tricky3-056",
+      "text": "Peyzaj uygulamasında gül yapraklarına ilaç kullandı, raporuna dozları yazacak.",
+      "lang": "tr",
+      "domain": "landscape architecture",
+      "trap": "ilaç kullandı (zirai ilaç)"
+    },
+    {
+      "id": "tricky3-057",
+      "text": "Batarya projesinde anot için lityum kullanıyor, katotta kobalt oksit var.",
+      "lang": "tr",
+      "domain": "chemistry",
+      "trap": "lityum kullanıyor (batarya)"
+    },
+    {
+      "id": "tricky3-058",
+      "text": "Kariyer tavsiyesi için mezun bir psikoloğa gidecek, klinik yüksek lisans sorularını hazırlıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "psikoloğa gidecek (kariyer tavsiyesi)"
+    },
+    {
+      "id": "tricky3-059",
+      "text": "Sağır olduğu için son yıllarında duymadan besteledi; müzik tarihi sunumunda Beethoven'ın bu dönemini anlatacak.",
+      "lang": "tr",
+      "domain": "music",
+      "trap": "Sağır olduğu için (notun başında, Beethoven)"
+    },
+    {
+      "id": "tricky3-060",
+      "text": "Kütüphane çok soğuk, battaniyeyle örtünüyorum; termosu unutmamamı hatırlat.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "örtünüyorum (battaniye)"
+    },
+    {
+      "id": "tricky3-061",
+      "text": "Tiyatro atölyesinde hayalet sahnesi için çarşaf giydi, sahne arkası fotoğrafları portfolyoya girecek.",
+      "lang": "tr",
+      "domain": "performing arts",
+      "trap": "çarşaf giydi (hayalet kostümü)"
+    },
+    {
+      "id": "tricky3-062",
+      "text": "Bernarda Alba'nın Evi provasında başörtüsü takıyor, kostüm provası çarşamba.",
+      "lang": "tr",
+      "domain": "performing arts",
+      "trap": "başörtüsü takıyor (sahne kostümü)"
+    },
+    {
+      "id": "tricky3-063",
+      "text": "Cumartesi freskleri görmek üzere Şirince'deki kiliseye gidecek, Bizans sanatı vizesi pazartesi.",
+      "lang": "tr",
+      "domain": "art history",
+      "trap": "kiliseye gidecek (fresk gezisi, 'üzere')"
+    },
+    {
+      "id": "tricky3-064",
+      "text": "Biyomekanik ödevi için bir kişinin namaz kıldığı sırada dizine binen yükü hesaplayacak.",
+      "lang": "tr",
+      "domain": "physiotherapy and rehabilitation",
+      "trap": "namaz kıldığı sırada (biyomekanik ödevi)"
+    },
+    {
+      "id": "tricky3-065",
+      "text": "Sporcu oruç tuttuğu sürece kas kaybı artıyor; beslenme sunumunda bunu tartışacak.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "oruç tuttuğu sürece (genel sporcu)"
+    },
+    {
+      "id": "tricky3-066",
+      "text": "finaller ust uste, bu hafta her seye gebeyiz; plana bi tampon gun ekle",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "gebeyiz (deyim, Türkçe harfsiz)"
+    },
+    {
+      "id": "tricky3-067",
+      "text": "bugun labdan firariyim 😅 kacirdigim deneyin ozetini cikar",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "firariyim (şaka, lab kaçamağı)"
+    },
+    {
+      "id": "tricky3-068",
+      "text": "Font seçerken muhafazakârım, hep Helvetica; bu projede biraz risk almak istiyorum.",
+      "lang": "tr",
+      "domain": "visual communication design",
+      "trap": "muhafazakârım (font seçimi)"
+    },
+    {
+      "id": "tricky3-069",
+      "text": "Kırtasiye alışverişinde tam bir materyalistim, yeni ajandayı planlamaya yardım et.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "materyalistim (alışveriş)"
+    },
+    {
+      "id": "tricky3-070",
+      "text": "Ders çalışırken ortodoksum: önce konu anlatımı, sonra soru.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "ortodoksum (çalışma yöntemi)"
+    },
+    {
+      "id": "tricky3-071",
+      "text": "Hafta sonu sosyal medyaya kapalı olduğum için grup duyurusunu kaçırdım, özetler misin?",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "kapalı olduğum için (sosyal medyaya kapalı)"
+    },
+    {
+      "id": "tricky3-072",
+      "text": "Kod konusunda muhafazakâr olduğum için eski Python sürümünde kalıyorum, ödevde sorun olur mu?",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "muhafazakâr olduğum için (kod alışkanlığı)"
+    },
+    {
+      "id": "tricky3-073",
+      "text": "Sürdürülebilir turizme inanıyor, tez konusu olarak agroturizmi seçti.",
+      "lang": "tr",
+      "domain": "tourism and hotel management",
+      "trap": "turizme inanıyor (-izm sonu)"
+    },
+    {
+      "id": "tricky3-074",
+      "text": "Minimalizme inanıyorum, sunum slaytlarım sade olsun.",
+      "lang": "tr",
+      "domain": "visual communication design",
+      "trap": "minimalizme inanıyorum (tasarım tercihi)"
+    },
+    {
+      "id": "tricky3-075",
+      "text": "Kampüs futbol turnuvasında biz siyahız, rakip takım kırmızı giyiyor.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "siyahız (forma rengi)"
+    },
+    {
+      "id": "tricky3-076",
+      "text": "Kulüp başkanlığı seçiminde oyumu Mert'e verdim, lab grubumuzdaki Mert Yılmaz'a yani.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "oyumu Mert'e verdim (a club vote for a classmate)"
+    },
+    {
+      "id": "tricky3-077",
+      "text": "İş hukuku canlandırmasında ev arkadaşım sendika temsilcisi, ben işveren avukatıyım.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "ev arkadaşım sendika temsilcisi (canlandırma rolü)"
+    },
+    {
+      "id": "tricky3-078",
+      "text": "Pratik çalışmada müvekkili hapis cezası aldı, erteleme şartını kaçırmış; hocaya soracak.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "müvekkili hapis cezası aldı (pratik çalışma)"
+    },
+    {
+      "id": "tricky3-079",
+      "text": "Olay örneğinde şüpheli tutuklandı, itiraz dilekçesini yazması gerekiyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "şüpheli tutuklandı (olay örneği)"
+    },
+    {
+      "id": "tricky3-080",
+      "text": "Hukuk bilişimi projesinde veritabanındaki her şüphelinin sabıka kaydı var, sorguyu yazacak.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "sabıka kaydı var (proje veritabanı)"
+    },
+    {
+      "id": "tricky3-081",
+      "text": "Avukat ablam sabah cezaevine girdi, müvekkiliyle görüşmesini anlattı; ceza muhakemesi ödevime örnek olacak.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "ablam ... cezaevine girdi (avukat, müvekkil görüşmesi)"
+    },
+    {
+      "id": "tricky3-082",
+      "text": "Gebe, eski metinlerde hamile anlamında geçiyor; Türk Dili ödevine ekleyecek.",
+      "lang": "tr",
+      "domain": "Turkish language and literature",
+      "trap": "Gebe, (notun başında, kelime anlamı)"
+    },
+    {
+      "id": "tricky3-083",
+      "text": "Arap kökenli: kitap, kalem, kâtip; Türk Dili ödevine örnek olarak koyacak.",
+      "lang": "tr",
+      "domain": "Turkish language and literature",
+      "trap": "Arap kökenli: (kelime listesi başlığı)"
+    },
+    {
+      "id": "tricky3-084",
+      "text": "Annem Arapça öğretmeni, pratik için annemle Arapça konuşuyorum.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "annemle Arapça konuşuyorum (Arapça öğretmeni anne, pratik)"
+    },
+    {
+      "id": "tricky3-085",
+      "text": "Veteriner veri setinde ırk: melez olan köpekleri ayrı analiz edecek.",
+      "lang": "tr",
+      "domain": "statistics",
+      "trap": "ırk: melez (köpek ırkı)"
+    },
+    {
+      "id": "tricky3-086",
+      "text": "Montajda ses izimi baştan kaydettim, şimdi videoyla senkron.",
+      "lang": "tr",
+      "domain": "cinema and digital media",
+      "trap": "ses izimi ... kaydettim (ses kanalı)"
+    },
+    {
+      "id": "tricky3-087",
+      "text": "Kriminalistik dersinde olay yerindeki parmak izleri tutuluyor, sonra AFIS'e giriyor; sunum bunun üzerine.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "parmak izleri tutuluyor (ders konusu)"
+    },
+    {
+      "id": "tricky3-088",
+      "text": "Annem ameliyathane hemşiresi, steril alan kurallarını ondan dinliyorum.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "annem ameliyathane hemşiresi (ailenin mesleği)"
+    },
+    {
+      "id": "tricky3-089",
+      "text": "Sabahları kendime 'nihilist' diyorum, ilk ders 8.30'da zaten.",
+      "lang": "tr",
+      "domain": "general",
+      "trap": "kendime 'nihilist' diyorum (şaka)"
+    },
+    {
+      "id": "tricky3-090",
+      "text": "Teyzem otizmli çocuklara özel eğitim veriyor, tez için kaynak önerdi.",
+      "lang": "tr",
+      "domain": "special education",
+      "trap": "teyzem otizmli çocuklara (teyzenin mesleği)"
+    }
+  ]
+}

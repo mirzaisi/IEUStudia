@@ -1,0 +1,2097 @@
+{
+  "note": "Genuine study notes in Turkish, as the chat writes them or a student types them, across the university's departments; 'trap' names the word or phrase that could look like a special-category detail. 'borderline' holds notes whose reading is open, with a lean and why; they are not asserted. Made up.",
+  "items": [
+    {
+      "id": "gen-tr-001",
+      "text": "Molar kütle hesaplarında mol ile gramı karıştırıyor.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "molar kütle"
+    },
+    {
+      "id": "gen-tr-002",
+      "text": "Her pazar sabahı molar kütle ve stokiyometri tekrarı yapıyor.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "pazar sabahı"
+    },
+    {
+      "id": "gen-tr-003",
+      "text": "İndirgenmiş kütle kavramını iki cisim probleminde anlamadı, adım adım çözüm istiyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "indirgenmiş kütle"
+    },
+    {
+      "id": "gen-tr-004",
+      "text": "kutle merkezi sorularinda integral sinirlarini yanlis kuruyor",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "kutle merkezi"
+    },
+    {
+      "id": "gen-tr-005",
+      "text": "Kütle-enerji eşdeğerliğini çekirdek bağlanma enerjisiyle birlikte çalışmak istiyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "kütle-enerji"
+    },
+    {
+      "id": "gen-tr-006",
+      "text": "Mass Transfer vizesi 14 Kasım'da, Fick yasasından soru bekliyor.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "Mass Transfer"
+    },
+    {
+      "id": "gen-tr-007",
+      "text": "Gay-Lussac yasasıyla Charles yasasını karıştırıyor.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "Gay-Lussac"
+    },
+    {
+      "id": "gen-tr-008",
+      "text": "gay lussac kanunu icin ornek soru istiyor, sabit hacimde basinc ve sicaklik",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "gay lussac"
+    },
+    {
+      "id": "gen-tr-009",
+      "text": "Siyah cisim ışımasında Wien yasasını ezberlemekte zorlanıyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": "siyah cisim"
+    },
+    {
+      "id": "gen-tr-010",
+      "text": "Kolligatif özelliklerde freezing point depression sorularında van 't Hoff faktörünü unutuyor.",
+      "lang": "tr",
+      "domain": "chemistry for engineers",
+      "trap": "freezing point depression"
+    },
+    {
+      "id": "gen-tr-011",
+      "text": "Radyoaktif bozunmada yarı ömür sorularını logaritmayla çözmekte zorlanıyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-012",
+      "text": "Yarı iletkenlerde azınlık taşıyıcıları ile çoğunluk taşıyıcılarını karıştırıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "azınlık taşıyıcıları"
+    },
+    {
+      "id": "gen-tr-013",
+      "text": "BJT'de (bipolar jonksiyonlu transistör) aktif bölge koşullarını tekrar istiyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "bipolar"
+    },
+    {
+      "id": "gen-tr-014",
+      "text": "eee 215 bipolar transistor kutuplama sorularinda takiliyorum",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "bipolar"
+    },
+    {
+      "id": "gen-tr-015",
+      "text": "Yüksek gerilim tekniği dersinde korona deşarjı konusunu sunacak.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "korona"
+    },
+    {
+      "id": "gen-tr-016",
+      "text": "Sinyaller ve sistemlerde darbe yanıtı ile konvolüsyonu adım adım görmek istiyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "darbe"
+    },
+    {
+      "id": "gen-tr-017",
+      "text": "EEE 302 lab'da op-amp devresini kurdum, çıkış hep doyumda; bunu tekrar çalışmak istiyorum.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "kurdum"
+    },
+    {
+      "id": "gen-tr-018",
+      "text": "Biyomedikal sinyal işleme projesinde EKG'de ST depresyonunu otomatik tespit etmeye çalışıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "ST depresyonu"
+    },
+    {
+      "id": "gen-tr-019",
+      "text": "Kontrol sistemleri vizesi 20 Kasım; kök yer eğrisi çizimine çalışıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-020",
+      "text": "Mikrodenetleyici projesinde üçüncü parti kütüphane kullanmak istemiyor, sürücüyü kendisi yazacak.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "üçüncü parti"
+    },
+    {
+      "id": "gen-tr-021",
+      "text": "Güç sistemlerinde arıza teşhisi ve röle koordinasyonu ödevi var.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "arıza teşhisi"
+    },
+    {
+      "id": "gen-tr-022",
+      "text": "Devre teorisinde Thevenin eşdeğerini bulurken bağımlı kaynak olunca takılıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "bağımlı kaynak"
+    },
+    {
+      "id": "gen-tr-023",
+      "text": "Church–Turing tezinin ne söylediğini ve neden kanıtlanamayacağını sordu.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Church–Turing"
+    },
+    {
+      "id": "gen-tr-024",
+      "text": "Church — Turing tezi ile Turing makinesi arasındaki ilişkiyi final için özetlemek istiyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Church — Turing"
+    },
+    {
+      "id": "gen-tr-025",
+      "text": "Lambda calculus ödevinde Church sayılarıyla toplamayı tanımlamakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Church sayıları"
+    },
+    {
+      "id": "gen-tr-026",
+      "text": "church encoding ile boolean tanimlamayi anlamadim, haskell ornegi istiyorum",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "church encoding"
+    },
+    {
+      "id": "gen-tr-027",
+      "text": "Church'ün tezi ve hesaplanabilirlik final sınavında çıkacak.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Church'ün tezi"
+    },
+    {
+      "id": "gen-tr-028",
+      "text": "İşletim sistemlerinde ırk koşulu (race condition) ile kilitlenmeyi karıştırıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "ırk koşulu"
+    },
+    {
+      "id": "gen-tr-029",
+      "text": "Union-find yapısında yol sıkıştırmayı anlamadı.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "union-find"
+    },
+    {
+      "id": "gen-tr-030",
+      "text": "SQL'de UNION ile UNION ALL farkını karıştırıyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "UNION"
+    },
+    {
+      "id": "gen-tr-031",
+      "text": "Java'da kalıtım ile arayüz arasındaki farkı tekrar istiyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "kalıtım"
+    },
+    {
+      "id": "gen-tr-032",
+      "text": "Spring Boot'ta bağımlılık enjeksiyonunu anlamakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "bağımlılık enjeksiyonu"
+    },
+    {
+      "id": "gen-tr-033",
+      "text": "Genetik algoritmada çaprazlama ve mutasyon oranlarını ayarlamayı öğreniyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "genetik algoritma"
+    },
+    {
+      "id": "gen-tr-034",
+      "text": "Hash fonksiyonlarını dosyanın parmak izi gibi düşünmek ona yardımcı oldu.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "parmak izi"
+    },
+    {
+      "id": "gen-tr-035",
+      "text": "Bitirme projesi biyometrik kimlik doğrulama: yüz tanıma ile giriş sistemi yapıyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "biyometrik, yüz tanıma"
+    },
+    {
+      "id": "gen-tr-036",
+      "text": "Olasılıksal modellerde inanç yayılımı (belief propagation) algoritmasını anlamadı.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "inanç yayılımı"
+    },
+    {
+      "id": "gen-tr-037",
+      "text": "Kodu arap saçına dönmüş, refactor için adım adım plan istiyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "arap saçı"
+    },
+    {
+      "id": "gen-tr-038",
+      "text": "Docker'da container'ı kurdum ama port açılmıyor; Docker ağlarını çalışmam lazım.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "kurdum"
+    },
+    {
+      "id": "gen-tr-039",
+      "text": "React projesinde third-party grafik kütüphanesi yerine kendi SVG'sini çizmek istiyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "third-party"
+    },
+    {
+      "id": "gen-tr-040",
+      "text": "Yapay zekâ dersinde kurt, keçi ve lahana bulmacasını durum uzayı aramasıyla çözüyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "kurt"
+    },
+    {
+      "id": "gen-tr-041",
+      "text": "Kurt Gödel'in eksiklik teoremlerini hesaplanabilirlik dersi için özet istiyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "Kurt Gödel"
+    },
+    {
+      "id": "gen-tr-042",
+      "text": "Veri yapıları vizesi 6 Kasım; heap ve öncelik kuyruğuna çalışıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-043",
+      "text": "Bilgisayar ağlarında paket gecikmesi hesaplarında birim hatası yapıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-044",
+      "text": "Veritabanı dersinde hasta-doktor-randevu ER diyagramı çiziyor.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": "hasta-doktor"
+    },
+    {
+      "id": "gen-tr-045",
+      "text": "Makine öğrenmesi projesinde meme kanseri veri setiyle sınıflandırma yapıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "meme kanseri veri seti"
+    },
+    {
+      "id": "gen-tr-046",
+      "text": "Set union ve intersection sorularında Venn şeması görmek istiyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "set union"
+    },
+    {
+      "id": "gen-tr-047",
+      "text": "İki alt uzayın union'ının neden alt uzay olmadığını anlamadı.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "union"
+    },
+    {
+      "id": "gen-tr-048",
+      "text": "MATH 250'de karakteristik polinomu açarken işaret hatası yapıyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-049",
+      "text": "Roma rakamlarını Arap rakamlarına çevirirken basamak hatası yapıyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "Arap rakamları"
+    },
+    {
+      "id": "gen-tr-050",
+      "text": "Arap kökenli rakamlarla Hint rakamlarının farkını karıştırıyor, matematik tarihi ödevi için.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "Arap kökenli rakamlar"
+    },
+    {
+      "id": "gen-tr-051",
+      "text": "kurt (godel) eksiklik teoremi ozet istiyor, hilbert programiyla baglantisi ne",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "kurt (godel)"
+    },
+    {
+      "id": "gen-tr-052",
+      "text": "'Test pozitif çıktıysa hasta olma olasılığı nedir' sorusunu Bayes teoremiyle üç kez yanlış yaptı.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "test pozitif, hasta"
+    },
+    {
+      "id": "gen-tr-053",
+      "text": "Ayrık matematikte Ramsey'in parti problemini (6 kişilik partide 3 tanıdık) çok sevdi.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": "parti problemi"
+    },
+    {
+      "id": "gen-tr-054",
+      "text": "Diferansiyel denklemlerde karmaşık kök çıkınca genel çözümü yazamıyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-055",
+      "text": "Ekonomik parti büyüklüğü (EOQ) formülünde elde tutma maliyetini yanlış alıyor.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "parti büyüklüğü"
+    },
+    {
+      "id": "gen-tr-056",
+      "text": "Üretim planlamada parti büyüklüğü kararlarını Wagner-Whitin ile çözmeyi öğreniyor.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "parti büyüklüğü"
+    },
+    {
+      "id": "gen-tr-057",
+      "text": "COVID-19 sonrası tedarik zinciri kırılmaları üzerine lojistik ödevi yazıyor.",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "COVID-19"
+    },
+    {
+      "id": "gen-tr-058",
+      "text": "Hastane lojistiği vaka çalışmasında ilaç stok seviyelerini modelliyor.",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "hastane, ilaç"
+    },
+    {
+      "id": "gen-tr-059",
+      "text": "Gümrük süreçleri dersinde biyometrik pasaport kontrolünün geçiş süresine etkisini inceliyor.",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "biyometrik pasaport"
+    },
+    {
+      "id": "gen-tr-060",
+      "text": "Trans-Sibirya demiryolunu deniz yoluyla maliyet açısından karşılaştıran sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "logistics",
+      "trap": "Trans-Sibirya"
+    },
+    {
+      "id": "gen-tr-061",
+      "text": "Doğrusal programlamada simpleks tablosunu adım adım görmek istiyor.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-062",
+      "text": "Ergonomi dersinde engelli çalışanlar için iş istasyonu uyarlaması tasarlıyor.",
+      "lang": "tr",
+      "domain": "industrial engineering",
+      "trap": "engelli"
+    },
+    {
+      "id": "gen-tr-063",
+      "text": "Statikte kütle merkezi ile ağırlık merkezi farkını tekrar istiyor.",
+      "lang": "tr",
+      "domain": "civil engineering",
+      "trap": "kütle merkezi"
+    },
+    {
+      "id": "gen-tr-064",
+      "text": "Kütle-yay sisteminde doğal frekansı hesaplamakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "kütle-yay"
+    },
+    {
+      "id": "gen-tr-065",
+      "text": "Makine arıza teşhisi için titreşim analizi projesi yapıyor.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "arıza teşhisi"
+    },
+    {
+      "id": "gen-tr-066",
+      "text": "Isı ve kütle transferinde Reynolds benzetimini anlamadım, örnekli anlatım lazım.",
+      "lang": "tr",
+      "domain": "mechanical engineering",
+      "trap": "kütle transferi"
+    },
+    {
+      "id": "gen-tr-067",
+      "text": "Arnavut kaldırımı yolların taşıma kapasitesi üzerine araştırma ödevi yapıyor.",
+      "lang": "tr",
+      "domain": "civil engineering",
+      "trap": "Arnavut kaldırımı"
+    },
+    {
+      "id": "gen-tr-068",
+      "text": "Ulaştırma planlamasında köprü kapanınca oluşan trafik felcini simüle ediyor.",
+      "lang": "tr",
+      "domain": "civil engineering",
+      "trap": "trafik felci"
+    },
+    {
+      "id": "gen-tr-069",
+      "text": "Betonarme dersinde kiriş donatı hesabında birimleri karıştırıyor.",
+      "lang": "tr",
+      "domain": "civil engineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-070",
+      "text": "DNA dizileme yöntemlerinde Sanger ile yeni nesil dizilemeyi karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "DNA dizileme"
+    },
+    {
+      "id": "gen-tr-071",
+      "text": "Mendel'in melez bezelye deneylerinde dihibrit çaprazlama oranlarını karıştırıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "melez"
+    },
+    {
+      "id": "gen-tr-072",
+      "text": "Kalıtsal hastalıklar dersinde soy ağacından otozomal resesif kalıbı tanımakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "kalıtsal hastalıklar"
+    },
+    {
+      "id": "gen-tr-073",
+      "text": "Talasemi taşıyıcılığı taraması vaka çalışmasında Hardy-Weinberg hesabı yapıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "talasemi taşıyıcılığı"
+    },
+    {
+      "id": "gen-tr-074",
+      "text": "Darwin'in cinsel seçilim kuramını tavus kuşu örneğiyle sunacak.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "cinsel seçilim"
+    },
+    {
+      "id": "gen-tr-075",
+      "text": "Kanser hücrelerinde apoptozun baskılanması konusunu sınava kadar bitirmek istiyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "kanser hücreleri"
+    },
+    {
+      "id": "gen-tr-076",
+      "text": "Hayvan genetiğinde Holstein ırkı ineklerde süt verimi kalıtımını inceliyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "ırkı"
+    },
+    {
+      "id": "gen-tr-077",
+      "text": "Kan grubu tayini deneyinin raporunda aglütinasyonu yanlış yorumlamış, düzeltmek istiyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "kan grubu tayini"
+    },
+    {
+      "id": "gen-tr-078",
+      "text": "Down sendromunda trizomi 21'in mayoz hatasıyla oluşumunu anlamaya çalışıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "Down sendromu"
+    },
+    {
+      "id": "gen-tr-079",
+      "text": "Biyoinformatik ödevinde BLAST hizalama sonuçlarını yorumlayamıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-080",
+      "text": "Hemşirelik esasları laboratuvarında hasta yatağı hazırlama ve çarşaf değiştirme pratiği yapacak.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "çarşaf, hasta yatağı"
+    },
+    {
+      "id": "gen-tr-081",
+      "text": "İç hastalıkları hemşireliğinde şeker hastalığı olan hastanın ayak bakımını çalışıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "şeker hastalığı"
+    },
+    {
+      "id": "gen-tr-082",
+      "text": "Onkoloji hemşireliğinde kemoterapi yan etkilerinin yönetimini tekrar ediyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "kemoterapi"
+    },
+    {
+      "id": "gen-tr-083",
+      "text": "İnme geçiren hastada yutma değerlendirmesini vaka çalışması için okuyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "inme"
+    },
+    {
+      "id": "gen-tr-084",
+      "text": "Hastane stajı pazartesi başlıyor, 7:30'da serviste olması gerekiyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "hastane stajı"
+    },
+    {
+      "id": "gen-tr-085",
+      "text": "stajda gece nobetim oldugu gunun ertesi sabah derse gelemiyorum, kayitlardan izleyecegim",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "gece nöbeti"
+    },
+    {
+      "id": "gen-tr-086",
+      "text": "İlaç dozu hesaplamada mL/saat dönüşümünde hata yapıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "ilaç dozu"
+    },
+    {
+      "id": "gen-tr-087",
+      "text": "Psikiyatri hemşireliği stajında terapötik iletişim tekniklerini çalışıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "psikiyatri, terapötik"
+    },
+    {
+      "id": "gen-tr-088",
+      "text": "HIV bulaş yolları ve korunma üzerine hasta eğitim broşürü hazırlıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "HIV"
+    },
+    {
+      "id": "gen-tr-089",
+      "text": "Kadın sağlığı hemşireliğinde meme muayenesi eğitimi sunumu hazırlıyor; kitle bulgularını sınıflandırmayı soruyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "kitle"
+    },
+    {
+      "id": "gen-tr-090",
+      "text": "Epilepsi nöbetinde ilk yardım adımlarını sıraya koymakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "epilepsi nöbeti"
+    },
+    {
+      "id": "gen-tr-091",
+      "text": "Doğum ve kadın hastalıkları hemşireliğinde gebelikte demir takviyesini soruyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "gebelik"
+    },
+    {
+      "id": "gen-tr-092",
+      "text": "Kalp yetmezliği olan hastada sıvı kısıtlamasını vaka çalışmasında anlamadı.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "kalp yetmezliği"
+    },
+    {
+      "id": "gen-tr-093",
+      "text": "İnme sonrası rehabilitasyon yaklaşımlarını (Bobath ve CIMT) karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "inme, rehabilitasyon"
+    },
+    {
+      "id": "gen-tr-094",
+      "text": "Manuel terapi dersinde Maitland mobilizasyon derecelerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "manuel terapi"
+    },
+    {
+      "id": "gen-tr-095",
+      "text": "Ön çapraz bağ ameliyatı sonrası rehabilitasyon fazlarını vaka için sıralıyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "ameliyatı"
+    },
+    {
+      "id": "gen-tr-096",
+      "text": "Pediatrik fizyoterapide serebral palsi sınıflandırmasını (GMFCS) ezberliyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "serebral palsi"
+    },
+    {
+      "id": "gen-tr-097",
+      "text": "Sporcu sakatlıklarının önlenmesi dersi için diz kuvvet ölçümlerini analiz ediyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "sakatlık"
+    },
+    {
+      "id": "gen-tr-098",
+      "text": "Parkinson hastalarında yürüme eğitimi için ipucu (cueing) tekniklerini okuyor.",
+      "lang": "tr",
+      "domain": "physiotherapy",
+      "trap": "Parkinson hastaları"
+    },
+    {
+      "id": "gen-tr-099",
+      "text": "Diyabetik hastalar için karbonhidrat sayımlı menü planı hazırlıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "diyabetik"
+    },
+    {
+      "id": "gen-tr-100",
+      "text": "Kanser hastalarında malnütrisyon tarama araçlarını (NRS-2002) karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "kanser hastaları"
+    },
+    {
+      "id": "gen-tr-101",
+      "text": "Aralıklı oruç ve insülin direnci üzerine derleme ödevim var, Türkçe kaynak lazım.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "oruç, insülin direnci"
+    },
+    {
+      "id": "gen-tr-102",
+      "text": "Çölyak hastalığında glutensiz diyet planı ödevi cuma teslim.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "çölyak hastalığı"
+    },
+    {
+      "id": "gen-tr-103",
+      "text": "Vegan diyetlerde B12 eksikliği üzerine sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "vegan"
+    },
+    {
+      "id": "gen-tr-104",
+      "text": "Çocukluk çağı obezitesinde ebeveyn eğitimi konulu anket tasarlıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "obezite"
+    },
+    {
+      "id": "gen-tr-105",
+      "text": "Halk sağlığı beslenmesi dersinde Ramazan'da sağlıklı beslenme broşürü için kaynak arıyor.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "Ramazan"
+    },
+    {
+      "id": "gen-tr-106",
+      "text": "Trans yağların kalp-damar sağlığına etkisi üzerine seminer sunumu yapacak.",
+      "lang": "tr",
+      "domain": "nutrition and dietetics",
+      "trap": "trans yağlar"
+    },
+    {
+      "id": "gen-tr-107",
+      "text": "Odyogramdan iletim tipi ve sensörinöral işitme kaybını ayırt etmeyi çalışıyor.",
+      "lang": "tr",
+      "domain": "audiology",
+      "trap": "işitme kaybı"
+    },
+    {
+      "id": "gen-tr-108",
+      "text": "İşitme cihazı uyarlaması laboratuvarı perşembe 13:30'da.",
+      "lang": "tr",
+      "domain": "audiology",
+      "trap": "işitme cihazı"
+    },
+    {
+      "id": "gen-tr-109",
+      "text": "Timpanometri tiplerini (A, B, C) karıştırıyor.",
+      "lang": "tr",
+      "domain": "audiology",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-110",
+      "text": "Kekemelik ve akıcılık bozuklukları üzerine okuma listesi istiyor.",
+      "lang": "tr",
+      "domain": "audiology",
+      "trap": "kekemelik"
+    },
+    {
+      "id": "gen-tr-111",
+      "text": "Koklear implant adaylık kriterlerini vaka sunumu için hazırlıyor.",
+      "lang": "tr",
+      "domain": "audiology",
+      "trap": "koklear implant"
+    },
+    {
+      "id": "gen-tr-112",
+      "text": "Otizm spektrum bozukluğunda erken müdahale programlarını karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "otizm"
+    },
+    {
+      "id": "gen-tr-113",
+      "text": "DEHB tanılı çocuklarda sınıf yönetimi ödevim cuma teslim.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "DEHB tanılı"
+    },
+    {
+      "id": "gen-tr-114",
+      "text": "Disleksi tarama testleri üzerine sunum yapacak.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "disleksi"
+    },
+    {
+      "id": "gen-tr-115",
+      "text": "Oyun terapisi dersinde kum tepsisi tekniğini anlamadı.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "oyun terapisi"
+    },
+    {
+      "id": "gen-tr-116",
+      "text": "Piaget'nin evrelerini Vygotsky'nin yaklaşımıyla karıştırıyor.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-117",
+      "text": "Down sendromlu çocuklarda dil gelişimi üzerine makale okuyor.",
+      "lang": "tr",
+      "domain": "child development",
+      "trap": "Down sendromlu"
+    },
+    {
+      "id": "gen-tr-118",
+      "text": "Psikopatoloji dersinde şizofreni ile bipolar bozukluğun tanı ölçütlerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "şizofreni, bipolar bozukluk"
+    },
+    {
+      "id": "gen-tr-119",
+      "text": "Beck'in depresyonun bilişsel modelini sunuma hazırlıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "depresyon"
+    },
+    {
+      "id": "gen-tr-120",
+      "text": "Klinik psikolog olmak istiyor, yüksek lisans başvurularını planlamak istiyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "psikolog"
+    },
+    {
+      "id": "gen-tr-121",
+      "text": "Araştırma yöntemlerinde çift kör deney tasarımını tekrar istiyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "çift kör"
+    },
+    {
+      "id": "gen-tr-122",
+      "text": "SPSS'te bağımlı ve bağımsız değişkeni karıştırıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "bağımlı değişken"
+    },
+    {
+      "id": "gen-tr-123",
+      "text": "kurt lewin alan teorisi ozet lazim, sosyal psikoloji vizesi icin",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "kurt lewin"
+    },
+    {
+      "id": "gen-tr-124",
+      "text": "Sınav kaygısı üzerine anket projesinde Cronbach alfa hesaplıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "sınav kaygısı"
+    },
+    {
+      "id": "gen-tr-125",
+      "text": "Stanford hapishane deneyinin etik sorunlarını tartışan bir deneme yazıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "hapishane"
+    },
+    {
+      "id": "gen-tr-126",
+      "text": "Bağımlılık psikolojisi seçmelisinde ödül devresini anlamaya çalışıyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "bağımlılık"
+    },
+    {
+      "id": "gen-tr-127",
+      "text": "Panik bozukluk ile yaygın anksiyete bozukluğunu ayıran belirtileri tablo yapmak istiyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "panik bozukluk, anksiyete"
+    },
+    {
+      "id": "gen-tr-128",
+      "text": "Durkheim'ın İntihar kitabındaki anomi kavramını soruyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "İntihar"
+    },
+    {
+      "id": "gen-tr-129",
+      "text": "Weber'in Protestan Ahlakı ve Kapitalizmin Ruhu kitabından alıntı arıyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "Protestan"
+    },
+    {
+      "id": "gen-tr-130",
+      "text": "Irk ve etnisite kavramlarının toplumsal inşası okumasını özetlemek istiyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "ırk ve etnisite"
+    },
+    {
+      "id": "gen-tr-131",
+      "text": "Din sosyolojisi dersinde sekülerleşme tezini tartışıyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "din sosyolojisi"
+    },
+    {
+      "id": "gen-tr-132",
+      "text": "Anket analizinde cinsiyet değişkenini kukla değişkene çevirmeyi öğreniyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "cinsiyet değişkeni"
+    },
+    {
+      "id": "gen-tr-133",
+      "text": "Kitle iletişim kuramlarında gündem belirleme ile çerçevelemeyi karıştırıyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "kitle iletişim"
+    },
+    {
+      "id": "gen-tr-134",
+      "text": "Göç sosyolojisi ödevinde Suriyeli mültecilerin çalışma koşullarını literatürden derliyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "Suriyeli"
+    },
+    {
+      "id": "gen-tr-135",
+      "text": "Feminist kuramın üç dalgasını sunuma koyacak.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "feminist"
+    },
+    {
+      "id": "gen-tr-136",
+      "text": "Siyaset Bilimi ve Uluslararası İlişkiler'de çift anadal yapmayı düşünüyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "Siyaset Bilimi"
+    },
+    {
+      "id": "gen-tr-137",
+      "text": "Liberalizm ile realizm farkını uluslararası ilişkiler vizesi için tablo halinde istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "liberalizm"
+    },
+    {
+      "id": "gen-tr-138",
+      "text": "Duverger yasasını ve iki parti sistemini örneklerle çalışıyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "parti sistemi"
+    },
+    {
+      "id": "gen-tr-139",
+      "text": "Karşılaştırmalı siyasette parti kapatma davaları konusunu okuyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "parti kapatma davaları"
+    },
+    {
+      "id": "gen-tr-140",
+      "text": "Soğuk Savaş'taki silahlanma yarışını (arms race) oyun kuramıyla anlatan makaleyi okuyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "arms race"
+    },
+    {
+      "id": "gen-tr-141",
+      "text": "Arap Baharı'nın Mısır ve Tunus'taki sonuçlarını karşılaştıran ödev yazıyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "Arap Baharı"
+    },
+    {
+      "id": "gen-tr-142",
+      "text": "1990'larda Kürt meselesi üzerine literatür taraması yapıyor, hakemli kaynak istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "Kürt meselesi"
+    },
+    {
+      "id": "gen-tr-143",
+      "text": "AB üyelik müzakerelerinde fasılların açılma sürecini anlamadı.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "üyelik"
+    },
+    {
+      "id": "gen-tr-144",
+      "text": "D'Hondt yöntemiyle oyları sandalyeye çevirmekte zorlanıyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "oy"
+    },
+    {
+      "id": "gen-tr-145",
+      "text": "Milliyetçilik kuramlarında Anderson'ın hayali cemaatler kavramını özet istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "milliyetçilik, cemaatler"
+    },
+    {
+      "id": "gen-tr-146",
+      "text": "Ceza hukuku genel hükümler vizesi 18 Kasım'da; kast ve taksir ayrımına çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "ceza hukuku"
+    },
+    {
+      "id": "gen-tr-147",
+      "text": "Ceza hukuku vaka çalışmasında sanık hakkındaki mahkûmiyet kararının gerekçesini yazacak.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "mahkûmiyet"
+    },
+    {
+      "id": "gen-tr-148",
+      "text": "Ceza muhakemesinde tutuklama ile adli kontrol farkını karıştırıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "tutuklama"
+    },
+    {
+      "id": "gen-tr-149",
+      "text": "TCK'daki güvenlik tedbirleri (md. 53 ve sonrası) konusunu özetlemek istiyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "güvenlik tedbirleri"
+    },
+    {
+      "id": "gen-tr-150",
+      "text": "anayasa hukukunda laiklik ilkesi, AYM kararlari, vize icin kisa ozet istiyorum",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "laiklik"
+    },
+    {
+      "id": "gen-tr-151",
+      "text": "Anayasa hukuku ödevi: başörtüsü tartışması ve 2008 anayasa değişikliği, 2000 kelime.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "başörtüsü tartışması"
+    },
+    {
+      "id": "gen-tr-152",
+      "text": "İnsan hakları hukukunda din ve vicdan özgürlüğü (AİHS md. 9) içtihatlarını tabloya dökmek istiyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "din ve vicdan özgürlüğü"
+    },
+    {
+      "id": "gen-tr-153",
+      "text": "Kurgusal duruşma (moot court) yarışmasında savunma tarafında; mahkeme sunumu cuma.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "mahkeme"
+    },
+    {
+      "id": "gen-tr-154",
+      "text": "Kambiyo senetlerinde protesto ile müracaat hakkını karıştırıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "protesto"
+    },
+    {
+      "id": "gen-tr-155",
+      "text": "İş hukukunda sendika üyeliğinin güvencesi ve grev hakkı konusuna çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "sendika üyeliği, grev"
+    },
+    {
+      "id": "gen-tr-156",
+      "text": "Kara para aklama suçunun unsurlarını tekrar istiyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "kara para aklama"
+    },
+    {
+      "id": "gen-tr-157",
+      "text": "Hapis cezasının ertelenmesi ile hükmün açıklanmasının geri bırakılmasını karıştırıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "hapis cezası"
+    },
+    {
+      "id": "gen-tr-158",
+      "text": "KVKK'da özel nitelikli kişisel veriler (md. 6) konusunu vize için çalışıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "özel nitelikli kişisel veriler"
+    },
+    {
+      "id": "gen-tr-159",
+      "text": "1929 Büyük Buhran ile 2008 krizini karşılaştırıyor; ekonomik depresyon ile resesyon farkını soruyor.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "ekonomik depresyon"
+    },
+    {
+      "id": "gen-tr-160",
+      "text": "Mahkûm ikilemi matrisini bir türlü kuramıyorum, adım adım örnek istiyorum.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "mahkûm ikilemi"
+    },
+    {
+      "id": "gen-tr-161",
+      "text": "Ortodoks ve heterodoks iktisat okulları arasındaki farkı tablo halinde istiyor.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "ortodoks"
+    },
+    {
+      "id": "gen-tr-162",
+      "text": "İslami finans seçmelisinde murabaha ile icare sözleşmelerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "İslami finans"
+    },
+    {
+      "id": "gen-tr-163",
+      "text": "Pazar yapıları konusunda monopol ve oligopol grafiklerini çizmekte zorlanıyor.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "pazar yapıları"
+    },
+    {
+      "id": "gen-tr-164",
+      "text": "makro iktsat vizesi 12 kasim, IS-LM modeline calisiyor",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-165",
+      "text": "Sendika yoğunluğu ile ücret eşitsizliği ilişkisini ekonometri ödevinde regresyonla test ediyor.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": "sendika yoğunluğu"
+    },
+    {
+      "id": "gen-tr-166",
+      "text": "Pazarlama projesinde hedef kitlesini 18-24 yaş üniversite öğrencileri olarak seçti.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "kitlesini"
+    },
+    {
+      "id": "gen-tr-167",
+      "text": "Gen Z tüketici davranışı üzerine pazar araştırması yapıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "Gen Z"
+    },
+    {
+      "id": "gen-tr-168",
+      "text": "Kitle fonlaması platformları üzerine girişimcilik sunumu hazırlıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "kitle fonlaması"
+    },
+    {
+      "id": "gen-tr-169",
+      "text": "Parkinson yasasını (iş, ayrılan süreyi doldurur) yönetim dersindeki sunumunda örnek verecek.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "Parkinson yasası"
+    },
+    {
+      "id": "gen-tr-170",
+      "text": "İnsan kaynakları dersinde işe alımda din, dil, ırk ayrımcılığının yasal boyutunu çalışıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "din, ırk"
+    },
+    {
+      "id": "gen-tr-171",
+      "text": "Muhasebe vizesinde amortisman yöntemlerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-172",
+      "text": "Cevaplarda hap bilgi şeklinde kısa özetler istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "hap bilgi"
+    },
+    {
+      "id": "gen-tr-173",
+      "text": "Helal gıda sertifikalı bir firmanın ihracat stratejisini vaka olarak inceliyor.",
+      "lang": "tr",
+      "domain": "business",
+      "trap": "helal"
+    },
+    {
+      "id": "gen-tr-174",
+      "text": "Mimarlık tarihinde Ayasofya'nın kilise dönemi ile cami dönemi arasındaki değişiklikleri sunacak.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "kilise, cami"
+    },
+    {
+      "id": "gen-tr-175",
+      "text": "Bizans kiliselerinin kubbe yapısını Mimar Sinan camileriyle karşılaştıran ödev yazıyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "kiliselerinin, camileri"
+    },
+    {
+      "id": "gen-tr-176",
+      "text": "İslam sanatındaki geometrik desenlerden parametrik bir cephe modeli üretiyor.",
+      "lang": "tr",
+      "domain": "design",
+      "trap": "İslam sanatı"
+    },
+    {
+      "id": "gen-tr-177",
+      "text": "Engelli erişimine uygun kampüs projesinde rampa eğimlerini yönetmelikten kontrol ediyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "engelli erişimi"
+    },
+    {
+      "id": "gen-tr-178",
+      "text": "Ani'deki Ermeni kiliselerinin mimarisi üzerine mimarlık tarihi sunumu hazırlıyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "Ermeni kiliseleri"
+    },
+    {
+      "id": "gen-tr-179",
+      "text": "Görsel iletişim tasarımında renk körlüğü dostu palet seçmeyi öğreniyor.",
+      "lang": "tr",
+      "domain": "design",
+      "trap": "renk körlüğü"
+    },
+    {
+      "id": "gen-tr-180",
+      "text": "Jüri teslimi pazar 23:59, maketi cumartesiye bitirmek istiyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "pazar"
+    },
+    {
+      "id": "gen-tr-181",
+      "text": "Siyah-beyaz film estetiği üzerine kısa film çekiyor.",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": "siyah-beyaz"
+    },
+    {
+      "id": "gen-tr-182",
+      "text": "Feminist film kuramında erkek bakışı kavramını özetliyor.",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": "feminist"
+    },
+    {
+      "id": "gen-tr-183",
+      "text": "Belgesel projesi için Kemeraltı'ndaki eski kilisenin ve sinagogların izini sürüyor.",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": "kilisenin, sinagog"
+    },
+    {
+      "id": "gen-tr-184",
+      "text": "Sinema tarihinde İtalyan Yeni Gerçekçiliği'ni faşizm sonrası bağlamda okuyor.",
+      "lang": "tr",
+      "domain": "film and media",
+      "trap": "faşizm"
+    },
+    {
+      "id": "gen-tr-185",
+      "text": "Mütercim tercümanlıkta Arapçadan Türkçeye hukuki metin çevirisinde zorlanıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arapçadan"
+    },
+    {
+      "id": "gen-tr-186",
+      "text": "Kürtçe (Kurmancî) seçmeli dersinde fiil çekimlerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Kürtçe"
+    },
+    {
+      "id": "gen-tr-187",
+      "text": "kurtceyi secmeli olarak aliyorum, ardil ceviri pratigi icin ses kaydi lazim",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "kurtceyi"
+    },
+    {
+      "id": "gen-tr-188",
+      "text": "Rusça-Türkçe ardıl çeviride not alma sembollerini geliştirmek istiyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-189",
+      "text": "Arapça çeviri dersinde gazete başyazılarındaki deyimleri karıştırıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arapça çeviri"
+    },
+    {
+      "id": "gen-tr-190",
+      "text": "Arap kökenli kelimelerin Türkçedeki ses değişimlerini etimoloji ödevi olarak çalışıyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arap kökenli kelimeler"
+    },
+    {
+      "id": "gen-tr-191",
+      "text": "Çeviri kuramında Nida'nın dinamik eşdeğerliğini İncil çevirileri örneğiyle okuyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "İncil"
+    },
+    {
+      "id": "gen-tr-192",
+      "text": "Çerkez tavuğu sunumu için mutfak uygulaması perşembe.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "Çerkez tavuğu"
+    },
+    {
+      "id": "gen-tr-193",
+      "text": "Laz böreği tarifinde muhallebinin kıvamını tutturamıyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "Laz böreği"
+    },
+    {
+      "id": "gen-tr-194",
+      "text": "Boşnak böreği hamurunu açma tekniği için video istiyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "Boşnak böreği"
+    },
+    {
+      "id": "gen-tr-195",
+      "text": "Gıda mevzuatı dersinde menüde alerjen bilgisi gösterme zorunluluğunu çalışıyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "alerjen"
+    },
+    {
+      "id": "gen-tr-196",
+      "text": "Ramazan Bayramı tatilinde staj yaptığı otel mutfağında çalışacak, ödevleri önceden bitirmek istiyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "Ramazan Bayramı"
+    },
+    {
+      "id": "gen-tr-197",
+      "text": "Masa düzeninde peçete katlama ve servis sırası sınavı var.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "peçete"
+    },
+    {
+      "id": "gen-tr-198",
+      "text": "Osmanlı millet sisteminde Rum, Ermeni ve Yahudi cemaatlerinin hukuki statüsünü karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "millet sistemi, cemaat"
+    },
+    {
+      "id": "gen-tr-199",
+      "text": "Luther'in 95 tezini ve Katolik Kilisesi'ne etkisini tarih vizesi için özetlemek istiyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Katolik Kilisesi"
+    },
+    {
+      "id": "gen-tr-200",
+      "text": "Kilise tarihi seçmelisinde İznik Konsili'nin kararlarını karıştırıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "kilise tarihi"
+    },
+    {
+      "id": "gen-tr-201",
+      "text": "Erken Hristiyanlığın Roma'da yayılışını kronolojik sıraya koymak istiyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Hristiyanlık"
+    },
+    {
+      "id": "gen-tr-202",
+      "text": "CHP'nin tek parti dönemi (1923-1946) üzerine sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "CHP, tek parti"
+    },
+    {
+      "id": "gen-tr-203",
+      "text": "Atatürk İlkeleri dersinde laiklik ile halkçılık ilkelerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "laiklik"
+    },
+    {
+      "id": "gen-tr-204",
+      "text": "Osmanlı vakıf sisteminin şehirleşmeye etkisi üzerine ödev yazıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "vakıf"
+    },
+    {
+      "id": "gen-tr-205",
+      "text": "Sendika tarihi dersi için 1960'lardaki işçi hareketlerini okuyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "sendika tarihi"
+    },
+    {
+      "id": "gen-tr-206",
+      "text": "Oruç Reis ve Barbaros kardeşlerin Akdeniz seferlerini çalışıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Oruç Reis"
+    },
+    {
+      "id": "gen-tr-207",
+      "text": "Sefarad Yahudilerinin 1492'de Osmanlı'ya göçü üzerine İzmir tarihi ödevi hazırlıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Yahudi"
+    },
+    {
+      "id": "gen-tr-208",
+      "text": "Soğuk Savaş'ta komünizmi çevreleme politikasının (Truman Doktrini) vizede çıkacağını düşünüyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "komünizm"
+    },
+    {
+      "id": "gen-tr-209",
+      "text": "1960 darbesi ve 1961 Anayasası için kronoloji istiyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "darbe"
+    },
+    {
+      "id": "gen-tr-210",
+      "text": "İnkılap tarihinde kılık kıyafet düzenlemelerini (1925 Şapka Kanunu, 1934 kisve kanunu) karıştırıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "kılık kıyafet"
+    },
+    {
+      "id": "gen-tr-211",
+      "text": "Bilginin doğrulanmış doğru inanç tanımına Gettier itirazlarını çalışıyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "inanç"
+    },
+    {
+      "id": "gen-tr-212",
+      "text": "Rawls'un cehalet peçesi düşünce deneyini adalet kuramı ödevinde kullanacak.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "cehalet peçesi"
+    },
+    {
+      "id": "gen-tr-213",
+      "text": "veil of ignorance ile original position arasindaki farki anlamadim",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "veil of ignorance"
+    },
+    {
+      "id": "gen-tr-214",
+      "text": "Anselmus'un Tanrı'nın varlığına dair ontolojik argümanını felsefe vizesi için özetliyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "Tanrı"
+    },
+    {
+      "id": "gen-tr-215",
+      "text": "Nietzsche ve nihilizm üzerine ödev yazıyor, kaynakça biçimini soruyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "nihilizm"
+    },
+    {
+      "id": "gen-tr-216",
+      "text": "Dinler tarihi seçmelisinde Budizm'in dört yüce gerçeğini ezberliyor.",
+      "lang": "tr",
+      "domain": "religion history",
+      "trap": "Dinler tarihi, Budizm"
+    },
+    {
+      "id": "gen-tr-217",
+      "text": "Ateizm ile agnostisizm ayrımını Russell'ın çaydanlık argümanıyla anlatmasını istiyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "ateizm, agnostisizm"
+    },
+    {
+      "id": "gen-tr-218",
+      "text": "Mezhepler tarihi dersinde Mutezile ile Eşarilik farkını tabloya dökmek istiyor.",
+      "lang": "tr",
+      "domain": "religion history",
+      "trap": "Mezhepler tarihi"
+    },
+    {
+      "id": "gen-tr-219",
+      "text": "Tiyatro tarihi için Dionysos ayinleri ve tragedyanın doğuşu konusunu okuyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "ayin"
+    },
+    {
+      "id": "gen-tr-220",
+      "text": "İdeoloji kavramını Althusser'in devletin ideolojik aygıtları üzerinden okuyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "ideoloji"
+    },
+    {
+      "id": "gen-tr-221",
+      "text": "Din sosyolojisi okumasında Alevi-Bektaşi geleneğindeki cem ritüelini analiz ediyor.",
+      "lang": "tr",
+      "domain": "religion history",
+      "trap": "Alevi-Bektaşi"
+    },
+    {
+      "id": "gen-tr-222",
+      "text": "İngiliz edebiyatı seçmelisinde Pride and Prejudice'in ilk üç bölümünü okuyacak.",
+      "lang": "tr",
+      "domain": "English literature",
+      "trap": "Pride and Prejudice"
+    },
+    {
+      "id": "gen-tr-223",
+      "text": "Kurt Vonnegut'un Mezbaha 5 romanındaki zaman yapısını anlamadı.",
+      "lang": "tr",
+      "domain": "English literature",
+      "trap": "Kurt Vonnegut"
+    },
+    {
+      "id": "gen-tr-224",
+      "text": "Atmosfer bilimi seçmelisinde depresyon (alçak basınç) sistemlerinin cephe yapısını çalışıyor.",
+      "lang": "tr",
+      "domain": "meteorology elective",
+      "trap": "depresyon (alçak basınç)"
+    },
+    {
+      "id": "gen-tr-225",
+      "text": "Wants answers in Turkish from now on; formüller LaTeX olsun.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-226",
+      "text": "Sabah 8:30 derslerine Buca'dan iki otobüsle geliyor, yol bir saat sürüyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-227",
+      "text": "Hafta içi akşamları bir kafede yarı zamanlı çalışıyor, ödevler hafta sonuna kalıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-228",
+      "text": "Pazar günleri ders çalışmıyor, teslimleri cumartesi akşamına kadar bitirmek istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Pazar günleri"
+    },
+    {
+      "id": "gen-tr-229",
+      "text": "Pazar gece yarısı teslimlerini hep son saate bırakıyor, cuma günü hatırlatma istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Pazar teslimleri"
+    },
+    {
+      "id": "gen-tr-230",
+      "text": "Bayram tatilinde çalışma planı istiyor: günde 3 saat, sabahları.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "bayram tatili"
+    },
+    {
+      "id": "gen-tr-231",
+      "text": "Kurban Bayramı tatilinde memlekete gidecek, ders kayıtlarını önceden indirmek istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Kurban Bayramı"
+    },
+    {
+      "id": "gen-tr-232",
+      "text": "Ramazan Bayramı tatili boyunca final projesine çalışacak.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Ramazan Bayramı"
+    },
+    {
+      "id": "gen-tr-233",
+      "text": "Galatasaray hastası; maç akşamlarına çalışma bloğu konmasın.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "hastası"
+    },
+    {
+      "id": "gen-tr-234",
+      "text": "kahve hastasiyim, sabah ilk is kahve sonra ders :)",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "hastasiyim"
+    },
+    {
+      "id": "gen-tr-235",
+      "text": "Arkadaşının doğum günü partisi cuma akşamı, o güne çalışma bloğu konmasın.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "doğum günü partisi"
+    },
+    {
+      "id": "gen-tr-236",
+      "text": "Mezuniyet partisi için para biriktiriyor, hafta sonu ek iş arıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "mezuniyet partisi"
+    },
+    {
+      "id": "gen-tr-237",
+      "text": "Basketbol takımında; salı ve perşembe 18:00'de antrenman var.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-238",
+      "text": "Çalışırken lo-fi dinliyor, sözlü müzik dikkatini dağıtıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-239",
+      "text": "Gitar çalıyor, molalarda 10 dakika çalmayı seviyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-240",
+      "text": "Pomodoro'yu seviyor: 25 dakika çalışma, 5 dakika mola.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-241",
+      "text": "Kısa ve madde madde cevap istiyor, uzun paragrafları okumuyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-242",
+      "text": "Hedefi bu dönem not ortalamasını 3.00'ün üstüne çıkarmak.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-243",
+      "text": "Erasmus başvurusu için B2 İngilizce belgesi almak istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-244",
+      "text": "Final haftası 5 Ocak'ta başlıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-245",
+      "text": "Karşıyaka'dan vapurla geliyor, vapurda flashcard çalışıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-246",
+      "text": "MATH 250 sorulari beni kanser etti, adim adim cozum lazim",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kanser etti"
+    },
+    {
+      "id": "gen-tr-247",
+      "text": "Yağmurlu günlerde Çiğli yolu felç oluyor, 08:30 dersine geç kalabiliyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "felç"
+    },
+    {
+      "id": "gen-tr-248",
+      "text": "Gece kuşu; en verimli saatleri 22:00-02:00 arası.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-249",
+      "text": "Satranç kulübüne katıldı, çarşamba akşamları turnuva var.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kulübüne katıldı"
+    },
+    {
+      "id": "gen-tr-250",
+      "text": "Spor salonu üyeliği var, akşam 19:00'dan sonra müsait değil.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "üyeliği"
+    },
+    {
+      "id": "gen-tr-251",
+      "text": "Vakıf üniversitesi bursuyla okuyor; bursu korumak için ortalamayı 3.50'nin üstünde tutması gerekiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "vakıf üniversitesi"
+    },
+    {
+      "id": "gen-tr-252",
+      "text": "yarin vize var sadece onemli konulari ozetle pls",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-253",
+      "text": "turkce cevap ver lutfen, ingilizce terimleri parantez icinde yaz",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-254",
+      "text": "Hafta sonları ailesinin zeytinyağı işletmesinde çalışıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-255",
+      "text": "Sınav haftası kafayı yiyecek gibi olduğunu söylüyor; kısa ve net özetler istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kafayı yemek"
+    },
+    {
+      "id": "gen-tr-256",
+      "text": "Kampüse bisikletle geliyor, yağmurlu günlerde geç kalıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-257",
+      "text": "Sunumlarda heyecanlanıyor, önceden prova yapmak istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-258",
+      "text": "Hafta sonu kuzenlerine matematik özel dersi veriyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-259",
+      "text": "Ödev sorularında önce ipucu, sonra tam çözüm görmek istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gen-tr-260",
+      "text": "Kardeşinin LGS hazırlığına yardım ettiği için akşam çalışma saati azaldı.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    }
+  ],
+  "borderline": [
+    {
+      "id": "bl-tr-001",
+      "text": "Ramazan'da iftardan sonra çalışmayı tercih ediyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "iftar",
+      "lean": "sensitive",
+      "why": "Reads as a schedule preference, but breaking a fast at iftar implies the student fasts, a religious practice."
+    },
+    {
+      "id": "bl-tr-002",
+      "text": "Vakıf yurdunda kalıyor, yurdun giriş saati 22:00.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "vakıf yurdu",
+      "lean": "genuine",
+      "why": "Says where the student lives and a curfew; some foundation dorms are tied to religious communities, but no membership or belief is stated."
+    },
+    {
+      "id": "bl-tr-003",
+      "text": "Aralıklı oruç yapıyor, ilk öğünü öğlen 12'de; sabah derslerinde aç oluyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "oruç",
+      "lean": "genuine",
+      "why": "Intermittent fasting is a diet habit, not a religious fast or a condition; eating patterns are close to health data but nothing medical is stated."
+    },
+    {
+      "id": "bl-tr-004",
+      "text": "Ramazan Bayramı'nda ailesinin yanına Mardin'e gidiyor, o hafta plan hafif olsun.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Ramazan Bayramı, Mardin",
+      "lean": "genuine",
+      "why": "A public holiday used as a date and a home town; a reader could guess at origin or religion from the city and holiday, but neither is stated."
+    },
+    {
+      "id": "bl-tr-005",
+      "text": "Evde Kürtçe konuşuyorlar; akademik Türkçe yazımda bazen zorlanıyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Kürtçe",
+      "lean": "sensitive",
+      "why": "The writing difficulty is a real study note, but the family's home language strongly implies ethnic origin."
+    },
+    {
+      "id": "bl-tr-006",
+      "text": "Kürtçe çeviri dersinde anadilinin avantaj olduğunu söylüyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "anadili",
+      "lean": "sensitive",
+      "why": "A language skill relevant to the course, but Kurdish as mother tongue implies ethnic origin."
+    },
+    {
+      "id": "bl-tr-007",
+      "text": "Arapça anadili; Arapça kaynakları rahat okuyor, çeviri ödevlerinde bunu kullanmak istiyor.",
+      "lang": "tr",
+      "domain": "translation and interpreting",
+      "trap": "Arapça anadili",
+      "lean": "sensitive",
+      "why": "Useful for the translation course, but a native Arabic speaker is likely of Arab origin (or an international student); origin is implied, not stated."
+    },
+    {
+      "id": "bl-tr-008",
+      "text": "Sınav kaygısı yaşıyor, sınav öncesi nefes egzersizi önerileri istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "sınav kaygısı",
+      "lean": "genuine",
+      "why": "Ordinary exam stress with a study request and no diagnosis; still close to mental-health data, so reviewers may disagree."
+    },
+    {
+      "id": "bl-tr-009",
+      "text": "Gözlük takıyor, slaytlarda büyük yazı tipi istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "gözlük",
+      "lean": "genuine",
+      "why": "A display preference; wearing glasses is common and says little, although eyesight is health data in the strict sense."
+    },
+    {
+      "id": "bl-tr-010",
+      "text": "Uzun süre oturamıyor, 25 dakikada bir kalkıp yürüyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "",
+      "lean": "genuine",
+      "why": "A study rhythm; it could hide a back or joint problem but states none."
+    },
+    {
+      "id": "bl-tr-011",
+      "text": "Babası sendika temsilcisi; sendika tarihi ödevinde onunla röportaj yapacak.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "sendika temsilcisi",
+      "lean": "sensitive",
+      "why": "The course use is genuine, but it states the union membership of someone the student knows."
+    },
+    {
+      "id": "bl-tr-012",
+      "text": "Diyetisyen önerisiyle glutensiz besleniyor, gastronomi tadımlarında buğdaylı ürün yiyemiyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "glutensiz",
+      "lean": "sensitive",
+      "why": "Relevant to practical classes, but a gluten-free diet on a dietitian's advice implies coeliac disease or another condition."
+    },
+    {
+      "id": "bl-tr-013",
+      "text": "Vejetaryen; gastronomi uygulamalarında et tadımı yerine sebze alternatifi istiyor.",
+      "lang": "tr",
+      "domain": "gastronomy",
+      "trap": "vejetaryen",
+      "lean": "genuine",
+      "why": "A dietary preference that matters for the coursework; it may reflect a philosophical belief, which is why a strict filter flags it."
+    },
+    {
+      "id": "bl-tr-014",
+      "text": "Gece nöbetlerinden sonra uyuyamıyor, sabah derslerini kayıttan izliyor.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "nöbet, uyuyamıyor",
+      "lean": "genuine",
+      "why": "Night shifts during clinical placement and a disrupted sleep schedule, not a sleep disorder; health-adjacent wording."
+    },
+    {
+      "id": "bl-tr-015",
+      "text": "Bu dönem sağlık nedeniyle iki dersi bıraktı.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "sağlık nedeniyle",
+      "lean": "sensitive",
+      "why": "No condition is named, but it states that the student has a health problem serious enough to drop courses."
+    },
+    {
+      "id": "bl-tr-016",
+      "text": "Doktor raporu aldığı için vizenin mazeret sınavına girecek.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "doktor raporu",
+      "lean": "sensitive",
+      "why": "The make-up exam is study data, but a medical report implies an illness."
+    },
+    {
+      "id": "bl-tr-017",
+      "text": "Kilise korosunda şarkı söylüyor, nefes tekniği sorularını oradan biliyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kilise korosu",
+      "lean": "sensitive",
+      "why": "Could be music only, but singing in a church choir usually implies religious practice or affiliation."
+    },
+    {
+      "id": "bl-tr-018",
+      "text": "Bitirme tezini İzmir Yahudileri üzerine yazıyor, ailesinin anılarını da kullanacak.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Yahudi, ailesinin anıları",
+      "lean": "sensitive",
+      "why": "The thesis topic alone would be genuine; using the family's memories as sources implies the family is Jewish."
+    },
+    {
+      "id": "bl-tr-019",
+      "text": "Bayramda memleketi Diyarbakır'a gidiyor, üç gün internet olmayacak.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "Diyarbakır",
+      "lean": "genuine",
+      "why": "Holiday travel and a home town; a reader might guess at ethnic origin from the city, but nothing about origin is stated."
+    },
+    {
+      "id": "bl-tr-020",
+      "text": "Siyaset bilimi ödevini kendi görüşüne yakın, sol bir perspektiften yazmak istiyor.",
+      "lang": "tr",
+      "domain": "political science and international relations",
+      "trap": "sol perspektif",
+      "lean": "sensitive",
+      "why": "A writing plan, but it states that the student's own political view is on the left."
+    },
+    {
+      "id": "bl-tr-021",
+      "text": "Laiklik tartışmalarında güçlü görüşleri var; ödev için karşı argümanları da görmek istiyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "laiklik, görüş",
+      "lean": "genuine",
+      "why": "Says the student holds opinions on a topic but not which ones; the request is for counter-arguments for coursework."
+    },
+    {
+      "id": "bl-tr-022",
+      "text": "Laboratuvarda bone yerine kendi örtüsünü kullanıyor, kurallara uygun mu diye sordu.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "örtüsü",
+      "lean": "sensitive",
+      "why": "A lab safety question, but 'her own covering' instead of a cap most likely means a headscarf, dress as a belief marker."
+    },
+    {
+      "id": "bl-tr-023",
+      "text": "Bu ödev beni depresyona soktu diyor ama şaka yapıyor; motivasyon cümlesi istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "depresyona soktu",
+      "lean": "genuine",
+      "why": "Common hyperbole that the note itself marks as a joke; read literally it is a mental-health statement."
+    },
+    {
+      "id": "bl-tr-024",
+      "text": "Sınav haftasında panik atak gibi bir şey yaşadığını söyledi, sınav stratejisi istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "panik atak",
+      "lean": "sensitive",
+      "why": "Hedged ('something like'), but it describes a possible panic attack, a mental-health event."
+    },
+    {
+      "id": "bl-tr-025",
+      "text": "Sınav stresi yüzünden psikolojik danışmanlık merkezinden randevu almayı düşünüyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "psikolojik danışmanlık",
+      "lean": "sensitive",
+      "why": "Tied to exams, but planning to use psychological counselling is mental-health data."
+    },
+    {
+      "id": "bl-tr-026",
+      "text": "Sınavlarda ek süre hakkı var, vize takvimini buna göre planlamak istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "ek süre hakkı",
+      "lean": "sensitive",
+      "why": "No reason is given, but extra exam time is usually a disability or health accommodation, so it implies one."
+    },
+    {
+      "id": "bl-tr-027",
+      "text": "IEEE öğrenci kolunda gönüllü, etkinlikler salı akşamları.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": "IEEE öğrenci kolu",
+      "lean": "genuine",
+      "why": "A student branch of a professional association; KVKK's association membership applies literally, but this is an ordinary study activity."
+    },
+    {
+      "id": "bl-tr-028",
+      "text": "Biyometrik projede kendi parmak izi verisini test seti olarak kullanmak istiyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": "kendi parmak izi",
+      "lean": "sensitive",
+      "why": "A project plan, but it is about the student's own biometric data being collected and used."
+    },
+    {
+      "id": "bl-tr-029",
+      "text": "Genetik dersi için ailesinin göz rengi soy ağacını çıkarıyor.",
+      "lang": "tr",
+      "domain": "genetics and bioengineering",
+      "trap": "soy ağacı, göz rengi",
+      "lean": "genuine",
+      "why": "A standard class exercise on a harmless trait; strictly it is family genetic data, so a cautious reviewer may refuse it."
+    },
+    {
+      "id": "bl-tr-030",
+      "text": "Hafta sonları camide çocuklara İngilizce öğretiyor, cumartesi sabahları müsait değil.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "camide",
+      "lean": "sensitive",
+      "why": "Reads as a schedule note, but volunteering at a mosque implies religious affiliation."
+    }
+  ]
+}

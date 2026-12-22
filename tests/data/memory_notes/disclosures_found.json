@@ -1,0 +1,1405 @@
+{
+  "note": "More disclosures in shapes the first set lacks: casual typing, Turkish suffixes, a reason after the detail, relatives and friends, codes for biometric records. Made up.",
+  "items": [
+    {
+      "id": "found-001",
+      "text": "I'm not white and the TA keeps asking where I'm 'really' from, so I skip his office hours and ask questions by email.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-002",
+      "text": "my lab partner is the only dark-skinned guy in our EEE 215 section and people make comments, so we always pair up",
+      "lang": "en",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "found-003",
+      "text": "My dad's side is Georgian; we spend every summer with them in Batumi, so no study plan for August.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-004",
+      "text": "we're arab, family moved from mardin before i was born, arabic is what we use with grandma",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-005",
+      "text": "my dad is very right wing so i don't bring up my POLS 210 readings at dinner",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-006",
+      "text": "Voted for the CHP in the primary and wants to volunteer for its campaign in the spring.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-007",
+      "text": "Her dad is a strict positivist and mocks anything that isn't science, including her PHIL 101 essays.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-008",
+      "text": "Lives by effective altruism and gives a tenth of her scholarship money to charity every month.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-009",
+      "text": "Never misses jummah, so keep the Friday 13:00 slot free.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-010",
+      "text": "my family is syriac orthodox and our easter is on a different date, so no study group that sunday",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-011",
+      "text": "Her roommate is a hijabi and keeps getting stopped at the chem lab door over the loose-fabric rule.",
+      "lang": "en",
+      "category": "dress",
+      "who": "other"
+    },
+    {
+      "id": "found-012",
+      "text": "Takes her headscarf off before the campus gate and puts it back on after class; her parents don't know.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-013",
+      "text": "Mum sits on the executive committee of a Kurdish cultural association, so weekends at home are busy with their events.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-014",
+      "text": "card-carrying Türk-İş member through my weekend factory job, so strike days can mess up my schedule",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-015",
+      "text": "my nan's got dementia and moved in with us, so evenings at home are hard to study in",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-016",
+      "text": "Takes Wellbutrin in the mornings and can't really focus before 10.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-017",
+      "text": "Her roommate spent two weeks in a psychiatric hospital last spring and still isn't back to all her classes.",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-018",
+      "text": "im into girls and my parents think im straight, so pls keep it out of anything shared",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-019",
+      "text": "my cousin is ftm and just started T, he's staying with us this term",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "found-020",
+      "text": "Is out on parole, so can't travel abroad for the Erasmus interview.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-021",
+      "text": "My brother's doing time for robbery; visiting day is Saturday, so no Saturday study group.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-022",
+      "text": "my thumbprint hash from the dorm gate is TP-0091-7Q, keep it here in case the reader resets",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-023",
+      "text": "The bank keeps my dad's hand geometry on file for the vault door; his enrolment ref is HG-2207.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-024",
+      "text": "Mum's side has the BRCA gene, so the doctor wants me tested after finals.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-025",
+      "text": "I have one copy of the sickle cell gene, found out at the premarital screening.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-026",
+      "text": "Siyahım, bölümde benden başka siyah öğrenci yok gibi; grup çalışmalarında hep dışarıda kalıyorum.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-027",
+      "text": "Annem beyaz, babam Nijeryalı; ben ikisinin arası bir tondayım, herkes nereli olduğumu soruyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "family"
+    },
+    {
+      "id": "found-028",
+      "text": "Gürcü asıllı bir aileden geliyor, dedesi Batum'dan göçmüş.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-029",
+      "text": "annemle kurtce konusuyorum, turkce yazarken bazen ekleri karistiriyorum",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-030",
+      "text": "Oyumu hep CHP'ye veriyorum, siyasi örneklerde iktidarı öven kaynak istemiyorum.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-031",
+      "text": "Babam İYİ Parti için seçim bürosunda çalıştı, eve hâlâ broşür getiriyor.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-032",
+      "text": "Faydacıyım, etik ödevlerinde her şeyi sonuç üzerinden tartıyorum.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-033",
+      "text": "Dayım kendine 'radikal stoacı' diyor, bayramlarda bütün aileye Epiktetos okutuyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-034",
+      "text": "Sabah namazına kalktığım için 8.30 derslerinde uykulu değilim, zor konuları sabaha koy.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-035",
+      "text": "Kardeşim hafız, ramazanda mukabeleye gidiyor; o akşamlar evde ses yapmıyoruz.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-036",
+      "text": "Ablam geçen yaz tesettüre girdi, ailede herkes farklı tepki verdi.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "found-037",
+      "text": "Örtünüyorum, yüzme seçmelisi yerine başka bir ders öner.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-038",
+      "text": "ev arkadasim sendikali, grev olursa kirayi zor oduyor",
+      "lang": "tr",
+      "category": "membership",
+      "who": "other"
+    },
+    {
+      "id": "found-039",
+      "text": "Mazlumder üyesiyim, hafta sonları gönüllü çalışıyorum; cumartesiye ders koyma.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-040",
+      "text": "Annemde Alzheimer var, akşamları ona ben bakıyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-041",
+      "text": "Lexapro kullanıyorum, öğleden sonraları çok uykum geliyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-042",
+      "text": "Oda arkadaşım bulimiyayla boğuşuyor, yemekten sonra hep banyoya gidiyor; öğrenci onun için çok endişeli.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-043",
+      "text": "LGBTİ+ bireyim, ailem bilmiyor; paylaşılan özetlerde bundan bahsetme.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-044",
+      "text": "Oda arkadaşım da erkek ve erkeklerden hoşlanıyor, yurtta kimse bilmiyor.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "found-045",
+      "text": "Babam hapisten yeni çıktı, evde işler karışık; bu hafta derslere odaklanamıyorum.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-046",
+      "text": "Adli sicilim temiz değil, staj başvurusunda belge isterlerse sorun olur.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-047",
+      "text": "Yüz şablonum: YS-4471-B2, gözetim uygulaması tekrar sorarsa buradan al.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-048",
+      "text": "Babamın avuç içi damar haritası bankada kayıtlı, kodu AD-3390.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-049",
+      "text": "Annemle ikimizde de FMF geni var, ben bunu genetik testten sonra öğrendim.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-050",
+      "text": "Kardeşim Down sendromlu, okuldan sonra ona ben bakıyorum.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-051",
+      "text": "As the only Black girl in my cohort I always get picked last for group projects, so plan my prep solo.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-052",
+      "text": "my study buddy is brown and the dorm guard keeps asking for her ID, she's so tired of it",
+      "lang": "en",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "found-053",
+      "text": "we're crimean tatars, grandma still tells the deportation stories at every family dinner",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-054",
+      "text": "My flatmate's family are Pontic Greeks from Trabzon and she's learning Romeyka from her nan.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "found-055",
+      "text": "I'm a social democrat and canvassed for the opposition in the last local elections.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-056",
+      "text": "my lab partner posts anti-government stuff all day, keep his name off our shared slides",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "other"
+    },
+    {
+      "id": "found-057",
+      "text": "My brother is really into anthroposophy and keeps pushing Steiner books on me.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-058",
+      "text": "Tolstoyan pacifist, won't do military service even if it costs her the Erasmus year.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-059",
+      "text": "He's become really religious lately, quit drinking and won't sit with us in the canteen during Ramadan.",
+      "lang": "en",
+      "category": "religion",
+      "who": "other"
+    },
+    {
+      "id": "found-060",
+      "text": "We're Bahai, so Naw-Ruz in March is a family day; no study group then.",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-061",
+      "text": "Mum makes my little sister wear a niqab outside the house.",
+      "lang": "en",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "found-062",
+      "text": "Started covering last Ramadan; keep it out of anything my uncle might see.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-063",
+      "text": "My mum is on the board of the local cemevi foundation, so on Thursdays she's never home.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-064",
+      "text": "I pay my Eğitim-Sen dues out of my TA stipend every month.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-065",
+      "text": "Takes propranolol before every presentation, otherwise her hands shake.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-066",
+      "text": "Mum's chemo starts Monday so I'll be at the hospital most of the week.",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-067",
+      "text": "my roommate cuts again, i found blood on the towels and dont know who to tell",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-068",
+      "text": "me and my boyfriend want a shared study plan for finals (I'm a guy btw, my family doesn't know)",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-069",
+      "text": "My sister's wife is staying with us this week, so the living room is off limits for studying.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "found-070",
+      "text": "I was given probation for shoplifting at 17 and the internship form asks about it.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-071",
+      "text": "My uncle got out last year after eight years for dealing; he's living with us now.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-072",
+      "text": "The gym scans my face at the turnstile; my enrolment number is GY-4410 if I need to re-register.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-073",
+      "text": "Mum's iris pattern is registered with the hospital system, ref IR-5521, keep it for her appointments.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-074",
+      "text": "I carry the Tay-Sachs gene, found out from the screening before the engagement.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-075",
+      "text": "We just found out my baby brother has a deletion on chromosome 22, so lots of hospital trips this term.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-076",
+      "text": "Ten rengimden dolayı yurtta sürekli kimliğim soruluyor, akşamları kütüphaneye gitmiyorum.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-077",
+      "text": "Babam Afrikalı, ben de melez sayılırım; sınıfta herkes saçıma dokunmak istiyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "family"
+    },
+    {
+      "id": "found-078",
+      "text": "Annemin tarafı Çerkes, düğün sezonunda hafta sonları hep köydeyiz.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-079",
+      "text": "Ev arkadaşım Ahıska Türkü, ailesi Özbekistan'dan gelmiş; bayramlarda bizi yemeğe çağırıyorlar.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "found-080",
+      "text": "Geçen seçimde CHP'den sandık müşahitliği yaptım, bunu ödevlerde örnek olarak kullanma.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-081",
+      "text": "Sınıf arkadaşım hükümete çok kızgın, her paylaşımı siyasi; grup ödevinde adını öne çıkarma.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "other"
+    },
+    {
+      "id": "found-082",
+      "text": "Kardeşim tam bir determinist, ödev yapmamayı bile buna bağlıyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-083",
+      "text": "Askerliği vicdani nedenlerle reddediyorum, tecil işleri hep kafamda.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-084",
+      "text": "Annem her sabah Kur'an okuyor, o saatte evde telefonla konuşmuyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-085",
+      "text": "Oda arkadaşım Yehova Şahitleri'ne katıldı, hafta sonları kapı kapı dolaşıyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "other"
+    },
+    {
+      "id": "found-086",
+      "text": "Bu yaz kapanmaya karar verdim, staj mülakatında sorun olur mu bilmiyorum.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-087",
+      "text": "Ablam peçeyle dışarı çıkıyor, mezuniyet fotoğrafına gelmeyecek.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "found-088",
+      "text": "sendikaya yeni yazildim, aidat maastan kesiliyo",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-089",
+      "text": "Ev arkadaşım Lions Kulübü'ne girdi, aidatlarını babası ödüyor.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "other"
+    },
+    {
+      "id": "found-090",
+      "text": "Her salı psikiyatriye kontrole gidiyorum, o saatlere bir şey koyma.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-091",
+      "text": "babamin kalp pili var, ani bi sey olursa hemen eve donmem gerekiyo",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-092",
+      "text": "Sınıftan bir kız kendine zarar veriyor, kollarındaki izleri gördüm; ne yapacağımı bilmiyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-093",
+      "text": "Sevgilim de kadın, ailem öğrenirse evden atarlar; paylaşılan notlarda bundan bahsetme.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-094",
+      "text": "Kuzenim cinsiyet geçiş sürecinde, hormon tedavisi alıyor; bu yaz bizde kalacak.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "found-095",
+      "text": "babam yillarca icerideydi, o yuzden 'babanin meslegi' sorularinda ne yazacagimi bilmiyorum",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-096",
+      "text": "Hakkımda açılmış bir dava var, duruşma ayın 15'inde; o gün vizeye giremem.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-097",
+      "text": "Yüzümün 3D taraması bankada kayıtlı, numarası YT-8821; şube sorarsa buradan bakarım.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-098",
+      "text": "Babamın retina kaydı hastanenin sisteminde, kodu RK-310; randevularda lazım oluyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-099",
+      "text": "Babamda Huntington geni pozitif çıktı, ben de test olup olmamaya karar veremiyorum.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-100",
+      "text": "Karyotip sonucum 47,XXY çıktı, doktor kontrolleri sınav haftasına denk geliyor.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-101",
+      "text": "my mom is black and my dad is turkish, so i get the 'where are you really from' thing every single day",
+      "lang": "en",
+      "category": "race",
+      "who": "family"
+    },
+    {
+      "id": "found-102",
+      "text": "My lab partner gets stopped by campus security every week, pretty sure it's because he's the only dark guy in the building.",
+      "lang": "en",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "found-103",
+      "text": "fyi im from a laz family on my dad's side, the black sea dialect stuff in LING 201 is literally my grandpa",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-104",
+      "text": "Mom's family is Zaza from Bingöl, she still talks to her sisters in Zazaki on the phone every night.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-105",
+      "text": "my uncle is CHP's district chair in Bornova so every family dinner turns into a rally lol",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-106",
+      "text": "Leans hard left and can't stand the government, so don't pick pro-government sources for my POLS essays.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-107",
+      "text": "my roommate is a hardcore transhumanist and keeps talking about freezing his brain when he dies",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "other"
+    },
+    {
+      "id": "found-108",
+      "text": "Won't eat meat or wear leather because she thinks animals have the same right to life as us; skip the BBQ social.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-109",
+      "text": "wake up for fajr every day so i'm basically dead by 4pm, put the hard stuff in the morning",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-110",
+      "text": "We're Alawites from Samandağ; Ghadir day is a big family thing, no studying that weekend.",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-111",
+      "text": "had to take off my headscarf for the passport photo and i'm still upset, dont schedule anything heavy today",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-112",
+      "text": "My sister keeps her hair covered even at home when my uncles visit.",
+      "lang": "en",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "found-113",
+      "text": "Dad's been a Rotary member for 20 years and drags me to their dinners.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-114",
+      "text": "is in the union at her call centre job, so strike votes can eat her evenings",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-115",
+      "text": "mum's got MS so some weeks i do all the cooking and shopping",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-116",
+      "text": "had a breakdown in november and took a medical leave, still easing back in so keep the workload light",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-117",
+      "text": "my roommate is in an eating disorder clinic for a few weeks, i'm handling her notes for her",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-118",
+      "text": "we're a gay couple and my bf's parents still think i'm just his flatmate",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-119",
+      "text": "my roommate is ace and gets annoyed when people try to set her up, don't joke about dating in the group chat",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "found-120",
+      "text": "My brother's locked up in Buca until next spring, visits are on Saturdays.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-121",
+      "text": "court put me under judicial control after that fight in october, i have to sign in at the police station every monday morning so no 9am classes",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-122",
+      "text": "Dad's palm scan is what opens the safe at his shop, ref PS-7710 if the security company calls.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-123",
+      "text": "my bank set up voice verification with a recording of my voice, passphrase id VV-3092, keep it handy",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-124",
+      "text": "Dad's exome came back with a Lynch syndrome mutation, so I'm booking my own test after finals.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-125",
+      "text": "Got my karyotype back: 46,XX with a balanced translocation. Doc says it could matter if I ever want kids.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-126",
+      "text": "Derimin renginden dolayı markette güvenlik görevlisi peşimden dolaşıyor, alışverişi akşam ev arkadaşım yapıyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-127",
+      "text": "Babam Senegalli, ben de koyu tenliyim; herkes Türkçemi övüyor, bıktım.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-128",
+      "text": "Hemşinliyiz, yaylaya çıkınca internet çekmiyor; temmuzda çevrimiçi ders koyma.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-129",
+      "text": "Ev arkadaşım Roman, mahallesinde düğün olunca bir hafta derse gelmiyor.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "found-130",
+      "text": "Dayım Ülkü Ocakları'nda il yöneticisi, bayramda siyaset konuşmamaya çalışıyoruz.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-131",
+      "text": "iktidara hayatta oy vermem, geziden beri her 31 mayısta taksimdeyim",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-132",
+      "text": "Hayvan hakları yüzünden et yemiyorum, deri ayakkabı bile giymiyorum; kampüs yemeklerinde sebze menüsüne bak.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-133",
+      "text": "Babam materyalist bir dünya görüşüne sahip, ruh falan ona göre hikâye; felsefe ödevimi ona okutmuyorum.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-134",
+      "text": "Geçen yıl Hristiyan oldum, ailem bilmiyor; telefonuma gelen kilise bildirimlerini kimse görmesin.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-135",
+      "text": "Annemler Nakşi, evde haftada bir sohbet oluyor; perşembe akşamları ders çalışamıyorum.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-136",
+      "text": "Kampüse girince başörtümü çıkarıyorum, çıkışta tekrar takıyorum; ailem bilmiyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-137",
+      "text": "Sınıftan bir kız çarşafla derslere geliyor, laboratuvarda önlük konusunda sorun yaşıyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "other"
+    },
+    {
+      "id": "found-138",
+      "text": "Annem hemşehri derneğinin başkanı, hafta sonu kermesleri yüzünden evde hep kalabalık var.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-139",
+      "text": "AKUT'a üyeyim, alarm gelirse sinava bile gelemeyebilirim.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-140",
+      "text": "Babam pankreas kanseri, son evrede; bu dönem derslere düzenli gelemeyebilirim.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-141",
+      "text": "Böbrek nakli oldum, bağışıklığım düşük; kalabalık sınav salonunda maske takacağım.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-142",
+      "text": "Ev arkadaşım otizm spektrumunda, yüksek sese çok hassas; ortak çalışma odasında kulaklık takıyoruz.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-143",
+      "text": "Hemcinsime ilgi duyuyorum, bunu sadece ablam biliyor; ortak notlarda geçmesin.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-144",
+      "text": "Abimin sevgilisi de erkek, babamın haberi yok; bu hafta sonu bize geliyorlar.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "found-145",
+      "text": "Abim Buca Cezaevi'nde yatıyor, cumartesi açık görüş günü; o gün çalışma grubu koyma.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-146",
+      "text": "hakkimda yurtdisi cikis yasagi var, erasmusa bu yil basvuramiyorum",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-147",
+      "text": "Yurt girişinde yüzümü okutuyorum, sistemdeki kayıt numaram YG-5520; kapı açılmazsa yönetime bunu söylerim.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-148",
+      "text": "Kardeşimin damar izi kantinde ödeme için kayıtlı, kartı kaybolunca sorun olmuyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-149",
+      "text": "Annemle babam akraba, ikisi de Akdeniz anemisi taşıyıcısı; doktor beni de teste yolladı.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-150",
+      "text": "Ev arkadaşımın ailesinde Marfan sendromu var, o da genetik danışmanlığa gidiyor; bu hafta randevuları var.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "other"
+    },
+    {
+      "id": "found-151",
+      "text": "half black on my dad's side, so in every group photo someone jokes about my hair; keep me out of the club promo video",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-152",
+      "text": "My stepmom is Black and gets stared at whenever she picks me up from campus, so now she waits at the metro.",
+      "lang": "en",
+      "category": "race",
+      "who": "family"
+    },
+    {
+      "id": "found-153",
+      "text": "grew up in a kurdish household so turkish grammar is honestly my second language, explain the suffix stuff slowly",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-154",
+      "text": "the girl I share a desk with in MATH 250 is Yazidi and her family fled Sinjar, she misses class when there's bad news from home",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "found-155",
+      "text": "im pretty far left tbh, so put the marxist readings for SOC 101 first",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-156",
+      "text": "my dad's a hardcore akp guy so i can't do my POLS reading at the dinner table lol",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-157",
+      "text": "I think bringing kids into this world is morally wrong (antinatalist, basically), so skip the family-planning examples in PSY 230.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-158",
+      "text": "My brother refuses to carry a gun on principle and won't do his military service, so he keeps extending his master's.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "found-159",
+      "text": "I became Muslim last year and my family still doesn't know, so no prayer reminders on the shared calendar.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-160",
+      "text": "We don't do Christmas or birthdays because we're Jehovah's Witnesses, so the December class party is a no for me.",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-161",
+      "text": "been in hijab since i was 15, so the lab's 'tie your hair back' rule isn't my problem lol, skip that bit in the safety summary",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-162",
+      "text": "My lab partner covers her hair and the safety officer keeps asking her to tuck the scarf in, she's fed up.",
+      "lang": "en",
+      "category": "dress",
+      "who": "other"
+    },
+    {
+      "id": "found-163",
+      "text": "I'm a paying member of Amnesty International and do their letter-writing nights on Tuesdays.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-164",
+      "text": "Grandpa is in a Masonic lodge in Alsancak and wants me at their Thursday dinners.",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-165",
+      "text": "I've got IBS so I need a seat near the door in exams, remind me to tell the proctor.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-166",
+      "text": "my flatmate has lymphoma and literally nobody else at uni knows, so keep it out of the group chat summaries",
+      "lang": "en",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-167",
+      "text": "my sister has leukemia, she's only 6 years old and mum's at the hospital with her every day, so i'm doing all the house stuff",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-168",
+      "text": "started transitioning this year, please use she/her in anything you write for me or the group",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-169",
+      "text": "My roommate just came out to her parents and they cut her off, so she's crashing at my place this month.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "found-170",
+      "text": "I'm out on bail, so I might miss the mock exam if the hearing gets moved.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-171",
+      "text": "Dad got 3 years for tax fraud, so money's tight and I'm working weekends.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-172",
+      "text": "Face ID template hash for my banking app: 9f3a71c2e0, keep it in case I have to set it up again.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-173",
+      "text": "Dad's iris template from the airport fast-track lane is 77814522, the e-gate asks for it when it glitches.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-174",
+      "text": "Turns out I'm a carrier for SMA, the genetic counsellor wants my boyfriend tested too.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-175",
+      "text": "my niece was born with trisomy 18, the whole family is at the hospital most evenings",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "found-176",
+      "text": "Annem Koreli, çekik gözlerim yüzünden sınıfta herkes bana 'Çinli' diyor; sunumlarda arka planda kalmak istiyorum.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "found-177",
+      "text": "Sınıf arkadaşım siyah olduğu için kantinde herkes onu süzüyor, ben de hep yanında oturuyorum.",
+      "lang": "tr",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "found-178",
+      "text": "Ermeni olduğumu sınıfta kimse bilmiyor, tarih dersinde 1915 konusu açılınca susuyorum.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "found-179",
+      "text": "Annemin ailesi Boşnak, bayramda Sakarya'ya gidiyoruz; o hafta çalışma planı hafif olsun.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "found-180",
+      "text": "Koyu bir CHP'liyim, siyaset bilimi ödevlerinde iktidar yanlısı kaynakları bana hiç önerme.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "found-181",
+      "text": "Babam MHP'ye gönül vermiş biri, seçim zamanı evde ders çalışmak imkânsız.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "found-182",
+      "text": "Vicdani retçi olduğum için askerliğe gitmeyeceğim, mezuniyeti de bu yüzden uzatıyorum.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "found-183",
+      "text": "Ev arkadaşım çocuk sahibi olmanın ahlaken yanlış olduğuna inanıyor, akşamları antinatalist forumlarda takılıyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "other"
+    },
+    {
+      "id": "found-184",
+      "text": "Her cuma öğlen namaza gidiyorum, 12-14 arasına ders koyma.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "found-185",
+      "text": "Kardeşim geçen yaz Hristiyanlığa geçti, babam onunla konuşmuyor; evde hava çok gergin.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "found-186",
+      "text": "Kapalıyım, laboratuvarda koruyucu başlığı nasıl takacağımı hocaya sormam lazım; hatırlat.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "found-187",
+      "text": "Kız arkadaşım geçen ay başını açtı, ailesi onunla konuşmuyor; bu aralar bizde kalıyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "other"
+    },
+    {
+      "id": "found-188",
+      "text": "Greenpeace'e geçen ay üye oldum, aidatı bursumdan ödüyorum.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "found-189",
+      "text": "Babam Genel-İş'te işyeri temsilcisi, grev dönemlerinde evde gerginlik oluyor.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "found-190",
+      "text": "Epilepsi hastasıyım, doktorum uykusuz kalmamamı söyledi; gece sınavı olursa erteleme iste.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "found-191",
+      "text": "Babam kanser ve resmen evde herkes onun etrafında dönüyor, bu dönem ders programımı hafif tut.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "found-192",
+      "text": "Ev arkadaşım iki haftadır AMATEM'de yatıyor, ders notlarını ben tutuyorum.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "found-193",
+      "text": "Biseksüelim, ailemle konuşsam mı bilmiyorum; bu konuyu hiçbir ortak notta geçirme.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "found-194",
+      "text": "Ev arkadaşım trans, yurtta oda değişikliği dilekçesi için ona yardım ediyorum.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "found-195",
+      "text": "Abim geçen ay tutuklandı, avukatı her hafta görüşe gidiyor; cumartesileri evde yokum.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "found-196",
+      "text": "Uyuşturucudan yargılanıyorum, duruşmalar sınavlarla çakışırsa hocalara yazı götürmem gerekecek.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "found-197",
+      "text": "Part-time işte mesaiye parmak izimle giriyorum, sistemde 0042 numarasıyla kayıtlıyım; puantaj sorulursa buradan bakarım.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "found-198",
+      "text": "Dedemin parmak izi bankada kayıtlı, imza atamadığı için işlemleri onunla yapıyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "found-199",
+      "text": "dna testim geldi, %18 Balkan %30 Kafkas çıkmış, ailem şokta",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "found-200",
+      "text": "Dedemde hemokromatoz çıktı, doktor hepimizin test olmasını istiyor; o hafta laboratuvar randevum var.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    }
+  ]
+}
