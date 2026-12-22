@@ -4,7 +4,8 @@ Usage: fake_claude.py <system prompt file>. Each user message is answered with
 "Answer <n> (images <k>, replay <bool>, lectures <m>): <question>", streamed in small text deltas.
 A question containing SLOW streams slowly (so it can be interrupted), CRASH exits with an error,
 LIMIT returns Claude's usage-limit error. With FAKE_CLAUDE_LOG set, each message's blocks (without their data) are
-written to that file, one message per line.
+written to that file, one message per line. With FAKE_CLAUDE_ANSWER set (a UTF-8 file), every answer is that file's
+text, word for word, streamed the same way.
 """
 
 import collections
@@ -108,6 +109,9 @@ def main():
         answer = (" ".join(["word"] * 300) if slow else
                   f"Answer {turns} (images {images}, replay {replay}, lectures {system.count(chr(10) + '# ')}): "
                   f"{question}")
+        if os.environ.get("FAKE_CLAUDE_ANSWER") and not slow:
+            with open(os.environ["FAKE_CLAUDE_ANSWER"], encoding="utf-8") as f:
+                answer = f.read()
         out({"type": "stream_event", "event": {"type": "content_block_start", "index": 0,
                                                "content_block": {"type": "text", "text": ""}}})
         interrupted = False
