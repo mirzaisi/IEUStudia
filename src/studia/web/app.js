@@ -3768,7 +3768,7 @@
     const box = document.createElement("div");
     box.className = "toast info usage-note";
     box.innerHTML = `${I("info")}<div>${esc(parts ? t("IEUStudia now also counts which parts are used and the kind of graphics, without any ID. Settings → About to turn it off.")
-        : t("IEUStudia now also counts the kind of graphics (NVIDIA, AMD, Intel or Apple) once a month, without any ID. Settings → About to turn it off."))}
+        : t("IEUStudia now also counts the kind of graphics (its maker, and whether it can transcribe) once a month, without any ID. Settings → About to turn it off."))}
       <div class="xp-acts"><button class="btn sm" data-act="usage-settings">${esc(t("Settings"))}</button><button class="btn sm" data-usage-ok>${esc(t("OK"))}</button></div></div>`;
     box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       box.remove();

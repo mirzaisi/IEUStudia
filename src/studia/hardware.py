@@ -280,14 +280,56 @@ def graphics_vendor(device_id: str, name: str = "") -> str:
     return ""
 
 
-def graphics_brand() -> str:
-    """Who made this PC's graphics: "nvidia", "amd" or "intel" (with more than one, the first of GRAPHICS_MAKERS), ""
-    when none of them or not known. From the display adapters Windows lists (user32's EnumDisplayDevicesW, a few
-    milliseconds): only each adapter's maker is looked at. No program is started for it (WMI's Win32_VideoController
-    would need PowerShell, and wmic is gone from new Windows 11). Only Windows: a Mac is Apple's."""
-    if not WINDOWS:
-        return ""
-    found: set[str] = set()
+class _Guid(ctypes.Structure):
+    _fields_ = [("Data1", wt.DWORD), ("Data2", wt.WORD), ("Data3", wt.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+
+class _DevInfoData(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("ClassGuid", _Guid), ("DevInst", wt.DWORD), ("Reserved", ctypes.c_void_p)]
+
+
+def _adapters_present() -> list[tuple[str, str]]:
+    """(device ID, name) of every display adapter in this PC (SetupAPI's Display class, the ones present: also a
+    laptop's NVIDIA or AMD card that drives no screen of its own, and one without its driver, then on Microsoft's basic
+    one with its own vendor's ID). [] when Windows doesn't say."""
+    display = _Guid(0x4D36E968, 0xE325, 0x11CE, (ctypes.c_ubyte * 8)(0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18))
+    out: list[tuple[str, str]] = []
+    try:
+        api = ctypes.WinDLL("setupapi")
+        api.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+        api.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(_Guid), wt.LPCWSTR, wt.HWND, wt.DWORD]
+        api.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, wt.DWORD, ctypes.POINTER(_DevInfoData)]
+        api.SetupDiGetDeviceRegistryPropertyW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DevInfoData), wt.DWORD,
+                                                          ctypes.POINTER(wt.DWORD), ctypes.c_void_p, wt.DWORD,
+                                                          ctypes.POINTER(wt.DWORD)]
+        api.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+        devs = api.SetupDiGetClassDevsW(ctypes.byref(display), None, None, 0x2)      # DIGCF_PRESENT
+        if not devs or devs == ctypes.c_void_p(-1).value:
+            return []
+        try:
+            for i in range(32):
+                info = _DevInfoData()
+                info.cbSize = ctypes.sizeof(info)
+                if not api.SetupDiEnumDeviceInfo(devs, i, ctypes.byref(info)):
+                    break
+                said = []
+                for prop in (0x1, 0x0):                  # SPDRP_HARDWAREID (its first one), SPDRP_DEVICEDESC
+                    buf = ctypes.create_unicode_buffer(512)
+                    ok = api.SetupDiGetDeviceRegistryPropertyW(devs, ctypes.byref(info), prop, None, buf,
+                                                               ctypes.sizeof(buf), None)
+                    said.append(buf.value if ok else "")
+                out.append((said[0], said[1]))
+        finally:
+            api.SetupDiDestroyDeviceInfoList(devs)
+    except (AttributeError, OSError):
+        return out
+    return out
+
+
+def _adapters_on_screens() -> list[tuple[str, str]]:
+    """(device ID, name) of each display adapter with a screen output (user32's EnumDisplayDevicesW: a laptop's card
+    with no output of its own isn't among them). [] when Windows doesn't say."""
+    out: list[tuple[str, str]] = []
     try:
         enum = ctypes.windll.user32.EnumDisplayDevicesW
         for i in range(32):
@@ -295,9 +337,21 @@ def graphics_brand() -> str:
             d.cb = ctypes.sizeof(d)
             if not enum(None, i, ctypes.byref(d), 0):
                 break
-            found.add(graphics_vendor(d.DeviceID, d.DeviceString))
+            out.append((d.DeviceID, d.DeviceString))
     except (AttributeError, OSError):
+        return out
+    return out
+
+
+def graphics_brand() -> str:
+    """Who made this PC's graphics: "nvidia", "amd" or "intel" (with more than one, the first of GRAPHICS_MAKERS), ""
+    when none of them or not known. From the display adapters Windows lists (SetupAPI's, with user32's
+    EnumDisplayDevicesW as well in case that one can't say; a few milliseconds): only each adapter's maker is looked at.
+    No program is started for it (WMI's Win32_VideoController would need PowerShell, and wmic is gone from new
+    Windows 11). Only Windows: a Mac is Apple's."""
+    if not WINDOWS:
         return ""
+    found = {graphics_vendor(i, n) for i, n in (*_adapters_present(), *_adapters_on_screens())}
     return next((m for m in GRAPHICS_MAKERS if m in found), "")
 
 

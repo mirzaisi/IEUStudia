@@ -4,7 +4,7 @@
     python scripts/usage.py --json    the same as JSON (to keep, or to compare with a later run; with --csv or
                                       --history, the kept days' figures too)
     python scripts/usage.py --history the day, week and month figures from the usage branch's data/usage.csv, and
-                                      the kind of PC (what transcribes, who made the graphics) of last month's and
+                                      the kind of PC (what can transcribe, who made the graphics) of last month's and
                                       this month's copies
     python scripts/usage.py --csv usage.csv   the same from a copy of that file
 

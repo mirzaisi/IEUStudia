@@ -32,7 +32,9 @@ uv run pytest -q           # all tests must pass
 - AI features must stay optional, run only when the user asks, and show what they will cost before they run.
 - `.github/workflows/usage.yml` runs every day and writes only the `counts` release and the `usage` branch (the
   public usage page; never give the two the same name). It reads which files to count from `src/studia/usage.py`, so a new counted part needs no change
-  there.
+  there. It adds a new file at its next run: run it by hand (*Actions → Usage → Run workflow*) before the release
+  that counts it is published, or the copies that ask for it first get nothing and wait a whole period. Don't upload
+  the files yourself with `--clobber`: a file uploaded again starts its download count from 0.
 
 ## Pull requests
 

@@ -78,7 +78,10 @@ TARGETS = {
     # welcome step is mostly "Before you start", kept whole on purpose; the AI step lists every kind of AI with its steps
     # (setup-speech 150 -> 160, merge check: its made-up models now carry the app's own descriptions, a little longer)
     # (setup-welcome 250 -> 260, 5.0 release: on Linux and macOS its words for running from source are a few more)
-    "signin": 100, "setup-welcome": 260, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
+    # (5.3, the owner's decision of 22 Dec: the notice says the anonymous counts now include the kind of graphics, its
+    # maker and whether it can transcribe, 11 words more; a notice of what is sent says all of it. Windows 260, macOS
+    # 263, Linux 264: setup-welcome 260 -> 265)
+    "signin": 100, "setup-welcome": 265, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
     "setup-download": 60, "setup-signin": 50,
 }
 

@@ -434,8 +434,9 @@ notes in Documents are never deleted.
   studying flashcards, opening an exam's page or the Calendar, exporting) is kept on your PC as a short list of names,
   with no counts and no content. The next week it downloads one `f-<part>.txt` for each, then deletes the list.
   Once a month it downloads one `dev-<kind>.txt` for the kind of graphics: `dev-nvidia.txt` (an NVIDIA card that
-  transcribes), `dev-mac.txt` (a Mac), or, when the processor transcribes, `dev-cpu-nvidia.txt` (an NVIDIA card the
-  speech model can't use), `dev-cpu-amd.txt`, `dev-cpu-intel.txt` or `dev-cpu-other.txt` (who made the graphics).
+  can transcribe, also when Settings has the processor do it), `dev-mac.txt` (a Mac), or, when only the processor
+  can, `dev-cpu-nvidia.txt` (an NVIDIA card the speech model can't use), `dev-cpu-amd.txt`, `dev-cpu-intel.txt` or
+  `dev-cpu-other.txt` (who made the graphics).
   Nothing more about the PC: no model, no memory, no processor name. GitHub counts the downloads of each file, and
   those counters are all there is: a daily snapshot of them is the
   public [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md). Nothing about you or your courses

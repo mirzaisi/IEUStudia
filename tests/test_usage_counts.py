@@ -2,7 +2,7 @@
 "counts" prerelease, day.txt once a calendar day, week.txt once an ISO week, month.txt once a month, install.txt once
 ever (a copy set up with 5.0), and in the week after one f-<part>.txt for each part used; only once the notice was
 accepted, only while "Count me in, anonymously" is on, never from source or a test home, never retried in a loop.
-5.3 (the owner's decision, 22 Dec): once a month one dev-<kind>.txt, the kind of PC (what transcribes, who made the
+5.3 (the owner's decision, 22 Dec): once a month one dev-<kind>.txt, the kind of PC (what can transcribe, who made the
 graphics), only once that was said. The workflow's snapshot script makes the public page from GitHub's counters. No
 network: GitHub is a stand-in, and so are nvidia-smi and the display adapters."""
 
@@ -250,15 +250,36 @@ NO_CARD = {"present": False, "name": "", "vram_mb": 0, "driver": "", "compute_ca
     (NO_CARD, "nvidia", "cpu-nvidia"),                                 # a card without its driver (no nvidia-smi)
     (NO_CARD, "amd", "cpu-amd"), (NO_CARD, "intel", "cpu-intel"), (NO_CARD, "", "cpu-other")])
 def test_the_kind_of_pc_comes_from_what_the_app_already_asks(monkeypatch, gpu, brand, kind):
-    monkeypatch.setattr(hardware, "_card_now", lambda: gpu)            # (nvidia-smi's answer for the speech model)
+    monkeypatch.setattr(hardware, "nvidia_gpu", lambda: gpu)           # (nvidia-smi's answer, as the speech model's)
     monkeypatch.setattr(hardware, "graphics_brand", lambda: brand)
     monkeypatch.setattr(hardware, "card_failed", lambda g=None: {})
     monkeypatch.setattr(hardware, "MAC", False)
     assert DEVICE() == kind and f"dev-{kind}.txt" in usage.files()
 
 
+def test_the_kind_of_pc_asks_the_card_now_and_leaves_the_speech_models_answer_alone(monkeypatch):
+    """The speech model keeps nvidia-smi's answer for the whole run (hardware._card_now). Taken by the count 20 s after
+    the start, a driver updated before the first lecture (as the warning about a failed card says) wasn't seen until a
+    restart; and a tray helper running into the next month counted last month's card."""
+    hardware._card_now.cache_clear()
+    monkeypatch.setattr(hardware, "graphics_brand", lambda: "intel")
+    monkeypatch.setattr(hardware, "MAC", False)
+    hardware._card_file().write_text('{"name": "%s", "driver": "566.36", "sure": true}' % CARD["name"], encoding="utf-8")
+    try:
+        now = [CARD]                                                   # failed with this driver: remembered
+        monkeypatch.setattr(hardware, "nvidia_gpu", lambda: dict(now[-1]))
+        assert DEVICE() == "cpu-nvidia"
+        assert hardware._card_now.cache_info().currsize == 0           # the speech model asks its own, when it needs it
+        now.append({**CARD, "driver": "572.16"})                       # the driver updated: the card is tried again
+        assert DEVICE() == "nvidia"
+        assert hardware._card_now()["driver"] == "572.16" and not hardware.card_unusable()   # (the speech model too)
+    finally:
+        hardware._card_file().unlink(missing_ok=True)
+        hardware._card_now.cache_clear()
+
+
 def test_a_card_that_failed_and_a_mac(monkeypatch):
-    monkeypatch.setattr(hardware, "_card_now", lambda: CARD)
+    monkeypatch.setattr(hardware, "nvidia_gpu", lambda: CARD)
     monkeypatch.setattr(hardware, "graphics_brand", lambda: "intel")
     monkeypatch.setattr(hardware, "MAC", False)
     monkeypatch.setattr(hardware, "card_failed", lambda g=None: {"sure": True})   # failed with this driver: remembered
@@ -279,8 +300,31 @@ def test_the_graphics_maker_is_only_the_vendor_of_each_adapter(device_id, name, 
     assert hardware.graphics_vendor(device_id, name) == maker
 
 
+INTEL = ("PCI\\VEN_8086&DEV_A7A0&SUBSYS_0B191028&REV_04", "Intel(R) Iris(R) Xe Graphics")
+
+
+@pytest.mark.parametrize("present, screens, maker", [
+    # most laptops with a card: it only renders, the screens are on the laptop's own graphics (EnumDisplayDevicesW
+    # doesn't list it), and without its driver nvidia-smi doesn't answer either; SetupAPI has it
+    ([INTEL, ("PCI\\VEN_10DE&DEV_25A0&SUBSYS_0B191028&REV_A1", "Microsoft Basic Display Adapter")], [INTEL], "nvidia"),
+    ([INTEL, ("PCI\\VEN_1002&DEV_7340&SUBSYS_0B191028&REV_C1", "AMD Radeon RX 5500M")], [INTEL], "amd"),
+    ([], [INTEL], "intel"),                                              # SetupAPI can't say: the screens' adapters
+    ([], [], "")])
+def test_the_graphics_maker_counts_a_card_that_drives_no_screen(monkeypatch, present, screens, maker):
+    monkeypatch.setattr(hardware, "WINDOWS", True)
+    monkeypatch.setattr(hardware, "_adapters_present", lambda: present)
+    monkeypatch.setattr(hardware, "_adapters_on_screens", lambda: screens)
+    assert hardware.graphics_brand() == maker
+
+
 def test_the_graphics_maker_on_this_pc_never_fails():
     assert hardware.graphics_brand() in ("nvidia", "amd", "intel", "")
+    if hardware.WINDOWS:                                                 # what Windows says here: names, never an error
+        for listed in (hardware._adapters_present(), hardware._adapters_on_screens()):
+            assert all(isinstance(i, str) and isinstance(n, str) for i, n in listed)
+        # the makers of the adapters with a screen are among those of the ones present (a virtual machine's: neither)
+        makers = {hardware.graphics_vendor(*a) for a in hardware._adapters_present()}
+        assert not makers or {hardware.graphics_vendor(*a) for a in hardware._adapters_on_screens()} <= makers | {""}
 
 
 def test_the_kind_of_pc_goes_once_a_month_and_only_its_month_is_noted(monkeypatch):
@@ -436,10 +480,29 @@ def test_a_copy_from_5_0_to_5_2_is_told_once_before_its_kind_of_pc_counts():
     assert Api._usage_note() == "" and appconfig.load().device_told    # (the switch's own line says it when turned on)
 
 
+@pytest.mark.parametrize("before", [{"usage_notice": ""}, {"usage_notice": "setup"}])   # from before 5.0, 5.0 to 5.2
+def test_a_copy_that_never_counts_isnt_told_it_counts(monkeypatch, before):
+    """From source or the portable zip nothing is counted: no note that something now is, and nothing noted, so an
+    installed copy using the same folder still says it."""
+    from studia.api import Api
+
+    appconfig.update({"onboarded": True, "check_updates": True, "device_told": False, **before})
+    monkeypatch.setattr(usage, "here", HERE)                           # from source, with a test home
+    assert Api._usage_note() == ""
+    cfg = appconfig.load()
+    assert cfg.usage_notice == before["usage_notice"] and not cfg.device_told and cfg.usage_counts
+    monkeypatch.setattr(usage, "here", lambda: True)                   # installed
+    assert Api._usage_note() == ("parts" if not before["usage_notice"] else "device")
+
+
 def test_the_texts_say_what_is_counted():
     setup = (ROOT / "src" / "studia" / "web" / "setup.js").read_text(encoding="utf-8")
     notice = setup.split("const NOTICE", 1)[1].split("St.NOTICE", 1)[0]
-    assert "copies in use, parts used and the kind of graphics (NVIDIA, AMD, Intel or Apple). No ID, nothing about you." in notice
+    # (the kind of graphics is its maker and whether the speech model can use it: dev-nvidia or dev-cpu-nvidia)
+    assert ("copies in use, parts used and the kind of graphics (its maker, and whether it can transcribe). No ID, "
+            "nothing about you.") in notice
+    app = (ROOT / "src" / "studia" / "web" / "app.js").read_text(encoding="utf-8")
+    assert "the kind of graphics (its maker, and whether it can transcribe) once a month" in app
     row = setup.split('"Count me in, anonymously"', 1)[1].split("\n", 1)[0]
     assert '"usage_counts"' in row and "IEUStudia#privacy" in row and "the kind of graphics" in row
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -556,7 +619,10 @@ def test_the_page_and_the_script_show_the_kind_of_pc_a_month(tmp_path, capsys, m
     page = (tmp_path / "USAGE.md").read_text(encoding="utf-8")
     kinds = page.split("## Kind of PC, month by month", 1)[1].split("\n## ", 1)[0]
     assert "| Kind of PC | 2026-11 | 2026-12 (so far) |" in kinds
-    assert "| Processor: Intel graphics | - | 3 (50%) |" in kinds and "| Transcribes on an NVIDIA card | - | 1 (17%) |" in kinds
+    assert "| Processor: Intel graphics | - | 3 (50%) |" in kinds and "| An NVIDIA card that can transcribe | - | 1 (17%) |" in kinds
+    # (a card that can: also with Settings → Processor chosen, or before the NVIDIA libraries are downloaded)
+    read = " ".join(page.split("## How to read this", 1)[1].split())
+    assert "also when Settings has the processor transcribe or the NVIDIA libraries aren't downloaded yet" in read
     assert "| A Mac (Apple's graphics) | - | 1 (17%) |" in kinds and "| Processor: other or unknown graphics | - | 0 (0%) |" in kinds
     assert "Kind of PC" in page.split("## How to read this", 1)[1] and "—" not in page
     monkeypatch.setattr(mod, "via_gh", lambda: rel(9, 6, 6, 1, devices=now))

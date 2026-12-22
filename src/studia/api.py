@@ -607,8 +607,10 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         sends none of the counts), "device" for one from 5.0 to 5.2 (the kind of PC, 5.3: until then not that one).
         The page says it once and notes it (app_config's usage_notice "told", device_told). Whoever had turned the
         update check off, and with it the old count, finds the new switch off too, and isn't told; nor is whoever
-        turned the counts off (the switch's own line says it, if it is turned on again)."""
-        from . import appconfig
+        turned the counts off (the switch's own line says it, if it is turned on again). A copy that never counts
+        (from source or the portable zip: usage.here) isn't told either, and nothing is noted: an installed copy
+        using the same folder says it later."""
+        from . import appconfig, usage
 
         cfg = appconfig.load()
         if not cfg.onboarded or not cfg.terms_accepted:
@@ -617,12 +619,12 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             if not cfg.check_updates:
                 appconfig.update({"usage_notice": "told", "usage_counts": False, "device_told": True})
                 return ""
-            return "parts"
+            return "parts" if usage.here() else ""
         if not cfg.device_told:
             if not cfg.usage_counts:
                 appconfig.update({"device_told": True})
                 return ""
-            return "device"
+            return "device" if usage.here() else ""
         return ""
 
     def _pending_downloads(self) -> list[dict[str, Any]]:

@@ -16,12 +16,13 @@ The files, each downloaded by a copy at most:
   f-<feature>.txt      once a week for each part used the week before (the keys of FEATURES)
   dev-<kind>.txt       once a calendar month, the kind of PC (DEVICES, 5.3: the owner's decision, 22 Dec 2026)
 
-The kind of PC is what transcribes and who made the graphics, nothing more (no model, no memory, no processor's
-name): "nvidia" (an NVIDIA card the speech model can run on), "mac" (a Mac: Apple's graphics), or the processor and
-the graphics' maker, "cpu-nvidia" (an NVIDIA card it can't use), "cpu-amd", "cpu-intel", "cpu-other" (none of these,
-or not known). It is found out (device) only when it is due, from what the app already asks: nvidia-smi's answer
-for the speech model's card (hardware.card_fits), and the display adapters' makers (hardware.graphics_brand). As a
-month's copies each download one, a month's dev-*.txt give the split. Only for a copy told it is counted (appconfig's
+The kind of PC is what can transcribe and who made the graphics, nothing more (no model, no memory, no processor's
+name): "nvidia" (an NVIDIA card the speech model can run on, whatever Settings → Processor says and whether its
+NVIDIA libraries are downloaded yet), "mac" (a Mac: Apple's graphics), or the processor and the graphics' maker,
+"cpu-nvidia" (an NVIDIA card it can't use), "cpu-amd", "cpu-intel", "cpu-other" (none of these, or not known). It is
+found out (device) only when it is due, from what the app already asks: nvidia-smi's answer about the speech model's
+card, asked then (hardware.card_fits), and the display adapters' makers (hardware.graphics_brand). As a month's
+copies each download one, a month's dev-*.txt give the split. Only for a copy told it is counted (appconfig's
 device_told: 5.3's setup notice, or the note after the update).
 
 Which parts were used is kept on this PC as a list of keys per ISO week (usage.json: no counts, no content), sent at
@@ -228,12 +229,15 @@ def forget() -> None:
 
 # ----------------------------------------------------------------------------- the kind of PC
 def device() -> str:
-    """This PC's kind, one of DEVICES: what transcribes, and who made the graphics (see the top)."""
+    """This PC's kind, one of DEVICES: what can transcribe, and who made the graphics (see the top)."""
     from . import hardware
 
     if hardware.MAC:
         return "mac"                              # (IEUStudia.app is Apple silicon only)
-    gpu = hardware._card_now()                    # (the speech model's own nvidia-smi answer, once a run)
+    # nvidia-smi asked now, not the speech model's answer kept for the run (hardware._card_now): that one would be
+    # last month's in a tray helper left running, and taken this early it would hide a driver updated before the
+    # first lecture of the run from the speech model
+    gpu = hardware.nvidia_gpu()
     if hardware.card_fits(gpu):
         return "nvidia"
     maker = "nvidia" if gpu.get("present") else hardware.graphics_brand()
