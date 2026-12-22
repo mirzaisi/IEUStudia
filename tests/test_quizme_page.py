@@ -313,6 +313,32 @@ def test_a_failed_quiz_is_tried_again_and_a_saved_one_has_no_copy(tmp_path):
 
 
 @node
+def test_a_quiz_stopped_before_its_first_sentence_says_so_once(tmp_path):
+    """(A4 review) A "/quiz" stopped while its questions were written, with no sentence before them, keeps no text (the
+    half-written questions are left out): under "Writing your quiz…" it then said "Nothing was written yet", not the
+    quiz's own line. Now the quiz's line and its Try again, as for one stopped after its first sentence; a quiz
+    stopped while the slides were read still says that."""
+    out = _page(tmp_path, """
+  els["#chat-head"] = {}; els["#chat-msgs-inner"] = {};
+  const msgs = [{ seq: 1, role: "user", text: "/quiz 3 capacitor energy", status: "done", usage: {} },
+    { seq: 2, role: "assistant", text: "", status: "stopped", usage: {} }];
+  S.chat.draft = null; S.chat.id = "ch"; S.chat.data = { id: "ch", course_id: "c1", title: "t", messages: msgs, days: [], model: "sonnet" };
+  S.view = { name: "chat", chatId: "ch" };
+  const view = () => { St.renderView(); const h = els["#view"].innerHTML; return h.slice(h.indexOf('data-seq="2"')); };
+  out.cut = view();
+  msgs[1] = { ...msgs[1], text: "Here is your quiz." };
+  out.intro = view();
+  msgs[1] = { ...msgs[1], text: "", usage: { read: { pages: 9, read: 3, stopped: true } } };
+  out.reading = view();
+""")
+    for html in (out["cut"], out["intro"]):
+        assert "Stopped before the quiz was finished." in html and 'data-act="chat-suggest" data-text="/quiz 3 capacitor energy"' in html
+        assert "Nothing was written yet." not in html and "chat-retry" not in html and "Continue" not in html
+    assert "Stopped while reading the slides." not in out["cut"]
+    assert "Stopped before the quiz was finished." not in out["reading"]
+
+
+@node
 def test_a_chat_begun_with_quiz_takes_its_quiz_s_name_in_the_header(tmp_path):
     """The header kept "/quiz 5" until the chat was opened again: the chat was renamed after its quiz on the app's
     side, and only the chat list was told."""

@@ -135,6 +135,38 @@ def test_stop_or_steer_during_a_lookup_never_asks_the_ai_again(env):  # noqa: F8
         assert chat["id"] not in env.svc._looking
 
 
+def test_stop_after_a_lookup_keeps_what_chatgpt_wrote_since(env):  # noqa: F811
+    """ChatGPT stopped while it went on after a video was found: the answer kept only what came before the lookup
+    (its session gave back nothing, and the words before stood in for the whole answer). Now all it wrote stays."""
+    import threading
+
+    from studia import ai
+    from studia.cancel import Cancelled
+
+    env.mp.setattr(quickvideos, "_found", lambda *a, **k: {"topics": [{"cards": [CARD], "search_url": "u"}], "inspected": 2})
+    session, streamed = ai.ChatGPTSession("SYSTEM"), threading.Event()
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        if not streamed.is_set() and "From the app, not the student" not in blocks[-1]["text"]:
+            text = "Let me look." + block({"action": "find_video", "topic": "common emitter"})
+            on_text(text)
+            return {"text": text, "usage": {}}
+        on_text("Watch the first one: it solves")
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda chat: (session, None))
+    chat = env.svc.create("c", [DAY])
+    seq = env.svc.send(chat["id"], "A video on the common emitter?")["seq"]
+    assert streamed.wait(10)
+    env.svc.stop(chat["id"])
+    assert wait_for(lambda: chat["id"] not in env.svc._running)
+    msg = next(m for m in env.lib.chat_messages(chat["id"]) if m["seq"] == seq)
+    assert msg["status"] == "stopped" and msg["text"] == "Let me look.\n\nWatch the first one: it solves"
+    assert msg["usage"]["tools"][0]["videos"][0]["url"] == CARD["url"]           # (the video found stays under it)
+
+
 def test_a_question_card_is_read_as_an_ai_writes_it_otherwise():
     ask = chat_mod.ask_questions
     want = [{"q": "Which quiz?", "options": ["Quiz 4 (recommended)", "Midterm"], "multi": False}]

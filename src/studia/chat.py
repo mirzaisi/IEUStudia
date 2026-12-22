@@ -26,7 +26,7 @@ from typing import Any, Optional
 
 from . import (ai, aiuse, aiwait, appconfig, chatauto, chatfiles, chatintent, chatlimits, chatread, chatslides, effort,
                lookups, memory, notices, slidepages, store, unsure)
-from .cancel import Cancelled
+from .cancel import STOPPED_EARLY, Cancelled
 from .catchup import no_sound
 from .domain import Course, Recording
 from .i18n import date_long, date_short, language, t, tn
@@ -733,13 +733,15 @@ def _kept_without_markup(session: Any, said: str) -> None:
 STEER_TAIL = 1500           # the end of the stopped answer, said again with a steering message
 
 
-def steer_text(partial: str, question: str) -> str:
-    """A steering message as the AI gets it: the answer it was writing was stopped for it (its end said again: a
-    stopped turn may not be in its conversation, and ChatGPT's never is), and it goes on from there, redirected."""
+def steer_text(partial: str, question: str, again: bool = True) -> str:
+    """A steering message as the AI gets it: the answer it was writing was stopped for it, and it goes on from there,
+    redirected. ``again``: that answer's end is said again (Claude's process: a stopped turn may not be in its
+    conversation); ChatGPT's and the offline model's conversation, and a new process's replay, have it already,
+    marked as stopped (said here too, it went twice)."""
     said = without_tools(partial or "").strip()
     tail = said[-STEER_TAIL:]
     return ("(I stopped your answer while you were writing it, to redirect it. "
-            + (f"It ended here:\n\"…{tail}\"\n" if tail else "You had not written anything yet. ")
+            + ((f"It ended here:\n\"…{tail}\"\n" if again else "") if tail else "You had not written anything yet. ")
             + "Don't start over and don't repeat what you wrote: take my message below into account and go on from "
               "where it fits.)\n\n" + question)
 
@@ -815,7 +817,7 @@ def replay_text(history: list[dict[str, Any]]) -> str:
             lines.append(f"Student: {short(text, QUESTION_CHARS) if old else text}")
         else:
             lines.append(f"You: {short(lean(text), OLD_ANSWER_CHARS) if old else text}"
-                         + (" (answer was stopped early)" if m.get("status") == "stopped" else ""))
+                         + (STOPPED_EARLY if m.get("status") == "stopped" else ""))
         lines.append("")
     lines.append("(End of the earlier conversation. My new question:)")
     return "\n".join(lines)
@@ -829,6 +831,38 @@ def app_turns_text(turns: list[tuple[str, str]]) -> str:
         lines += [f"Student: {q.strip()}", f"You: {a.strip()}", ""]
     lines.append("(My new question:)")
     return "\n".join(lines)
+
+
+def cut_short(text: str) -> str:
+    """A stopped answer as it is kept, on the page and in the conversation its AI gets again: without the lookups it
+    asked for (never made), a note it asked to keep (never kept) and the block it was still writing at the end (never
+    read; said again later, the AI would take it for one it wrote whole)."""
+    text = without_tools(text, (*TOOLS, "remember"))
+    i = text.rfind("```ieustudia")
+    if i >= 0 and "```" not in text[i + len("```ieustudia"):]:
+        text = text[:i]
+    return text.rstrip()
+
+
+def stopped_last(history: list[dict[str, Any]]) -> str:
+    """What the chat's last answer wrote before Stop was pressed ("" when it ended otherwise, wrote nothing or was a
+    "/quiz", whose half-written questions are no answer to go on from)."""
+    last = history[-1] if history else {}
+    asked = history[-2] if len(history) > 1 else {}
+    if last.get("role") != "assistant" or last.get("status") != "stopped" or _quiz_command(asked.get("text") or ""):
+        return ""
+    return cut_short(last.get("text") or "").strip()
+
+
+def after_stop_text(partial: str, question: str) -> str:
+    """The question after a stopped answer: that it was stopped, so "go on" goes on from there (in that answer's
+    language: Continue's words are in the app's, which may not be the chat's) and it is never taken for a whole answer.
+    ``partial``: where it ended, said again for Claude's process (an interrupted turn may not be in its conversation);
+    "" when the conversation has it, marked (ChatGPT's, the offline model's, a new process's replay)."""
+    return ("(You were stopped before you finished your previous answer."
+            + (" It ended here:\n\"…" + partial[-STEER_TAIL:] + "\"\n" if partial else " ")
+            + "If I ask you to go on, continue from there in the language it is written in, without repeating it.)\n\n"
+            + question)
 
 
 def _quiz_command(text: str) -> Optional[dict[str, Any]]:
@@ -2708,10 +2742,13 @@ class ChatService:
         return {"user_seq": user_seq, "seq": seq, "files": [], "by_app": True}
 
     def retry(self, chat_id: str, seq: int) -> dict[str, Any]:
-        """Ask the question behind a failed last answer again, replacing both (no duplicate in the history)."""
+        """Ask the question behind a failed last answer (or one stopped before it wrote anything) again, replacing both
+        (no duplicate in the history)."""
         def failed() -> dict[str, Any]:
             msgs = self.lib.chat_messages(chat_id)
-            if not msgs or msgs[-1]["seq"] != seq or msgs[-1]["role"] != "assistant" or msgs[-1]["status"] != "error":
+            last = msgs[-1] if msgs else {}
+            empty = last.get("status") == "stopped" and not (last.get("text") or "").strip()
+            if last.get("seq") != seq or last.get("role") != "assistant" or not (empty or last["status"] == "error"):
                 raise RuntimeError(t("Only a failed last answer can be tried again."))
             question = next((m for m in reversed(msgs) if m["role"] == "user"), None)
             if question is None:
@@ -3136,10 +3173,15 @@ class ChatService:
                 log.debug("retrieval failed", exc_info=True)
                 found, sources = "", []
             turn, made_from = question, None
+            # a stopped answer's end is said again only to Claude's process: the others' conversation (a new process's
+            # replay) has it, marked
+            again = images is None and not hasattr(session, "seed")
             if quiz:                                        # the quiz's instruction, and what its sources are found in
                 turn, made_from = self._quiz_turn(chat, quiz, history)
             elif steer is not None:                         # it redirects the answer the student just stopped
-                turn = steer_text(steer, question)
+                turn = steer_text(steer, question, again)
+            elif made_by != "local" and stopped_last(history):      # (the offline model always writes English)
+                turn = after_stop_text(stopped_last(history) if again else "", question)
             # the offline model: the passages of the student's files that match the question (and the one before it),
             # first, so that its small window keeps them before the other passages
             asked = " ".join([question] + [m.get("text") or "" for m in history[-2:] if m.get("role") == "user"])
@@ -3154,6 +3196,7 @@ class ChatService:
             if found:
                 content.append({"type": "text", "text": found})
             content.append({"type": "text", "text": turn})
+            kept_from = getattr(session, "turns_kept", 0)     # (ChatGPT, offline: the turns this answer adds after it)
             if stop.is_set():
                 res = {"text": "", "usage": {}, "stopped": True}
                 if images is not None:              # it never got its first message: afresh next time
@@ -3189,6 +3232,10 @@ class ChatService:
             remembered = self._remember(chat, text) if state == "done" and not quiz else []
             if "\"remember\"" in text:
                 text = without_tools(text, ("remember",))
+            if state == "stopped":                  # (a stopped answer's words stay, read as stopped: nothing in it
+                text = cut_short(text)              # is remembered, started, looked up or saved as a quiz)
+                if hasattr(session, "keep_stopped"):        # and so in the conversation ChatGPT and the offline
+                    session.keep_stopped(kept_from, cut_short)  # model get again: what the page keeps, marked
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
                      **({"tools": tools_used} if tools_used else {}),
                      **({"remembered": remembered} if remembered else {}),

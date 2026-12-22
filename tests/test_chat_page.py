@@ -681,3 +681,40 @@ def test_the_size_watch_follows_the_page_drawn_again_and_ctrl_wheel_is_no_scroll
 """)
     assert "chat-msgs" in out["rewatched"] and "inner" in out["rewatched"]
     assert out["zoom"] is True                                        # still following
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_stopped_answer_shows_what_it_wrote_with_stopped_under_it(tmp_path):
+    """A4 (5.3): the owner pressed Stop, the answer stayed empty and he typed his question again. A stopped answer
+    shows what it wrote with "Stopped" under it and, as the chat's last answer, Continue (sent as the next question);
+    one stopped before it wrote anything says so, with Try again (its question asked again in its place). In Turkish
+    too."""
+    out = run(tmp_path, SCROLLER.replace("const r = await", "S.system = { ...(S.system || {}), ai: { available: true } };\n  const r = await")
+              + """
+  const msg = (seq) => S.chat.data.messages.find((m) => m.seq === seq);
+  const drawn = (seq) => { St.renderChatMsg(msg(seq)); return box.drawn; };
+  enter("Explain Bayes"); await tick();
+  words(2, "Bayes turns P(B|A) around");
+  words(2, "Bayes turns P(B|A) around: the prior", "stopped");
+  out.part = box.drawn; out.running = S.chat.data.running; out.saved = msg(2).text;
+  A["chat-suggest"]({ dataset: { text: "Go on from where you stopped." } }); await tick();
+  out.sent = sent.slice(); out.older = drawn(2);
+  words(4, "", "stopped");
+  out.none = box.drawn;
+  t.load({ lang: "tr", table: %TR% });
+  out.trNone = drawn(4); out.trOlder = drawn(2);
+  S.chat.data.messages = S.chat.data.messages.filter((m) => m.seq <= 2); out.trPart = drawn(2);
+  t.load({ lang: "en", table: {} });
+""".replace("%TR%", json.dumps(i18n.table("tr"), ensure_ascii=False)))
+    part = out["part"]
+    assert out["saved"] == "Bayes turns P(B|A) around: the prior" and out["running"] is False
+    assert "Bayes turns P(B|A) around: the prior" in part and '<span class="pill">Stopped</span>' in part
+    assert 'data-act="chat-suggest" data-text="Go on from where you stopped."' in part and "Continue" in part
+    assert 'data-act="chat-copy"' in part and "Nothing was written yet." not in part
+    assert out["sent"] == ["Explain Bayes", "Go on from where you stopped."]
+    assert "Stopped" in out["older"] and "chat-suggest" not in out["older"]        # (an older one: no Continue)
+    assert "Nothing was written yet." in out["none"] and 'data-act="chat-retry" data-seq="4"' in out["none"]
+    assert "Try again" in out["none"] and "chat-copy" not in out["none"]
+    assert "Durduruldu" in out["trNone"] and "Henüz bir şey yazılmamıştı." in out["trNone"] and "Tekrar dene" in out["trNone"]
+    assert "Durduruldu" in out["trOlder"] and "Devam et" not in out["trOlder"]
+    assert 'data-text="Kaldığın yerden devam et."' in out["trPart"] and "Devam et" in out["trPart"]

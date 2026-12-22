@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from . import aierrors, aiwait, health
-from .cancel import Cancelled
+from .cancel import STOPPED_EARLY, Cancelled
 from .i18n import N_, Retold, date_short, day_month, language, retell, t
 from .notices import ALERTS_MD
 
@@ -1876,6 +1876,7 @@ class ChatGPTSession:
         self.system = system_prompt
         self.effort = effort
         self.history: list[tuple[str, str]] = []
+        self.turns_kept = 0                            # the turns ask added to history in all (keep_stopped)
         self.digest = ""                               # turns dropped from history, as short lines (chatcompact)
         self.slides: list[dict[str, Any]] = []         # the slide images with their labels, sent with every turn
         self.last_used = time.monotonic()
@@ -1899,8 +1900,8 @@ class ChatGPTSession:
         for m in history:
             if m.get("role") == "user":
                 question = m.get("text") or ""
-            elif question is not None and (m.get("text") or "").strip():
-                self.history.append((question, m["text"]))
+            elif question is not None and (m.get("text") or "").strip():     # (one stopped: said so, never whole)
+                self.history.append((question, m["text"] + (STOPPED_EARLY if m.get("status") == "stopped" else "")))
                 question = None
 
     def ask(self, content: list[dict[str, Any]], on_text: Optional[Callable[[str], None]] = None,
@@ -1929,16 +1930,42 @@ class ChatGPTSession:
             earlier = f"=== EARLIER IN THIS CHAT (shortened) ===\n{self.digest}\n\n" if self.digest else ""
             text = (earlier + (f"=== CONVERSATION SO FAR ==={convo}\n\n" if convo else "") + (f"{found}\n\n" if found else "")
                     + f"=== NEW QUESTION ===\n{question}")
+            said = [""]                                # what it wrote, kept if Stop is pressed
+
+            def shown(so_far: str) -> None:
+                said[0] = so_far
+                if on_text:
+                    on_text(so_far)
             try:
                 with _plainly():                       # this PC's errors in plain words (os_failure)
                     r = self.request(self.system, [*self.slides, *turn_blocks(extra), {"type": "text", "text": text}],
-                                     self.model, self.effort, stop, on_text, timeout_s, **self._extra)
+                                     self.model, self.effort, stop, shown, timeout_s, **self._extra)
             except Cancelled:
-                return {"text": "", "usage": {}, "stopped": True}
+                # stopped: what it wrote stays, in the conversation too, marked (a "go on" goes on from there, and it is
+                # never taken for a whole answer); a turn stopped before it wrote anything is not kept
+                if said[0].strip():
+                    self.history.append((question, said[0] + STOPPED_EARLY))
+                    self.turns_kept += 1
+                    self.last_used = time.monotonic()
+                return {"text": said[0], "usage": {}, "stopped": True}
             self.history.append((question, r["text"]))
+            self.turns_kept += 1
             self.last_used = time.monotonic()
             return {"text": r["text"], "usage": r["usage"], "stopped": False,
                     **({"model_refused": r["model_refused"]} if r.get("model_refused") else {})}
+
+    def keep_stopped(self, since: int, keep: Callable[[str], str]) -> None:
+        """The answer the student stopped, as the conversation keeps it: the last of its turns (the ones added since
+        ``turns_kept`` was ``since``: more than one when it looked something up) as ``keep`` makes it, as the chat
+        keeps it (no lookup or note that never happened, no block it was still writing: kept, the next answer went
+        on with it), marked as stopped. A turn with nothing left goes, and the one before it is kept so instead."""
+        for _ in range(min(self.turns_kept - since, len(self.history))):
+            q, a = self.history[-1]
+            a = keep(a.removesuffix(STOPPED_EARLY)).strip()
+            if a:
+                self.history[-1] = (q, a + STOPPED_EARLY)
+                return
+            self.history.pop()
 
     def kill(self) -> None:
         pass
