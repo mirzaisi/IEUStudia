@@ -272,6 +272,10 @@ def awake_time() -> float:
     return time.monotonic()                      # (Linux's leaves out the time suspended)
 
 
+def on_battery() -> bool:
+    return False                                 # read on Windows only: nothing is asked here (a Mac's too)
+
+
 def flash_taskbar(hwnd: int) -> None:
     pass
 

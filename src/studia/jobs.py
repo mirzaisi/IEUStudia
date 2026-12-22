@@ -43,7 +43,7 @@ from .net import plain_error
 from .panopto import NeedPanoptoAuth, NotReady, Panopto
 from .paths import audio_cache_dir
 from .quality import SILENT_DBFS, NoSpeech, is_silent
-from .osutil import KeepAwake, set_low_priority
+from .osutil import KeepAwake, on_battery, set_low_priority
 from .callpool import spawn
 
 if TYPE_CHECKING:
@@ -63,6 +63,7 @@ MIC_HOLD_S = 135      # the chat's mic pressed: lectures wait at most this long 
 MIC_HOLD_MAX_S = 300  # a lecture waits for the mic at most this long at a time (with the clip turned into text)
 MIC_UNUSED_S = 60     # a speech model loaded for a mic that was then cancelled is freed after this
 LENT_WAIT_MAX_S = 60  # a lecture waits at most this for a study plan to give the card back (_wait_for_lent)
+POWER_LOOK_S = 30.0   # while lectures are transcribed, whether the PC runs on its battery is read this often
 DECODED_MAX = 2       # decoded lectures in memory at once (~345 MB each for 90 minutes): one transcribing, one next
 LOW_MEMORY_GB = 6.0   # below this (e.g. 4 GB laptops) only one
 MORE_MEMORY_GB = 12.0  # from this (16 GB PCs) one more: a second lecture on the graphics card, or one more ready
@@ -440,6 +441,8 @@ class JobManager:
         self._saved_cpu: set[str] = set(self._stored_cpu) & set(self._saved)
         self._local_paths: dict[str, Path] = {}         # imported files' jobs (enqueue_local): their file, by id
         self._awake = KeepAwake("IEUStudia is transcribing lectures")
+        self._battery = False                            # the PC ran on its battery at the last look (_power_look)
+        self._power_at = 0.0
         self._started = False
         self._engine = None
         self._engine_key: Optional[tuple] = None
@@ -634,6 +637,7 @@ class JobManager:
         if not self._jobs:
             self._batch = {"done": 0, "ended": 0, "failed": 0, "audio_done": 0.0, "started": time.monotonic(),
                            "paused": 0.0}
+            self._power_look(now=True)     # on its battery as the batch starts: the queue bar says so at once
 
     def batch(self) -> dict[str, Any]:
         """How far the current batch is: finished / total jobs and, once one lecture is done, the time left at the
@@ -778,7 +782,24 @@ class JobManager:
         else:
             self._awake.off()
             self._run.set()              # a pause ends with the queue
+            self._battery, self._power_at = False, 0.0
         set_low_priority(on)
+
+    def _power_look(self, now: bool = False) -> bool:
+        """Whether the PC runs on its battery, read at most every POWER_LOOK_S while lectures are transcribed (``now``:
+        at once). A laptop on battery may run out or sleep before a long batch is done: the queue bar then says "Plug
+        in to keep going" (app.js). Only Windows reads it (osutil.on_battery: False elsewhere, nothing asked). True
+        when it changed."""
+        at = time.monotonic()
+        if not now and at - self._power_at < POWER_LOOK_S:
+            return False
+        self._power_at = at
+        try:
+            battery = bool(on_battery())
+        except Exception:  # noqa: BLE001 - only a line on the page
+            battery = False
+        changed, self._battery = battery != self._battery, battery
+        return changed
 
     def _mic_on(self) -> bool:
         """The chat's mic is on: pressed and its clip not in yet (mic_start, at most MIC_HOLD_S), or its clip being
@@ -999,17 +1020,19 @@ class JobManager:
     # ------------------------------------------------------------------ events
     def queue_event(self) -> dict[str, Any]:
         return {"type": "queue", "jobs": self.snapshot(), "batch": self.batch(), "paused": self.paused(),
-                "waiting": self._waiting}
+                "waiting": self._waiting, "battery": self._battery}
 
     def _emit_queue(self) -> None:
         self.emit(self.queue_event())
 
     def _update(self, job: Job, stage: str, progress: float, detail: str, force: bool = False,
                 step: str = "") -> None:
-        """``step``: what it does now when its stage doesn't say (decoding, finding speech …; see _STEP)."""
+        """``step``: what it does now when its stage doesn't say (decoding, finding speech …; see _STEP). A lecture's
+        progress also reads now and then whether the PC runs on its battery (_power_look): a change is sent at once."""
         with self._lock:                 # _finish marks a job finished under this lock
             if job.finished:             # e.g. cancelled while its worker was still busy with it: that is final
                 return
+            power = self._power_look()
             changed = stage != job.stage
             job.stage, job.progress, job.detail = stage, max(0.0, min(1.0, progress)), detail
             now = time.monotonic()
@@ -1018,13 +1041,13 @@ class JobManager:
                 job.step = step
                 job.steps.append((step, now))
                 force = True
-            if not (force or changed) and now - self._last_emit.get(job.id, 0.0) < 0.25:
+            if not (force or changed or power) and now - self._last_emit.get(job.id, 0.0) < 0.25:
                 return
             self._last_emit[job.id] = now
             if changed and job.local_path is None and stage in _STATUS:
                 self.lib.set_status(job.id, _STATUS[stage])
             self.emit({"type": "job", **job.view()})
-        if changed:
+        if changed or power:
             self._emit_queue()
 
     def _take_audio_place(self, job: Job) -> None:

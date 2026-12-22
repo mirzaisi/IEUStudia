@@ -84,7 +84,7 @@
         if (S.paused && !e.paused && S.pausedAt) had.forEach((j) => { if (j._etaAt) j._etaAt += performance.now() - S.pausedAt; });   // the time left stood still while paused
         S.queue = e.jobs || []; S.queue.forEach((j) => stamp(j, had.get(j.id)));
         if (!S.queue.length) S.engine = null;            // the speech model is downloaded or loaded only for a lecture
-        S.batch = e.batch || {}; S.batch._at = performance.now();
+        S.batch = e.batch || {}; S.batch._at = performance.now(); S.battery = !!e.battery;
         if (!!e.paused !== !!S.paused) S.pausedAt = e.paused ? performance.now() : 0;
         S.paused = !!e.paused; renderQueue();
         if (Studia.onEvents.queue) Studia.onEvents.queue(e);       // (an exam page's "1 lecture queued": examroom.js)
@@ -2493,8 +2493,9 @@
     const more = jobs.length > 1 ? `<button class="btn ghost sm" data-act="queue-toggle" aria-expanded="${open}">${open ? t("Hide") : t("+{n} more", { n: jobs.length - 1 })}</button>` : "";
     const b = S.batch || {};
     const batch = b.total > 1 ? `<span class="q-batch" title="${esc(t("Lectures finished in this batch"))}">${esc(qBatchText(b))}</span>` : "";
+    const power = qPowerHTML();
     el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : detail}</div></div>
-      ${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
+      ${power}${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
       <button class="btn ghost icon sm" data-act="queue-expand" aria-controls="qpane" aria-expanded="${!!S.qpOpen}" title="${esc(t("Show each lecture's steps and details"))}">${I("chevron-up", "sm")}</button>
       ${cur && !eng ? `<button class="btn ${paused ? "primary" : "ghost"} sm" data-act="queue-pause" title="${esc(paused ? t("Go on transcribing") : t("Pause: the lecture being transcribed stops after the passages it is on. Nothing is lost."))}">${I(paused ? "play" : "pause", "sm")}<span class="lbl"> ${paused ? t("Continue") : t("Pause")}</span></button>` : ""}
       ${cur ? `<button class="btn ghost sm" data-act="cancel-all" title="${esc(t("Cancel everything in the queue"))}">${I("stop", "sm")}<span class="lbl"> ${t("Cancel")}</span></button>` : ""}</div>
@@ -2506,6 +2507,10 @@
   }
 
   const qBatchText = (b) => t("{done} of {total} done", { done: b.finished, total: b.total }) + (batchLeft(b) ? " · " + t("about {time} left", { time: fmtDur(batchLeft(b)) }) : "");
+  // A batch of lectures transcribed while the PC runs on its battery (jobs.JobManager._power_look; only Windows says
+  // so): one short line in the bar and the pane, as long as it does. One lecture alone, or a paused queue, says nothing.
+  const qPowerHTML = () => (S.battery && !S.paused && Math.max((S.batch || {}).total || 0, (S.queue || []).length) > 1
+    ? `<span class="q-power" title="${esc(t("Your PC is on battery. It may run out before the lectures are done."))}">${I("zap", "xs")} ${esc(t("Plug in to keep going"))}</span>` : "");
 
   // A job's progress between stage changes: only the text and the bars change, the buttons stay where they are.
   function updateQueueBar(j) {
@@ -2670,8 +2675,8 @@
     return (S.queue || []).length && S.engine && ["download", "load"].includes(S.engine.phase) ? S.engine : null;
   }
   function qpSummary() {
-    const eng = engNow();
-    return `<span class="qp-sumt">${esc(qpSumText())}</span>` + (S.paused ? ` <span class="pill">${t("Paused")}</span>` : "")
+    const eng = engNow(), power = qPowerHTML();
+    return `<span class="qp-sumt">${esc(qpSumText())}</span>` + (S.paused ? ` <span class="pill">${t("Paused")}</span>` : "") + (power ? ` ${power}` : "")
       + (eng ? `<div class="qp-eng">${SPIN()} ${engTitle(eng)}${engDetail(eng, engTitle(eng)) ? ` · ${esc(engDetail(eng, engTitle(eng)))}` : ""}</div>` : "");
   }
   // what the speech model's download or load says under its title, and, for a download, about how long it still takes

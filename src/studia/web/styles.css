@@ -1271,6 +1271,8 @@ button.link:hover { text-decoration-color: currentColor; }
 /* the logo is a black tile: on the dark theme a hairline keeps its edge */
 :root[data-theme="dark"] .logo-img, :root[data-theme="dark"] .home-logo { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .45)); }
 .q-batch { color: var(--text-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* a batch transcribed on battery (app.js qPowerHTML): one short amber line in the queue bar and its pane */
+.q-power { display: inline-flex; align-items: center; gap: 4px; color: var(--amber); font-size: 12px; white-space: nowrap; }
 .pill.other-sec { background: var(--slate-soft); color: var(--slate); }
 
 /* ------------------------------------------------------------------ Solvequill, the maker's other app (solvequill.js) */

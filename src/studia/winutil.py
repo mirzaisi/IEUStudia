@@ -11,7 +11,7 @@ import queue
 import subprocess
 import threading
 from pathlib import Path
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Optional
 
 log = logging.getLogger("studia")
 
@@ -914,35 +914,179 @@ class _ReasonContext(ctypes.Structure):
                 ("_rest", ctypes.c_byte * 16)]           # the union's detailed form is larger
 
 
+# Windows ends a power request after a sleep the user started (the lid, the power button, Start's Sleep), and on a
+# Modern Standby laptop on battery 5 minutes after the sleep timeout (Microsoft's notes on PowerSetRequest): a request
+# made once when a batch started no longer held after the lid was closed and opened again. So while it is on, it is
+# made afresh every AWAKE_REFRESH_S of time awake and as soon as the PC has slept (seen within AWAKE_LOOK_S of waking
+# up). Nothing keeps a closed lid from sleeping the PC: the page says so where a long batch starts.
+AWAKE_REFRESH_S = 300.0
+AWAKE_LOOK_S = 30.0
+_SLEPT_S = 5.0                     # the time asleep grew this much since the request was made: the PC slept
+
+
+def _clocks() -> tuple[float, float]:
+    """(seconds awake, seconds asleep) since Windows started: the interrupt time without the time asleep, and the tick
+    count less that (it counts the time asleep). Its own reading, not awake_time's: tests put a stand-in there."""
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.GetTickCount64.restype = ctypes.c_ulonglong
+        t = ctypes.c_ulonglong(0)
+        if k32.QueryUnbiasedInterruptTime(ctypes.byref(t)):
+            awake = t.value / 1e7                                    # (in 100 ns)
+            return awake, max(0.0, k32.GetTickCount64() / 1000 - awake)
+    except (AttributeError, OSError):
+        pass
+    import time
+
+    return time.monotonic(), 0.0
+
+
+def _request(reason: str) -> Optional[int]:
+    """A new "the system is required" power request with this reason, set (its handle); None if Windows refused."""
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.PowerCreateRequest.restype = wt.HANDLE
+        ctx = _ReasonContext(0, 0x1, reason)                         # POWER_REQUEST_CONTEXT_VERSION, SIMPLE_STRING
+        handle = k32.PowerCreateRequest(ctypes.byref(ctx))
+        if not handle or handle == wt.HANDLE(-1).value:
+            return None
+        if k32.PowerSetRequest(wt.HANDLE(handle), 1):                # PowerRequestSystemRequired
+            return handle
+        k32.CloseHandle(wt.HANDLE(handle))
+    except (AttributeError, OSError):
+        pass
+    return None
+
+
+def _drop(handle: Optional[int]) -> None:
+    """A request made by _request ends: cleared, and its handle closed."""
+    if handle is None:
+        return
+    try:
+        k32 = ctypes.windll.kernel32
+        k32.PowerClearRequest(wt.HANDLE(handle), 1)
+        k32.CloseHandle(wt.HANDLE(handle))
+    except (AttributeError, OSError):
+        pass
+
+
 class KeepAwake:
     """While on, Windows' idle timer does not put the PC to sleep (the screen may still turn off; closing a laptop's
-    lid still sleeps it). Listed by ``powercfg /requests`` with the reason. On and off from any thread."""
+    lid still sleeps it). Listed by ``powercfg /requests`` with the reason. On and off from any thread. While on, the
+    request is made afresh every AWAKE_REFRESH_S and after the PC wakes up (renew, from _Keeper's thread); off ends it
+    and, with the last one on, that thread."""
 
     def __init__(self, reason: str) -> None:
         self._reason = reason
-        self._handle = None
-        self._on = False
+        self._handle: Optional[int] = None     # the request set now (None: off)
+        self._made = (0.0, 0.0)                # _clocks() when it was made
+        self._keeper: Optional[_Keeper] = None
+        self._lock = threading.Lock()
 
     def on(self) -> None:
-        self._set(True)
+        with self._lock:
+            if self._handle is not None:
+                return
+            self._handle = _request(self._reason)
+            if self._handle is None:
+                return
+            self._made = _clocks()
+            self._keeper = _keeper
+            _keeper.add(self)
 
     def off(self) -> None:
-        self._set(False)
+        with self._lock:
+            handle, self._handle = self._handle, None
+            keeper = self._keeper
+        if handle is not None:
+            if keeper is not None:
+                keeper.discard(self)       # (outside the lock: the keeper's thread may be waiting for it in renew)
+            _drop(handle)
 
-    def _set(self, on: bool) -> None:
-        if on == self._on:
-            return
-        try:
-            k32 = ctypes.windll.kernel32
+    def renew(self) -> bool:
+        """Made afresh if it is on and due: AWAKE_REFRESH_S awake since it was made, or the PC slept since. The new
+        request is set before the old one ends (no moment without one); if Windows refuses it the old one stays and
+        the next look tries again. True when it was renewed."""
+        with self._lock:
             if self._handle is None:
-                k32.PowerCreateRequest.restype = wt.HANDLE
-                ctx = _ReasonContext(0, 0x1, self._reason)     # POWER_REQUEST_CONTEXT_VERSION, SIMPLE_STRING
-                handle = k32.PowerCreateRequest(ctypes.byref(ctx))
-                if not handle or handle == wt.HANDLE(-1).value:
-                    return
-                self._handle = handle
-            fn = k32.PowerSetRequest if on else k32.PowerClearRequest
-            if fn(wt.HANDLE(self._handle), 1):                # PowerRequestSystemRequired
-                self._on = on
-        except (AttributeError, OSError):
-            pass
+                return False
+            now = _clocks()
+            slept = now[1] - self._made[1] >= _SLEPT_S
+            if not slept and now[0] - self._made[0] < AWAKE_REFRESH_S:
+                return False
+            new = _request(self._reason)
+            if new is None:
+                return False
+            old, self._handle, self._made = self._handle, new, now
+        _drop(old)
+        (log.info if slept else log.debug)("Keeping the PC awake: the request was made afresh (%s)",
+                                           "the PC slept" if slept else "every 5 minutes")
+        return True
+
+
+class _Keeper:
+    """One thread for every KeepAwake that is on: it looks every AWAKE_LOOK_S and renews those due. It starts with the
+    first one turned on and ends with the last one turned off (off waits for it, so nothing of it runs on)."""
+
+    def __init__(self) -> None:
+        self._on: set[KeepAwake] = set()
+        self._lock = threading.Lock()
+        self._stop: Optional[threading.Event] = None
+        self._thread: Optional[threading.Thread] = None
+
+    def add(self, k: KeepAwake) -> None:
+        with self._lock:
+            self._on.add(k)
+            if self._stop is None:
+                self._stop = threading.Event()
+                self._thread = threading.Thread(target=self._run, args=(self._stop,), name="keep-awake", daemon=True)
+                self._thread.start()
+
+    def discard(self, k: KeepAwake) -> None:
+        with self._lock:
+            if k._handle is None:              # (not if it was turned on again meanwhile)
+                self._on.discard(k)
+            if self._on or self._stop is None:
+                return
+            stop, thread = self._stop, self._thread
+            self._stop = self._thread = None
+        stop.set()
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(5.0)
+
+    def look(self) -> int:
+        """Renew those due now; how many were."""
+        with self._lock:
+            on = list(self._on)
+        return sum(1 for k in on if k.renew())
+
+    def _run(self, stop: threading.Event) -> None:
+        while not stop.wait(AWAKE_LOOK_S):
+            try:
+                self.look()
+            except Exception:  # noqa: BLE001 - the request made first stays
+                log.debug("Renewing the keep-awake request failed", exc_info=True)
+
+
+_keeper = _Keeper()
+
+
+class _PowerStatus(ctypes.Structure):
+    _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                ("BatteryLifeTime", wt.DWORD), ("BatteryFullLifeTime", wt.DWORD)]
+
+
+def _power_status() -> Optional[_PowerStatus]:
+    s = _PowerStatus()
+    try:
+        return s if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) else None
+    except (AttributeError, OSError):
+        return None
+
+
+def on_battery() -> bool:
+    """The PC runs on its battery now (unplugged): GetSystemPowerStatus's AC line is off. False when it is plugged in,
+    has no battery, or Windows can't say (the line is then unknown, 255)."""
+    s = _power_status()
+    return s is not None and s.ACLineStatus == 0
