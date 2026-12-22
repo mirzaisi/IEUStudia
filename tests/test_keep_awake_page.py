@@ -123,6 +123,37 @@ def test_the_chats_transcribing_of_many_class_days_says_the_lid_sleeps_windows_t
     assert mac == ["Transcribe 8 class days of EEE 215 on this PC?", HOURS]
 
 
+@node
+def test_a_question_for_many_class_days_says_how_long_on_this_pc_and_the_lid_line(tmp_path):
+    """Where the time is known on this PC (the app's speeds and its processor or card), the questions for many class
+    days (the course page's, the chat's, Home's for an exam and for this week) say it in place of "this can take
+    hours", and on Windows the lid line after it; a few class days from the chat say only the time."""
+    out = feedback.run(tmp_path, """
+  S.boot = { tx_speed: { gpu: { "large-v3-turbo": 22 }, cpu: { "large-v3-turbo": 1 } } };
+  S.system = { ...(S.system || {}), gpu: { available: false } };              // the processor transcribes
+  S.settings = { ...(S.settings || {}), model: "large-v3-turbo", device: "auto" };
+  const day = (w, i) => ({ day_key: `e|w${w}d${i}|lecture`, mine: true, parts: 1, transcribed: false,
+    recordings: [{ id: `r${w}${i}`, duration_s: 3000, status: "available" }] });
+  const days = (w) => Array.from({ length: 4 }, (_, i) => day(w, i));
+  const c = { id: "e", code: "EEE 215", days: [...days(1), ...days(2)], counts: {} };
+  S.courses = [c]; S.cd.e = { weeks: [{ no: 1, days: days(1) }, { no: 2, days: days(2) }] };
+  const asked = []; St.ask = async (o) => { asked.push(o.text || ""); return false; };
+  const keys = c.days.map((d) => d.day_key);
+  await A["crs-tx"]({ dataset: { id: "e" } });
+  await St.runAction({ action: "transcribe", weeks: [1, 2] }, "e");
+  await St.runAction({ action: "transcribe", weeks: [1] }, "e");
+  await St.txExam(keys, c, el(), St.daysAudio(keys));
+  window.LS_LINUX = true;                                     // a Mac or Linux (LS_LINUX is set on a Mac too)
+  await St.txExam(keys, c, el(), St.daysAudio(keys));
+  out.asked = asked; out.eight = St.txAbout(St.daysAudio(keys)); out.four = St.txAbout(St.daysAudio(keys.slice(0, 4)));
+""")
+    course, chat, few, home, mac = out["asked"]
+    assert out["eight"] == "About 4.5–13.5 h on this PC" and out["four"].startswith("About ")
+    long = "About 4.5–13.5 h on this PC, one lecture after another."
+    assert course == chat == home == long + " " + LID
+    assert few == out["four"] and mac == long
+
+
 @browser
 def test_the_battery_line_leaves_the_lecture_title_its_room(tmp_path):
     """Beside the bar's text it took 130-160 px from the title column (51 px left for "EEE 215 · 13 Eki 11:00" in

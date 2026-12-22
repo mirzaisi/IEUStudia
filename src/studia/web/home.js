@@ -505,12 +505,13 @@
     if (S.view.name === "home") renderView();
   };
   // (5.3) an exam's lectures to transcribe, from Home (its cover; Today's plan, finals.js): queued as its page's
-  // Transcribe missing lectures queues them (your section's), asked first when they are many. {focused: the button had
-  // the keyboard}, or null (not asked for, or it failed: said)
+  // Transcribe missing lectures queues them (your section's), asked first when they are many, as it asks (how long on
+  // this PC, and Windows' lid line: app.js longBatchText). {focused: the button had the keyboard}, or null (not asked
+  // for, or it failed: said)
   const TX_ASK = 6;
   async function txExam(keys, c, el, audio) {
     if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-      text: St.txHours(audio), ok: t.n(keys.length, "Transcribe {n} lecture", "Transcribe {n} lectures") }))) return null;
+      text: St.longBatchText(audio), ok: t.n(keys.length, "Transcribe {n} lecture", "Transcribe {n} lectures") }))) return null;
     const focused = document.activeElement === el;
     el.disabled = true;
     const r = await call("transcribe_days", keys);
@@ -546,7 +547,7 @@
     const w = weekToDo();
     if (!w || !w.keys.length) return;
     if (w.keys.length > TX_ASK && !(await St.ask({ title: t.n(w.keys.length, "Transcribe this week's {n} lecture on this PC?", "Transcribe this week's {n} lectures on this PC?"),
-      text: St.txHours(w.audio), ok: t("Transcribe") }))) return;
+      text: St.longBatchText(w.audio), ok: t("Transcribe") }))) return;
     el.disabled = true;
     const by = new Map();
     w.keys.forEach((k) => { const cid = k.split("|")[0]; by.set(cid, [...(by.get(cid) || []), k]); });
