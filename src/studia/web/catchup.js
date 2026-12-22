@@ -79,8 +79,7 @@
       + (one ? [c0] : tot.rows).filter((c) => c && c.unknown).map(unknownHTML).join("");
     const others = (one ? [c0] : tot.rows).reduce((a, c) => a + (c ? c.other_sections : 0), 0);
     const quiet = tot.lectures ? (big ? t("Your PC may get loud for a while.") : t("No AI is used.")) : "";
-    const lid = tot.lectures && tot.work >= OVERNIGHT_S && !window.LS_LINUX      // (Windows only: LS_LINUX is a Mac too)
-      ? t("Leaving it overnight? Keep the lid open and plug in: Windows sleeps when the lid closes.") : "";
+    const lid = tot.lectures && tot.work >= OVERNIGHT_S ? St.lidLine() : "";      // (Windows only: app.js lidLine)
     return `${scopeLine ? `<div class="rd-scope">${scopeLine}</div>` : ""}
       ${one || none || !S.catchup.list ? "" : `<div class="sync-pick">${est.courses.map(rowHTML).join("")}</div>`}
       <div class="rd-sum">${summary}</div>

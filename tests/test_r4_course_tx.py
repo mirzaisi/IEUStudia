@@ -181,7 +181,7 @@ def test_transcribe_week_queues_its_days_at_once_and_the_course_asks_first_when_
   const many = Array.from({ length: 8 }, (_, i) => day(10 + i, { day_key: `c2|2026-12-${10 + i}|lecture` }));
   const c2 = { id: "c2", code: "MATH 250", days: many, counts: {} };
   St.findCourse = (id) => (id === "c2" ? c2 : c);
-  let asked = 0; St.ask = async (o) => { asked++; out.ask = o.title; return false; };
+  let asked = 0; St.ask = async (o) => { asked++; out.ask = o.title; out.askText = o.text; return false; };
   await A["crs-tx"]({ dataset: { id: "c2", act: "crs-tx" } });
   out.manyCalls = calls.filter((x) => x[0] === "transcribe_days").length; out.asked2 = asked;
   St.ask = async () => true;
@@ -196,5 +196,7 @@ def test_transcribe_week_queues_its_days_at_once_and_the_course_asks_first_when_
     assert out["week"] == [["transcribe_days", ["c1|2026-12-1|lecture", "c1|2026-12-3|lecture"]]]
     assert out["asked"]
     assert out["asked2"] == 1 and out["manyCalls"] == 0 and out["ask"] == "Transcribe 8 class days of MATH 250 on this PC?"
+    assert out["askText"] == ("Transcribed one after another on this PC; this can take hours. Leaving it overnight? "
+                              "Keep the lid open and plug in: Windows sleeps when the lid closes.")    # (d53-awake)
     assert len(out["manyKeys"]) == 8
     assert out["cancel"] == ["transcribe_cancel_days", [f"c2|2026-12-10|lecture", f"c2|2026-12-11|lecture"]]

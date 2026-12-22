@@ -919,9 +919,14 @@ class _ReasonContext(ctypes.Structure):
 # made once when a batch started no longer held after the lid was closed and opened again. So while it is on, it is
 # made afresh every AWAKE_REFRESH_S of time awake and as soon as the PC has slept (seen within AWAKE_LOOK_S of waking
 # up). Nothing keeps a closed lid from sleeping the PC: the page says so where a long batch starts.
+# A sleep is seen two ways: Windows' count of the time asleep grew (_clocks), or a look came late by the wall clock
+# (_wall), as when this app stood still in a Modern Standby. Microsoft says the count leaves out "sleep or hibernation";
+# whether it leaves out a Modern Standby (S0 low power idle) it doesn't say, and the wall clock moves on through both.
 AWAKE_REFRESH_S = 300.0
 AWAKE_LOOK_S = 30.0
 _SLEPT_S = 5.0                     # the time asleep grew this much since the request was made: the PC slept
+_LATE_S = 15.0                     # a look this much later than AWAKE_LOOK_S: the app stood still (a thread a busy PC
+                                   # keeps waiting comes a few seconds late at most: Windows lets it run within ~4 s)
 
 
 def _clocks() -> tuple[float, float]:
@@ -939,6 +944,14 @@ def _clocks() -> tuple[float, float]:
     import time
 
     return time.monotonic(), 0.0
+
+
+def _wall() -> float:
+    """The wall clock (seconds): it moves on through every sleep and standby, whatever Windows' counts leave out. A
+    clock set forward only renews a request early."""
+    import time
+
+    return time.time()
 
 
 def _request(reason: str) -> Optional[int]:
@@ -980,6 +993,7 @@ class KeepAwake:
         self._reason = reason
         self._handle: Optional[int] = None     # the request set now (None: off)
         self._made = (0.0, 0.0)                # _clocks() when it was made
+        self._woke = False                     # a late look saw a sleep: renewed at the next look Windows allows it
         self._keeper: Optional[_Keeper] = None
         self._lock = threading.Lock()
 
@@ -990,7 +1004,7 @@ class KeepAwake:
             self._handle = _request(self._reason)
             if self._handle is None:
                 return
-            self._made = _clocks()
+            self._made, self._woke = _clocks(), False
             self._keeper = _keeper
             _keeper.add(self)
 
@@ -1003,24 +1017,28 @@ class KeepAwake:
                 keeper.discard(self)       # (outside the lock: the keeper's thread may be waiting for it in renew)
             _drop(handle)
 
-    def renew(self) -> bool:
-        """Made afresh if it is on and due: AWAKE_REFRESH_S awake since it was made, or the PC slept since. The new
-        request is set before the old one ends (no moment without one); if Windows refuses it the old one stays and
-        the next look tries again. True when it was renewed."""
+    def renew(self, woke: bool = False) -> bool:
+        """Made afresh if it is on and due: AWAKE_REFRESH_S awake since it was made, or the PC slept since (its count
+        of the time asleep grew, or ``woke``: the keeper's look came late). The new request is set before the old one
+        ends (no moment without one); if Windows refuses it the old one stays and the next look tries again. True when
+        it was renewed."""
         with self._lock:
             if self._handle is None:
                 return False
+            self._woke = self._woke or woke
             now = _clocks()
-            slept = now[1] - self._made[1] >= _SLEPT_S
-            if not slept and now[0] - self._made[0] < AWAKE_REFRESH_S:
+            why = ("the PC slept" if now[1] - self._made[1] >= _SLEPT_S
+                   else "the app stood still: the PC slept or was in standby" if self._woke
+                   else "every 5 minutes" if now[0] - self._made[0] >= AWAKE_REFRESH_S else "")
+            if not why:
                 return False
             new = _request(self._reason)
             if new is None:
                 return False
-            old, self._handle, self._made = self._handle, new, now
+            old, self._handle, self._made, self._woke = self._handle, new, now, False
         _drop(old)
-        (log.info if slept else log.debug)("Keeping the PC awake: the request was made afresh (%s)",
-                                           "the PC slept" if slept else "every 5 minutes")
+        (log.debug if why.startswith("every") else log.info)("Keeping the PC awake: the request was made afresh (%s)",
+                                                             why)
         return True
 
 
@@ -1033,11 +1051,13 @@ class _Keeper:
         self._lock = threading.Lock()
         self._stop: Optional[threading.Event] = None
         self._thread: Optional[threading.Thread] = None
+        self._looked = 0.0                     # _wall() at the last look, or when the thread started
 
     def add(self, k: KeepAwake) -> None:
         with self._lock:
             self._on.add(k)
             if self._stop is None:
+                self._looked = _wall()
                 self._stop = threading.Event()
                 self._thread = threading.Thread(target=self._run, args=(self._stop,), name="keep-awake", daemon=True)
                 self._thread.start()
@@ -1055,10 +1075,14 @@ class _Keeper:
             thread.join(5.0)
 
     def look(self) -> int:
-        """Renew those due now; how many were."""
+        """Renew those due now; how many were. A look more than _LATE_S later than AWAKE_LOOK_S after the last one,
+        by the wall clock, means this app stood still meanwhile (the PC slept, or was in a Modern Standby that
+        Windows' count of the time asleep may not leave out): every one on is renewed then."""
+        at = _wall()
         with self._lock:
             on = list(self._on)
-        return sum(1 for k in on if k.renew())
+            woke, self._looked = at - self._looked > AWAKE_LOOK_S + _LATE_S, at
+        return sum(1 for k in on if k.renew(woke))
 
     def _run(self, stop: threading.Event) -> None:
         while not stop.wait(AWAKE_LOOK_S):

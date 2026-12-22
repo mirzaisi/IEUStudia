@@ -1,8 +1,9 @@
 """Keeping the PC awake through a long batch (Windows): the power request is made afresh every 5 minutes and after
-the PC wakes up (Windows ends one after a sleep the user started), one thread does it for every request that is on and
-ends with the last; a batch of lectures says when the PC runs on its battery. A Mac or Linux PC does none of this
-(caffeinate and systemd-inhibit hold as they are) and reads no battery. The clocks, the requests and the battery are
-stand-ins here: nothing sleeps and nothing waits for real minutes."""
+the PC wakes up (Windows ends one after a sleep the user started; a look that comes late by the wall clock is one too,
+for a Modern Standby), one thread does it for every request that is on and ends with the last; a batch of lectures
+says when the PC runs on its battery (read on a thread of its own while lectures are queued). A Mac or Linux PC does
+none of this (caffeinate and systemd-inhibit hold as they are) and reads no battery. The clocks, the requests and the
+battery are stand-ins here: nothing sleeps and nothing waits for real minutes."""
 
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ class Power:
 
     def __init__(self) -> None:
         self.awake, self.asleep = 1000.0, 50.0
+        self.standby = 0.0                  # time in a standby Windows counts as awake (the wall clock moves on)
         self.made: list[int] = []
         self.dropped: list[int] = []
         self.log: list[str] = []
@@ -56,6 +58,7 @@ def win(monkeypatch):
     monkeypatch.setattr(winutil, "_request", p.request)
     monkeypatch.setattr(winutil, "_drop", p.drop)
     monkeypatch.setattr(winutil, "_clocks", lambda: (p.awake, p.asleep))
+    monkeypatch.setattr(winutil, "_wall", lambda: p.awake + p.asleep + p.standby)
     monkeypatch.setattr(winutil, "_keeper", winutil._Keeper())      # (its own: none left on by an earlier test)
     monkeypatch.setattr(winutil, "AWAKE_LOOK_S", 3600.0)             # the thread waits; the test looks itself
     p.mod = winutil
@@ -93,6 +96,31 @@ def test_the_request_is_made_afresh_once_the_pc_has_slept(win):
     win.awake, win.asleep = win.awake + 2, win.asleep + 6 * 3600       # six hours asleep, two seconds awake
     assert win.mod._keeper.look() == 1 and win.made == [1, 2] and win.dropped == [1]
     assert win.mod._keeper.look() == 0                                  # once
+    k.off()
+
+
+@windows
+def test_the_request_is_made_afresh_after_a_standby_windows_counts_as_awake(win, monkeypatch):
+    """A Modern Standby (S0 low power idle) that Windows' count of the time asleep may not leave out: this app stood
+    still meanwhile, so the keeper's next look comes late by the wall clock, and that renews the request too. A look
+    on time doesn't; one Windows refuses then is tried again at the next look."""
+    k = win.mod.KeepAwake("IEUStudia is transcribing lectures")
+    k.on()
+    monkeypatch.setattr(win.mod, "AWAKE_LOOK_S", 30.0)                 # (the thread still waits its hour)
+    win.awake += 44
+    assert win.mod._keeper.look() == 0                                  # 14 s late: a busy PC, no sleep
+    win.standby += 60                                                   # the lid closed for a minute
+    win.awake += 30
+    assert win.mod._keeper.look() == 1 and win.made == [1, 2] and win.dropped == [1]
+    win.awake += 30
+    assert win.mod._keeper.look() == 0                                  # once
+    win.standby += 120
+    win.awake += 30
+    win.refuse = True
+    assert win.mod._keeper.look() == 0 and win.dropped == [1]
+    win.refuse = False
+    win.awake += 30                                                     # on time now, and still owed
+    assert win.mod._keeper.look() == 1 and win.made == [1, 2, 3] and win.dropped == [1, 2]
     k.off()
 
 
@@ -206,34 +234,57 @@ def _no_awake(env):
     env["mp"].setattr(jobs_mod, "KeepAwake", lambda reason: types.SimpleNamespace(on=lambda: None, off=lambda: None))
 
 
-def test_a_batch_says_it_runs_on_battery_from_its_start_and_when_that_changes(env):
-    power = {"battery": True, "reads": 0}
+def _power_lookers() -> list[threading.Thread]:
+    return [th for th in threading.enumerate() if th.name == "power-look" and th.is_alive()]
 
-    def on_battery():
-        power["reads"] += 1
-        return power["battery"]
 
-    env["mp"].setattr(jobs_mod, "on_battery", on_battery)
-    env["mp"].setattr(jobs_mod, "POWER_LOOK_S", 0.0)                    # every progress looks
+class Quiet(FakeEngine):
+    """A lecture in a long passage on the processor: no progress at all until the test lets it go."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.go = threading.Event()
+
+    def transcribe(self, audio, progress, cancel, meta):
+        self.go.wait(20)
+        return super().transcribe(audio, progress, cancel, meta)
+
+
+@pytest.mark.parametrize("engine", [Ticking, Quiet])
+def test_a_batch_says_it_runs_on_battery_from_its_start_and_when_that_changes(env, engine):
+    """Also while no lecture reports progress (Quiet: a long passage, or the downloads waiting for the connection):
+    the battery is read on a thread of its own, which ends with the batch."""
+    power = {"battery": True}
+    env["mp"].setattr(jobs_mod, "on_battery", lambda: power["battery"])
+    env["mp"].setattr(jobs_mod, "POWER_LOOK_S", 0.02)
+    env["mp"].setattr(jobs_mod, "WINDOWS", True)                        # (the thread is Windows' only)
     _no_awake(env)
-    env["state"]["engine"] = engine = Ticking()
+    before = set(_power_lookers())                                      # (one an earlier file's batch left waiting)
+    env["state"]["engine"] = eng = engine()
     jm = env["make"]()
     jm.enqueue(["r1", "r2"], batch=True)
     assert _queues(env["events"])[-1]["battery"] is True                # said as the batch starts
     assert wait_for(lambda: jm.job("r2") is not None and jm.job("r2").stage == "transcribing")
+    assert len(set(_power_lookers()) - before) == 1
     power["battery"] = False                                            # plugged in
     assert wait_for(lambda: _queues(env["events"])[-1]["battery"] is False)
     power["battery"] = True                                             # unplugged again
     assert wait_for(lambda: _queues(env["events"])[-1]["battery"] is True)
-    engine.go.set()
-    assert wait_for(lambda: not jm.busy(), 20)
+    eng.go.set()
+    # (the batch's last queue event, with no lectures left, comes after busy() turns false: waited for itself)
+    def ended():
+        return [e for e in _queues(env["events"]) if not e["jobs"]]
+
+    assert wait_for(lambda: not jm.busy() and ended() and ended()[-1]["battery"] is False, 30), (
+        jm.busy(), [(e["battery"], [j["id"] for j in e["jobs"]]) for e in _queues(env["events"])[-5:]])
     assert {f["stage"] for i in ("r1", "r2") for f in finals(env["events"], i)} == {"done"}
-    assert _queues(env["events"])[-1]["battery"] is False               # the batch is over: nothing to say
+    assert wait_for(lambda: not set(_power_lookers()) - before)         # the batch is over: nothing reads it
 
 
 def test_the_battery_is_read_at_most_every_30_seconds(env):
     reads = []
     env["mp"].setattr(jobs_mod, "on_battery", lambda: reads.append(1) or False)
+    env["mp"].setattr(jobs_mod, "WINDOWS", True)
     _no_awake(env)
     env["state"]["engine"] = engine = Ticking()
     jm = env["make"]()
@@ -241,6 +292,20 @@ def test_the_battery_is_read_at_most_every_30_seconds(env):
     assert wait_for(lambda: jm.job("r1") is not None and jm.job("r1").stage == "transcribing")
     time.sleep(0.3)                                                     # ~15 progress reports
     assert len(reads) == 1 and jobs_mod.POWER_LOOK_S == 30.0            # only the batch's start read it
+    engine.go.set()
+    assert wait_for(lambda: not jm.busy(), 20)
+
+
+def test_a_mac_or_linux_batch_starts_no_battery_thread(env):
+    env["mp"].setattr(jobs_mod, "WINDOWS", False)
+    env["mp"].setattr(jobs_mod, "POWER_LOOK_S", 0.02)
+    _no_awake(env)
+    before = set(_power_lookers())
+    env["state"]["engine"] = engine = Ticking()
+    jm = env["make"]()
+    jm.enqueue(["r1", "r2"], batch=True)
+    assert wait_for(lambda: jm.job("r2") is not None and jm.job("r2").stage == "transcribing")   # (the newest first)
+    assert set(_power_lookers()) <= before
     engine.go.set()
     assert wait_for(lambda: not jm.busy(), 20)
 

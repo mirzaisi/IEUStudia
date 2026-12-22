@@ -2493,9 +2493,8 @@
     const more = jobs.length > 1 ? `<button class="btn ghost sm" data-act="queue-toggle" aria-expanded="${open}">${open ? t("Hide") : t("+{n} more", { n: jobs.length - 1 })}</button>` : "";
     const b = S.batch || {};
     const batch = b.total > 1 ? `<span class="q-batch" title="${esc(t("Lectures finished in this batch"))}">${esc(qBatchText(b))}</span>` : "";
-    const power = qPowerHTML();
-    el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : detail}</div></div>
-      ${power}${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
+    el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : `${qPowerHTML()}<span class="q-dtext">${detail}</span>`}</div></div>
+      ${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
       <button class="btn ghost icon sm" data-act="queue-expand" aria-controls="qpane" aria-expanded="${!!S.qpOpen}" title="${esc(t("Show each lecture's steps and details"))}">${I("chevron-up", "sm")}</button>
       ${cur && !eng ? `<button class="btn ${paused ? "primary" : "ghost"} sm" data-act="queue-pause" title="${esc(paused ? t("Go on transcribing") : t("Pause: the lecture being transcribed stops after the passages it is on. Nothing is lost."))}">${I(paused ? "play" : "pause", "sm")}<span class="lbl"> ${paused ? t("Continue") : t("Pause")}</span></button>` : ""}
       ${cur ? `<button class="btn ghost sm" data-act="cancel-all" title="${esc(t("Cancel everything in the queue"))}">${I("stop", "sm")}<span class="lbl"> ${t("Cancel")}</span></button>` : ""}</div>
@@ -2508,15 +2507,26 @@
 
   const qBatchText = (b) => t("{done} of {total} done", { done: b.finished, total: b.total }) + (batchLeft(b) ? " · " + t("about {time} left", { time: fmtDur(batchLeft(b)) }) : "");
   // A batch of lectures transcribed while the PC runs on its battery (jobs.JobManager._power_look; only Windows says
-  // so): one short line in the bar and the pane, as long as it does. One lecture alone, or a paused queue, says nothing.
+  // so): a few words in the pane and at the start of the bar's second line, as long as it does. Not beside the bar's
+  // text: there it took 130-160 px from the lecture's title (at 1280 px wide, a title of 50 px). One lecture alone, a
+  // paused queue, or a batch that ends within POWER_SHORT_S at its pace so far (left_s, known once a lecture is done:
+  // two short lectures on a graphics card) says nothing.
+  const POWER_SHORT_S = 20 * 60;
   const qPowerHTML = () => (S.battery && !S.paused && Math.max((S.batch || {}).total || 0, (S.queue || []).length) > 1
+    && !((S.batch || {}).left_s != null && batchLeft(S.batch) < POWER_SHORT_S)
     ? `<span class="q-power" title="${esc(t("Your PC is on battery. It may run out before the lectures are done."))}">${I("zap", "xs")} ${esc(t("Plug in to keep going"))}</span>` : "");
+  // Windows sleeps when a laptop's lid closes, whatever an app asks (Microsoft's notes on PowerSetRequest): said where a
+  // batch that can run for hours starts. Get lectures ready says it from 2 hours of work (catchup.js); the course page's
+  // and the exam page's Transcribe missing lectures and the chat's transcribing from 7 class days, where their question
+  // says "this can take hours" (longBatchText). A Mac or Linux says nothing (LS_LINUX is a Mac too).
+  const lidLine = () => (window.LS_LINUX ? "" : t("Leaving it overnight? Keep the lid open and plug in: Windows sleeps when the lid closes."));
+  const longBatchText = () => [t("Transcribed one after another on this PC; this can take hours."), lidLine()].filter(Boolean).join(" ");
 
   // A job's progress between stage changes: only the text and the bars change, the buttons stay where they are.
   function updateQueueBar(j) {
     const el = $("#queue"); if (!el) return;
     if (S.queueShown === j.id) {
-      const d = el.querySelector(".q-main .q-detail"), bar = el.querySelector(".q-main > .bar");
+      const d = el.querySelector(".q-main .q-dtext"), bar = el.querySelector(".q-main > .bar");     // (after the battery's words)
       if (d && !S.paused) d.textContent = jobDetail(j);
       if (bar) { bar.classList.toggle("indet", !j.progress); bar.firstElementChild.style.transform = scaleX(j.progress); }
     }
@@ -2641,7 +2651,7 @@
     const byId = new Map((S.queue || []).map((j) => [j.id, j])), p = S.qpOpen && $("#qpane");
     if (p) qpTickPane(p, byId);
     const q = $("#queue"), cur = S.queueShown && byId.get(S.queueShown);   // the bar (under the pane: right when it closes)
-    if (q && cur && !S.paused) setText(q.querySelector(".q-main .q-detail"), jobDetail(cur));
+    if (q && cur && !S.paused) setText(q.querySelector(".q-main .q-dtext"), jobDetail(cur));
     if (q && (S.batch || {}).total > 1) setText(q.querySelector(".q-batch"), qBatchText(S.batch));
   }
   function qpTickPane(p, byId) {
@@ -3507,7 +3517,7 @@
     renderView, renderSidebar, renderTop, renderNotes, openDay, jumpTo, emptyHTML, skeleton, mdToHtml, startDraft, dayCardHTML,
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, heavyAnswer, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
-    otherSection, oddMark, topNotes, warnText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
+    otherSection, oddMark, topNotes, warnText, lidLine, longBatchText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
