@@ -44,6 +44,7 @@ PLAN_KINDS = {"videos": "make-videos", "pack": "make-guide", "sheet": "make-chea
               "quiz": "make-quiz", "cards": "make-cards"}       # plans.Scope.kind → its feature
 SPACE_S = 3.0                       # between two downloads of one count
 AHEAD_DAYS = 40                     # a period noted further ahead than this was a wrong clock: forgotten
+LOCK_WAIT_S = 0.05                  # between two looks at usage.lock while the other process holds it
 _lock = threading.Lock()
 _noted: set[tuple[str, str]] = set()   # (week, feature) already in usage.json: no disk write for each card studied
 
@@ -158,13 +159,13 @@ def _release() -> None:
         pass
 
 
-def _claimed(tries: int, wait: float = 0.05) -> bool:
+def _claimed(tries: int) -> bool:
     """_claim, waiting a moment for the other process (it holds the lock only while it reads and writes the file)."""
     for i in range(tries):
         if _claim():
             return True
         if i + 1 < tries:
-            time.sleep(wait)
+            time.sleep(LOCK_WAIT_S)
     return False
 
 

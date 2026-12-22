@@ -168,7 +168,7 @@ def test_a_link_to_a_site_that_cant_be_reached_fails_that_file_only(monkeypatch)
     after it, quietly, with "check your internet connection", on every Download all and Full sync."""
     from studia import api as api_mod
 
-    monkeypatch.setattr(api_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_mod, "_material_wait", lambda s: None)
     monkeypatch.setattr(net, "online", lambda timeout=5.0: True)     # IEULearn and Panopto answer
     tries = {"m1": 0, "m2": 0}
 
@@ -209,7 +209,7 @@ def test_a_redirect_whose_target_cant_be_reached_names_that_site():
 def test_a_connection_that_keeps_coming_and_going_stops_the_files_after_a_few_rounds(monkeypatch):
     from studia import api as api_mod
 
-    monkeypatch.setattr(api_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_mod, "_material_wait", lambda s: None)
     monkeypatch.setattr(net, "online", lambda timeout=5.0: False)
     waits = []
     monkeypatch.setattr(net, "wait_online", lambda told=None, **kw: waits.append(1))
@@ -227,7 +227,7 @@ def test_a_connection_that_keeps_coming_and_going_stops_the_files_after_a_few_ro
 def test_a_short_wifi_drop_still_waits_without_asking_the_real_network(monkeypatch):
     from studia import api as api_mod
 
-    monkeypatch.setattr(api_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_mod, "_material_wait", lambda s: None)
     monkeypatch.setattr(net, "online", lambda timeout=5.0: True)     # (IEULearn's own answer is what counts here)
     tries = {"m1": 0, "m2": 0}
 

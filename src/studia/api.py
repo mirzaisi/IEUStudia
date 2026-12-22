@@ -55,6 +55,12 @@ def events_script(events: list[dict[str, Any]]) -> str:
     return _EVENTS_JS % ("[" + ",".join(parts).replace("</", "<\\/") + "]")
 
 
+def _material_wait(seconds: float) -> None:
+    """The pause before a course file that met no connection is tried again (a name of its own: a test replaces this,
+    never time.sleep, which every thread shares)."""
+    time.sleep(seconds)
+
+
 def turns(interval_s: float, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
           back: Callable[[], bool] = lambda: False) -> Iterator[None]:
     """A turn every ``interval_s`` by the wall clock: Windows' waits don't count the hours the PC slept, so a window
@@ -1967,7 +1973,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
                                          "gone, or blocked on this network). Open it from the course's page on "
                                          "learn.ieu.edu.tr.", host=other)) from exc
                 if waits:
-                    time.sleep(waits.pop(0))
+                    _material_wait(waits.pop(0))
                     continue
                 if net.online():                       # the internet is there, IEULearn isn't
                     raise

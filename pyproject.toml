@@ -55,4 +55,7 @@ packages = ["src/studia"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-faulthandler_timeout = 300     # a test that hangs prints every thread's traceback (CI: which test stopped at 96%)
+# a test that hangs: tests/conftest.py's watchdog names it and fails it after 300 s (ends the run 60 s later if it
+# still runs); this dump of the threads (pytest's faulthandler, which needs no Python thread to run) comes after both,
+# for a hang that keeps Python's lock
+faulthandler_timeout = 420

@@ -459,7 +459,7 @@ def test_course_files_wait_for_the_connection(monkeypatch, offline):
             raise net.NetworkError("Can't reach learn.ieu.edu.tr.")
         return f"C:/x/{rid}.pdf"
 
-    monkeypatch.setattr(api_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_mod, "_material_wait", lambda s: None)
     a = Api.__new__(Api)
     a._mat_lock, a._mat_queue, a._mat_running = threading.Lock(), ["m1", "m2"], True
     a._courses_dirty = threading.Event()

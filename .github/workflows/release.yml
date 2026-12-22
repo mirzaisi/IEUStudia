@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 90          # a build takes about 35 minutes (5.0's tests alone ~25); one that hangs fails, not after GitHub's 6 hours
+    timeout-minutes: 90          # a build takes 25 to 40 minutes (5.2.0's tests alone 23 to 37); one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
@@ -22,12 +22,24 @@ jobs:
       - name: Install
         run: uv sync --group build --group dev
       - name: Tests
-        timeout-minutes: 60      # (4.3.0's first build waited 6 hours on one test; 5.0's run takes ~25 minutes)
+        # (4.3.0's first build waited 6 hours on one test, 5.2.0's first one half an hour until this stopped it; the
+        # run takes 23 to 37 minutes, and tests/conftest.py's watchdog names and stops a test that hangs within ~5)
+        timeout-minutes: 60
         # a page test (a real browser) can be late on a busy runner: the ones that failed run once more, and a real
-        # failure fails twice (5.0.0's builds each lost a different, timing-only page test that passes on its own)
+        # failure fails twice (5.0.0's builds each lost a different, timing-only page test that passes on its own).
+        # Only a run that got to its end with failed tests (exit code 1, the failures noted in .pytest_cache) runs
+        # again. One that stopped on the way (the watchdog ended it, Python crashed, pytest's own error) fails the step
+        # at once: its noted failures, if any, are not all it would have found, and the whole run again often wouldn't
+        # fit in the step's 60 minutes
         run: |
-          uv run pytest -q
-          if ($LASTEXITCODE -ne 0) { Write-Host "Once more, only the tests that failed"; uv run pytest -q --lf }
+          uv run pytest -q --durations=25
+          if ($LASTEXITCODE -eq 1 -and (Test-Path .pytest_cache\v\cache\lastfailed)) {
+            Write-Host "Once more, only the tests that failed"
+            uv run pytest -q --lf --lfnf=none
+          } elseif ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::The tests stopped before their end (exit code $LASTEXITCODE): see above. Nothing runs again."
+            exit 1
+          }
       - name: Build the app (PyInstaller)
         run: uv run pyinstaller packaging/IEUStudia.spec --noconfirm --distpath build/dist --workpath build/work
       - name: Self-test of the build (imports, bundled files, Windows' text reading)

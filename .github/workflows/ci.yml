@@ -12,7 +12,9 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 50          # a run that hangs fails in minutes, not after GitHub's 6 hours (5.0's tests take up to ~25)
+    # a run that hangs fails, not after GitHub's 6 hours (5.2.0's tests take up to ~37 minutes on Windows; a test that
+    # hangs is named and stopped by tests/conftest.py's watchdog within about 5 minutes)
+    timeout-minutes: 60
     # Linux and macOS support are looked after separately: a red run there shows, but never blocks a change
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     steps:
@@ -23,7 +25,8 @@ jobs:
       - name: Install
         run: uv sync --group dev
       - name: Tests
-        run: uv run pytest -q
+        timeout-minutes: 50      # (the slowest tests are listed at the end: one creeping up on the watchdog shows there)
+        run: uv run pytest -q --durations=25
       - name: UI scripts parse
         run: |
           node -e "const fs = require('fs'), path = require('path'); for (const f of fs.readdirSync('src/studia/web').filter((x) => x.endsWith('.js'))) { try { new Function(fs.readFileSync(path.join('src/studia/web', f), 'utf8')); } catch (e) { console.error('Syntax error in ' + f + ': ' + e.message); process.exit(1); } }"

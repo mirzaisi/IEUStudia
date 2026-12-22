@@ -328,19 +328,23 @@ def save_jpeg(frame: av.VideoFrame, path: Path, max_width: int = 1600) -> None:
         w = max_width
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.stem + ".tmp" + path.suffix)
-    with av.open(str(tmp), mode="w", format="image2") as out:
-        st = out.add_stream("mjpeg", rate=1)
-        st.width, st.height, st.pix_fmt = w, h, "yuvj420p"
-        st.codec_context.options = {"qmin": "2", "qmax": "3"}
-        st.codec_context.thread_count = PICTURE_THREADS
-        f = frame.reformat(width=w, height=h, format="yuvj420p", threads=PICTURE_THREADS)
-        f.pts = 0
-        for pkt in st.encode(f):
-            out.mux(pkt)
-        for pkt in st.encode(None):
-            out.mux(pkt)
-    from .store import _swap_in       # a sync client, a viewer or an antivirus holding the old picture for a moment
+    from .store import _swap_in, drop_tmp   # a sync client, a viewer or an antivirus holding the old picture: again
 
+    try:
+        with av.open(str(tmp), mode="w", format="image2") as out:
+            st = out.add_stream("mjpeg", rate=1)
+            st.width, st.height, st.pix_fmt = w, h, "yuvj420p"
+            st.codec_context.options = {"qmin": "2", "qmax": "3"}
+            st.codec_context.thread_count = PICTURE_THREADS
+            f = frame.reformat(width=w, height=h, format="yuvj420p", threads=PICTURE_THREADS)
+            f.pts = 0
+            for pkt in st.encode(f):
+                out.mux(pkt)
+            for pkt in st.encode(None):
+                out.mux(pkt)
+    except BaseException:              # (a picture that couldn't be written: no half one left in the slides folder)
+        drop_tmp(tmp)
+        raise
     _swap_in(tmp, path)
 
 
@@ -668,12 +672,16 @@ def jpeg_size(path: str) -> tuple[int, int]:
 def save_index(path: Path, slides: list[Slide]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")                 # never a half-written index, even if the app stops
-    with open(tmp, "w", encoding="utf-8") as f:                    # on the disk before the swap (a power cut)
-        f.write(json.dumps([dc.asdict(s) for s in slides], ensure_ascii=False, indent=1))
-        f.flush()
-        os.fsync(f.fileno())
-    from .store import _swap_in       # (held for a moment by another program: tried again)
+    from .store import _swap_in, drop_tmp   # (held for a moment by another program: tried again)
 
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:                # on the disk before the swap (a power cut)
+            f.write(json.dumps([dc.asdict(s) for s in slides], ensure_ascii=False, indent=1))
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:              # (a full disk, say: no half-written .tmp left beside the index)
+        drop_tmp(tmp)
+        raise
     _swap_in(tmp, path)
 
 
