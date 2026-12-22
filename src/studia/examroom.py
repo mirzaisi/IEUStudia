@@ -235,10 +235,11 @@ def material(d: dict[str, Any], e: dict[str, Any], busy: Iterable[str] = (), rea
             if m["id"] in tied and not m.get("gone") and not private_file(None, m):
                 files.setdefault(m["id"], {**m, "week": None, "tied": True})
     todo = [x["day_key"] for x in todo_days(days) if x["day_key"] not in busy]
+    # ("duration_s": its length, for the time its Transcribe button says it takes on this PC: app.js txTime)
     out_days = [{"day_key": x["day_key"], "date": x["date"], "label": x.get("label") or "",
                  "kind_label": x.get("kind_label") or "", "week": x["week"], "transcribed": bool(x.get("transcribed")),
                  "any_done": bool(x.get("any_done")), "live": bool(x.get("live")), "busy": x["day_key"] in busy,
-                 "read": x["day_key"] in reads} for x in days]
+                 "read": x["day_key"] in reads, "duration_s": round(x.get("duration_s") or 0)} for x in days]
     out_files = [{"id": m["id"], "title": m.get("title") or "", "name": m.get("file_name") or m.get("title") or "",
                   "ext": m.get("ext") or "", "downloaded": bool(m.get("downloaded")), "week": m["week"],
                   "tied": m["tied"]} for m in files.values()]

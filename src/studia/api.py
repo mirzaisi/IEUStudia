@@ -572,6 +572,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             cached_system = None
         from . import appconfig, drawing, health, launch, updates
         from .ai import chosen_now, usage_limits
+        from .catchup import SPEED
 
         # the AI as chosen now, also when the last look at this PC is from before another one was chosen (or there is
         # none yet): the sidebar's "Ask ChatGPT" became "Ask AI" a moment after the window opened, with the next look
@@ -596,6 +597,9 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             "paused": self._s.jobs.paused(), "resume": self._s.jobs.leftover_view() if signed_in else None,
             "pending_downloads": self._pending_downloads(), "downloading": self._setup_running,
             "notes": notes, "draw": drawing.guarded(),     # chat answers' drawings shown (web/chatdraw.js)
+            # how fast this PC transcribes, by what transcribes and the model: each Transcribe button's time (app.js
+            # txTime, 5.3), as setup says it per lecture hour
+            "tx_speed": SPEED,
             "startup_here": launch.startup_here(),        # (from source or a test home: no Start with Windows)
             **self._profiles_view(),
         }

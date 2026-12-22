@@ -1,9 +1,11 @@
 """5.3's finals items on the page (in Edge with the preview's made-up data): What do I need on the final? asks for the
 grades before it shows any letter, then says the best letter within reach and the parts still without a grade; in
 the finals fortnight Today's plan is the top of Home's right column, each exam's day and time stay whole and its
-countdown is readable."""
+countdown is readable; Home's cover transcribes its lectures with a click of its own, the first days' card
+transcribes this week, and every Transcribe button says how long it takes on this PC."""
 
 import json
+import re
 
 from edge_page import browser, run
 
@@ -87,3 +89,71 @@ def test_finals_mode_puts_todays_plan_at_the_top_of_the_right_column(tmp_path):
     assert all(whole and height <= 20 for _, whole, height in out["days"]), out["days"]
     assert out["sizes"] and min(out["sizes"]) >= 12
     assert out["noHero"] == {"inBlock": True, "top": False}
+
+
+@browser
+def test_the_cover_transcribes_its_lectures_with_a_click_and_says_how_long_on_this_pc(tmp_path):
+    out = run(tmp_path, """
+    const calls = []; const was = St.mocks.transcribe_days;
+    St.mocks.transcribe_days = (keys) => { calls.push(keys); return was(keys); };
+    St.go({ name: "home" }); await until(() => S.home.room && $("#view .h5-hero [data-act=h5-tx]")); await tick(200);
+    const look = () => ({ btn: ($("#view .h5-hero [data-act=h5-tx]") || {}).textContent || "", line: ($("#view .h5-step small") || {}).textContent || "" });
+    out.gpu = look(); out.before = calls.length;
+    // the processor transcribes (Settings: Processor), with Small
+    S.settings.device = "cpu"; St.renderView(); out.cpu = look();
+    S.settings.model = "small"; St.renderView(); out.small = look();
+    // a Mac: no time until real Macs are measured (as setup), the button stays
+    S.settings.device = "auto"; S.settings.model = "large-v3-turbo"; S.system.gpu = { ...S.system.gpu, mac: true }; St.renderView(); out.mac = look();
+    S.system.gpu = { ...S.system.gpu, mac: false }; St.renderView();
+    t.load({ lang: "tr", table: %(tr)s }); St.renderView(); out.tr = look(); t.load({ lang: "en", table: {} }); St.renderView();
+    const b = $("#view .h5-hero [data-act=h5-tx]"); b.focus(); b.click();
+    await until(() => calls.length && !$("#view .h5-hero [data-act=h5-tx]")); await tick(200);
+    out.calls = calls; out.focus = document.activeElement && document.activeElement.classList.contains("h5-go");
+    out.spans = [600, 3000, 9000, 30000].map((s) => St.txSpan(s));
+""" % {"tr": TR}, today="2026-12-16T10:00:00")
+    assert out["before"] == 0                                    # nothing is transcribed without a click
+    assert out["gpu"] == {"btn": " Transcribe 1 lecture", "line": "About 2–5 min on this PC"}
+    assert out["cpu"]["line"] == "About 35 min–1.5 h on this PC"       # Fast & accurate on a processor: 1x real time
+    assert out["small"]["line"] == "About 15–50 min on this PC"        # Small: hardware.py's 20 min to an hour per hour
+    assert out["mac"] == {"btn": " Transcribe 1 lecture", "line": ""}
+    assert out["tr"] == {"btn": " 1 dersi yazıya dök", "line": "Bu bilgisayarda yaklaşık 2–5 dk"}
+    assert out["calls"] == [[f"{CID}|2026-11-16|lecture"]] and out["focus"]
+    assert out["spans"] == ["1 min", "2–5 min", "5–15 min", "15–45 min"]
+
+
+@browser
+def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_says_its_time(tmp_path):
+    out = run(tmp_path, """
+    const calls = []; const was = St.mocks.transcribe_days;
+    St.mocks.transcribe_days = (keys) => { calls.push(keys); return was(keys); };
+    try { localStorage.removeItem("studia-howto"); } catch (e) {}
+    S.courses.forEach((c) => { c.counts.done_any = 0; });
+    // this week's digest with two lectures not transcribed yet, of two courses (the preview's week has none)
+    const todo = S.courses.map((c) => [c, (c.days || []).find((d) => d.parts && !d.any_done && d.mine !== false && d.recordings.some((r) => r.status === "available"))])
+      .filter((x) => x[1]).slice(0, 2);
+    const dg = St.mocks.digest;
+    St.mocks.digest = (o) => { const r = dg(o); r.digest.courses = [...r.digest.courses, ...todo.map(([c, d]) => ({ id: c.id, code: c.code, name: c.name, week: null,
+      lectures: [{ day_key: d.day_key, date: d.date, label: d.label, kind: "Lecture", transcribed: false, any_done: false, no_sound: false, stressed: [] }],
+      new_files: [], announcements: [], coming: [], said: [] }))]; return r; };
+    out.made = todo.map(([, d]) => d.day_key);
+    St.go({ name: "home" }); await until(() => S.home.data && $("#view .howto")); await tick(200); St.renderView(); await tick(100);
+    const btn = $("#view .howto [data-act=howto-tx]");
+    out.card = btn ? [btn.textContent.trim(), (btn.nextElementSibling || {}).textContent || ""] : null;
+    out.week = St.homeWeekToDo().keys;
+    // New this week's Transcribe: its time inside, "on this PC" in its title
+    out.rows = $$("#view .h-week [data-act=tx-day]").map((b) => [b.querySelector(".tx-est") ? b.querySelector(".tx-est").textContent : "", b.title]);
+    btn.click(); await until(() => calls.length); await tick(300);
+    out.calls = calls;
+    // the course page: Transcribe missing lectures and Transcribe week
+    St.go({ name: "course", courseId: "%(cid)s", tab: "weeks" }); await until(() => $("#view [data-act=crs-tx]")); await tick(300);
+    const est = (sel) => { const b = $(sel); return b ? [(b.querySelector(".tx-est") || {}).textContent || "", b.title] : null; };
+    out.course = est("#view [data-act=crs-tx]"); out.week5 = est("#view [data-act=wk-tx]");
+""" % {"cid": CID}, today="2026-12-16T10:00:00")
+    n = len(out["week"])
+    assert n == 2 and sorted(out["week"]) == sorted(out["made"]) and out["card"][0] == f"Transcribe this week ({n})"
+    assert re.fullmatch(r"About \d+(–\d+)? min on this PC", out["card"][1]), out["card"]
+    assert sorted(k for keys in out["calls"] for k in keys) == sorted(out["week"])     # each course's, when clicked
+    assert out["rows"] and all(re.fullmatch(r"\d+(–\d+)? min", e) and t.endswith("on this PC") for e, t in out["rows"]), out["rows"]
+    for e, title in (out["course"], out["week5"]):
+        assert re.fullmatch(r"\d+(–\d+)? min", e) and title.endswith("on this PC"), (e, title)
+    assert out["course"][1].startswith("1 lecture not transcribed yet · About ")

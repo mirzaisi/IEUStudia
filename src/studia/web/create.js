@@ -24,7 +24,7 @@
   })[k];
   const MINUTES = [30, 60, 120, 180, 300, 480, 720];
   const COUNTS = [5, 10, 15, 20];
-  const WAIT_MIN = 20;                        // about how long one lecture takes to transcribe (the preview's figure)
+  const WAIT_MIN = 20;                        // about how long one lecture takes to transcribe where this PC's time isn't known
   const FILES_MS = 5 * 60000, LECTURES_MS = 4 * 3600000, POLL_MS = 15000;
 
   // ---- what the student chose last time, per course and kind (length, video time, questions, model): kept on this PC.
@@ -130,6 +130,7 @@
     return [...new Set(ids)].filter((id) => !k.fetching.has(id));
   }
   const todoDays = (k) => (preset(k) || k.kind === "cards" ? [] : [...new Set(picked(k).flatMap((w) => w.todo_days || []))]);
+  const todoAudio = (k) => (St.daysAudio ? St.daysAudio(todoDays(k)) : 0);      // (their audio: the time on this PC, 5.3)
   // what the scope reads: the general files picked for a plan, else every file and lecture ticked
   function reads(k) {
     const gen = generalIds(k), mode = pickMode(k);
@@ -295,7 +296,7 @@
     if (todo) {
       bits.push(bit(I("clock", "sm"), t.n(todo, "{n} lecture not transcribed", "{n} lectures not transcribed"),
         k.wait ? `<button type="button" class="btn sm done" data-act="mk-wait" aria-pressed="true" title="${esc(t("Press to leave it out"))}">${I("check", "sm")} ${t("Transcribed first")}</button>`
-          : `<button type="button" class="btn sm" data-act="mk-wait" aria-pressed="false">${I("plus", "sm")} ${esc(t("Transcribe first, {n} min", { n: todo * WAIT_MIN }))}</button>`));
+          : `<button type="button" class="btn sm" data-act="mk-wait" aria-pressed="false"${St.txTitle ? St.txTitle(todoAudio(k)) : ""}>${I("plus", "sm")} ${esc(t("Transcribe first, {time}", { time: (St.txSpan && St.txSpan(todoAudio(k))) || t("{m} min", { m: todo * WAIT_MIN }) }))}</button>`));
     }
     // nothing missing: the picked weeks' topics, as the weeks' plan names them (cards too: what their files are about;
     // an empty row there left a blank gap above the footer, and the row keeps its place so that nothing moves)
@@ -311,7 +312,10 @@
     const rd = reads(k), n = rd.files.length + rd.days.length, kind = realKind(k);
     const [a, b] = kind === "videos" ? [10, 20] : kind === "prep" ? [1, 3] : kind === "pack" ? [3 + Math.round(n * 1.5), 6 + n * 3]
       : kind === "sheet" ? [2 + Math.ceil(n / 2), 4 + n] : kind === "cards" ? [1 + Math.ceil(n / 2), 3 + n] : [1, 3];
-    return k.wait ? [a + todoDays(k).length * WAIT_MIN, b + todoDays(k).length * WAIT_MIN] : [a, b];
+    if (!k.wait) return [a, b];
+    // (5.3) its lectures transcribed first: their time on this PC (app.js txTime), else WAIT_MIN each
+    const tx = St.txTime ? St.txTime(todoAudio(k)) : null, each = todoDays(k).length * WAIT_MIN;
+    return tx ? [a + Math.round(tx[0] / 60), b + Math.round(tx[1] / 60)] : [a + each, b + each];
   }
   function sizeText(k) {
     const rd = reads(k), kind = realKind(k), p = preset(k);
