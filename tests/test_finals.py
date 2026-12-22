@@ -132,6 +132,9 @@ def test_todays_plan_has_one_of_each_for_the_nearest_exam(api, monkeypatch):
     assert [p["kind"] for p in plan] == ["transcribe", "cards", "mistakes", "weak"]
     by = {p["kind"]: p for p in plan}
     assert by["transcribe"]["n"] == 2 and by["transcribe"]["name"] == "Final Exam"      # r2 and r3
+    # (5.3) its class days, which its Transcribe queues from Home, with each one's length for the time it says
+    assert by["transcribe"]["days"] == ["c|2026-09-23|lecture", "c|2026-09-30|lecture"]
+    assert by["transcribe"]["audio"] == {"c|2026-09-23|lecture": 3000, "c|2026-09-30|lecture": 3000}
     assert by["cards"]["n"] == 3                                                         # three new cards today
     assert by["mistakes"]["n"] == 4
     # the weakest week: week 2 has two questions still missed (the third has no source and its quiz is of week 2: three)
@@ -253,8 +256,9 @@ def test_each_letter_says_the_final_score_it_needs_on_ieus_standard_scale():
 
 def test_before_any_grade_the_page_is_told_to_ask_for_them_then_the_best_letter_and_whats_missing():
     """5.3: with nothing graded every letter is out of reach, a panic screen: "graded" 0 of "parts" tells the page to
-    ask for the grades instead. A grade filled in from IEULearn counts as one. Then "best" is the highest letter
-    still within reach, and "missing" names the parts without a grade (a part with no name by its place)."""
+    ask for the grades instead, and while "missing" names a part (one with no name by its place) the page asks for
+    that one (at 0 the best letter would read too low). A grade filled in from IEULearn counts as one. "best" is the
+    highest letter still within reach."""
     parts = [{"name": "Quizzes", "weight": 20, "grade": None, "final": False},
              {"name": "", "weight": 30, "grade": None, "final": False},
              {"name": "Project", "weight": 0, "grade": None, "final": False},      # (no weight: nothing to type)

@@ -1,9 +1,8 @@
 {
-  "_unit": "d53-finals (5.3): What do I need on the final? asks for the grades before it shows any letter, then the best letter within reach first and the parts still without a grade (finals.js)",
+  "_unit": "d53-finals (5.3): What do I need on the final? asks for the grades until every part has one (naming those still without), then shows the best letter within reach first (finals.js)",
   "Type your grades and I'll show what you need on the final for each letter.": "Notlarını yaz, her harf için finalde kaç gerektiğini göstereyim.",
-  "No letter is within reach yet: type the missing grades.": "Notların henüz hiçbir harfe yetmiyor: eksik notları da yaz.",
+  "Type your {names} grade too (or the one you expect), and I'll show what you need on the final for each letter.": "{names} için de aldığın ya da beklediğin notu yaz, her harf için finalde kaç gerektiğini göstereyim.",
   "Even 100 on the final doesn't reach {letter}.": "Finalde 100 alsan bile {letter} için yetmiyor.",
   "Best within reach: <b>{letter}</b>, whatever you score on the final.": "Ulaşabileceğin en iyi harf: <b>{letter}</b>, finalde kaç alırsan al.",
-  "Best within reach: <b>{letter}</b>, with {n} on the final.": "Ulaşabileceğin en iyi harf: <b>{letter}</b>, finalde {n} alırsan.",
-  "{names} has no grade yet, so it counts as 0.": "{names} için henüz not yok, şimdilik 0 sayılıyor."
+  "Best within reach: <b>{letter}</b>, with {n} on the final.": "Ulaşabileceğin en iyi harf: <b>{letter}</b>, finalde {n} alırsan."
 }

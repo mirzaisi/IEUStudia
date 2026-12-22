@@ -22,7 +22,8 @@ FINALS = """
   const cid = "%(cid)s";
   const counts = { lectures: { done: 5, of: 12 }, files: { done: 3, of: 4 }, practised: { answers: 30, reviews: 12 }, made: { done: 1, of: 2 }, missed: 4, todo: 7 };
   spy("finals", () => ({ ok: true, on: true, plan: [
-      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7 },
+      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7,
+        days: [10, 11, 12, 13, 14, 15, 16].map((d) => `${cid}|2026-10-${d}|lecture`) },
       { kind: "cards", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 18 },
       { kind: "mistakes", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 4 },
       { kind: "weak", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", week: 9, why: "missed", n: 3, quiz: "" }],
@@ -61,7 +62,7 @@ def test_home_shows_finals_with_countdowns_set_the_day_and_todays_plan(tmp_path)
     assert en["counts"] == ["Set the day", "3 days left"]
     assert en["day"][0] == "MATH 240 · Week of Mon 28 Dec" and en["day"][1].endswith(", 10:00")
     assert en["nums"] == "Lectures 5 / 12 Practised 42 Made 1" and not en["pct"]      # three counts, never one percentage
-    assert en["items"] == [["transcribe", "Transcribe 7 lectures", "ready-open"], ["cards", "Study 18 flashcards", "fc-study"],
+    assert en["items"] == [["transcribe", "Transcribe 7 lectures", "fn-tx"], ["cards", "Study 18 flashcards", "fc-study"],
                            ["mistakes", "Redo 4 missed questions", "er-practice"], ["weak", "Practise week 9: the most missed", "pg-make"]]
     assert en["chip"] == "4"
     # (two exams and four plan items, 88 words in English on 20 Dec: each its course, name, day and three counts)

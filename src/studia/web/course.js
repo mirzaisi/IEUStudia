@@ -627,7 +627,9 @@
     }
     const keys = txTodo(days).map((x) => x.day_key), todo = keys.length, audio = St.daysAudio(keys);
     if (!todo) return `<span class="wk-tx" data-no="${w.no}"></span>`;
-    return `<button class="btn sm wk-tx" data-act="wk-tx" data-cid="${esc(c.id)}" data-no="${w.no}"${St.txTitle(audio, t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}>${I("wave", "sm")} ${t("Transcribe week")}${todo > 1 ? `<span class="count">${todo}</span>` : ""}${St.txTag(audio)}</button>`;
+    // (5.3) its time on this PC in its title only: inside, beside the week's chips, it pushed the week's quiz onto a
+    // second line (the 5.0 "less crowded"); the lectures' own Transcribe in the week, and the course's, say it
+    return `<button class="btn sm wk-tx" data-act="wk-tx" data-cid="${esc(c.id)}" data-no="${w.no}"${St.txTitle(audio, t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}>${I("wave", "sm")} ${t("Transcribe week")}${todo > 1 ? `<span class="count">${todo}</span>` : ""}</button>`;
   }
   // the course's: beside "Lectures transcribed 3 / 10" (Cancel takes the waiting ones off the queue)
   function crsTxHTML(c) {

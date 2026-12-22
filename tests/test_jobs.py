@@ -885,6 +885,31 @@ def test_the_queue_is_kept_when_the_app_closes_and_offered_again(env):
     assert fourth.leftover() == [] and env["make"]().leftover() == []
 
 
+def test_continue_after_a_restart_keeps_the_order_they_waited_in(env):
+    """5.3: Continue queues what was left in the order it waited in, so finals mode's exam weeks (Get lectures ready,
+    finals.exam_first) still go first; newest first again put them behind the newest lectures, and Get lectures ready
+    can't reorder lectures already queued."""
+    _more(env, ["o1", "o2"], day=14)                               # the nearest exam's weeks
+    _more(env, ["n1", "n2"], day=16)                               # no exam's, newer
+    env["state"]["engine"] = BlockingEngine()
+    jm = env["make"]()
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: jm.job("r1") is not None and jm.job("r1").stage == "transcribing")
+    jm.enqueue(["n1", "n2", "o1", "o2"], batch=True, first={"o1": 0, "o2": 0})
+    waited = ["r1", "o2", "o1", "n2", "n1"]
+    assert [j["id"] for j in jm.snapshot()] == waited
+    jm.shutdown()                                                  # the laptop is shut
+    assert wait_for(lambda: not jm.busy())
+    env["lib"].reset_interrupted()
+    again = env["make"]()
+    assert again.leftover() == waited
+    env["state"]["engine"] = BlockingEngine()
+    assert again.resume_leftover() == 5
+    assert [j["id"] for j in again.snapshot()] == waited
+    again.cancel(None)
+    assert wait_for(lambda: not again.busy())
+
+
 def test_a_transcript_saved_before_its_files_are_written_is_written_at_the_next_start(env):
     """Closing while the slides are finished: the transcript is saved, and its files are noted as still to write."""
     gate, waiting = threading.Event(), threading.Event()

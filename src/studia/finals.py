@@ -18,9 +18,9 @@
                   2026: AA 90-100 down to DD 60-64, FD 50-59 and FF below are not a pass). The grades stay in this
                   profile's library and never reach the AI (no prompt reads them). A part with no grade typed gets
                   the average of IEULearn's graded work of its kind (coursegrades.prefill), until one is typed.
-                  Until a part has a grade (typed or from IEULearn) the page asks for them instead of showing seven
-                  letters out of reach; then the best letter within reach comes first, and the parts still without
-                  a grade are named (5.3).
+                  Until every part besides the final has a grade (typed or from IEULearn) the page asks for them,
+                  naming those still without one, instead of letters worked out with them at 0 (seven out of reach,
+                  or a best letter too low); then the best letter within reach comes first (5.3).
 """
 
 from __future__ import annotations
@@ -214,8 +214,9 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
     still to transcribe: they take a while, so they start first), "cards" (its course's flashcards for today:
     cards.summary's due and new, the cards pulled before an exam ahead among them, as the session Start opens counts
     them), "mistakes" (its missed questions still open) and "weak" (one practice on its weakest week). Each: {"kind",
-    "course_id", "code", "key", "name" (the exam's), "n", and "week", "why", "quiz" for "weak"}. ``ready``: each row's
-    readiness, by "<course id>|<key>"."""
+    "course_id", "code", "key", "name" (the exam's), "n", "days" and "audio" for "transcribe" (its class days, which its
+    Transcribe queues, and each one's length in seconds, for the time it says: 5.3), and "week", "why", "quiz" for
+    "weak"}. ``ready``: each row's readiness, by "<course id>|<key>"."""
     from .cards import deck, remember_exams, summary
 
     lib, now = svc.lib, now or dt.datetime.now()
@@ -231,7 +232,9 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
         if x is None:
             continue
         if x["todo"]:
-            item("transcribe", r, n=x["todo"])
+            secs = {d["day_key"]: d["duration_s"] for d in x["_mat"]["days"]}
+            item("transcribe", r, n=x["todo"], days=list(x["_mat"]["todo"]),
+                 audio={k: secs.get(k, 0) for k in x["_mat"]["todo"]})
         if "cards" not in out:
             if r["course_id"] not in decks:
                 try:
@@ -400,8 +403,8 @@ def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
     a grade: typed, or filled in from IEULearn), "empty" (those without one), "missing" (their names, in order), "best"
     (the highest letter still within reach, as in "letters"; None when even 100 on the final reaches none),
     "letters": [{"letter", "from", "need" (whole points, rounded up), "state": "need" | "any" (reached whatever the
-    final) | "out" (more than 100)}]}. With parts to grade and none graded yet the page says only to type them: every
-    letter would be out of reach, a panic screen before a grade is in."""
+    final) | "out" (more than 100)}]}. While "missing" names a part the page asks for its grade instead of showing the
+    letters: at 0 they read out of reach (a panic screen before a grade is in) or the best one too low."""
     fin = next((p for p in parts if p.get("final")), None)
     total = round(sum(p.get("weight") or 0 for p in parts), 2)
     base = {"ok": False, "why": "", "total": total, "final_weight": 0, "points": 0, "parts": 0, "graded": 0,

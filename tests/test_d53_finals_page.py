@@ -17,7 +17,8 @@ FINALS = """
   const cid = "%(cid)s";
   const counts = { lectures: { done: 5, of: 12 }, files: { done: 3, of: 4 }, practised: { answers: 30, reviews: 12 }, made: { done: 1, of: 2 }, missed: 4, todo: 7 };
   St.mocks.finals = () => ({ ok: true, on: true, plan: [
-      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7 },
+      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 1,
+        days: [`${cid}|2026-11-16|lecture`], audio: { [`${cid}|2026-11-16|lecture`]: 3000 } },
       { kind: "cards", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 18 },
       { kind: "weak", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", week: 9, why: "missed", n: 3, quiz: "" }],
     exams: [{ course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", kind: "final", needs_day: false,
@@ -38,31 +39,47 @@ def test_the_grade_dialog_asks_for_the_grades_first_then_says_the_best_letter_an
     out.first = look();
     t.load({ lang: "tr", table: %(tr)s }); St.closeModal(); $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc"));
     out.tr = look(); t.load({ lang: "en", table: {} }); St.closeModal(); $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc"));
-    const grade = async (i, v) => { const el = $$("#overlay .fn-part")[i].querySelector("[data-f=grade]"); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true }));
-      await until(() => !$("#overlay .fn-wait") || v === ""); await tick(400); };
+    const grade = async (i, v) => { const was = $("#fn-result").innerHTML, el = $$("#overlay .fn-part")[i].querySelector("[data-f=grade]");
+      el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); await until(() => $("#fn-result").innerHTML !== was); await tick(100); };
     await grade(0, "80"); out.one = look();
+    t.load({ lang: "tr", table: %(tr)s }); St.closeModal(); $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc"));
+    out.oneTr = look(); t.load({ lang: "en", table: {} }); St.closeModal(); $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc"));
     await grade(1, "60"); out.both = look();
-    // a grade IEULearn filled in counts as a grade: the letters show (and it stays IEULearn's, dashed)
+    // a grade IEULearn filled in counts as a grade (it stays IEULearn's, dashed), but the midterm nobody typed is
+    // still asked for: at 0 it put every letter out of reach
     St.closeModal();
-    const was = St.mocks.final_grades;
-    St.mocks.final_grades = (c) => { const r = was(c); r.parts = r.parts.map((p, i) => (i === 0 ? { ...p, grade: 90, auto: { n: 2, names: ["Quiz 1", "Quiz 2"] } } : { ...p, grade: null }));
-      r.result = { ...r.result, ok: true, parts: 2, graded: 1, empty: 1, missing: ["Midterm"], best: { letter: "DD", from: 60, need: 84, state: "need" } }; return r; };
+    const was = St.mocks.final_grades, labs = (p) => ({ ...p, grade: 85, auto: { n: 2, names: ["Lab 1", "Lab 2"] } });
+    St.mocks.final_grades = (c) => { const r = was(c); r.parts = r.parts.map((p, i) => (i === 0 ? labs(p) : { ...p, grade: null }));
+      r.result = { ...r.result, ok: true, parts: 2, graded: 1, empty: 1, missing: ["Midterm"], best: null }; return r; };
     $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc")); await tick(100);
     out.auto = { ...look(), dashed: !!$("#overlay .fn-g.auto") };
+    // every part with a grade, one of them IEULearn's: the letters
+    St.closeModal();
+    St.mocks.final_grades = (c) => { const r = was(c); r.parts = r.parts.map((p, i) => (i === 0 ? labs(p) : i === 1 ? { ...p, grade: 70 } : p));
+      r.result = { ...r.result, ok: true, parts: 2, graded: 2, empty: 0, missing: [], best: { letter: "BB", from: 80, need: 84, state: "need" } }; return r; };
+    $("#view .fn-grade-btn").click(); await until(() => $("#overlay .fn-calc")); await tick(100);
+    out.autoAll = { ...look(), dashed: !!$("#overlay .fn-g.auto") };
 """ % {"cid": CID, "tr": TR})
     first, tr = out["first"], out["tr"]
     # before any grade: one line of what to do, no letter "out of reach"
     assert first["wait"] == "Type your grades and I'll show what you need on the final for each letter."
     assert first["letters"] == 0 and first["best"] == "" and first["notes"] == []
     assert tr["wait"] == "Notlarını yaz, her harf için finalde kaç gerektiğini göstereyim." and tr["letters"] == 0
-    # 20 % at 80 = 16 of 100: DC needs (65 - 16) / 0.5 = 98, CC 108; the midterm is named, counted as 0
+    # 20 % at 80 and the midterm empty: still no letter (at 0 the "best" would be DC with 98, where 75 on the midterm
+    # gives BA with 93), the midterm asked for by name
     one = out["one"]
-    assert one["letters"] == 7 and one["best"] == "Best within reach: DC, with 98 on the final." and one["marked"] == ["DC"]
-    assert one["notes"] == ["Midterm has no grade yet, so it counts as 0."]
+    assert one["wait"] == ("Type your Midterm grade too (or the one you expect), and I'll show what you need on the "
+                           "final for each letter.")
+    assert one["letters"] == 0 and one["best"] == "" and one["notes"] == []
+    assert out["oneTr"]["wait"] == ("Midterm için de aldığın ya da beklediğin notu yaz, her harf için finalde kaç "
+                                    "gerektiğini göstereyim.") and out["oneTr"]["letters"] == 0
     both = out["both"]                                      # + 30 % at 60: 34; BB needs 92, BA 102
+    assert both["wait"] == "" and both["letters"] == 7
     assert both["best"] == "Best within reach: BB, with 92 on the final." and both["marked"] == ["BB"] and both["notes"] == []
     auto = out["auto"]
-    assert auto["wait"] == "" and auto["letters"] == 7 and auto["dashed"] and "DD" in auto["best"]
+    assert auto["dashed"] and auto["letters"] == 0 and auto["best"] == "" and "Midterm grade too" in auto["wait"]
+    auto_all = out["autoAll"]
+    assert auto_all["dashed"] and auto_all["wait"] == "" and auto_all["letters"] == 7 and auto_all["marked"] == ["BB"]
 
 
 @browser
@@ -77,10 +94,26 @@ def test_finals_mode_puts_todays_plan_at_the_top_of_the_right_column(tmp_path):
     out.days = $$("#view .fn-exam .fn-day").map((d) => { const r = d.getBoundingClientRect(), box = d.closest(".fn-sub").getBoundingClientRect();
       return [d.textContent, d.scrollWidth <= d.clientWidth + 1 && r.right <= box.right + 1, Math.round(r.height)]; });
     out.sizes = $$("#view .fn-count small, #view .fn-num small, #view .fn-num b").map((s) => parseFloat(getComputedStyle(s).fontSize));
+    // its lectures to transcribe: a Transcribe button with their time on this PC, as Home's cover has
+    const tb = $("#view .fn-today [data-act=fn-tx]");
+    out.planTx = tb ? [tb.textContent.trim(), tb.title, tb.getAttribute("aria-label")] : null;
     // with no exam on a cover there is no right column for it: the plan stays beside the exams
     const soon = St.soonExams; St.soonExams = () => []; St.renderView(); await tick(100);
     out.noHero = { inBlock: !!$("#view .fn-block .fn-plan"), top: !!$("#view .fn-today") };
-    St.soonExams = soon;
+    St.soonExams = soon; St.renderView(); await tick(100);
+    const calls = [], was = St.mocks.transcribe_days;
+    St.mocks.transcribe_days = (keys) => { calls.push(keys); return was(keys); };
+    $("#view .fn-today [data-act=fn-tx]").focus(); $("#view .fn-today [data-act=fn-tx]").click(); await until(() => calls.length); await tick(300);
+    out.txCalls = calls; out.afterTx = $$("#view .fn-today .fn-item").map((r) => r.dataset.kind);
+    out.txFocus = (document.activeElement || {}).dataset ? document.activeElement.dataset.act : "";
+    // nothing left for today: Carry on keeps the top (as many things as without finals), the plan beside the exams
+    const fm = St.mocks.finals, carry = (plan) => { St.mocks.finals = () => ({ ...fm(), plan }); return St.finals.load().then(() => tick(100)); };
+    await carry([]);
+    out.empty = { top: !!$("#view .fn-today"), carry: $$("#view .h5-carry").length, inBlock: ($("#view .fn-block .fn-plan") || {}).textContent || "" };
+    const fp = St.finalsPlan; St.finalsPlan = () => null; St.renderView(); await tick(50);
+    out.noFinals = $$("#view .h5-carry").length; St.finalsPlan = fp;
+    await carry(fm().plan.slice(1, 2));
+    out.one = { top: !!$("#view .fn-today"), carry: $$("#view .h5-carry").length };
 """, today="2026-12-20T10:00:00")
     assert out["col"][0].startswith("h-block fn-today") and "h5-carry-list" in out["col"][1]
     assert out["planTop"] < 40 and not out["planInBlock"] and out["carry"] <= 1     # at the top, beside the cover
@@ -89,6 +122,42 @@ def test_finals_mode_puts_todays_plan_at_the_top_of_the_right_column(tmp_path):
     assert all(whole and height <= 20 for _, whole, height in out["days"]), out["days"]
     assert out["sizes"] and min(out["sizes"]) >= 12
     assert out["noHero"] == {"inBlock": True, "top": False}
+    # the plan's lectures: transcribed from it (no Open to the exam's page), with their time on this PC
+    btn, title, label = out["planTx"]
+    assert re.fullmatch(r"Transcribe \d+(–\d+)? min", btn) and title == f"About {btn[len('Transcribe '):]} on this PC", out["planTx"]
+    assert label == f"{btn}: Transcribe 1 lecture, MATH 240", label          # (what it shows first, its time included)
+    assert out["txCalls"] == [[f"{CID}|2026-11-16|lecture"]]
+    assert out["afterTx"] == ["cards", "weak"] and out["txFocus"] == "fc-study"      # gone once queued; the keyboard goes on
+    # nothing left for today: no plan at the top, Carry on as without finals, the plan's "nothing left" by the exams
+    assert not out["empty"]["top"] and out["empty"]["carry"] == out["noFinals"] >= 2, (out["empty"], out["noFinals"])
+    assert out["empty"]["inBlock"].endswith("Nothing left for today.")
+    assert out["one"]["top"] and out["one"]["carry"] == min(2, out["noFinals"])     # a plan of one: two Carry on things
+
+
+@browser
+def test_after_a_start_in_finals_mode_the_plans_place_waits_for_its_first_answer(tmp_path):
+    """Finals mode on the last time: Home's first drawing keeps Today's plan's place while it is asked, rather than
+    three Carry on things that give way to it a moment later; off the last time, nothing waits."""
+    out = run(tmp_path, FINALS + """
+    const fm = St.mocks.finals; let answer = null;
+    St.mocks.finals = () => new Promise((r) => { answer = () => r(fm()); });
+    const look = () => ({ busy: !!$("#view .fn-today[aria-busy=true]"), items: $$("#view .fn-today .fn-item").length, carry: $$("#view .h5-carry").length });
+    const start = async (was) => {
+      localStorage.setItem("studia-finals-on", was ? "1" : "0"); S.finals.data = null; S.finals.answered = false;
+      St.go({ name: "home" }); await until(() => $("#view .h5-hero") && answer); await tick(150);
+      const before = look(); const a = answer; answer = null; a(); await until(() => $("#view .fn-today .fn-item")); await tick(100);
+      return { before, after: look() };
+    };
+    St.go({ name: "calendar" }); await tick(100);
+    out.on = await start(true);
+    St.go({ name: "calendar" }); await tick(100);
+    out.off = await start(false);
+    out.kept = localStorage.getItem("studia-finals-on");
+""", today="2026-12-20T10:00:00")
+    on, off = out["on"], out["off"]
+    assert on["before"] == {"busy": True, "items": 0, "carry": on["after"]["carry"]} and on["after"]["items"] == 3, on
+    assert not off["before"]["busy"] and off["before"]["carry"] > off["after"]["carry"], off       # (what waiting saves)
+    assert out["kept"] == "1"
 
 
 @browser
@@ -106,9 +175,17 @@ def test_the_cover_transcribes_its_lectures_with_a_click_and_says_how_long_on_th
     S.settings.device = "auto"; S.settings.model = "large-v3-turbo"; S.system.gpu = { ...S.system.gpu, mac: true }; St.renderView(); out.mac = look();
     S.system.gpu = { ...S.system.gpu, mac: false }; St.renderView();
     t.load({ lang: "tr", table: %(tr)s }); St.renderView(); out.tr = look(); t.load({ lang: "en", table: {} }); St.renderView();
+    // its exam's room read again slowly: the lectures just queued are not offered again meanwhile (a second click
+    // said they were transcribed)
+    const er = St.mocks.exam_room, slow = [];
+    St.mocks.exam_room = (...a) => new Promise((r) => slow.push(() => r(er(...a))));
     const b = $("#view .h5-hero [data-act=h5-tx]"); b.focus(); b.click();
-    await until(() => calls.length && !$("#view .h5-hero [data-act=h5-tx]")); await tick(200);
+    await until(() => calls.length); await tick(200);
+    out.gap = { btn: !!$("#view .h5-hero [data-act=h5-tx]"), asked: slow.length };
+    St.mocks.exam_room = er; slow.forEach((f) => f());
+    await until(() => !$("#view .h5-hero [data-act=h5-tx]")); await tick(200);
     out.calls = calls; out.focus = document.activeElement && document.activeElement.classList.contains("h5-go");
+    out.toasts = $$(".toast").map((x) => x.textContent.trim());
     out.spans = [600, 3000, 9000, 30000].map((s) => St.txSpan(s));
 """ % {"tr": TR}, today="2026-12-16T10:00:00")
     assert out["before"] == 0                                    # nothing is transcribed without a click
@@ -118,6 +195,8 @@ def test_the_cover_transcribes_its_lectures_with_a_click_and_says_how_long_on_th
     assert out["mac"] == {"btn": " Transcribe 1 lecture", "line": ""}
     assert out["tr"] == {"btn": " 1 dersi yazıya dök", "line": "Bu bilgisayarda yaklaşık 2–5 dk"}
     assert out["calls"] == [[f"{CID}|2026-11-16|lecture"]] and out["focus"]
+    assert not out["gap"]["btn"] and out["gap"]["asked"] >= 1, out["gap"]          # (the room was still being read)
+    assert not any("already transcribed" in x for x in out["toasts"]), out["toasts"]
     assert out["spans"] == ["1 min", "2–5 min", "5–15 min", "15–45 min"]
 
 
@@ -168,12 +247,17 @@ def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_s
     St.go({ name: "course", courseId: "%(cid)s", tab: "weeks" }); await until(() => $("#view [data-act=crs-tx]")); await tick(300);
     const est = (sel) => { const b = $(sel); return b ? [(b.querySelector(".tx-est") || {}).textContent || "", b.title] : null; };
     out.course = est("#view [data-act=crs-tx]"); out.week5 = est("#view [data-act=wk-tx]");
+    // (the week's head keeps its time in the title: its quiz stays on the title's line)
+    const wk = $("#view [data-act=wk-tx]").closest(".week");
+    out.weekLine = [Math.round(wk.querySelector(".week-title .t").getBoundingClientRect().height), !!wk.querySelector(".week-title .t .pill")];
 """ % {"cid": CID}, today="2026-12-16T10:00:00")
     n = len(out["week"])
     assert n == 2 and sorted(out["week"]) == sorted(out["made"]) and out["card"][0] == f"Transcribe this week ({n})"
     assert re.fullmatch(r"About \d+(–\d+)? min on this PC", out["card"][1]), out["card"]
     assert sorted(k for keys in out["calls"] for k in keys) == sorted(out["week"])     # each course's, when clicked
     assert out["rows"] and all(re.fullmatch(r"\d+(–\d+)? min", e) and t.endswith("on this PC") for e, t in out["rows"]), out["rows"]
-    for e, title in (out["course"], out["week5"]):
-        assert re.fullmatch(r"\d+(–\d+)? min", e) and title.endswith("on this PC"), (e, title)
+    assert re.fullmatch(r"\d+(–\d+)? min", out["course"][0]) and out["course"][1].endswith("on this PC"), out["course"]
     assert out["course"][1].startswith("1 lecture not transcribed yet · About ")
+    # a week's Transcribe week: its time in its title, not beside the week's chips
+    assert out["week5"][0] == "" and re.fullmatch(r"1 lecture not transcribed yet · About \d+(–\d+)? min on this PC", out["week5"][1]), out["week5"]
+    assert out["weekLine"][1] and out["weekLine"][0] < 30, out["weekLine"]
