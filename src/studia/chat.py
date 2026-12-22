@@ -433,37 +433,203 @@ def without_tools(text: str, actions: tuple[str, ...] = TOOLS) -> str:
 # the top of an answer, a whole <function_calls> block with its <parameter name="…"> lines, an <invoke name="x"> cut
 # off at the end (with or without a namespace prefix). The app's lookups and buttons are ```ieustudia blocks, so that
 # markup does nothing here, and the student saw it as text above the answer. It is taken out of what is shown while
-# the answer is written and of what is kept. Only these tag names, in the shape such a call has: code (a fenced
-# block, `inline code`, the app's own blocks) stays as written, and so does any other HTML or XML (the student may be
-# learning it); a bare <invoke> or <parameter> in a sentence stays too.
+# the answer is written and of what is kept, in the shape such a call has: its tags with a name="…" and nothing else
+# (function_calls and function_results: none), at the start of a line (after a quote's ">" or a list's "-" too) or
+# at its end, and the closing tags of a call that went; with the namespace prefix, its tags wherever they are. Code
+# stays as written (a fenced block, also one in a quote, `inline code`, the app's own blocks, as the page reads them),
+# and so does any other HTML or XML: a tag in the middle of a sentence ("each <invoke name="x"> holds…"), one with
+# other attributes (BPEL's <invoke name="a" partnerLink="b"/>), an XML <parameter> and its </parameter>.
 _CALL_NAMES = r"(?:function_calls|function_results|invoke|parameter)"
 _CALL_FULL_NAMES = tuple(p + n for p in ("", "antml:") for n in ("function_calls", "function_results", "invoke",
                                                                    "parameter"))
 _CALL_HINT = re.compile(r"</?(?:antml:)?" + _CALL_NAMES + r"\b")
-_CALL_NAMED = r"\s+name\s*=\s*(?:\"[^\"<>]*\"|'[^'<>]*')[^<>]*?"          # name="…" (and what may follow it)
-_CALL_PARAM = re.compile(r"<(?:antml:)?parameter" + _CALL_NAMED + r"(?<!/)>([\s\S]*?)</(?:antml:)?parameter\s*>")
-_CALL_INVOKE = re.compile(r"<(?:antml:)?invoke" + _CALL_NAMED + r"(?<!/)>([\s\S]*?)</(?:antml:)?invoke\s*>")
-_CALL_STRAY = re.compile(r"</?antml:" + _CALL_NAMES + r"\b[^<>]*>"           # with the prefix: any of them
-                         r"|</?(?:function_calls|function_results)\b[^<>]*>"  # names nothing else uses
-                         r"|<(?:invoke|parameter)" + _CALL_NAMED + r"/?>")     # a call's own shape: name="…"
-_CALL_CLOSE_LINE = re.compile(r"(?m)^[ \t\x01]*(?:</(?:invoke|parameter)\s*>[ \t\x01]*)+$")   # alone on its line
-_CALL_LIVE_PARAM = re.compile(r"<(?:antml:)?parameter" + _CALL_NAMED
-                              + r"(?<!/)>(?![\s\S]*</(?:antml:)?parameter\s*>)[\s\S]*\Z")     # still being written
-_CALL_LIVE_TAG = re.compile(r"</?([A-Za-z_:]*)((?:\s[^<>\n]*)?)\Z")        # a tag at the end, its ">" not written yet
-_CALL_EMPTY_LINE = re.compile(r"(?m)^[ \t\x01]*\x01[ \t\x01]*(?:\n|\Z)")
-_APP_BLOCKS = re.compile(r"```[ \t]*ieustudia[\s\S]*?(?:```|\Z)")     # wherever they are, as chatactions.js finds them
-_INLINE_CODE = re.compile(r"`[^`\n]+`")                                # as the page reads it (app.js mdInline)
-_FENCE_OPEN = re.compile(r"\s*(```|~~~)")                              # a fenced block's first line (app.js mdRender)
 CALL_VALUE_MOST = 500         # a <parameter> longer than this (or with code or a blank line) reads as the answer itself
+_CALL_NAMED = r"[ \t]{1,8}name[ \t]{0,8}=[ \t]{0,8}(?:\"[^\"<>\n]{0,200}\"|'[^'<>\n]{0,200}')[ \t]{0,8}"  # name="…" only
+_CALL_TAG_MOST = 300          # (so a <parameter name="…"> tag is shorter than this)
+
+
+def _call_tokens(live: bool) -> "re.Pattern[str]":
+    """A call's tags (and a short input with its tags; ``live``: an input still being written at the end too)."""
+    param = r"(?:antml:)?parameter" + _CALL_NAMED + ">"
+    return re.compile(                          # (its "<" first: only those are looked at)
+        rf"<(?:(?P<pair>{param}(?P<v>(?:(?!</(?:antml:)?parameter\b)[^\x00]){{0,{CALL_VALUE_MOST}}})"
+        r"</(?:antml:)?parameter[ \t]*>)"
+        + (rf"|(?P<live>{param}(?:(?!\n[ \t\r]*\n)[^\x00]){{0,{CALL_VALUE_MOST}}}\Z)" if live else "")
+        + r"|(?P<pre>/?antml:" + _CALL_NAMES + r"\b[^<>\n]*>)"                 # with the prefix: any of them
+        r"|(?P<block>/?(?:function_calls|function_results)[ \t]*>)"
+        r"|(?P<named>(?:invoke|parameter)" + _CALL_NAMED + r"/?>)"
+        r"|(?P<close>/(?:invoke|parameter)[ \t]*>))")
+
+
+_CALL_TOKEN, _CALL_TOKEN_LIVE = _call_tokens(False), _call_tokens(True)
+_CALL_TAG_NAME = re.compile(r"</?(?:antml:)?(\w+)")
+_CALL_GAP = re.compile(r"[ \t]*")                                                    # between the tags of one call
+_CALL_LEAD = re.compile(r"[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?")  # a line's start (a quote, a list)
+_CALL_TRAIL = re.compile(r"[ \t\r]*")                                                # and its end
+_CALL_OPEN_PARAM = re.compile(r"<(?:antml:)?parameter\b[^<>\n]*(?<!/)>")
+_CALL_CLOSE_PARAM = re.compile(r"</(?:antml:)?parameter\b")
+_CALL_LIVE_TAG = re.compile(r"</?([A-Za-z_:]*)((?:[ \t][^<>\n]*)?)\Z")     # a tag at the end, its ">" not written yet
+_CALL_EMPTY_LINE = re.compile(r"(?m)^[ \t\r]*(?:>[ \t\r]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t\r]*)?\x01[ \t\r\x01]*(?:\n|\Z)")
+_CALL_GAPS = re.compile(r"\n(\r?\n)(?:\r?\n)+")                            # empty lines: one at most
+_APP_BLOCKS = re.compile(r"```[ \t]*ieustudia[\s\S]*?(?:```|\Z)")     # wherever they are, as chatactions.js finds them
+_LINE_BREAK = re.compile(r"\r\n?|\n|[\u2028\u2029]")                 # where the page starts a line (app.js mdRender)
+_INLINE_CODE = re.compile(r"`[^`\n\r\u2028\u2029]+`")                 # as the page reads it (app.js mdInline)
+_FENCE_OPEN = re.compile(r"\s*(```|~~~)")                              # a fenced block's first line (app.js mdRender)
+_QUOTE_LINE = re.compile(r"\s*>\s?")                                   # a quote's line: its own Markdown inside
+_NO_CALLS = ("", 0, 0)        # what a text's beginning leaves open: a fence, calls (invoke, parameter) not closed yet
 
 
 def _call_tag_at_end(s: str) -> int:
     """Where a tag at the end of ``s`` starts that may be one of a call's, its ">" not written yet (-1: none)."""
-    m = _CALL_LIVE_TAG.search(s)
+    at = s.rfind("<")                           # (only the last "<" may start it)
+    m = _CALL_LIVE_TAG.match(s, at) if at >= 0 else None
     if not m:
         return -1
     name, rest = m.group(1), m.group(2)
     return m.start() if (name in _CALL_FULL_NAMES if rest else any(n.startswith(name) for n in _CALL_FULL_NAMES)) else -1
+
+
+def _fenced(lines: list[tuple[str, int, int]], fence: str = "") -> tuple[list[tuple[int, int]], str, bool]:
+    """The code in ``lines`` ([(the line as the page reads it, where it starts, where it ends)]) as app.js mdRender
+    finds it: a fenced block to the line that starts with its fence, or the end; in a quote (its lines are Markdown
+    again), to the quote's end. ``fence``: the lines start inside a block with that fence. Back: the code's spans, the
+    fence still open at the end ("": none), and whether a quote that ends there has a fence open in it."""
+    spans: list[tuple[int, int]] = []
+    i, top, n, deep = 0, 0, len(lines), False
+    while i < n:
+        line = lines[i][0]
+        if fence:
+            if line.strip().startswith(fence):
+                spans.append((lines[top][1], lines[i][2]))
+                fence = ""
+            i += 1
+            continue
+        m = _FENCE_OPEN.match(line)
+        if m:
+            fence, top = m.group(1), i
+        elif _QUOTE_LINE.match(line):
+            j = i
+            while j < n and _QUOTE_LINE.match(lines[j][0]):
+                j += 1
+            inner = [(lines[k][0][_QUOTE_LINE.match(lines[k][0]).end():], lines[k][1], lines[k][2])
+                     for k in range(i, j)]
+            got, still, still_deep = _fenced(inner)
+            spans += got                        # (a part that ends with a line break: the next part's line is after)
+            deep, i = (j == n or j == n - 1 and not lines[j][0]) and bool(still or still_deep), j
+            continue
+        i += 1
+    if fence:
+        spans.append((lines[top][1], lines[-1][2]))
+    return spans, fence, deep
+
+
+def _without_calls(s: str, live: bool, counts: dict[str, int]) -> str:
+    """``s`` (its code held) with a \\x01 where the calls' tags go (see above). ``counts``: the calls not closed before
+    ``s`` (invoke, parameter), and after it once it is gone through."""
+    toks = list((_CALL_TOKEN_LIVE if live else _CALL_TOKEN).finditer(s))
+    out, at, i = [], 0, 0
+    while i < len(toks):
+        j = i                                   # one call's tags: one right after another
+        while j + 1 < len(toks) and _CALL_GAP.fullmatch(s, toks[j].end(), toks[j + 1].start()):
+            j += 1
+        run, i = toks[i:j + 1], j + 1
+        start, end = run[0].start(), run[-1].end()
+        line_end = s.find("\n", end)
+        at_start = _CALL_LEAD.fullmatch(s, s.rfind("\n", 0, start) + 1, start) is not None
+        at_end = _CALL_TRAIL.fullmatch(s, end, len(s) if line_end < 0 else line_end) is not None
+        left, closes, closed = dict(counts), 0, 0
+        named = prefixed = block = False
+        for t in run:
+            kind, tag = t.lastgroup, t.group(0)
+            prefixed |= kind == "pre"
+            block |= kind == "block"
+            named |= kind in ("pair", "live", "named")
+            name = _CALL_TAG_NAME.match(tag).group(1)
+            if name not in left or kind in ("pair", "block"):
+                continue
+            if tag.startswith("</"):
+                closes += kind == "close"
+                if left[name]:
+                    left[name] -= 1
+                    closed += kind == "close"
+            elif not tag.endswith("/>"):
+                left[name] += 1
+        ended = closes > 0 and closed == closes             # closing tags of calls that went
+        if prefixed:
+            go = True
+        elif at_start:                          # (a bare <function_calls> before words stays: it is one of them)
+            go = named or at_end and (block or ended)
+        else:                                   # at a line's end, after its words
+            go = at_end and (named or ended)
+        if not go:
+            continue
+        counts.update(left)
+        out.append(s[at:start])
+        for k, t in enumerate(run):
+            if k:
+                out.append(s[run[k - 1].end():t.start()])
+            v = t.group("v") if t.lastgroup == "pair" else ""
+            # an input that reads as the answer itself keeps its words (a long one, or one with code, isn't a pair)
+            out.append(f"\x01{v}\x01" if v and re.search(r"\n[ \t\r]*\n", v.strip()) else "\x01")
+        at = end
+    return "".join(out) + s[at:] if out else s
+
+
+def _call_markup_out(text: str, live: bool, state: tuple[str, int, int], first: bool = True,
+                     last: bool = True) -> tuple[str, bool, tuple[str, int, int], bool]:
+    """``text`` without the stray call markup, or a part of a text: ``state`` is what its beginning left open (a fence,
+    calls), ``first``/``last`` whether the part starts or ends it. Back: the text, whether anything went, what it
+    leaves open, and whether its end may end a part (what follows can't change it: no app block or quote's fence open
+    there, and no <parameter> whose closing tag may still come)."""
+    keep: list[str] = []
+
+    def hold(code: str) -> str:
+        keep.append(code)
+        return f"\x00{len(keep) - 1}\x00"
+    app_open = [False]
+
+    def app(m: "re.Match[str]") -> str:
+        app_open[0] = m.end() == len(m.string) and not m.group(0)[3:].endswith("```")
+        return hold(m.group(0))
+    s = _APP_BLOCKS.sub(app, text)
+    lines, at = [], 0
+    for m in _LINE_BREAK.finditer(s):
+        lines.append((s[at:m.start()], at, m.start()))
+        at = m.end()
+    lines.append((s[at:], at, len(s)))
+    spans, fence, deep = _fenced(lines, state[0])
+    if spans:
+        parts, at = [], 0
+        for a, b in spans:
+            parts += [s[at:a], hold(s[a:b])]
+            at = b
+        s = "".join(parts) + s[at:]
+    s = _INLINE_CODE.sub(lambda m: hold(m.group(0)), s)
+    cut = False
+    if live and last:
+        at = _call_tag_at_end(s)
+        if at >= 0:
+            s, cut = s[:at], True
+    opened = None                               # the last <parameter> near the end, its closing tag not come yet
+    for opened in _CALL_OPEN_PARAM.finditer(s, max(0, len(s) - CALL_VALUE_MOST - _CALL_TAG_MOST)):
+        pass
+    rest = s[opened.end():] if opened else ""
+    waits = bool(opened) and len(rest) <= CALL_VALUE_MOST and "\x00" not in rest and not _CALL_CLOSE_PARAM.search(rest)
+    counts = {"invoke": state[1], "parameter": state[2]}
+    s = _without_calls(s, live and last, counts)
+    changed = cut or "\x01" in s
+    if "\x01" in s:
+        s = _CALL_EMPTY_LINE.sub("", s).replace("\x01", "")
+    s = _CALL_GAPS.sub(lambda m: "\n" + m.group(1), s)            # (the first two line breaks stay)
+    if first:
+        s = s.lstrip("\r\n")
+    if last:
+        s = s.rstrip("\r\n")
+    for _ in range(4):                          # (held code may hold the app's blocks)
+        if "\x00" not in s:
+            break
+        s = re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], s)
+    return s, changed, (fence, counts["invoke"], counts["parameter"]), not (app_open[0] or deep or waits)
 
 
 def without_call_markup(text: str, live: bool = False) -> str:
@@ -471,54 +637,84 @@ def without_call_markup(text: str, live: bool = False) -> str:
 
     A <parameter name="…"> is the call's input and goes with its tags, unless it reads as the answer itself (it holds
     code, a blank line or more than CALL_VALUE_MOST characters): then only its tags go. Any other text inside the call
-    stays, and lines left empty are dropped. ``live``: the answer is still being written, so a parameter not closed yet
-    and a tag whose ">" hasn't come yet are not shown either (the next piece shows what they turn out to be)."""
+    stays, and lines left empty (or only a list's "-" or a quote's ">") are dropped. ``live``: the answer is still
+    being written, so an input not closed yet and a tag whose ">" hasn't come yet are not shown either (the next piece
+    shows what they turn out to be). While an answer streams in, LiveWithoutCallMarkup gives the same, faster."""
     text = text or ""
     if "<" not in text or "\x00" in text or "\x01" in text:
         return text
     if not _CALL_HINT.search(text) and not (live and _call_tag_at_end(text[-80:]) >= 0):
         return text
-    keep: list[str] = []
+    out, changed, _, _ = _call_markup_out(text, live, _NO_CALLS)
+    return out if changed else text
 
-    def hold(code: str) -> str:
-        keep.append(code)
-        return f"\x00{len(keep) - 1}\x00"
-    s = _APP_BLOCKS.sub(lambda m: hold(m.group(0)), text)
-    lines, out, i = s.split("\n"), [], 0
-    while i < len(lines):                       # fenced blocks: to the line that starts with the same fence, or the end
-        m = _FENCE_OPEN.match(lines[i])
-        if not m:
-            out.append(lines[i])
-            i += 1
-            continue
-        j = i + 1
-        while j < len(lines) and not lines[j].strip().startswith(m.group(1)):
-            j += 1
-        out.append(hold("\n".join(lines[i:j + 1])))
-        i = j + 1
-    s = _INLINE_CODE.sub(lambda m: hold(m.group(0)), "\n".join(out))
 
-    def value(m: "re.Match[str]") -> str:
-        v = m.group(1)
-        answer = "\x00" in v or len(v) > CALL_VALUE_MOST or re.search(r"\n[ \t]*\n", v.strip())
-        return f"\x01{v}\x01" if answer else "\x01"
-    s = _CALL_PARAM.sub(value, s)
-    s = _CALL_INVOKE.sub(lambda m: f"\x01{m.group(1)}\x01", s)
-    if live:
-        s = _CALL_LIVE_PARAM.sub("\x01", s)
-    s = _CALL_STRAY.sub("\x01", s)
-    s = _CALL_CLOSE_LINE.sub(lambda m: re.sub(r"</(?:invoke|parameter)\s*>", "\x01", m.group(0)), s)
-    at = _call_tag_at_end(s) if live else -1
-    if at >= 0:
-        s = s[:at] + "\x01"
-    if "\x01" not in s:
-        return text
-    s = re.sub(r"\n{3,}", "\n\n", _CALL_EMPTY_LINE.sub("", s).replace("\x01", "")).strip("\n")
-    for _ in range(4):                          # (held code may hold the app's blocks)
-        if "\x00" not in s:
-            break
-        s = re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], s)
-    return s
+class LiveWithoutCallMarkup:
+    """without_call_markup(text, live=True) for an answer as it streams in, each text the one before it and more. Its
+    beginning, as far as what comes later can't change it (whole lines), is gone through once and kept, and only the
+    rest again with each piece: going through all of it each time grew with the square of the answer's length (about
+    a minute in all for 100 KB). A text that doesn't go on from the one before starts afresh."""
+
+    KEEP_FROM = 2000          # the characters not kept yet before their beginning is kept
+
+    def __init__(self) -> None:
+        self._begin()
+
+    def _begin(self) -> None:
+        self._raw, self._out, self._state = "", "", _NO_CALLS      # the kept beginning: as written, and without markup
+        self._changed = False
+        self._text, self._lt, self._odd, self._hint = "", False, False, False    # the text so far: what it has
+        self._next = self.KEEP_FROM
+
+    def __call__(self, text: str) -> str:
+        text = text or ""
+        if not text.startswith(self._text):
+            self._begin()
+        new = text[max(0, len(self._text) - 32):]       # (what without_call_markup looks for first, in the new part)
+        self._text, self._lt = text, self._lt or "<" in new
+        self._odd = self._odd or "\x00" in new or "\x01" in new
+        self._hint = self._hint or bool(_CALL_HINT.search(new))
+        if not self._lt or self._odd or not self._hint and _call_tag_at_end(text[-80:]) < 0:
+            return text
+        tail = text[len(self._raw):]
+        out, changed, _, _ = _call_markup_out(tail, True, self._state, not self._out)
+        if not (self._changed or changed):
+            shown = text
+        elif out or self._state[0]:
+            shown = self._joined(self._out, out)
+        else:                                       # (nothing after it: the kept beginning ends the answer)
+            shown = self._out.rstrip("\r\n")
+        if len(tail) >= self._next:
+            self._keep(tail)
+        return shown
+
+    def _joined(self, kept: str, out: str) -> str:
+        """The kept beginning and what follows it, with one empty line between them at most (as without_call_markup
+        leaves them; inside a fenced block, as they are)."""
+        if not kept or self._state[0]:
+            return kept + out
+        a = re.search(r"(?:\r?\n)*\Z", kept[-8:]).group(0)       # (each has two line breaks there at most; the
+                                                                   # first two of them all stay, as in _CALL_GAPS)
+        b = re.match(r"(?:\r?\n)*", out[:8]).group(0)
+        breaks = re.findall(r"\r?\n", a + b)
+        if len(breaks) < 3:
+            return kept + out
+        return kept[:len(kept) - len(a)] + "".join(breaks[:2]) + out[len(b):]
+
+    def _keep(self, tail: str) -> None:
+        """Keeps the beginning of ``tail`` that later text can't change, to its last whole line (else: later)."""
+        self._next = len(tail) + self.KEEP_FROM // 2
+        cut = tail.rfind("\n") + 1
+        if not cut:
+            return
+        part = tail[:cut]
+        out, changed, state, ends = _call_markup_out(part, False, self._state, not self._out, False)
+        if not ends:
+            return
+        self._out = self._joined(self._out, out)
+        self._raw += part
+        self._state, self._changed = state, self._changed or changed
+        self._next = self.KEEP_FROM
 
 
 def _kept_without_markup(session: Any, said: str) -> None:
@@ -2804,9 +3000,11 @@ class ChatService:
                            ai=ai.ai_name(), provider=made_by, model=self._model_of(chat), level=self._effort(chat),
                            kind="chat", where="chat")
 
+        clean = LiveWithoutCallMarkup()                # (a stray tool call's markup is never shown)
+
         def on_text(so_far: str) -> None:
             nonlocal text
-            text = without_call_markup(so_far, live=True)     # (a stray tool call's markup is never shown)
+            text = clean(so_far)
             now = time.monotonic()
             if now - last_emit[0] >= EMIT_EVERY_S:
                 last_emit[0] = now
@@ -2984,6 +3182,8 @@ class ChatService:
                     res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
             text = without_call_markup(res["text"]) if res["text"] else text    # (no stray tool-call markup)
             state = "stopped" if res["stopped"] else "done"
+            if state == "done" and not text.strip() and res["text"].strip():     # only a stray tool call: it failed,
+                raise RuntimeError(t("{ai} could not answer.", ai=ai.ai_name()))  # and Try again asks once more
             # a note the AI kept about the student (memory.py): taken out of the answer, said under it
             remembered = self._remember(chat, text) if state == "done" and not quiz else []
             if "\"remember\"" in text:
