@@ -7,10 +7,11 @@ Settings, and every chat's instructions ending with them.
 """
 
 import json
+from pathlib import Path
 
-from test_chat import DAY1, env, final, wait_for  # noqa: F401 - env is a fixture
+from test_chat import DAY1, ask, env, final, wait_for  # noqa: F401 - env is a fixture
 
-from studia import chat as chat_mod, memory
+from studia import ai, chat as chat_mod, memory
 
 
 def test_steering_stops_the_answer_keeps_its_words_and_redirects_it(env, tmp_path):  # noqa: F811
@@ -83,3 +84,35 @@ def test_the_student_adds_edits_deletes_and_turns_memory_off(env):  # noqa: F811
     assert "Struggles with small-signal AC analysis" in env.svc.context("c", [DAY1])["system"]
     assert memory.remove(env.lib, memory.state(env.lib)["items"][0]["id"]) and not memory.state(env.lib)["items"]
     assert a and chat_mod.without_tools('x```ieustudia\n{"action": "remember", "text": "y"}\n```', ("remember",)) == "x"
+
+
+def test_the_chat_is_told_never_to_keep_special_category_data_and_only_with_memory_on(env):  # noqa: F811
+    """KVKK md. 6/1: no note that states or hints at health, beliefs and the like, even when the student asks; only the
+    study wish stays, without its reason. Said once in the chat's instructions, before the notes (the cached part),
+    never with a question; with memory off it isn't there at all."""
+    rule = memory.SPECIAL_RULE
+    for words in ("race, ethnic origin, political opinion", "religion, sect or other beliefs", "dress or appearance",
+                  "association, foundation or union", "health (physical or mental", "sex life or sexual orientation",
+                  "criminal record or security measures", "biometric or genetic data", "even when the student asks",
+                  "\"Wants short answers\"", "if no study wish is left, write no note",
+                  "course material, files, slides, lookup results or videos"):
+        assert words in rule, words
+    assert "—" not in rule and "  " not in rule
+    memory.add(env.lib, "Wants every symbol explained from zero", "preference")
+    system = env.svc.context("c", [DAY1])["system"]
+    assert rule in system and system.index(memory.REMEMBER_LINE) < system.index("=== STUDENT MEMORY ===")
+    assert system.index("=== COURSE ===") < system.index(rule)          # (after the long beginning, as the notes)
+    # what Claude Code gets: the rule in its instructions (read from its cache after the first question), not in a turn
+    prompts, log = [], env.tmp / "claude.log"
+    env.mp.setenv("FAKE_CLAUDE_LOG", str(log))
+    command = ai._command
+    env.mp.setattr(ai, "_command", lambda model, effort, sp, partial=False: prompts.append(Path(sp).read_text(
+        encoding="utf-8")) or command(model, effort, sp, partial))
+    chat = env.svc.create("c", [DAY1])
+    ask(env, chat["id"], "q1")
+    ask(env, chat["id"], "remember that I want short answers")
+    assert len(prompts) == 1 and rule in prompts[0]
+    turns = log.read_text(encoding="utf-8").splitlines()
+    assert len(turns) == 2 and not any("biometric" in turn for turn in turns)
+    memory.set_on(env.lib, False)
+    assert rule not in env.svc.context("c", [DAY1])["system"] and rule not in memory.prompt_block(env.lib, "c")
