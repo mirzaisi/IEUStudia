@@ -92,6 +92,26 @@ def test_finals_mode_turns_on_two_weeks_before_the_first_final(api):
     assert _finals(api, dt.datetime(2027, 1, 6, 10, 0))["exams"] == []
 
 
+def test_get_lectures_ready_puts_the_exams_weeks_first_only_in_finals_mode(api, monkeypatch):
+    """5.3: in finals mode each lecture of the final's weeks gets its exam's place (the nearest 0); off, none, so Get
+    lectures ready stays newest first. The places go to the queue with the batch."""
+    import threading
+
+    lib, s = api._s.lib, api._s.settings
+    assert finals.exam_first(lib, s, (), dt.datetime(2026, 12, 7, 10, 0)) == {}          # 21 days before: off
+    got = finals.exam_first(lib, s, (), NOW)
+    assert {"r1", "r2", "r3"} <= set(got) and set(got.values()) == {0}
+    # the batch gets them (and the order queue_order made with them)
+    monkeypatch.setattr(finals, "exam_first", lambda lib, settings, jobs=(), now=None: {"r2": 0})
+    asked, done = [], threading.Event()
+    api._s.jobs.enqueue = lambda ids, batch=False, first=None: asked.append((list(ids), batch, first)) or len(ids)
+    api._s.jobs.queue_event = lambda: {"type": "queue"}
+    api._push = lambda e: e.get("type") == "catchup" and e.get("phase") in ("done", "error") and done.set()
+    api._run_sync = lambda quiet=False: (api._sync_lock.release(), True)[1]
+    assert api.catch_up(["c"], False)["ok"] and done.wait(10)
+    assert asked == [(["r2", "r3"], True, {"r2": 0})]                     # (r1 is transcribed: not queued)
+
+
 def test_the_api_answers_with_ok(api, monkeypatch):
     monkeypatch.setattr(finals, "finals", lambda svc, jobs=(), now=None: {"on": False, "exams": [], "plan": []})
     assert api.finals() == {"ok": True, "on": False, "exams": [], "plan": []}
@@ -112,6 +132,9 @@ def test_todays_plan_has_one_of_each_for_the_nearest_exam(api, monkeypatch):
     assert [p["kind"] for p in plan] == ["transcribe", "cards", "mistakes", "weak"]
     by = {p["kind"]: p for p in plan}
     assert by["transcribe"]["n"] == 2 and by["transcribe"]["name"] == "Final Exam"      # r2 and r3
+    # (5.3) its class days, which its Transcribe queues from Home, with each one's length for the time it says
+    assert by["transcribe"]["days"] == ["c|2026-09-23|lecture", "c|2026-09-30|lecture"]
+    assert by["transcribe"]["audio"] == {"c|2026-09-23|lecture": 3000, "c|2026-09-30|lecture": 3000}
     assert by["cards"]["n"] == 3                                                         # three new cards today
     assert by["mistakes"]["n"] == 4
     # the weakest week: week 2 has two questions still missed (the third has no source and its quiz is of week 2: three)
@@ -229,6 +252,34 @@ def test_each_letter_says_the_final_score_it_needs_on_ieus_standard_scale():
     assert got["CC"] == (68, "need") and got["DD"] == (43, "need")      # (60 - 43) / 0.4 = 42.5: rounded up
     easy = finals.needed(finals.clean_parts([{**p, "grade": 100} if not p["final"] else p for p in parts]))
     assert {x["letter"]: x["state"] for x in easy["letters"]}["DD"] == "any"        # 60 already: any score
+
+
+def test_before_any_grade_the_page_is_told_to_ask_for_them_then_the_best_letter_and_whats_missing():
+    """5.3: with nothing graded every letter is out of reach, a panic screen: "graded" 0 of "parts" tells the page to
+    ask for the grades instead, and while "missing" names a part (one with no name by its place) the page asks for
+    that one (at 0 the best letter would read too low). A grade filled in from IEULearn counts as one. "best" is the
+    highest letter still within reach."""
+    parts = [{"name": "Quizzes", "weight": 20, "grade": None, "final": False},
+             {"name": "", "weight": 30, "grade": None, "final": False},
+             {"name": "Project", "weight": 0, "grade": None, "final": False},      # (no weight: nothing to type)
+             {"name": "Final", "weight": 50, "grade": None, "final": True}]
+    r = finals.needed(parts)
+    assert r["ok"] and (r["parts"], r["graded"], r["empty"]) == (2, 0, 2) and r["missing"] == ["Quizzes", "Part 2"]
+    assert all(x["state"] == "out" for x in r["letters"]) and r["best"] is None
+    # IEULearn's average of the graded quizzes, filled in (coursegrades.prefill): that part is graded now
+    filled = [{**parts[0], "grade": 90.0, "auto": {"n": 2, "names": ["Quiz 1", "Quiz 2"]}}, *parts[1:]]
+    r = finals.needed(filled)
+    assert (r["graded"], r["missing"]) == (1, ["Part 2"])
+    assert r["best"] == {"letter": "DC", "from": 65, "need": 94, "state": "need"}    # (65 - 18) / 0.5 = 94; CC 104
+    r = finals.needed([filled[0], {**parts[1], "name": "Midterm", "grade": 70}, *parts[2:]])
+    assert (r["graded"], r["empty"], r["missing"]) == (2, 0, [])
+    assert r["best"] == {"letter": "BA", "from": 85, "need": 92, "state": "need"}    # (85 - 18 - 21) / 0.5 = 92
+    # every letter reached whatever the final: AA is the best
+    rich = finals.needed([{"name": "Q", "weight": 90, "grade": 100, "final": False}, {"name": "F", "weight": 10, "final": True}])
+    assert rich["best"]["letter"] == "AA" and rich["best"]["state"] == "any"
+    # the final alone is the grade: nothing to type, every letter says its score
+    only = finals.needed(finals.syllabus_parts([{"activity": "Final Exam", "weight": 100}]))
+    assert only["parts"] == 0 and only["best"] == {"letter": "AA", "from": 90, "need": 90, "state": "need"}
 
 
 def test_typed_numbers_are_kept_safe_and_one_part_is_the_final():

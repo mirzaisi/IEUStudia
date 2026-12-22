@@ -66,11 +66,16 @@ LOCALES = WEB.parent / "locales"
 # of log files: settings-about 78 -> 80)
 # (d52, 21 Dec, the owner's decision to bring IEULearn's grades and progress in: the Grading card says "IEULearn 2 of
 # 4 graded, 6 of 15 items opened" from IEULearn's own tabs, 10 words: course-overview 328 -> 338)
+# (d53-finals, 5.3, roadmap C2: every Transcribe button says how long it takes on this PC, "4–10 min", two words each:
+# the course's Transcribe missing lectures on every course tab, Transcribe week and the All lectures rows' Transcribe:
+# course-overview 338 -> 340, course-weeks 232 -> 236, course-lectures 160 -> 164; and Home's cover has a Transcribe
+# button of its own with that time beside it, "Transcribe 1 lecture" and "About 2–5 min on this PC", where "Next:
+# transcribe 1 lecture" was: home 286 -> 292)
 TARGETS = {
-    "calendar": 160, "chat": 100, "course-alerts": 340, "course-announcements": 340, "course-lectures": 160,
-    "course-materials": 230, "course-overview": 338, "course-practice": 214, "course-weeks": 232,
+    "calendar": 160, "chat": 100, "course-alerts": 340, "course-announcements": 340, "course-lectures": 164,
+    "course-materials": 230, "course-overview": 340, "course-practice": 214, "course-weeks": 236,
     "dialog-export": 60, "dialog-quick-videos": 40, "dialog-ready": 70, "digest": 110, "exam": 110,
-    "flashcard": 39, "home": 286, "lecture": 310, "make-cards": 64,
+    "flashcard": 39, "home": 292, "lecture": 310, "make-cards": 64,
     "make-guide": 70, "make-quiz": 70, "make-sheet": 70, "make-videos": 70, "new": 140, "plan": 220, "quiz-start": 50, "search": 90,
     "settings-about": 80, "settings-account": 40, "settings-ai": 50, "settings-files": 40, "settings-general": 60,
     "settings-look": 30, "settings-memory": 75, "settings-notify": 40, "settings-study": 30, "settings-tx": 120, "study": 120,

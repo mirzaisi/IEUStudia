@@ -718,7 +718,7 @@
           <div class="s">${t.n(d.parts, "{n} part", "{n} parts")} · ${fmtDur(d.duration_s)}${d.mine === false ? ` · ${t("other section")}` : ""}</div></div>
         <div class="day-actions">
           ${d.any_done ? `<button class="btn sm" data-act="open-day" data-day="${esc(d.day_key)}">${I("file-text", "sm")} ${t("Open transcript")}</button>` : ""}
-          ${todo.length ? `<button class="btn sm" data-act="tx-day" data-day="${esc(d.day_key)}">${I("wave", "sm")} ${d.any_done ? t("Transcribe rest") : t("Transcribe day")}</button>` : ""}
+          ${todo.length ? `<button class="btn sm" data-act="tx-day" data-day="${esc(d.day_key)}"${txTitle(dayAudio(d.day_key))}>${I("wave", "sm")} ${d.any_done ? t("Transcribe rest") : t("Transcribe day")}${txTag(dayAudio(d.day_key))}</button>` : ""}
         </div>
       </div>
       ${d.recordings.filter((r) => !others.includes(r)).map((r) => recHTML(r, d)).join("")}
@@ -787,7 +787,7 @@
       <span class="nd-what">${d.kind === "lab" ? t("Lab") : t("Lecture")} · ${t.n(d.parts, "{n} part", "{n} parts")} · ${fmtDur(d.duration_s)}</span>
       <span class="nd-state">${newDayStateHTML(d)}</span><span class="nd-acts">
       ${d.any_done ? `<button class="btn ghost sm" data-act="open-day" data-day="${esc(d.day_key)}">${I("file-text", "sm")} ${t("Read")}</button>` : ""}
-      ${todo && !busy ? `<button class="btn sm" data-act="tx-day" data-day="${esc(d.day_key)}">${I("wave", "sm")} ${t("Transcribe")}</button>` : ""}</span></div>`;
+      ${todo && !busy ? `<button class="btn sm" data-act="tx-day" data-day="${esc(d.day_key)}"${txTitle(dayAudio(d.day_key))}>${I("wave", "sm")} ${t("Transcribe")}${txTag(dayAudio(d.day_key))}</button>` : ""}</span></div>`;
   }
   function refreshNewDay(hit, stateOnly) {    // stateOnly: progress, so the row's buttons stay where they are
     const row = document.querySelector(`.new-day[data-day="${CSS.escape(hit.d.day_key)}"]`);
@@ -802,7 +802,7 @@
       const ids = groups.flatMap(newToDo);
       const days = groups.reduce((n, g) => n + g.days.filter((d) => d.recordings.some((r) => ids.includes(r.id))).length, 0);
       return `<div class="toolbar" style="margin-top:4px"><span class="spacer"></span><button class="btn ghost sm" data-act="mark-seen">${t("Mark all as seen")}</button>
-          ${ids.length ? `<button class="btn primary sm" data-act="tx-new" title="${t.n(ids.length, "{n} recording", "{n} recordings")}">${I("wave", "sm")} ${days > 1 ? t("Transcribe all {n} class days", { n: days }) : t("Transcribe all")}</button>` : ""}</div>
+          ${ids.length ? `<button class="btn primary sm" data-act="tx-new"${txTitle(recsAudio(ids), t.n(ids.length, "{n} recording", "{n} recordings"))}>${I("wave", "sm")} ${days > 1 ? t("Transcribe all {n} class days", { n: days }) : t("Transcribe all")}${txTag(recsAudio(ids))}</button>` : ""}</div>
         <div class="card new-days">${groups.map((g) => `<div class="nd-course"><span class="pill code">${esc(g.c.code)}</span> ${esc(g.c.display_name)}
           ${g.others ? `<span class="dim sm">· ${t.n(g.others, "+{n} class day of other sections on the course page", "+{n} class days of other sections on the course page")}</span>` : ""}</div>
           ${g.days.map((d) => newDayRowHTML(d, g.c)).join("")}`).join("")}</div>`;
@@ -839,7 +839,11 @@
       card.classList.toggle("has-sel", n > 0);
     });
     const btn = $("#tx-sel");
-    if (btn) { btn.disabled = S.selected.size === 0; btn.innerHTML = `${I("wave", "sm")} ${S.selected.size ? t("Transcribe {n} selected", { n: S.selected.size }) : t("Transcribe selected")}`; }
+    if (btn) {
+      const audio = S.selected.size ? recsAudio([...S.selected]) : 0;      // (5.3: what they take on this PC)
+      btn.disabled = S.selected.size === 0; btn.innerHTML = `${I("wave", "sm")} ${S.selected.size ? t("Transcribe {n} selected", { n: S.selected.size }) : t("Transcribe selected")}${txTag(audio)}`;
+      btn.title = txAbout(audio);
+    }
   }
 
   // ---- day / transcript view
@@ -1023,7 +1027,7 @@
     const what = (x) => (x.kind === "lab" ? t("{date} lab", { date: shortDate(x.date) }) : t("{date} lecture", { date: shortDate(x.date) }));
     const btn = (x, back) => !x ? "<span></span>" : x.any_done
       ? `<button class="btn ghost" data-act="open-day" data-day="${esc(x.day_key)}">${back ? I("arrow-left", "sm") : ""} ${what(x)} ${back ? "" : I("arrow-right", "sm")}</button>`
-      : `<button class="btn ghost" data-act="tx-day" data-day="${esc(x.day_key)}" title="${t("Not transcribed yet")}">${I("wave", "sm")} ${x.kind === "lab" ? t("Transcribe the {date} lab", { date: shortDate(x.date) }) : t("Transcribe the {date} lecture", { date: shortDate(x.date) })}</button>`;
+      : `<button class="btn ghost" data-act="tx-day" data-day="${esc(x.day_key)}"${txTitle(dayAudio(x.day_key), t("Not transcribed yet"))}>${I("wave", "sm")} ${x.kind === "lab" ? t("Transcribe the {date} lab", { date: shortDate(x.date) }) : t("Transcribe the {date} lecture", { date: shortDate(x.date) })}${txTag(dayAudio(x.day_key))}</button>`;
     return `<div class="day-nav">${btn(days[i - 1], true)}${btn(days[i + 1], false)}</div>`;
   }
   // Find in the transcript, matched as the search matches (match.js): whole words in their forms, numbers however
@@ -1846,6 +1850,47 @@
   const gpuUsed = (g) => !!g && !!g.available && !!g.libraries && S.settings.device !== "cpu"     // does the graphics card transcribe?
     && (S.settings.device === "cuda" || !(g.old || g.failed));    // (too old, or it failed with this driver: Automatic skips it)
   const gpuFits = (g) => !!g && g.available && (g.fits != null ? g.fits : (g.vram_mb || 0) >= 3500);   // what the setup asks of a card
+  // ---- how long transcribing takes on this PC (5.3): every Transcribe button says it before the click. The app's own
+  // speeds (catchup.SPEED, sent as get_bootstrap's tx_speed; setup says them per lecture hour) for the speech model and
+  // what transcribes (the NVIDIA card in use, else the processor), as a range: two thirds of that time to twice it
+  // (Small on a processor: 20 minutes to an hour per lecture hour, as hardware.py says it). None on a Mac (setup gives
+  // no time there until real Macs are measured: catchup.SPEED's Mac speeds are a guess), nor before the PC's facts are
+  // in (api._system_info)
+  function txTime(audio_s) {
+    const sp = (S.boot || {}).tx_speed, g = S.system.gpu;
+    if (!sp || !g || g.mac || !(audio_s > 0)) return null;
+    const x = (sp[gpuUsed(g) ? "gpu" : "cpu"] || {})[S.settings.model];
+    return x > 0 ? [(audio_s / x) * 2 / 3, (audio_s / x) * 2] : null;
+  }
+  // that range in words, rounded as an estimate is: "2–5 min", "20–60 min", "40 min–2 h", "1.5–4 h" ("" unknown)
+  const txSpan = (audio_s) => workSpan(txTime(audio_s));
+  // (Get lectures ready's own estimate, catchup.summary's work_s, said as the same range: catchup.js)
+  const txWorkSpan = (work_s) => (work_s > 0 ? workSpan([work_s * 2 / 3, work_s * 2]) : "");
+  function workSpan(r) {
+    if (!r) return "";
+    const m = (s) => (s < 600 ? Math.max(1, Math.round(s / 60)) : Math.round(s / 300) * 5), h = (s) => Math.max(0.5, Math.round(s / 1800) / 2);
+    const hs = (x) => t.num(x, x % 1 ? 1 : 0), a = m(r[0]), b = m(r[1]);
+    if (b < 60) return a === b ? t("{m} min", { m: a }) : t("{a}–{b} min", { a, b });
+    if (a < 60) return t("{m} min–{h} h", { m: a, h: hs(h(r[1])) });
+    return h(r[0]) === h(r[1]) ? t("{h} h", { h: hs(h(r[0])) }) : t("{a}–{b} h", { a: hs(h(r[0])), b: hs(h(r[1])) });
+  }
+  const txAbout = (audio_s) => { const s = txSpan(audio_s); return s ? t("About {time} on this PC", { time: s }) : ""; };
+  // inside a Transcribe button, after its words, and its title (" title=…", with what the button said there before)
+  const txTag = (audio_s) => { const s = txSpan(audio_s); return s ? `<span class="tx-est">${esc(s)}</span>` : ""; };
+  const txTitle = (audio_s, also = "") => { const s = [also, txAbout(audio_s)].filter(Boolean).join(" · "); return s ? ` title="${esc(s)}"` : ""; };
+  // what "Transcribe N class days on this PC?" says under it: how long here, else that it can take hours
+  const txHours = (audio_s) => { const s = txSpan(audio_s); return s ? t("About {time} on this PC, one lecture after another.", { time: s }) : t("Transcribed one after another on this PC; this can take hours."); };
+  // the audio of a class day still to transcribe: its parts not done (your section's, where you follow yours; not
+  // duplicates, hidden or too short ones, nor one with no speech), from the course list the page has (0: not known)
+  function dayAudio(key) {
+    const c = findCourse(String(key || "").split("|")[0]), d = c && (c.days || []).find((x) => x.day_key === key);
+    if (!d) return 0;
+    const mine = c.show_mode === "mine" && d.recordings.some((r) => r.mine === true);
+    return d.recordings.filter((r) => !r.duplicate && !r.hidden && !r.too_short && !r.no_sound && r.status !== "done" && !(mine && r.mine === false))
+      .reduce((n, r) => n + (r.duration_s || 0), 0);
+  }
+  const daysAudio = (keys) => (keys || []).reduce((n, k) => n + dayAudio(k), 0);
+  const recsAudio = (ids) => { const want = new Set(ids); return S.courses.flatMap((c) => c.days || []).flatMap((d) => d.recordings).filter((r) => want.has(r.id)).reduce((n, r) => n + (r.duration_s || 0), 0); };
   const modelsFor = () => (isChatGPT() ? [] : MODELS());
   const dec = (x, digits) => t.num(+x.toFixed(digits), digits);    // rounded as toFixed rounds, written the language's way: 11.4 · 11,4
   const fmtK = (n) => (n >= 1000 ? t("{n}k", { n: dec(n / 1000, n >= 100000 ? 0 : 1) }) : t.num(Math.round(n || 0)));   // 31.2k · 31,2 bin
@@ -3513,6 +3558,7 @@
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, heavyAnswer, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
     otherSection, oddMark, topNotes, warnText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
+    txTime, txSpan, txWorkSpan, txAbout, txTag, txTitle, txHours, dayAudio, daysAudio, recsAudio,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);
@@ -3969,6 +4015,9 @@
           settings: { output_dir: "C:\\Users\\student\\Documents\\IEUStudia", model: "large-v3-turbo", device: "auto", theme: location.hash.includes("dark") ? "dark" : "light", capture_slides: true, write_srt: true, keep_audio: false, ask_before_closing: true, min_duration_s: 60, ai_model: "sonnet", first_run_done: true },
           last_sync: new Date(Date.now() - 120000).toISOString(), courses: signed ? courses : [], queue: [],
           resume: location.hash.includes("resume") ? { count: 3, days: 2, audio_s: 7800, courses: ["EEE 215", "MATH 250"] } : null,
+          // (catchup.SPEED, as get_bootstrap sends it: minutes of audio a minute of work)
+          tx_speed: { gpu: { "large-v3-turbo": 22, "large-v3": 12, medium: 16, small: 25 }, cpu: { "large-v3-turbo": 1, "large-v3": 0.4, medium: 0.2, small: 2 },
+            mps: { "large-v3-turbo": 4, "large-v3": 1.2, medium: 1.5, small: 6 } },
           update: Mock.update_check() };
       },
       i18n: () => ({ ok: true, ...(window.__I18N_PREVIEW || { lang: "en", table: {} }), setting: "", windows: "en" }),

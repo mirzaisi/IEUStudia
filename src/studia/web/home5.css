@@ -21,6 +21,8 @@
 .h5-top { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: var(--gap-l) 20px; }
 .h5-top.solo { grid-template-columns: minmax(0, 1fr); }
 .h5-carry-list { display: grid; grid-template-rows: auto 1fr; }
+/* the finals fortnight (5.3): Today's plan at the top of the right column, Carry on under it */
+.h5-col { display: grid; gap: var(--gap-l); align-content: start; min-width: 0; }
 .h5-carries { display: grid; gap: 12px; align-content: start; }
 .h5-top.solo .h5-carries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 

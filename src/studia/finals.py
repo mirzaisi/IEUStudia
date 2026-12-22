@@ -18,6 +18,9 @@
                   2026: AA 90-100 down to DD 60-64, FD 50-59 and FF below are not a pass). The grades stay in this
                   profile's library and never reach the AI (no prompt reads them). A part with no grade typed gets
                   the average of IEULearn's graded work of its kind (coursegrades.prefill), until one is typed.
+                  Until every part besides the final has a grade (typed or from IEULearn) the page asks for them,
+                  naming those still without one, instead of letters worked out with them at 0 (seven out of reach,
+                  or a best letter too low); then the best letter within reach comes first (5.3).
 """
 
 from __future__ import annotations
@@ -117,6 +120,25 @@ def is_on(rows: Iterable[dict[str, Any]]) -> bool:
     return any(r["kind"] == "final" and r["soon"] <= FINALS_DAYS for r in rows)
 
 
+def exam_first(lib: Any, settings: Any, jobs: Iterable[dict[str, Any]] = (),
+               now: Optional[dt.datetime] = None) -> dict[str, int]:
+    """Get lectures ready's order in finals mode (5.3; catchup.queue_order, jobs.enqueue): each recording of an exam's
+    weeks -> its exam's place among the exams ahead, the nearest 0 (one two exams share goes with the nearer); empty
+    when finals mode is off, so the queue stays newest first. What to transcribe is not changed, only its order."""
+    from .examroom import _covered
+
+    rows = exam_rows(lib, settings, jobs, now)
+    if not is_on(rows):
+        return {}
+    out: dict[str, int] = {}
+    for place, r in enumerate(rows):
+        keys = {x["day_key"] for w in _covered(r["d"], r["e"]) for x in w.get("days") or []}
+        for rec in lib.recordings(r["course_id"]):
+            if rec.day_key in keys:
+                out.setdefault(rec.delivery_id, place)
+    return out
+
+
 def readiness(svc: Any, row: dict[str, Any], jobs: Iterable[dict[str, Any]] = (),
               now: Optional[dt.datetime] = None) -> dict[str, Any]:
     """An exam's readiness as its Exam room counts it (examroom.room's "counts"), with what today's plan needs of it:
@@ -192,8 +214,9 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
     still to transcribe: they take a while, so they start first), "cards" (its course's flashcards for today:
     cards.summary's due and new, the cards pulled before an exam ahead among them, as the session Start opens counts
     them), "mistakes" (its missed questions still open) and "weak" (one practice on its weakest week). Each: {"kind",
-    "course_id", "code", "key", "name" (the exam's), "n", and "week", "why", "quiz" for "weak"}. ``ready``: each row's
-    readiness, by "<course id>|<key>"."""
+    "course_id", "code", "key", "name" (the exam's), "n", "days" and "audio" for "transcribe" (its class days, which its
+    Transcribe queues, and each one's length in seconds, for the time it says: 5.3), and "week", "why", "quiz" for
+    "weak"}. ``ready``: each row's readiness, by "<course id>|<key>"."""
     from .cards import deck, remember_exams, summary
 
     lib, now = svc.lib, now or dt.datetime.now()
@@ -209,7 +232,9 @@ def today_plan(svc: Any, rows: list[dict[str, Any]], ready: dict[str, dict[str, 
         if x is None:
             continue
         if x["todo"]:
-            item("transcribe", r, n=x["todo"])
+            secs = {d["day_key"]: d["duration_s"] for d in x["_mat"]["days"]}
+            item("transcribe", r, n=x["todo"], days=list(x["_mat"]["todo"]),
+                 audio={k: secs.get(k, 0) for k in x["_mat"]["todo"]})
         if "cards" not in out:
             if r["course_id"] not in decks:
                 try:
@@ -374,11 +399,16 @@ def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
     """The final score each letter needs: the course grade is every part's weight times its grade, over all the
     weights (a part left empty counts as 0, so the need is never too low). {"ok", "why" ("no_final": no part is the
     final; "no_weight": the final has no weight), "total" (the weights added up), "final_weight", "points" (what the
-    parts typed give, of the total), "empty" (parts with a weight but no grade), "letters": [{"letter", "from",
-    "need" (whole points, rounded up), "state": "need" | "any" (reached whatever the final) | "out" (more than 100)}]}."""
+    parts typed give, of the total), "parts" (the parts besides the final with a weight), "graded" (those of them with
+    a grade: typed, or filled in from IEULearn), "empty" (those without one), "missing" (their names, in order), "best"
+    (the highest letter still within reach, as in "letters"; None when even 100 on the final reaches none),
+    "letters": [{"letter", "from", "need" (whole points, rounded up), "state": "need" | "any" (reached whatever the
+    final) | "out" (more than 100)}]}. While "missing" names a part the page asks for its grade instead of showing the
+    letters: at 0 they read out of reach (a panic screen before a grade is in) or the best one too low."""
     fin = next((p for p in parts if p.get("final")), None)
     total = round(sum(p.get("weight") or 0 for p in parts), 2)
-    base = {"ok": False, "why": "", "total": total, "final_weight": 0, "points": 0, "empty": 0, "letters": []}
+    base = {"ok": False, "why": "", "total": total, "final_weight": 0, "points": 0, "parts": 0, "graded": 0,
+            "empty": 0, "missing": [], "best": None, "letters": []}
     if fin is None:
         return {**base, "why": "no_final"}
     wf = fin.get("weight") or 0
@@ -392,8 +422,12 @@ def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
         need = math.ceil(round(x, 6))
         letters.append({"letter": letter, "from": low, "need": max(0, need),
                         "state": "any" if need <= 0 else "out" if need > 100 else "need"})
-    return {**base, "ok": True, "final_weight": wf, "points": round(points, 2),
-            "empty": sum(1 for p in others if p.get("grade") is None), "letters": letters}
+    # (a part left without a name is said by its place in the list: "Part 2")
+    missing = [str(p.get("name") or "").strip() or t("Part {n}", n=i) for i, p in enumerate(parts, 1)
+               if any(p is o for o in others) and p.get("grade") is None]
+    return {**base, "ok": True, "final_weight": wf, "points": round(points, 2), "parts": len(others),
+            "graded": len(others) - len(missing), "empty": len(missing), "missing": missing,
+            "best": next((x for x in letters if x["state"] != "out"), None), "letters": letters}
 
 
 def saved_parts(lib: Any, course_id: str) -> Optional[list[dict[str, Any]]]:

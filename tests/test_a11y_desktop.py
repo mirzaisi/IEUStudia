@@ -45,7 +45,8 @@ AXE_RUN = """
 FINALS = """
   const fcounts = { lectures: { done: 5, of: 12 }, files: { done: 3, of: 4 }, practised: { answers: 30, reviews: 12 }, made: { done: 1, of: 2 }, missed: 4, todo: 7 };
   St.mocks.finals = () => ({ ok: true, on: true, plan: [
-      { kind: "transcribe", course_id: "%(cid)s", code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7 },
+      { kind: "transcribe", course_id: "%(cid)s", code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 1,
+        days: ["%(cid)s|2026-11-16|lecture"], audio: { "%(cid)s|2026-11-16|lecture": 3000 } },
       { kind: "cards", course_id: "%(cid)s", code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 18 },
       { kind: "weak", course_id: "%(cid)s", code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", week: 9, why: "missed", n: 3, quiz: "" }],
     exams: [{ course_id: "%(cid)s", code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", kind: "final", needs_day: true,

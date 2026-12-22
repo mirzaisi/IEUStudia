@@ -109,7 +109,9 @@ def test_home_has_the_previews_blocks_within_their_limits_and_few_words(tmp_path
     # (281: scripts/wordcount.py's Home target, the made-up term reaching today since the look review, and the invented lecturer's longer name; +1 for a two-word greeting, as İyi geceler is before 05:00 and İyi günler or İyi akşamlar later)
     # (+5, 15 Dec: Carry on lists only what you can carry on with, so the finished short study guide takes the place of
     # the cheatsheet still being written)
-    assert out["en"]["words"] <= 287 and out["tr"]["words"] <= 287
+    # (+5, 5.3, roadmap C2: the cover's next step to transcribe is a button of its own, "Transcribe 1 lecture", and its
+    # line says how long that takes on this PC, "About 2–5 min on this PC", where "Next: transcribe 1 lecture" was)
+    assert out["en"]["words"] <= 292 and out["tr"]["words"] <= 292, (out["en"]["words"], out["tr"]["words"])
     assert out["busy"]["coming"] == 4 and out["busy"]["week"] == 8 and out["busy"]["words"] <= 320   # (the most it shows; 280 before the term reached today)
     assert out["main"] == ["ready-open"]                                       # one main button: Get ready
     # the first exam on top with its weeks in the course page's words (St.coverText), the next ones as tiles, never twice
@@ -142,7 +144,8 @@ def test_the_next_exam_shows_each_part_with_its_own_count(tmp_path):
 """, today=MONDAY)
     assert out["before"][0] == ["Lectures", "2 / 3", "67%"]
     assert [m[1] for m in out["before"][1:]] == ["not made", "not made", "not made"]
-    assert out["step"] == "Next: transcribe 1 lecture" and out["count"].endswith("days left")
+    # (5.3: the next step to transcribe is a button of its own; its line says how long it takes on this PC)
+    assert out["step"] == "About 2–5 min on this PC" and out["count"].endswith("days left")
     assert out["after"] == [["Lectures", "3 / 3", "100%"], ["Videos", "ready", "100%"], ["Study guide", "being made", "0%"], ["Quiz", "7 / 10", "70%"]]
     assert out["stepAfter"] == ""
     assert out["again"] == 0

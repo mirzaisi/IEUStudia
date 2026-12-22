@@ -217,6 +217,10 @@
     run.forEach((d) => wait.delete(d));
     return { run: run.size, wait: run.size + wait.size ? wait.size : r.material.busy || 0 };
   }
+  // the audio of its class days still to transcribe: as the course list has them, else as its own days say (an
+  // exam's page can show days the list hasn't drawn yet)
+  const todoAudio = (r) => r.material.todo.reduce((n, k) => n + (St.dayAudio(k) || (r.material.days.find((x) => x.day_key === k) || {}).duration_s || 0), 0);
+  St.examTodoAudio = todoAudio;            // (Home's cover: its Transcribe button)
   // one line for what is still missing, with Transcribe missing lectures (nothing when all of it is here); once
   // pressed, what is queued or being transcribed, with Cancel
   function missingHTML(r) {
@@ -237,8 +241,9 @@
       // (what is done with them is the button's: "Transcribe missing lectures")
       const what = [m.todo.length ? t.n(m.todo.length, "{n} lecture", "{n} lectures") : "", files.length ? t.n(files.length, "{n} file", "{n} files") : ""].filter(Boolean).join(" · ");
       const notHere = unseen.length ? `<div class="dim sm">${esc(t("No lecture of {weeks} is in IEUStudia yet.", { weeks: span(unseen) }))}</div>` : "";
+      const audio = todoAudio(r);              // (5.3: the time its lectures take on this PC, in the button)
       return `<div class="er-missing xm-warn"><span class="er-ico warn">${I("download")}</span><div class="grow"><b>${esc(t("Still missing: {what}", { what }))}</b>${notHere}${busy}</div>
-        <button class="btn primary noprint" data-act="er-get">${I("download", "sm")} ${m.todo.length ? t("Transcribe missing lectures") : t("Download missing files")}</button></div>`;
+        <button class="btn primary noprint" data-act="er-get"${m.todo.length ? St.txTitle(audio) : ""}>${I("download", "sm")} ${m.todo.length ? t("Transcribe missing lectures") : t("Download missing files")}${m.todo.length ? St.txTag(audio) : ""}</button></div>`;
     }
     if (busy) return `<div class="er-missing xm-warn xm-busy"><span class="er-ico">${I("wave")}</span><div class="grow">${busy}</div></div>`;
     if (!m.lectures && !m.files.length) return `<div class="er-missing xm-warn"><span class="er-ico">${I("info")}</span><div class="grow dim">${esc(t("No lectures or files are listed for these weeks yet."))}</div></div>`;
@@ -597,7 +602,7 @@
       // many lectures at once (a final's whole term): hours of transcribing, so asked first
       const todo = ER.room ? ER.room.material.todo.length : 0;
       if (todo > GET_ASK && !(await St.ask({ title: t.n(todo, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: (St.findCourse(ER.cid) || {}).code || "" }),
-        text: t("Transcribed one after another on this PC; this can take hours."), ok: t("Transcribe missing lectures") }))) return;
+        text: St.txHours(todoAudio(ER.room)), ok: t("Transcribe missing lectures") }))) return;
       el.disabled = true;
       const r = await call("exam_get_everything", ER.cid, ER.key);
       if (!r.ok) { el.disabled = false; toast(r.error, "error"); return; }
@@ -664,7 +669,7 @@
     const c = St.findCourse(cid) || { id: cid, code: "MATH 240" };
     const d = S.cd[cid] || {};
     const a = ((d.assessments || []).find((x) => x.key === key || x.name === key)) || { key: "quiz:3", kind: "quiz", no: 3, name: "Quiz 3", week: 10, weeks: [8, 9], weeks_from: "announced", guessed: [9, 10], covers: [8, 9], los: [5, 6], sources: [{ id: "a2", title: "Quiz Takvimi" }], files: [], ahead: true };
-    const day = (n, k, done, read) => ({ day_key: `${cid}|2026-11-${n}|lecture`, date: `2026-11-${n}`, label: "", kind_label: "Lecture", week: k, transcribed: done, any_done: done, live: false, busy: false, read });
+    const day = (n, k, done, read) => ({ day_key: `${cid}|2026-11-${n}|lecture`, date: `2026-11-${n}`, label: "", kind_label: "Lecture", week: k, transcribed: done, any_done: done, live: false, busy: false, read, duration_s: 3000 });
     const on = a.on && a.on.date ? a.on.date : "2026-11-30", now = new Date();
     const last = `${cid}|2026-11-16|lecture`, inQueue = (S.queue || []).some((j) => j.day === last);     // (queued by Transcribe missing lectures)
     const days = Math.round((new Date(`${on}T00:00:00`) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);   // (as Home counts them)

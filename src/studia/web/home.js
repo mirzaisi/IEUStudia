@@ -9,7 +9,7 @@
   "use strict";
   const St = window.Studia;
   const { S, call, esc, I, SPIN, toast, renderView, A } = St;
-  const CARRY_MAX = 3, COMING_MAX = 4, WEEK_MAX = 8;
+  const CARRY_MAX = 3, CARRY_FINALS = 1, COMING_MAX = 4, WEEK_MAX = 8;
   const H = S.home = { data: null, summary: null, sum: false, key: "", seq: 0, room: null, roomFor: "", made: null, chats: null };
   const pad2 = (n) => String(n).padStart(2, "0");
   const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -153,18 +153,31 @@
       videos: () => t("make the videos"), finish: () => (s.left ? t("finish the videos, {time}", { time: mins(s.left) }) : t("finish the videos")),
       guide: () => t("make the study guide"), quiz: () => t("make a quiz"), take: () => t("take the quiz") }[s.k]();
   }
-  const nextStep = (room, vp) => stepText(stepOf(room, vp));
   St.examParts = { parts, stepOf, stepText, cap, meterHTML };       // (the exam's page draws the same parts: examroom.js)
+  // (5.3) the lectures queued since what Home shows was read: in the queue, or just sent from one of its Transcribe
+  // buttons (H.sent, until the queue's next word: it may come after the answer). Not to transcribe any more, so a
+  // Transcribe doesn't come back, and then say they are transcribed, before its exam's room is read again
+  const queuedNow = () => new Set([...(S.queue || []).map((j) => j.day), ...(H.sent || [])]);
+  St.homeQueued = queuedNow;            // (finals.js: Today's plan)
+  function fresh(room) {
+    if (!room || room.failed) return room;
+    const q = queuedNow(), todo = room.material.todo.filter((k) => !q.has(k));
+    return todo.length === room.material.todo.length ? room : { ...room, material: { ...room.material, todo } };
+  }
   function heroHTML(x) {
-    const c = x.c, k = `${c.id}|${x.key || x.e.name}`, room = H.room && H.room.k === k ? H.room : null;
+    const c = x.c, k = `${c.id}|${x.key || x.e.name}`, room = fresh(H.room && H.room.k === k ? H.room : null);
     loadRoom(x);
     const day = x.when.split(" · ").filter((s) => s && s !== x.r.rel).join(" · ");
     const facts = [day ? `<span>${I("calendar", "sm")}${esc(day)}</span>` : "", x.weeks.length ? `<span>${I("layers", "sm")}${esc(cap(weeksText(x)))}</span>` : ""].join("");
-    const step = nextStep(room);
+    // (5.3) the next step when it is to transcribe is a button of its own beside Open (still a click: nothing is
+    // transcribed without one), with how long it takes on this PC where its words were
+    const s = stepOf(room), tx = s && s.k === "transcribe", audio = tx && St.examTodoAudio ? St.examTodoAudio(room) : 0;
+    const line = tx ? St.txAbout(audio) : s ? t("Next: {step}", { step: stepText(s) }) : "";
+    const txBtn = tx ? `<button class="btn h5-tx" data-act="h5-tx" data-cid="${esc(c.id)}"${St.txTitle(audio)}>${I("wave", "sm")} ${esc(t.n(s.n, "Transcribe {n} lecture", "Transcribe {n} lectures"))}</button>` : "";
     return `<article class="card h5-hero tone"${tone(c)}><div class="cover">${Cv() ? Cv().art(c) : ""}<div class="cover-text">
         <span class="code">${codeOf(c)}</span><h2>${esc(x.e.name)}</h2><p class="h5-facts">${facts}</p></div>${countHTML(x)}</div>
       <div class="h5-parts"><div class="h5-meters${room ? "" : " wait"}">${parts(room).map(meterHTML).join("")}</div>
-        <div class="h5-step">${step ? `<small>${esc(t("Next: {step}", { step }))}</small>` : ""}
+        <div class="h5-step${tx ? " two" : ""}">${line ? `<small>${esc(line)}</small>` : ""}${txBtn}
           <button class="btn primary h5-go" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(x.key)}" data-name="${esc(x.e.name)}">${t.html("Open {exam}", { exam: x.e.name })}${I("arrow-right", "sm")}</button></div></div></article>`;
   }
 
@@ -298,7 +311,7 @@
       }
       for (const l of c.lectures || []) {
         const act = l.any_done ? `<button class="btn ghost sm" data-act="open-day" data-day="${esc(l.day_key)}">${t("Read")}</button>`
-          : l.no_sound ? "" : `<button class="btn sm" data-act="tx-day" data-day="${esc(l.day_key)}">${t("Transcribe")}</button>`;
+          : l.no_sound ? "" : `<button class="btn sm" data-act="tx-day" data-day="${esc(l.day_key)}"${St.txTitle(St.dayAudio(l.day_key))}>${t("Transcribe")}${St.txTag(St.dayAudio(l.day_key))}</button>`;
         out.push({ rank: l.any_done ? 3 : 2, icon: "video", tone: course, code, title: dots([esc(l.kind), esc(l.label)]), sub: "", btn: act });
       }
       const said = new Set((c.said || []).filter((s) => s.source === "announcement").map((s) => s.title));
@@ -381,24 +394,30 @@
 
   function homeView() {
     const courses = S.courses.filter((c) => c.code);
-    const hero = soon()[0] || null, carry = carryItems(), coming = comingItems(hero);
+    const hero = soon()[0] || null, coming = comingItems(hero);
+    // (5.3, finals.js) in the finals fortnight Today's plan is the top of the right column, beside the next exam's
+    // cover, when it has something for today; Carry on under it keeps fewer things (two beside a plan of one, else
+    // CARRY_FINALS), so the column stays about the cover's height. {html, n} or null
+    const plan = hero && St.finalsPlan ? St.finalsPlan() : null;
+    const carry = carryItems().slice(0, !plan ? CARRY_MAX : plan.n === 1 ? 2 : CARRY_FINALS);
     const wk = daysWeek();
     const calBtn = `${wk ? `<button class="btn sm h5-days-btn" data-act="home-days" aria-haspopup="dialog">${I("clock", "sm")} ${daysTitle(wk)}</button>` : ""}
       <button class="btn sm" data-act="go" data-view="calendar">${I("calendar", "sm")} ${t("Calendar")}</button>`;
     const loading = !H.data && !hero && !carry.length;
     // the top: the next exam and Carry on beside it; with no exam coming, Carry on alone, its things in a row
+    const carryBlock = carry.length ? `<section class="h-block h5-carry-list">${head(t("Carry on"))}<div class="h5-carries">${carry.map(carryHTML).join("")}</div></section>` : "";
     const top = loading ? `<div class="h5-top solo">${St.skeleton()}</div>`
       : hero || carry.length ? `<div class="h5-top${hero ? "" : " solo"}">${hero ? heroHTML(hero) : ""}
-        ${carry.length ? `<section class="h-block h5-carry-list">${head(t("Carry on"))}<div class="h5-carries">${carry.map(carryHTML).join("")}</div></section>` : ""}</div>` : "";
+        ${plan ? `<div class="h5-col">${plan.html}${carryBlock}</div>` : carryBlock}</div>` : "";
     const comingBlock = `<section class="h-block h5-coming-list">${head(t("Coming up"), calBtn)}${coming.length ? `<div class="h5-comings">${coming.map(comingHTML).join("")}</div>`
       : `<div class="card h-none">${loading ? St.skeleton() : t("Nothing due soon.")}</div>`}</section>`;
     const grid = courses.length ? `<div class="h-grid">${courses.map(courseCard).join("")}</div>`
       : S.sync.running || (!S.lastSync && !S.sync.error) ? `<div class="h-grid">${St.skeleton()}</div>`
       : `${St.emptyHTML("book", t("No courses yet"), t("IEUStudia lists the courses on your IEULearn dashboard after a sync."))}
         <div style="text-align:center;margin:-8px 0 20px"><button class="btn sm" data-act="sync">${I("refresh", "sm")} ${t("Check for new")}</button></div>`;
-    // (5.1, finals.js: in the finals fortnight, each exam's countdown and Today's plan, under the next exam; the one
-    // on the next exam's cover is not listed again)
-    const finals = St.finalsBlock ? St.finalsBlock(hero) : "";
+    // (5.1, finals.js: in the finals fortnight, each exam's countdown, under the next exam, with Today's plan beside
+    // them unless it is at the top already; the one on the next exam's cover is not listed again)
+    const finals = St.finalsBlock ? St.finalsBlock(hero, !!plan) : "";
     return `<div class="view-inner home home5">${noticesHTML()}<div class="h5-grid">${top}${finals}${comingBlock}<div class="h5-side">${daysBlock(wk)}${weekHTML()}</div>
       <section class="h-block h-courses">${head(t("Courses"))}${grid}</section></div></div>`;
   }
@@ -430,7 +449,13 @@
   St.views.home = homeView;
   St.crumbs.home = hello;
   const afterHome = St.after.home;
-  St.after.home = (v) => { if (afterHome) afterHome(v); watchSide(); };
+  St.after.home = (v) => {
+    if (afterHome) afterHome(v);
+    watchSide();
+    // (the cover's Transcribe pressed: it is gone once its lectures are queued, and the keyboard goes on from Open)
+    const a = document.activeElement, go = H.focusGo && Date.now() < H.focusGo && document.querySelector("#view .h5-hero .h5-go");
+    if (go && (!a || a === document.body || (a.dataset && a.dataset.act === "h5-tx"))) go.focus({ preventScroll: true });
+  };
   (St.onLeave = St.onLeave || {}).home = () => { if (sideWatch) sideWatch.disconnect(); };   // (another page: it stops at once)
   const goHome = St.onGo.home;
   // (back from that exam's page: its room as the page last read it, a day or weeks changed there included)
@@ -467,7 +492,79 @@
   };
   const onPracticed = St.onPracticed;
   St.onPracticed = (cid) => { if (onPracticed) onPracticed(cid); H.roomFor = ""; };          // a quiz try: its Quiz part
+  // (5.3) the cover's lectures queued, from its Transcribe or anywhere else: its next step again (no Transcribe for
+  // lectures already waiting)
+  const onQueueHome = St.onEvents.queue;
+  St.onEvents.queue = (e) => {
+    if (onQueueHome) onQueueHome(e);
+    H.sent = [];                          // (the queue says what is in it now)
+    const r = H.room, inQ = new Set((S.queue || []).map((j) => j.day));
+    const sig = r && !r.failed ? `${r.k}|${r.material.todo.filter((k) => inQ.has(k)).join(",")}` : "";
+    if (!sig || sig.endsWith("|") || sig === H.queuedSig) return;      // (asked again once for those, not per event)
+    H.queuedSig = sig; H.roomFor = "";
+    if (S.view.name === "home") renderView();
+  };
+  // (5.3) an exam's lectures to transcribe, from Home (its cover; Today's plan, finals.js): queued as its page's
+  // Transcribe missing lectures queues them (your section's), asked first when they are many. {focused: the button had
+  // the keyboard}, or null (not asked for, or it failed: said)
+  const TX_ASK = 6;
+  async function txExam(keys, c, el, audio) {
+    if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
+      text: St.txHours(audio), ok: t.n(keys.length, "Transcribe {n} lecture", "Transcribe {n} lectures") }))) return null;
+    const focused = document.activeElement === el;
+    el.disabled = true;
+    const r = await call("transcribe_days", keys);
+    if (!r.ok) { el.disabled = false; toast(r.error, "error"); return null; }
+    if (!r.queued && !(r.unknown || r.needs_section)) toast(t("Those lectures are already transcribed (or not recorded yet)."), "info");
+    if (St.sectionLeftOut) St.sectionLeftOut(c.code || "", { unknown: r.unknown || 0, needs_section: !!r.needs_section });
+    H.sent = [...(H.sent || []), ...keys];
+    return { focused };
+  }
+  St.txExam = txExam;
+  // the next exam's, from its cover: then its next step shows, and the keyboard goes on from Open
+  async function txCover(el) {
+    const room = fresh(H.room);
+    if (!room || room.failed || !room.material.todo.length) return;
+    const done = await txExam(room.material.todo.slice(), St.findCourse(el.dataset.cid) || {}, el, St.examTodoAudio ? St.examTodoAudio(room) : 0);
+    if (!done) return;
+    H.roomFor = "";
+    if (S.view.name !== "home") return;
+    H.focusGo = done.focused ? Date.now() + 5000 : 0;          // (St.after.home: also when the next drawing comes a moment later)
+    renderView();
+  }
+  // (5.3) the first days' card: this week's lectures not transcribed yet, as New this week lists them (the week's
+  // digest: your section's, with speech), less those already in the queue
+  function weekToDo() {
+    const d = H.data;
+    if (!d) return null;
+    const inQ = new Set((S.queue || []).map((j) => j.day));
+    const keys = d.courses.flatMap((c) => (c.lectures || []).filter((l) => !l.any_done && !l.no_sound && !inQ.has(l.day_key)).map((l) => l.day_key));
+    return { keys, audio: St.daysAudio ? St.daysAudio(keys) : 0 };
+  }
+  // queued course by course, so what is left out for your section's sake names its course (catchup.js)
+  async function txWeek(el) {
+    const w = weekToDo();
+    if (!w || !w.keys.length) return;
+    if (w.keys.length > TX_ASK && !(await St.ask({ title: t.n(w.keys.length, "Transcribe this week's {n} lecture on this PC?", "Transcribe this week's {n} lectures on this PC?"),
+      text: St.txHours(w.audio), ok: t("Transcribe") }))) return;
+    el.disabled = true;
+    const by = new Map();
+    w.keys.forEach((k) => { const cid = k.split("|")[0]; by.set(cid, [...(by.get(cid) || []), k]); });
+    let queued = 0, failed = "";
+    for (const [cid, keys] of by) {
+      const r = await call("transcribe_days", keys);
+      if (!r.ok) { failed = r.error; continue; }
+      queued += r.lectures || 0;
+      if (St.sectionLeftOut) St.sectionLeftOut((St.findCourse(cid) || {}).code || "", { unknown: r.unknown || 0, needs_section: !!r.needs_section });
+    }
+    if (failed && !queued) { el.disabled = false; toast(failed, "error"); return; }
+    if (queued) toast(t.n(queued, "{n} lecture queued", "{n} lectures queued"), "success");
+    if (S.view.name === "home") renderView();
+  }
+  St.homeWeekToDo = weekToDo;           // (course.js: the first days' card)
   Object.assign(A, {
+    "h5-tx": (el) => txCover(el),
+    "howto-tx": (el) => txWeek(el),
     "home-sum": async () => {
       const r = await call("digest_summary", 0, St.effortPick && St.isChatGPT() ? St.effortPick("dg") : "");
       if (!r.ok) { toast(r.error, "error"); return; }

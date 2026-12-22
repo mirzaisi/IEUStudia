@@ -26,7 +26,7 @@
     const cat = CAT();
     const lec = c.lectures.map((l) => `<div class="dg-lec"><span class="dg-ico">${I("video", "sm")}</span><div class="grow">
         <div><b>${esc(l.kind)} ${esc(l.label)}</b> ${l.any_done ? `<span class="pill done">${I("check")}${t("Transcribed")}</span>` : l.no_sound && St.silentPill ? St.silentPill()
-          : `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(l.day_key)}">${I("wave", "sm")} ${t("Transcribe")}</button>`}
+          : `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(l.day_key)}"${St.txTitle(St.dayAudio(l.day_key))}>${I("wave", "sm")} ${t("Transcribe")}${St.txTag(St.dayAudio(l.day_key))}</button>`}
           ${l.any_done ? `<button class="btn ghost sm" data-act="open-day" data-day="${esc(l.day_key)}">${I("file-text", "sm")} ${t("Read")}</button>` : ""}</div>
         ${l.stressed.length ? `<ul class="dg-stars">${l.stressed.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>` : ""}</div></div>`).join("");
     return `<div class="card dg-course"><div class="dg-head" data-act="go" data-view="course" data-id="${esc(c.id)}" tabindex="0" role="button">
@@ -47,7 +47,7 @@
     const ai = (S.system || {}).ai || {};
     if (!d) return `<div class="view-inner">${St.skeleton()}</div>`;
     const todo = d.todo.map((item) => {
-      const act = item.kind === "transcribe" ? `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(item.day_key)}">${I("wave", "sm")} ${t("Transcribe")}</button>`
+      const act = item.kind === "transcribe" ? `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(item.day_key)}"${St.txTitle(St.dayAudio(item.day_key))}>${I("wave", "sm")} ${t("Transcribe")}${St.txTag(St.dayAudio(item.day_key))}</button>`
         : item.kind === "download" ? (g.getting.has(item.resource_id) ? `<button class="btn ghost sm" disabled>${SPIN()} ${t("Downloading")}</button>`
           : `<button class="btn ghost sm" data-act="dg-get" data-id="${esc(item.resource_id)}">${I("download", "sm")} ${t.c("button", "Download")}</button>`)
           : item.kind === "assignment" ? (item.url ? `<button class="btn ghost sm" data-act="url" data-url="${esc(item.url)}" title="${t("Open it on IEULearn")}">${I("external", "sm")} ${t("Open")}</button>` : "")

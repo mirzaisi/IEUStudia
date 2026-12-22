@@ -3,12 +3,14 @@
  *    countdown and its readiness as three counts (lectures transcribed, practised, made; never one percentage), and
  *    "Set the day" for one the app knows only by its week (the exam schedule on IEULearn has the day). Beside them,
  *    Today's plan: at most one of each, its lectures to transcribe, the flashcards for today, the missed questions to
- *    redo, one practice on the weakest week; each opens the tool that does it, and a done one is gone the next time.
+ *    redo, one practice on the weakest week; each opens the tool that does it (the lectures are transcribed from it,
+ *    5.3), and a done one is gone the next time.
  *  - The study streak, quietly in Home's top bar beside the date (only from its first day; no lives, no guilt):
  *    pressed, what counts, the freezes left, and Hide (also Settings → Study).
  *  - What do I need on the final? (the course page's Grading, and a final's page): the parts of the grade with their
  *    weights, the student types the grades they have, and each letter of IEU's standard scale says the final score it
- *    needs. The grades stay on this PC (the library) and never go to the AI.
+ *    needs, the best one within reach first (while a part has no grade yet: only what to type). The grades stay on
+ *    this PC (the library) and never go to the AI.
  * Plugs into home.js (St.finalsBlock, St.streakChip), examroom.js and course.js (St.finals.gradeBtn). */
 (function () {
   "use strict";
@@ -24,10 +26,17 @@
     const n = ++F.seq;
     const [f, s] = await Promise.all([call("finals"), call("study_streak")]);
     if (n !== F.seq) return;
-    if (f && f.ok) F.data = f;
+    F.answered = true;
+    if (f && f.ok) { F.data = f; remember(on()); }
     if (s && s.ok) F.streak = s;
     if (S.view.name === "home") { renderView(); if (St.renderTop) St.renderTop(); }
   }
+  // (5.3) finals mode as the last answer had it, kept on this PC: Home's first drawing after a start keeps Today's
+  // plan's place while it is asked, rather than three Carry on things that give way to it a moment later
+  const WAS_ON = "studia-finals-on";
+  function remember(v) { try { localStorage.setItem(WAS_ON, v ? "1" : "0"); } catch (e) { /* (not kept: no harm) */ } }
+  const wasOn = () => { try { return localStorage.getItem(WAS_ON) === "1"; } catch (e) { return false; } };
+  const waiting = () => !F.answered && wasOn();
 
   // ------------------------------------------------------------------ Home: Finals, with Today's plan
   function countHTML(x) {
@@ -52,7 +61,8 @@
   function examHTML(x) {
     const c = St.findCourse(x.course_id), w = x.when;
     const day = x.needs_day ? t("Week of {day}", { day: dmw(w.date) }) : dmw(w.date) + (w.time ? `, ${w.time}` : "");
-    return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small>${esc(x.code)} · ${esc(day)}</small></span>
+    // (5.3: the day and time stay whole on their line; the course code gives way first: "MATH 240 · Mon 28 ..." cut the day)
+    return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small class="fn-sub"><span class="fn-code">${esc(x.code)}</span><span class="fn-day"> · ${esc(day)}</span></small></span>
       ${numsHTML(x.counts)}<button class="btn ghost sm" data-act="ready-open" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="${esc(t("Open {name}", { name: `${x.name}, ${x.code}` }))}">${t("Open")}</button></div>`;
   }
   // a plan item: [icon, what to do, its course and exam, its button] (the button's name says the item: a screen
@@ -66,8 +76,11 @@
     }[p.kind];
     if (!what) return "";
     const text = what(), named = (label) => `aria-label="${esc(`${label}: ${text}, ${p.code}`)}"`;
+    // (5.3) its lectures are transcribed from here (C2: a known next step is a button, with its time on this PC; the
+    // name starts with what the button shows, its time included, as a voice control user says it)
+    const audio = p.kind === "transcribe" ? planAudio(p) : 0, span = audio ? St.txSpan(audio) : "";
     const [icon, btn] = {
-      transcribe: () => ["video", `<button class="btn sm" data-act="ready-open" ${ex} ${named(t("Open"))}>${t("Open")}</button>`],
+      transcribe: () => ["video", `<button class="btn sm" data-act="fn-tx"${St.txTitle(audio)} ${named(span ? `${t("Transcribe")} ${span}` : t("Transcribe"))}>${t("Transcribe")} ${St.txTag(audio)}</button>`],
       cards: () => ["layers", `<button class="btn sm" data-act="fc-study" data-cid="${esc(p.course_id)}" ${named(t("Start"))}>${t("Start")}</button>`],
       mistakes: () => ["retry", `<button class="btn sm" data-act="er-practice" data-cid="${esc(p.course_id)}" ${named(t("Start"))}>${t("Start")}</button>`],
       weak: () => ["target", p.quiz ? `<button class="btn sm" data-act="qz-play" data-id="${esc(p.quiz)}" ${named(t("Start"))}>${t("Start")}</button>`
@@ -81,12 +94,40 @@
   // (Home's Coming up leaves out what the Finals list shows: each exam once)
   const inFinals = (cid, key, name) => listed().some((x) => same(x, cid, key, name));
   // Home's Finals: each exam but the one on the next exam's cover above it (the cover has its countdown, its parts
-  // and its next step; one known only by its week stays, for its Set the day), with Today's plan beside them
-  St.finalsBlock = (hero) => {
+  // and its next step; one known only by its week stays, for its Set the day). Today's plan (5.3): at the top of the
+  // right column beside the cover (St.finalsPlan; ``planAbove``), the first thing seen in the finals fortnight, when it
+  // has something for today; with no cover, or nothing left for today, beside the exams as in 5.1
+  const on = () => { const d = F.data; return !!d && d.on && !!(d.exams || []).length; };
+  // the plan as it is now: its lectures to transcribe less those queued since it was read (from its Transcribe or
+  // anywhere else: home.js), the item gone with none left
+  function planNow() {
+    const q = St.homeQueued ? St.homeQueued() : new Set((S.queue || []).map((j) => j.day));
+    return (F.data.plan || []).flatMap((p) => {
+      if (p.kind !== "transcribe") return [p];
+      const days = (p.days || []).filter((k) => !q.has(k));
+      return days.length ? [{ ...p, days, n: days.length }] : [];
+    });
+  }
+  // its lectures' length: each class day's from the course list, else as the plan read it
+  const planAudio = (p) => (p.days || []).reduce((s, k) => s + (St.dayAudio(k) || (p.audio || {})[k] || 0), 0);
+  const today = (body, busy) => `<section class="h-block fn-today"${busy ? ` aria-busy="true"` : ""}><div class="section-title h-head"><h2>${t("Today's plan")}</h2></div>
+      <div class="card fn-plan">${body}</div></section>`;
+  // {html, n (its items)} or null (nothing for today: Carry on keeps the top); while the first answer is asked after a
+  // start, when finals mode was on the last time, its place
+  St.finalsPlan = () => {
+    if (!on()) return waiting() ? { n: 0, html: today([78, 64, 70].map((w) => `<div class="skel" style="height:18px;margin:14px 0;width:${w}%"></div>`).join(""), true) } : null;
+    const items = planNow();
+    return items.length ? { n: items.length, html: today(items.map(planItem).join("")) } : null;
+  };
+  St.finalsBlock = (hero, planAbove) => {
+    if (!on()) return "";
     const d = F.data;
-    if (!d || !d.on || !(d.exams || []).length) return "";
     const exams = d.exams.filter((x) => !(hero && !x.needs_day && same(x, hero.c.id, hero.key, hero.e.name)));
-    const plan = (d.plan || []).map(planItem).join("");
+    if (planAbove) {
+      return exams.length ? `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
+        <div class="card fn-exams">${exams.map(examHTML).join("")}</div></section>` : "";
+    }
+    const plan = planNow().map(planItem).join("");
     if (!exams.length && !plan) return "";
     return `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
       <div class="fn-wrap${exams.length ? "" : " solo"}">${exams.length ? `<div class="card fn-exams">${exams.map(examHTML).join("")}</div>` : ""}
@@ -139,13 +180,29 @@
           : `<input class="input sm fn-g${p.auto ? " auto" : ""}" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(p.auto ? `${t("Your grade")}: ${autoTip(p)}` : t("Your grade"))}" placeholder="${esc(t("grade"))}"${p.auto ? ` title="${esc(autoTip(p))}"` : ""}>`}
         ${p.final ? "<span></span>" : `<button class="btn ghost icon sm" data-act="fn-del" data-i="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${I("x", "sm")}</button>`}</div>`).join("");
   }
+  // (5.3) the letters only once every part besides the final has a grade, typed or IEULearn's: one left empty counts
+  // as 0, so the letters read "out of reach" (a panic screen, also when IEULearn filled in the labs and nobody typed
+  // the midterm) or the best one too low. Until then one line of what to type, the parts still without a grade by
+  // name once one has a grade (a grade expected later, a project's, will do). Then the best letter within reach first
+  // (also marked in the row, not by colour alone)
   function resultHTML(res) {
     if (!res) return "";
     if (!res.ok) return `<p class="dim">${esc(res.why === "no_final" ? t("No part is the final.") : t("Type the final's weight."))}</p>`;
-    const cell = (x) => `<div class="fn-letter ${x.state}"><b>${esc(x.letter)}</b><span>${esc(x.state === "any" ? t("any score") : x.state === "out" ? t("out of reach") : String(x.need))}</span></div>`;
-    const notes = [res.total !== 100 ? t("The weights add up to {n}%, not 100%.", { n: t.num(res.total, res.total % 1 ? 1 : 0) }) : "",
-      res.empty ? t("Empty grades count as 0.") : ""].filter(Boolean);
-    return `<div class="fn-letters">${res.letters.map(cell).join("")}</div>${notes.map((x) => `<p class="fn-note sm">${I("info", "xs")} ${esc(x)}</p>`).join("")}`;
+    const missing = res.missing || [];
+    const notes = [res.total !== 100 ? t("The weights add up to {n}%, not 100%.", { n: t.num(res.total, res.total % 1 ? 1 : 0) }) : ""].filter(Boolean)
+      .map((x) => `<p class="fn-note sm">${I("info", "xs")} ${esc(x)}</p>`).join("");
+    if (missing.length) {
+      const ask = !res.graded ? t("Type your grades and I'll show what you need on the final for each letter.")
+        : t.n(missing.length, "Type your {names} grade too (or the one you expect), and I'll show what you need on the final for each letter.",
+          "Type your {names} grades too (or the ones you expect), and I'll show what you need on the final for each letter.", { names: t.list(missing) });
+      return `<p class="fn-wait">${I("info", "sm")}<span>${esc(ask)}</span></p>${notes}`;
+    }
+    const best = res.best, last = (res.letters[res.letters.length - 1] || {}).letter || "DD";
+    const top = !best ? esc(t("Even 100 on the final doesn't reach {letter}.", { letter: last }))
+      : best.state === "any" ? t.html("Best within reach: <b>{letter}</b>, whatever you score on the final.", { letter: best.letter })
+        : t.html("Best within reach: <b>{letter}</b>, with {n} on the final.", { letter: best.letter, n: best.need });
+    const cell = (x) => `<div class="fn-letter ${x.state}${best && x.letter === best.letter ? " best" : ""}"><b>${esc(x.letter)}</b><span>${esc(x.state === "any" ? t("any score") : x.state === "out" ? t("out of reach") : String(x.need))}</span></div>`;
+    return `<p class="fn-best">${top}</p><div class="fn-letters">${res.letters.map(cell).join("")}</div>${notes}`;
   }
   function gradesDialog() {
     const g = F.g; if (!g) return;
@@ -202,6 +259,20 @@
       if (St.reloadCourse) St.reloadCourse(el.dataset.cid);       // (Coming up and the course page: the new day)
       load();
     },
+    // (5.3) Today's plan's lectures to transcribe, queued from it as Home's cover queues its own (home.js); then the
+    // plan without them, and the keyboard goes on from its next item
+    "fn-tx": async (el) => {
+      const p = on() ? planNow().find((x) => x.kind === "transcribe") : null;
+      if (!p || !St.txExam) return;
+      const done = await St.txExam(p.days, St.findCourse(p.course_id) || {}, el, planAudio(p));
+      if (!done) return;
+      if (S.view.name === "home") {
+        renderView();
+        const next = done.focused && document.querySelector("#view .fn-plan .fn-item button");
+        if (next) next.focus({ preventScroll: true });
+      }
+      load();
+    },
     "fn-streak": streakDialog,
     "fn-streak-hide": async () => {
       const r = await call("update_settings", { show_streak: false });
@@ -230,8 +301,10 @@
     if (!fin) return { ok: false, why: "no_final", letters: [] };
     if (!(+fin.weight > 0)) return { ok: false, why: "no_weight", letters: [] };
     const others = parts.filter((p) => p !== fin && +p.weight > 0), pts = others.reduce((n, p) => n + (+p.weight * (+p.grade || 0)) / 100, 0);
-    return { ok: true, total, final_weight: +fin.weight, points: pts, empty: others.filter((p) => p.grade === "" || p.grade == null).length,
-      letters: LETTERS.map(([letter, low]) => { const need = Math.ceil(+(((low * total) / 100 - pts) / +fin.weight * 100).toFixed(6)); return { letter, from: low, need: Math.max(0, need), state: need <= 0 ? "any" : need > 100 ? "out" : "need" }; }) };
+    const missing = parts.map((p, i) => (others.includes(p) && (p.grade === "" || p.grade == null) ? String(p.name || "").trim() || t("Part {n}", { n: i + 1 }) : null)).filter((x) => x != null);
+    const letters = LETTERS.map(([letter, low]) => { const need = Math.ceil(+(((low * total) / 100 - pts) / +fin.weight * 100).toFixed(6)); return { letter, from: low, need: Math.max(0, need), state: need <= 0 ? "any" : need > 100 ? "out" : "need" }; });
+    return { ok: true, total, final_weight: +fin.weight, points: pts, parts: others.length, graded: others.length - missing.length, empty: missing.length, missing,
+      best: letters.find((x) => x.state !== "out") || null, letters };
   }
   St.mocks.final_grades = (cid) => {
     const g = ((S.cd || {})[cid] || {}).grading || [];

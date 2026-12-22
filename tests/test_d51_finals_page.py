@@ -22,7 +22,8 @@ FINALS = """
   const cid = "%(cid)s";
   const counts = { lectures: { done: 5, of: 12 }, files: { done: 3, of: 4 }, practised: { answers: 30, reviews: 12 }, made: { done: 1, of: 2 }, missed: 4, todo: 7 };
   spy("finals", () => ({ ok: true, on: true, plan: [
-      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7 },
+      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 7,
+        days: [10, 11, 12, 13, 14, 15, 16].map((d) => `${cid}|2026-10-${d}|lecture`) },
       { kind: "cards", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 18 },
       { kind: "mistakes", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 4 },
       { kind: "weak", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", week: 9, why: "missed", n: 3, quiz: "" }],
@@ -40,11 +41,12 @@ def test_home_shows_finals_with_countdowns_set_the_day_and_todays_plan(tmp_path)
     out = run(tmp_path, WORDS + FINALS % {"cid": CID} + """
     const parts = (el) => [...el.children].map((x) => x.textContent.trim()).filter(Boolean).join(" ");
     St.go({ name: "home" }); await until(() => $("#view .fn-block") && $("#top .fn-streak")); await tick(200);
-    const look = () => ({ head: $("#view .fn-block h2").textContent, plan: $("#view .fn-plan h3").textContent.trim(),
+    // (5.3: Today's plan is the top of the right column, beside the next exam's cover)
+    const look = () => ({ head: $("#view .fn-block h2").textContent, plan: $("#view .fn-today h2").textContent.trim(),
       exams: $$("#view .fn-exam .fn-text b").map((b) => b.textContent), counts: $$("#view .fn-exam .fn-count").map(parts),
       items: $$("#view .fn-item").map((r) => [r.dataset.kind, r.querySelector(".fn-text b").textContent, r.querySelector("button").dataset.act]),
       nums: $$("#view .fn-exam")[0].querySelectorAll(".fn-num").length ? [...$$("#view .fn-exam")[0].querySelectorAll(".fn-num")].map(parts).join(" ") : "",
-      day: $$("#view .fn-exam .fn-text small").map((s) => s.textContent), words: words($("#view .fn-block")),
+      day: $$("#view .fn-exam .fn-text small").map((s) => s.textContent), words: words($("#view .fn-block")) + words($("#view .fn-today")),
       chip: $("#top .fn-streak").textContent.trim(), pct: $("#view .fn-block").textContent.includes("%%") });
     out.en = look();
     t.load({ lang: "tr", table: %(tr)s }); St.renderView(); St.renderTop(); out.tr = look(); t.load({ lang: "en", table: {} }); St.renderView(); St.renderTop();
@@ -60,7 +62,7 @@ def test_home_shows_finals_with_countdowns_set_the_day_and_todays_plan(tmp_path)
     assert en["counts"] == ["Set the day", "3 days left"]
     assert en["day"][0] == "MATH 240 · Week of Mon 28 Dec" and en["day"][1].endswith(", 10:00")
     assert en["nums"] == "Lectures 5 / 12 Practised 42 Made 1" and not en["pct"]      # three counts, never one percentage
-    assert en["items"] == [["transcribe", "Transcribe 7 lectures", "ready-open"], ["cards", "Study 18 flashcards", "fc-study"],
+    assert en["items"] == [["transcribe", "Transcribe 7 lectures", "fn-tx"], ["cards", "Study 18 flashcards", "fc-study"],
                            ["mistakes", "Redo 4 missed questions", "er-practice"], ["weak", "Practise week 9: the most missed", "pg-make"]]
     assert en["chip"] == "4"
     # (two exams and four plan items, 88 words in English on 20 Dec: each its course, name, day and three counts)
@@ -90,7 +92,7 @@ def test_home_shows_each_exam_once_in_the_finals_fortnight(tmp_path):
     out.hero = pair($("#view .h5-hero .h5-go")); out.finals = $$("#view .fn-exam [data-act=ready-open]").map(pair);
     out.comingAfter = coming(); out.exams = exams.map((x) => [x.course_id, x.name]);
     out.carry = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());
-    out.labels = $$("#view .fn-block button[aria-label]").map((b) => b.getAttribute("aria-label"));
+    out.labels = [...$$("#view .fn-block button[aria-label]"), ...$$("#view .fn-today button[aria-label]")].map((b) => b.getAttribute("aria-label"));
     // the plan's cards of another course: Carry on's line stays (it says this course's)
     mine = plan("another"); await St.finals.load(); await tick(100);
     out.carryOther = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());

@@ -111,7 +111,7 @@
       ${dd.any_done ? `<button class="lec-pic" data-act="open-day" data-day="${esc(dd.day_key)}" tabindex="-1" aria-label="${t("Read")}: ${name}">${thumb}</button>` : `<span class="lec-pic">${thumb}</span>`}
       <span class="lec-name">${name}</span><span class="lec-state">${St.oddMark(dd.anomalies)}${state}</span>
       <span class="lec-acts">${dd.any_done ? `<button class="btn ghost sm" data-act="open-day" data-day="${esc(dd.day_key)}">${I("file-text", "sm")} ${t("Read")}</button>` : ""}
-      ${(dd.live ? !dd.ready : dd.transcribed || silent) ? "" : `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(dd.day_key)}">${I("wave", "sm")} ${t("Transcribe")}</button>`}</span></div>`;
+      ${(dd.live ? !dd.ready : dd.transcribed || silent) ? "" : `<button class="btn ghost sm" data-act="tx-day" data-day="${esc(dd.day_key)}"${St.txTitle(St.dayAudio(dd.day_key))}>${I("wave", "sm")} ${t("Transcribe")}${St.txTag(St.dayAudio(dd.day_key))}</button>`}</span></div>`;
   }
   // a folded week's lectures and files as small chips beside its title (a lecture's opens what was said, a file opens)
   function weekChipsHTML(w, mats, summary) {
@@ -625,9 +625,11 @@
       const plus = more ? `<span class="count" title="${queued}" aria-hidden="true">+${more}</span>` : "";
       return `<span class="wk-tx busy" data-no="${w.no}">${S.paused ? I("pause", "sm") : SPIN()}<span role="status">${what}${more ? `<span class="tx-sr">, ${queued}</span>` : ""}</span>${pct}${plus}</span>`;
     }
-    const todo = txTodo(days).length;
+    const keys = txTodo(days).map((x) => x.day_key), todo = keys.length, audio = St.daysAudio(keys);
     if (!todo) return `<span class="wk-tx" data-no="${w.no}"></span>`;
-    return `<button class="btn sm wk-tx" data-act="wk-tx" data-cid="${esc(c.id)}" data-no="${w.no}" title="${esc(t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}">${I("wave", "sm")} ${t("Transcribe week")}${todo > 1 ? `<span class="count">${todo}</span>` : ""}</button>`;
+    // (5.3) its time on this PC in its title only: inside, beside the week's chips, it pushed the week's quiz onto a
+    // second line (the 5.0 "less crowded"); the lectures' own Transcribe in the week, and the course's, say it
+    return `<button class="btn sm wk-tx" data-act="wk-tx" data-cid="${esc(c.id)}" data-no="${w.no}"${St.txTitle(audio, t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}>${I("wave", "sm")} ${t("Transcribe week")}${todo > 1 ? `<span class="count">${todo}</span>` : ""}</button>`;
   }
   // the course's: beside "Lectures transcribed 3 / 10" (Cancel takes the waiting ones off the queue)
   function crsTxHTML(c) {
@@ -638,9 +640,9 @@
       const cancel = q.wait ? `<button class="btn ghost sm" data-act="crs-tx-cancel" data-id="${esc(c.id)}" title="${esc(t("Takes this course's waiting lectures off the queue"))}">${I("x", "sm")} ${t("Cancel")}</button>` : "";
       return `<span id="crs-tx" class="crs-tx busy">${S.paused ? I("pause", "sm") : SPIN()}<span role="status">${esc(lines)}</span>${cancel}</span>`;
     }
-    const todo = txTodo(days).length;
+    const keys = txTodo(days).map((x) => x.day_key), todo = keys.length, audio = St.daysAudio(keys);
     if (!todo) return `<span id="crs-tx" class="crs-tx"></span>`;
-    return `<span id="crs-tx" class="crs-tx"><button class="btn sm" data-act="crs-tx" data-id="${esc(c.id)}" title="${esc(t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}">${I("wave", "sm")} ${t("Transcribe missing lectures")}<span class="count">${todo}</span></button></span>`;
+    return `<span id="crs-tx" class="crs-tx"><button class="btn sm" data-act="crs-tx" data-id="${esc(c.id)}"${St.txTitle(audio, t.n(todo, "{n} lecture not transcribed yet", "{n} lectures not transcribed yet"))}>${I("wave", "sm")} ${t("Transcribe missing lectures")}<span class="count">${todo}</span>${St.txTag(audio)}</button></span>`;
   }
   St.courseTx = { weekTxHTML, crsTxHTML };              // (the tests)
   // the queue changed: only these pieces are drawn again (not the page), and only when this course's part changed
@@ -850,11 +852,16 @@
       ? t.html("Each paragraph jumps to its moment in the recording. Search all your lectures at once, or ask {name} about them.", { name: St.aiName() })
       : t("Each paragraph jumps to its moment in the recording. Search all your lectures at once.");
     const step = (n, title, text) => `<div class="howto-step"><span class="howto-n">${n}</span><div><b>${title}</b><span>${text}</span></div></div>`;
+    // (5.3) step 2 is the button itself when this week has lectures to transcribe (Home's New this week lists them;
+    // still a click), with how long they take on this PC
+    const week = St.homeWeekToDo ? St.homeWeekToDo() : null, n = week ? week.keys.length : 0, about = n ? St.txAbout(week.audio) : "";
+    const two = n ? `<div class="howto-step"><span class="howto-n">2</span><div><button class="btn sm howto-tx" data-act="howto-tx"${St.txTitle(week.audio)}>${I("wave", "sm")} ${t("Transcribe this week ({n})", { n })}</button>${about ? `<span>${esc(about)}</span>` : ""}</div></div>`
+      : step(2, t("You pick what to transcribe"), t("Open a course and click Transcribe on a lecture."));
     return `<div class="card howto"><div class="howto-head"><b>${t("How IEUStudia works")}</b>
         <button class="btn ghost sm" data-act="howto-done">${t("Got it")}</button></div>
       <div class="howto-steps">
         ${step(1, t("It finds your lectures"), t("Every sync checks IEULearn and Panopto for your courses, recordings, files and announcements."))}
-        ${step(2, t("You pick what to transcribe"), t("Open a course and click Transcribe on a lecture."))}
+        ${two}
         ${step(3, t("Then read, search and study"), search)}
       </div></div>`;
   }
@@ -1060,7 +1067,7 @@
       const c = St.findCourse(el.dataset.id); if (!c) return;
       const keys = txTodo((c.days || []).filter((x) => x.mine !== false)).map((x) => x.day_key);
       if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-        text: t("Transcribed one after another on this PC; this can take hours."), ok: t("Transcribe missing lectures") }))) return;
+        text: St.txHours(St.daysAudio(keys)), ok: t("Transcribe missing lectures") }))) return;
       await txDays(c, keys, el);
     },
     "crs-tx-cancel": async (el) => {

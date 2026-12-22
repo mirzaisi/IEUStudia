@@ -1,0 +1,11 @@
+{
+  "_unit": "d53-finals (5.3): every Transcribe button says how long it takes on this PC, Home's cover has Transcribe beside Open, and the first days' card transcribes this week (app.js, home.js, course.js, create.js)",
+  "{a}–{b} min": "{a}–{b} dk",
+  "{m} min–{h} h": "{m} dk–{h} sa",
+  "{a}–{b} h": "{a}–{b} sa",
+  "About {time} on this PC": "Bu bilgisayarda yaklaşık {time}",
+  "About {time} on this PC, one lecture after another.": "Bu bilgisayarda yaklaşık {time}, dersler sırayla yazıya dökülür.",
+  "Transcribe first, {time}": "Önce yazıya dök, {time}",
+  "Transcribe this week ({n})": "Bu haftayı yazıya dök ({n})",
+  "Transcribe this week's {n} lecture on this PC?": "Bu haftanın {n} dersi bu bilgisayarda yazıya dökülsün mü?"
+}

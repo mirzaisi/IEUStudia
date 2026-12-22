@@ -48,6 +48,9 @@ def test_own_section_newest_first_and_skips(tmp_path):
     assert [d for d, _ in b.lectures] == ["b4", "b2"] and b.other_sections == 2 and not b.needs_section
     order = queue_order(course_needs(lib, s))
     assert order == ["b4", "a2", "b2", "a1"]                       # across courses, newest first
+    # finals mode (5.3, finals.exam_first): the exams' lectures first, the nearest exam's first, each newest first
+    assert queue_order(course_needs(lib, s), {"a1": 0, "b2": 1, "b4": 1, "zz": 0}) == ["a1", "b4", "b2", "a2"]
+    assert queue_order(course_needs(lib, s), {}) == order
     assert course_needs(lib, s, ["a"], busy={"a2"})[0].lectures[0][0] == "a1"   # already queued: not twice
 
 
