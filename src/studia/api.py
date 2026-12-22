@@ -611,20 +611,31 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         }
 
     @staticmethod
-    def _usage_note() -> bool:
-        """True while a copy set up before 5.0 hasn't been told, in one quiet line, that the anonymous counts now include
-        which parts are used: the page says it once and notes it (app_config's usage_notice "told"); until then
-        usage.py sends none of the counts. Whoever had turned the update check off, and with it the old count, finds
-        the new switch off too, and isn't told."""
-        from . import appconfig
+    def _usage_note() -> str:
+        """The one quiet line about what the anonymous counts now include, for a copy set up before it was said:
+        "parts" for a copy from before 5.0 (which parts are used, and the kind of PC; until it is pressed usage.py
+        sends none of the counts), "device" for one from 5.0 to 5.2 (the kind of PC, 5.3: until then not that one).
+        The page says it once and notes it (app_config's usage_notice "told", device_told). Whoever had turned the
+        update check off, and with it the old count, finds the new switch off too, and isn't told; nor is whoever
+        turned the counts off (the switch's own line says it, if it is turned on again). A copy that never counts
+        (from source or the portable zip: usage.here) isn't told either, and nothing is noted: an installed copy
+        using the same folder says it later."""
+        from . import appconfig, usage
 
         cfg = appconfig.load()
-        if not cfg.onboarded or not cfg.terms_accepted or cfg.usage_notice:
-            return False
-        if not cfg.check_updates:
-            appconfig.update({"usage_notice": "told", "usage_counts": False})
-            return False
-        return True
+        if not cfg.onboarded or not cfg.terms_accepted:
+            return ""
+        if not cfg.usage_notice:
+            if not cfg.check_updates:
+                appconfig.update({"usage_notice": "told", "usage_counts": False, "device_told": True})
+                return ""
+            return "parts" if usage.here() else ""
+        if not cfg.device_told:
+            if not cfg.usage_counts:
+                appconfig.update({"device_told": True})
+                return ""
+            return "device" if usage.here() else ""
+        return ""
 
     def _pending_downloads(self) -> list[dict[str, Any]]:
         """What the setup started downloading and isn't on this PC yet (IEUStudia was closed during it)."""
@@ -1070,7 +1081,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         before = appconfig.load()
         cfg = appconfig.update({"onboarded": True, "terms_accepted": dt.date.today().isoformat(),
                                 # (the setup's notice says what is counted; a first setup's copy counts as installed)
-                                "usage_notice": before.usage_notice or ("told" if before.onboarded else "setup")})
+                                "usage_notice": before.usage_notice or ("told" if before.onboarded else "setup"),
+                                "device_told": True})          # (its notice says the kind of PC too, since 5.3)
         if not self._s.settings.first_run_done:
             self._s.update_settings({"first_run_done": True})
         if cfg.tray:

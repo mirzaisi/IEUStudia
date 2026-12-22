@@ -255,6 +255,106 @@ def _cap_number(cap: Any) -> float:
         return 0.0
 
 
+# ------------------------------------------------------------------ who made the graphics (the anonymous counts only)
+class _DisplayDevice(ctypes.Structure):
+    _fields_ = [("cb", wt.DWORD), ("DeviceName", wt.WCHAR * 32), ("DeviceString", wt.WCHAR * 128),
+                ("StateFlags", wt.DWORD), ("DeviceID", wt.WCHAR * 128), ("DeviceKey", wt.WCHAR * 128)]
+
+
+GRAPHICS_MAKERS = ("nvidia", "amd", "intel")      # the first one found wins: a card before a laptop's own graphics
+_PCI_VENDORS = {"10DE": "nvidia", "1002": "amd", "1022": "amd", "8086": "intel"}
+
+
+def graphics_vendor(device_id: str, name: str = "") -> str:
+    """The maker of one display adapter: the PCI vendor in its device ID ("PCI\\VEN_8086&DEV_A7A0&..." is Intel),
+    else a word of its name; "" for any other (Microsoft's basic or remote display, a virtual machine's, Qualcomm)."""
+    up = (device_id or "").upper()
+    vendor = _PCI_VENDORS.get(up.split("VEN_", 1)[1][:4], "") if "VEN_" in up else ""
+    if vendor:
+        return vendor
+    low = (name or "").lower()
+    for word, vendor in (("nvidia", "nvidia"), ("geforce", "nvidia"), ("radeon", "amd"), ("amd", "amd"),
+                         ("intel", "intel")):
+        if word in low:
+            return vendor
+    return ""
+
+
+class _Guid(ctypes.Structure):
+    _fields_ = [("Data1", wt.DWORD), ("Data2", wt.WORD), ("Data3", wt.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+
+class _DevInfoData(ctypes.Structure):
+    _fields_ = [("cbSize", wt.DWORD), ("ClassGuid", _Guid), ("DevInst", wt.DWORD), ("Reserved", ctypes.c_void_p)]
+
+
+def _adapters_present() -> list[tuple[str, str]]:
+    """(device ID, name) of every display adapter in this PC (SetupAPI's Display class, the ones present: also a
+    laptop's NVIDIA or AMD card that drives no screen of its own, and one without its driver, then on Microsoft's basic
+    one with its own vendor's ID). [] when Windows doesn't say."""
+    display = _Guid(0x4D36E968, 0xE325, 0x11CE, (ctypes.c_ubyte * 8)(0xBF, 0xC1, 0x08, 0x00, 0x2B, 0xE1, 0x03, 0x18))
+    out: list[tuple[str, str]] = []
+    try:
+        api = ctypes.WinDLL("setupapi")
+        api.SetupDiGetClassDevsW.restype = ctypes.c_void_p
+        api.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(_Guid), wt.LPCWSTR, wt.HWND, wt.DWORD]
+        api.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, wt.DWORD, ctypes.POINTER(_DevInfoData)]
+        api.SetupDiGetDeviceRegistryPropertyW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DevInfoData), wt.DWORD,
+                                                          ctypes.POINTER(wt.DWORD), ctypes.c_void_p, wt.DWORD,
+                                                          ctypes.POINTER(wt.DWORD)]
+        api.SetupDiDestroyDeviceInfoList.argtypes = [ctypes.c_void_p]
+        devs = api.SetupDiGetClassDevsW(ctypes.byref(display), None, None, 0x2)      # DIGCF_PRESENT
+        if not devs or devs == ctypes.c_void_p(-1).value:
+            return []
+        try:
+            for i in range(32):
+                info = _DevInfoData()
+                info.cbSize = ctypes.sizeof(info)
+                if not api.SetupDiEnumDeviceInfo(devs, i, ctypes.byref(info)):
+                    break
+                said = []
+                for prop in (0x1, 0x0):                  # SPDRP_HARDWAREID (its first one), SPDRP_DEVICEDESC
+                    buf = ctypes.create_unicode_buffer(512)
+                    ok = api.SetupDiGetDeviceRegistryPropertyW(devs, ctypes.byref(info), prop, None, buf,
+                                                               ctypes.sizeof(buf), None)
+                    said.append(buf.value if ok else "")
+                out.append((said[0], said[1]))
+        finally:
+            api.SetupDiDestroyDeviceInfoList(devs)
+    except (AttributeError, OSError):
+        return out
+    return out
+
+
+def _adapters_on_screens() -> list[tuple[str, str]]:
+    """(device ID, name) of each display adapter with a screen output (user32's EnumDisplayDevicesW: a laptop's card
+    with no output of its own isn't among them). [] when Windows doesn't say."""
+    out: list[tuple[str, str]] = []
+    try:
+        enum = ctypes.windll.user32.EnumDisplayDevicesW
+        for i in range(32):
+            d = _DisplayDevice()
+            d.cb = ctypes.sizeof(d)
+            if not enum(None, i, ctypes.byref(d), 0):
+                break
+            out.append((d.DeviceID, d.DeviceString))
+    except (AttributeError, OSError):
+        return out
+    return out
+
+
+def graphics_brand() -> str:
+    """Who made this PC's graphics: "nvidia", "amd" or "intel" (with more than one, the first of GRAPHICS_MAKERS), ""
+    when none of them or not known. From the display adapters Windows lists (SetupAPI's, with user32's
+    EnumDisplayDevicesW as well in case that one can't say; a few milliseconds): only each adapter's maker is looked at.
+    No program is started for it (WMI's Win32_VideoController would need PowerShell, and wmic is gone from new
+    Windows 11). Only Windows: a Mac is Apple's."""
+    if not WINDOWS:
+        return ""
+    found = {graphics_vendor(i, n) for i, n in (*_adapters_present(), *_adapters_on_screens())}
+    return next((m for m in GRAPHICS_MAKERS if m in found), "")
+
+
 # ------------------------------------------------------------------ a graphics card that can't run the speech model
 # CTranslate2 (4.x) has code for compute capability 6.0 and up: a GTX 750 or 900 series card (5.x) passes the memory
 # and driver checks but can't run the speech model or the offline AI. A card that failed when it was tried (another
@@ -373,6 +473,15 @@ def _driver_number(driver: str) -> float:
         return 0.0
 
 
+def card_fits(gpu: dict[str, Any]) -> bool:
+    """An NVIDIA card the speech model can run on (nvidia_gpu()'s facts): a recent enough driver, enough graphics
+    memory, not too old a card, and not remembered as failing with this driver. (assess, and the anonymous counts'
+    kind of PC: usage.device)"""
+    cap = _cap_number(gpu.get("compute_cap"))
+    return (bool(gpu.get("present")) and _driver_number(gpu.get("driver", "")) >= MIN_CUDA_DRIVER
+            and int(gpu.get("vram_mb") or 0) >= 3500 and not (cap and cap < MIN_COMPUTE) and not card_failed(gpu))
+
+
 def disk_free_gb(path: Path) -> float:
     p = Path(path)
     while not p.exists() and p.parent != p:
@@ -442,8 +551,7 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     cap = _cap_number(gpu.get("compute_cap"))
     old_card = bool(cap) and cap < MIN_COMPUTE
     failed = card_failed(gpu) if gpu.get("present") else {}
-    cuda = (bool(gpu.get("present")) and driver >= MIN_CUDA_DRIVER and int(gpu.get("vram_mb") or 0) >= 3500
-            and not old_card and not failed)
+    cuda = card_fits(gpu)
     if gpu.get("present") and not cuda:
         if driver and driver < MIN_CUDA_DRIVER:
             warnings.append(t("Your NVIDIA driver ({driver}) is too old for transcribing on the graphics card. Update it "

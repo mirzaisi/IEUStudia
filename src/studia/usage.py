@@ -14,6 +14,16 @@ The files, each downloaded by a copy at most:
   day.txt              once a calendar day        week.txt     once an ISO week
   month.txt            once a calendar month      install.txt  once ever, for a copy set up with 5.0 or later
   f-<feature>.txt      once a week for each part used the week before (the keys of FEATURES)
+  dev-<kind>.txt       once a calendar month, the kind of PC (DEVICES, 5.3: the owner's decision, 22 Dec 2026)
+
+The kind of PC is what can transcribe and who made the graphics, nothing more (no model, no memory, no processor's
+name): "nvidia" (an NVIDIA card the speech model can run on, whatever Settings → Processor says and whether its
+NVIDIA libraries are downloaded yet), "mac" (a Mac: Apple's graphics), or the processor and the graphics' maker,
+"cpu-nvidia" (an NVIDIA card it can't use), "cpu-amd", "cpu-intel", "cpu-other" (none of these, or not known). It is
+found out (device) only when it is due, from what the app already asks: nvidia-smi's answer about the speech model's
+card, asked then (hardware.card_fits), and the display adapters' makers (hardware.graphics_brand). As a month's
+copies each download one, a month's dev-*.txt give the split. Only for a copy told it is counted (appconfig's
+device_told: 5.3's setup notice, or the note after the update).
 
 Which parts were used is kept on this PC as a list of keys per ISO week (usage.json: no counts, no content), sent at
 the first count of the next week and then forgotten. A day's, week's or month's file is noted before it goes, so a
@@ -42,6 +52,7 @@ FEATURES = ("ask", "mic", "transcribe", "make-videos", "make-guide", "make-cheat
             "make-cards", "quiz-taken", "cards-studied", "exam-page", "calendar", "export")
 PLAN_KINDS = {"videos": "make-videos", "pack": "make-guide", "sheet": "make-cheatsheet", "prep": "make-review",
               "quiz": "make-quiz", "cards": "make-cards"}       # plans.Scope.kind → its feature
+DEVICES = ("nvidia", "cpu-nvidia", "cpu-amd", "cpu-intel", "cpu-other", "mac")   # dev-<kind>.txt, once a month
 SPACE_S = 3.0                       # between two downloads of one count
 AHEAD_DAYS = 40                     # a period noted further ahead than this was a wrong clock: forgotten
 LOCK_WAIT_S = 0.05                  # between two looks at usage.lock while the other process holds it
@@ -50,8 +61,8 @@ _noted: set[tuple[str, str]] = set()   # (week, feature) already in usage.json: 
 
 
 def files() -> list[str]:
-    """Every file the "usage" release holds (the workflow makes sure they are there)."""
-    return [*PERIODS, INSTALL, *(f"f-{k}.txt" for k in FEATURES)]
+    """Every file the "counts" release holds (the workflow makes sure they are there)."""
+    return [*PERIODS, INSTALL, *(f"f-{k}.txt" for k in FEATURES), *(f"dev-{k}.txt" for k in DEVICES)]
 
 
 def url(name: str) -> str:
@@ -217,15 +228,52 @@ def forget() -> None:
                 _release()
 
 
+# ----------------------------------------------------------------------------- the kind of PC
+def device() -> str:
+    """This PC's kind, one of DEVICES: what can transcribe, and who made the graphics (see the top)."""
+    from . import hardware
+
+    if hardware.MAC:
+        return "mac"                              # (IEUStudia.app is Apple silicon only)
+    # nvidia-smi asked now, not the speech model's answer kept for the run (hardware._card_now): that one would be
+    # last month's in a tray helper left running, and taken this early it would hide a driver updated before the
+    # first lecture of the run from the speech model
+    gpu = hardware.nvidia_gpu()
+    if hardware.card_fits(gpu):
+        return "nvidia"
+    maker = "nvidia" if gpu.get("present") else hardware.graphics_brand()
+    return f"cpu-{maker}" if f"cpu-{maker}" in DEVICES else "cpu-other"
+
+
+def _device_due(cfg: Any, today: dt.date) -> str:
+    """The kind of PC when this month's isn't counted yet ("" otherwise, or when it can't be found out): looked at
+    before the count takes usage.lock, so nvidia-smi never holds the lock (the count notes it again under the lock)."""
+    if not cfg.device_told:
+        return ""
+    month, ahead = today.strftime("%Y-%m"), (today + dt.timedelta(days=AHEAD_DAYS)).strftime("%Y-%m")
+    if not again(month, _load().get("device"), ahead):
+        return ""
+    try:
+        kind = device()
+    except Exception:  # noqa: BLE001 - only a count: not this time
+        log.debug("The kind of PC couldn't be found out", exc_info=True)
+        return ""
+    return kind if kind in DEVICES else ""
+
+
 # ----------------------------------------------------------------------------- counting
-def _due(st: dict[str, Any], cfg: Any, today: dt.date) -> list[str]:
-    """What this count downloads, noted in ``st`` as sent (the caller saves it before anything goes)."""
+def _due(st: dict[str, Any], cfg: Any, today: dt.date, kind: str = "") -> list[str]:
+    """What this count downloads, noted in ``st`` as sent (the caller saves it before anything goes). ``kind``: the
+    kind of PC, when its month's count was found due (_device_due)."""
     out: list[str] = []
     now, ahead = _periods(today), _periods(today + dt.timedelta(days=AHEAD_DAYS))
     for name in PERIODS:
         if again(now[name], st.get(name), ahead[name]):
             out.append(name)
             st[name] = now[name]
+    if kind in DEVICES and cfg.device_told and again(now["month.txt"], st.get("device"), ahead["month.txt"]):
+        out.append(f"dev-{kind}.txt")             # (only the month is noted: not which kind)
+        st["device"] = now["month.txt"]
     weeks = st.get("used") if isinstance(st.get("used"), dict) else {}
     last = _week(today - dt.timedelta(days=7))
     if "week.txt" in out:                         # a new week: last week's parts go, and older ones are forgotten
@@ -254,6 +302,8 @@ def _put_back(names: list[str]) -> None:
             for name in names:
                 if name in PERIODS or name == INSTALL:
                     st.pop("install" if name == INSTALL else name, None)
+                elif name.startswith("dev-"):
+                    st.pop("device", None)        # (found out again at the next count)
                 else:
                     st["send"] = list(dict.fromkeys([*(st.get("send") or []), name]))
             _save(st)
@@ -272,12 +322,14 @@ def count(session: Any = None, sleep: Callable[[float], None] = time.sleep) -> l
         return []
     s = session or updates._count_session()
     updates.count_in(s)                           # this version's active.txt, once a day (its own note)
+    today = _date()
+    kind = _device_due(cfg, today)
     with _lock:
         if not _claim():                          # the window and the tray helper at the same moment: one counts
             return []
         try:
             st = _load()
-            due = _due(st, cfg, _date())
+            due = _due(st, cfg, today, kind)
             if not due or not _save(st):          # a note that can't be kept sends nothing, or every look would count
                 return []
         finally:
@@ -295,7 +347,9 @@ def count(session: Any = None, sleep: Callable[[float], None] = time.sleep) -> l
             close = getattr(r, "close", None)
             if close is not None:
                 close()
-            if getattr(r, "status_code", 0) != 200:      # (the release isn't there yet: the workflow makes it)
+            # (the release or this file isn't there yet: the workflow adds what usage_snapshot.py --files lists. A 404
+            # is noted as sent all the same: never asked again before its next period, so never a loop)
+            if getattr(r, "status_code", 0) != 200:
                 log.debug("Usage count: HTTP %s for %s", getattr(r, "status_code", 0), name)
         except Exception as exc:  # noqa: BLE001 - offline, blocked: the rest waits for the next count
             asked.append(name)                            # (it may have reached GitHub: not again)

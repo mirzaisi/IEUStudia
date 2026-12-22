@@ -29,6 +29,7 @@ class AppConfig:
     check_updates: bool = True         # look for a new version of IEUStudia on GitHub about once a day
     usage_counts: bool = True          # "Count me in, anonymously" (usage.py; active.txt too)
     usage_notice: str = ""             # how the counts were said: "setup" (5.0's notice) | "told" (the note after an update)
+    device_told: bool = False          # the counts' kind of PC was said (5.3's notice, or the note after the update)
     pending_downloads: list = dc.field(default_factory=list)   # what the setup still has to download (component ids)
     language: str = ""                 # "" (as Windows: Turkish Windows → Turkish) | en | tr (i18n.resolve)
     version: int = 0                   # 1: "codex" is only the Codex CLI (see migrate)

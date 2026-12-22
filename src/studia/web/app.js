@@ -3827,21 +3827,25 @@
     else if (S.boot && S.boot.updated_from) whatsNew();
     else if ((S.update || {}).failed) updateModal();        // the last update's installer didn't finish: why, what now
     ((S.boot && S.boot.notes) || []).forEach((m) => toast(m, "error"));   // e.g. settings that couldn't be read
-    // once, for a copy from before 5.0: the counts now include which parts are used (api.py: _usage_note)
-    if (S.boot && S.boot.usage_note) { S.boot.usage_note = false; usageNote(); }
+    // once, for a copy set up before the counts said it: which parts are used and the kind of PC (from before 5.0,
+    // "parts"), or the kind of PC (5.0 to 5.2, "device"; api.py: _usage_note)
+    if (S.boot && S.boot.usage_note) { const kind = S.boot.usage_note; S.boot.usage_note = ""; usageNote(kind); }
   }
   // It stays (What's New may be open at the same moment) until OK or Settings is pressed: only then is it noted as
-  // said, and only from then on does anything count. Not pressed: it comes back at the next start.
-  function usageNote() {
+  // said, and only from then on does what it says count. Not pressed: it comes back at the next start.
+  function usageNote(kind) {
     const host = $("#toasts");
     if (!host) return;
+    const parts = kind === "parts";
     const box = document.createElement("div");
     box.className = "toast info usage-note";
-    box.innerHTML = `${I("info")}<div>${esc(t("IEUStudia now also counts which parts are used, without any ID. Settings → About to turn it off."))}
+    box.innerHTML = `${I("info")}<div>${esc(parts ? t("IEUStudia now also counts which parts are used and the kind of graphics, without any ID. Settings → About to turn it off.")
+        : t("IEUStudia now also counts the kind of graphics (its maker, and whether it can transcribe) once a month, without any ID. Settings → About to turn it off."))}
       <div class="xp-acts"><button class="btn sm" data-act="usage-settings">${esc(t("Settings"))}</button><button class="btn sm" data-usage-ok>${esc(t("OK"))}</button></div></div>`;
     box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       box.remove();
-      call("app_config", { usage_notice: "told" }).then((r) => { if (r.ok) S.boot.app = r.app; });
+      const told = parts ? { usage_notice: "told", device_told: true } : { device_told: true };
+      call("app_config", told).then((r) => { if (r.ok) S.boot.app = r.app; });
     }));
     host.appendChild(box);
   }
