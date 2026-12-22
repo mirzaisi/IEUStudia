@@ -3235,7 +3235,8 @@ class ChatService:
             if state == "stopped":                  # (a stopped answer's words stay, read as stopped: nothing in it
                 text = cut_short(text)              # is remembered, started, looked up or saved as a quiz)
                 if hasattr(session, "keep_stopped"):        # and so in the conversation ChatGPT and the offline
-                    session.keep_stopped(kept_from, cut_short)  # model get again: what the page keeps, marked
+                    session.keep_stopped(kept_from,         # model get again: what the page keeps (no stray tool-call
+                                         lambda a: cut_short(without_call_markup(a)))   # markup either), marked
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
                      **({"tools": tools_used} if tools_used else {}),
                      **({"remembered": remembered} if remembered else {}),

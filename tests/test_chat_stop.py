@@ -191,6 +191,38 @@ def test_chatgpt_s_conversation_keeps_a_stopped_answer_as_the_page_does(env):  #
     assert again.history == session.history[:1]
 
 
+def test_a_stopped_answer_s_stray_tool_call_markup_is_not_kept_in_chatgpt_s_conversation(env):  # noqa: F811
+    """A stopped answer is kept in ChatGPT's conversation marked as stopped, so the cleaning of a whole answer's stray
+    tool-call markup there (it compares the turn with the answer as it came) didn't match it: Continue sent the markup
+    again, and the next answer could write it again. Now the conversation keeps it as the page does, without it."""
+    session = ai.ChatGPTSession("SYSTEM")
+    streamed, got = threading.Event(), []
+    written = ('<invoke name="ieustudia"></invoke>\nSure, step one.\n\n<function_calls>\n<invoke name="find_video">\n'
+               '<parameter name="topic">Bayes</parameter>\n</invoke>\n</function_calls>\nStep two\n'
+               '<invoke name="find_video">')
+
+    def request(system, blocks, model, effort, stop, on_text, timeout_s, **k):
+        got.append(blocks[-1]["text"])
+        if len(got) > 1:
+            on_text("Step three.")
+            return {"text": "Step three.", "usage": {}}
+        on_text(written)
+        streamed.set()
+        assert stop.wait(10)
+        raise Cancelled()
+    session.request = request
+    env.mp.setattr(env.svc, "_session", lambda c: (session, None))
+    chat = env.svc.create("c", [DAY1])
+    f = stopped_answer(env, chat["id"], "Explain it step by step", streamed)
+    assert f["state"] == "stopped" and f["text"] == "Sure, step one.\n\nStep two"
+    assert env.lib.chat_messages(chat["id"])[-1]["text"] == f["text"]
+    assert session.history == [("Explain it step by step", "Sure, step one.\n\nStep two (answer was stopped early)")]
+    seq = env.svc.send(chat["id"], "Go on from where you stopped.")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert "[You]\nSure, step one.\n\nStep two (answer was stopped early)\n\n=== NEW QUESTION ===" in got[-1]
+    assert "<invoke" not in got[-1] and "function_calls" not in got[-1] and "<parameter" not in got[-1]
+
+
 @pytest.mark.parametrize("when", ["looking", "going-on"])
 def test_a_lookup_a_stopped_chatgpt_answer_never_read_is_not_in_its_conversation(env, when):  # noqa: F811
     """Stopped while a video was looked up (or as it went on from the results with only a block it was still writing),
