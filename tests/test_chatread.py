@@ -776,7 +776,9 @@ def test_claude_s_whole_conversation_stays_within_one_request_s_size(env, notes_
     """Claude Code sends the whole conversation with every question: the instructions, the first message's pictures,
     the notes and the pictures added with later questions all count against one request's size (Anthropic: 32 MB),
     by their real weight; what would go over is left out, and the student is told."""
-    limit = 860_000
+    # (860,000 -> 862,000, 22 Dec: no room is kept for the questions and answers here, so the three short ones need
+    # what the six pictures and the instructions leave, and the memory rule made the instructions ~1 KB longer)
+    limit = 862_000
     w = weighed(env, monkeypatch, limit, 140_000)          # heavier than counted: 6 fit the estimate, and as sent
     chat = env.svc.create("c", [DAY1], send={"mode": "pick", "files": w.ids}, read_all=True)
     assert chat["files"]["page_images"] == 6 and chat["read"]["pages"] == 1

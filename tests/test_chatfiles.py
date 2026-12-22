@@ -491,8 +491,11 @@ def test_pictures_of_the_student_s_files_are_counted_by_their_size(env, image_bl
     # (unsure.AI_NOTE, w-lecture), the drawings' look (DRAW_LINE, w-ui) and a video plan's "own" lectures: ~4240;
     # 4300 -> 4450, 18 Dec, the owner's list (item 16): the course's lookups beside find_video, one short line each
     # (chat.LOOKUP_LINE, lookups.py), in the cached part too: ~4380; 4450 -> 4550, 18 Dec, r3-chat2: a one-line question
-    # gets a few plain sentences, said with an example (chat.SIZE_LINE): ~4480)
-    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4550
+    # gets a few plain sentences, said with an example (chat.SIZE_LINE): ~4480; 4550 -> 4850, 22 Dec: no note about the
+    # student's health, beliefs or other special-category data (memory.SPECIAL_RULE, ~260), before the notes: ~4800;
+    # 4850 -> 4950, 22 Dec: the rule covers anyone's data, its good example keeps the same wish, and a note comes only
+    # from the student's own messages (memory.SPECIAL_RULE, ~300 now): ~4880)
+    assert parts == seen["material_tokens"] and seen["instructions_tokens"] < 4950
 
 
 def test_a_big_photo_is_made_small_before_anything_else(tmp_path):

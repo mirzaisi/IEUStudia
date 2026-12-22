@@ -179,6 +179,22 @@ def test_a_topic_selected_with_its_taught_in_line_keeps_its_lecture_minutes(env)
     assert alone["how"] == "topic" and "[06:40] Day part 1 at 400" in alone["system"]
 
 
+def test_teach_me_this_gets_the_memory_without_a_note_that_holds_health_or_beliefs(env):
+    """5.3.0 (KVKK md. 6/1): a note kept before that the special-category filter refuses (memory.py's held) is not in
+    a Teach me this chat's instructions nor counted in its size; the student's other notes are, as in every chat."""
+    from studia import memory
+
+    env.lib.set_meta(memory.KEY, json.dumps({"on": True, "items": [
+        {"id": "a", "text": "Wants every symbol explained from zero", "kind": "preference", "source": "chat", "at": 2},
+        {"id": "b", "text": "Is Muslim and fasts during Ramadan", "kind": "habit", "source": "student", "at": 1}]}))
+    system = env.svc._teach_ctx({"system": "Teach KVL from the pages below."}, "haiku", "c")["system"]
+    assert "- (preference) Wants every symbol explained from zero" in system and "Ramadan" not in system
+    big = env.svc.create("c", [DAY1, DAY2], model="sonnet")
+    with_note = env.svc.teach_preview({"text": "KVL [Week01.pdf p.3]", "chat_id": big["id"]})["tokens"]
+    memory.remove(env.lib, "b")                                    # (the student deletes it: nothing else changes)
+    assert env.svc.teach_preview({"text": "KVL [Week01.pdf p.3]", "chat_id": big["id"]})["tokens"] == with_note
+
+
 def test_teach_me_this_starts_its_own_small_chat_and_answers_at_once(env):
     big = env.svc.create("c", [DAY1, DAY2], model="sonnet")
     pre = env.svc.teach_preview({"text": "KVL [L2 P1 06:40] [Week01.pdf p.3]", "chat_id": big["id"]})

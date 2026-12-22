@@ -3229,10 +3229,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def memory_add(self, text: str) -> dict[str, Any]:
         """A note in the student's words, rewritten into a short one by their AI (one small request) when one is set
-        up, else kept as typed."""
+        up, else kept as typed. Words the special-category filter refuses are refused at the box before any request
+        (their AI never gets them), and what the AI makes of the words is checked again (memory.add)."""
         from . import memory
         from .ai import ask_json, claude_info, provider
 
+        if memory.refusal(text):
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         ask = None
         if claude_info()["available"] and provider() != "local":
             model = getattr(self._s.settings, "ai_model_light", "") or "haiku"
@@ -3240,15 +3243,22 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         note, kind = memory.tidy(str(text or ""), ask)
         if not note:
             return {"ok": False, "error": t("Type what the chat should remember first.")}
-        memory.add(self._s.lib, note, kind, source="student")
+        try:
+            memory.add(self._s.lib, note, kind, source="student")
+        except memory.Refused:                  # special-category data (sensitive.py): not kept, said at the box
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         return {"ok": True, **memory.state(self._s.lib)}
 
     @safe
     def memory_update(self, item_id: str, text: str) -> dict[str, Any]:
+        """A note changed in Settings. Words the special-category filter refuses are not saved ("refused", said at the
+        box; the note stays as it was); words it passes make a held note one that is sent again."""
         from . import memory
 
         try:
             memory.update(self._s.lib, str(item_id or ""), str(text or ""))
+        except memory.Refused:
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         except ValueError:
             return {"ok": False, "error": t("Type what the chat should remember first.")}
         return {"ok": True, **memory.state(self._s.lib)}

@@ -7,10 +7,13 @@ Settings, and every chat's instructions ending with them.
 """
 
 import json
+from pathlib import Path
 
-from test_chat import DAY1, env, final, wait_for  # noqa: F401 - env is a fixture
+import pytest
 
-from studia import chat as chat_mod, memory
+from test_chat import DAY1, ask, env, final, wait_for  # noqa: F401 - env is a fixture
+
+from studia import ai, appconfig, chat as chat_mod, memory
 
 
 def test_steering_stops_the_answer_keeps_its_words_and_redirects_it(env, tmp_path):  # noqa: F811
@@ -63,6 +66,43 @@ def test_a_note_the_ai_keeps_is_taken_out_and_said_under_the_answer(env):  # noq
     assert system.index("=== COURSE ===") < system.index("=== STUDENT MEMORY ===")
 
 
+def test_a_note_with_health_or_beliefs_is_not_kept_and_said_once_under_that_answer(env):  # noqa: F811
+    """5.3.0 (KVKK md. 6/1: sensitive.py, the backstop to SPECIAL_RULE): a remember block the filter refuses keeps
+    nothing, and its answer says so in one line (usage "not_kept": only that one was refused, never the words nor
+    which kind of detail: the review of 22 Dec 2026); the next answer doesn't. A note kept before that holds such data
+    is in no chat's instructions, the others are."""
+    chat = env.svc.create("c", [DAY1])
+    replies = iter(["Short steps then.\n```ieustudia\n{\"action\": \"remember\", \"text\": \"Has ADHD, wants short "
+                    "steps\", \"kind\": \"preference\"}\n```", "Sure."])
+
+    class One:
+        def alive(self):
+            return True
+
+        def ask(self, content, on_text, stop):
+            reply = next(replies)
+            on_text(reply)
+            return {"text": reply, "usage": {}, "stopped": False}
+    env.mp.setattr(env.svc, "_session", lambda c: (One(), None))
+    seq = env.svc.send(chat["id"], "remember that I have ADHD")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    m = env.lib.chat_messages(chat["id"])[-1]
+    assert m["text"] == "Short steps then." and m["usage"]["not_kept"] == [{"reason": "sensitive"}]
+    assert "remembered" not in m["usage"] and memory.state(env.lib)["items"] == []
+    assert "ADHD" not in (env.lib.get_meta(memory.KEY) or "") and "health" not in json.dumps(m["usage"])
+    assert final(env.events, chat["id"], seq)["usage"]["not_kept"] == m["usage"]["not_kept"]     # (the page has it)
+    seq = env.svc.send(chat["id"], "thanks")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert "not_kept" not in env.lib.chat_messages(chat["id"])[-1]["usage"]
+    # notes kept by 5.2.0: the one that holds health is marked and stays, and goes in no chat's instructions
+    env.lib.set_meta(memory.KEY, json.dumps({"on": True, "items": [
+        {"id": "a", "text": "Wants short steps", "kind": "preference", "source": "chat", "at": 2},
+        {"id": "b", "text": "Takes Ritalin in the morning", "kind": "habit", "source": "chat", "at": 1}]}))
+    system = env.svc.context("c", [DAY1])["system"]
+    assert "- (preference) Wants short steps" in system and "Ritalin" not in system
+    assert [x.get("held") for x in memory.state(env.lib)["items"]] == [None, "health"]
+
+
 def test_the_student_adds_edits_deletes_and_turns_memory_off(env):  # noqa: F811
     words, kind = memory.tidy("remember that  i find AC analysis hard ", None)
     assert (words, kind) == ("I find AC analysis hard", "preference")
@@ -83,3 +123,73 @@ def test_the_student_adds_edits_deletes_and_turns_memory_off(env):  # noqa: F811
     assert "Struggles with small-signal AC analysis" in env.svc.context("c", [DAY1])["system"]
     assert memory.remove(env.lib, memory.state(env.lib)["items"][0]["id"]) and not memory.state(env.lib)["items"]
     assert a and chat_mod.without_tools('x```ieustudia\n{"action": "remember", "text": "y"}\n```', ("remember",)) == "x"
+
+
+# bits of the rule that only it says: none of them may be in a question's own text
+RULE_BITS = ("Never write a remember block that states", "biometric or genetic data", "sexual orientation",
+             "evening prayer", "of the student or of anyone else", "never because the course material")
+
+
+def test_the_chat_is_told_never_to_keep_special_category_data_and_only_with_memory_on(env):  # noqa: F811
+    """KVKK md. 6/1: no note that states or hints at health, beliefs and the like of the student or anyone else, even
+    when the student asks; only the same study wish stays, without its reason; a note only from the student's own
+    messages. Said once in the chat's instructions, before the notes, never in a question's own text; with memory off
+    it isn't there at all."""
+    rule = memory.SPECIAL_RULE
+    for words in ("race, ethnic origin, political opinion", "religion, sect or other beliefs", "dress or appearance",
+                  "association, foundation or union", "health (physical or mental", "sex life or sexual orientation",
+                  "criminal record or security measures", "biometric or genetic data", "even when the student asks",
+                  "of the student or of anyone else (their family", "if no study wish is left, write no note",
+                  "\"Prefers short sessions\", never \"Prefers short sessions because of a condition\"",
+                  "\"Studies in the evening\", never \"Studies after the evening prayer\"",
+                  "only from the student's own messages", "course material, files, slides, lookup results or videos",
+                  "a struggle or a goal may still name the course's topic or exam"):
+        assert words in rule, words
+    assert "the student's race" not in rule                              # (anyone's, not only the student's)
+    assert "—" not in rule and "  " not in rule and all(bit in rule for bit in RULE_BITS)
+    memory.add(env.lib, "Wants every symbol explained from zero", "preference")
+    system = env.svc.context("c", [DAY1])["system"]
+    assert system.count(rule) == 1 and system.index(memory.REMEMBER_LINE) < system.index("=== STUDENT MEMORY ===")
+    assert system.index("=== COURSE ===") < system.index(rule)          # (after the long beginning, as the notes)
+    # what Claude Code gets: the rule in its instructions, kept by its process (read from its cache with the next
+    # question, also after a note was kept meanwhile), never in a turn
+    prompts, log = [], env.tmp / "claude.log"
+    env.mp.setenv("FAKE_CLAUDE_LOG", str(log))
+    command = ai._command
+    env.mp.setattr(ai, "_command", lambda model, effort, sp, partial=False: prompts.append(Path(sp).read_text(
+        encoding="utf-8")) or command(model, effort, sp, partial))
+    chat = env.svc.create("c", [DAY1])
+    ask(env, chat["id"], "q1")
+    assert memory.add(env.lib, "Prefers short sessions", "preference", "c")      # (as an answer's block keeps one)
+    ask(env, chat["id"], "remember that I want short sessions")
+    assert len(prompts) == 1 and prompts[0].count(rule) == 1                    # the same process: no new instructions
+    turns = log.read_text(encoding="utf-8").splitlines()
+    assert len(turns) == 2 and not any(bit in turn for turn in turns for bit in RULE_BITS)
+    memory.set_on(env.lib, False)
+    assert rule not in env.svc.context("c", [DAY1])["system"] and rule not in memory.prompt_block(env.lib, "c")
+
+
+@pytest.mark.parametrize("provider", ["chatgpt", "codex"])
+def test_chatgpt_and_codex_get_the_rule_with_each_request_never_in_its_text(env, provider):  # noqa: F811
+    """Stateless: the instructions go with every request, so the rule too, once in each and the same in each (OpenAI's
+    cache finds that beginning), also after an answer kept a note; the note waits for the next chat's instructions."""
+    rule = memory.SPECIAL_RULE
+    env.mp.setenv("CODEX_HOME", str(env.tmp))                            # (no model list of the Codex CLI)
+    env.mp.setattr(ai, "codex_cli_info", lambda: {"available": True, "path": "codex.exe", "version": "0.200.0"})
+    appconfig.update({"ai_provider": provider})
+    sent = []
+    note = ("Sure, short ones.\n```ieustudia\n{\"action\": \"remember\", \"text\": \"Prefers short sessions\", "
+            "\"kind\": \"preference\"}\n```")
+    env.mp.setattr(ai, "_codex_one_shot" if provider == "codex" else "_chatgpt_one_shot",
+                   lambda system, content, *a, **k: sent.append((system, content))
+                   or {"text": note if len(sent) == 1 else f"Answer {len(sent)}", "usage": {}})
+    chat = env.svc.create("c", [DAY1])
+    assert ask(env, chat["id"], "Remember that I want short sessions")["state"] == "done"
+    assert [x["text"] for x in memory.state(env.lib)["items"]] == ["Prefers short sessions"]
+    ask(env, chat["id"], "q2")
+    assert len(sent) == 2 and sent[0][0] == sent[1][0] and sent[0][0].count(rule) == 1
+    assert "Prefers short sessions" not in sent[1][0].split("=== STUDENT MEMORY ===")[1]   # (kept for the next chat)
+    texts = [b.get("text") or "" for _, content in sent for b in content]
+    assert not any(bit in text for text in texts for bit in RULE_BITS)
+    system = env.svc.context("c", [DAY1])["system"]
+    assert system.count(rule) == 1 and system.index(rule) < system.index("- (preference) Prefers short sessions")
