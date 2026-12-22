@@ -429,7 +429,112 @@ def without_tools(text: str, actions: tuple[str, ...] = TOOLS) -> str:
     return _BLOCK.sub(keep, text or "").rstrip()
 
 
-STEER_TAIL = 1500             # the end of the stopped answer, said again with a steering message
+# A model sometimes writes the markup of a tool call of its own as text: a line <invoke name="ieustudia"></invoke> at
+# the top of an answer, a whole <function_calls> block with its <parameter name="…"> lines, an <invoke name="x"> cut
+# off at the end (with or without a namespace prefix). The app's lookups and buttons are ```ieustudia blocks, so that
+# markup does nothing here, and the student saw it as text above the answer. It is taken out of what is shown while
+# the answer is written and of what is kept. Only these tag names, in the shape such a call has: code (a fenced
+# block, `inline code`, the app's own blocks) stays as written, and so does any other HTML or XML (the student may be
+# learning it); a bare <invoke> or <parameter> in a sentence stays too.
+_CALL_NAMES = r"(?:function_calls|function_results|invoke|parameter)"
+_CALL_FULL_NAMES = tuple(p + n for p in ("", "antml:") for n in ("function_calls", "function_results", "invoke",
+                                                                   "parameter"))
+_CALL_HINT = re.compile(r"</?(?:antml:)?" + _CALL_NAMES + r"\b")
+_CALL_NAMED = r"\s+name\s*=\s*(?:\"[^\"<>]*\"|'[^'<>]*')[^<>]*?"          # name="…" (and what may follow it)
+_CALL_PARAM = re.compile(r"<(?:antml:)?parameter" + _CALL_NAMED + r"(?<!/)>([\s\S]*?)</(?:antml:)?parameter\s*>")
+_CALL_INVOKE = re.compile(r"<(?:antml:)?invoke" + _CALL_NAMED + r"(?<!/)>([\s\S]*?)</(?:antml:)?invoke\s*>")
+_CALL_STRAY = re.compile(r"</?antml:" + _CALL_NAMES + r"\b[^<>]*>"           # with the prefix: any of them
+                         r"|</?(?:function_calls|function_results)\b[^<>]*>"  # names nothing else uses
+                         r"|<(?:invoke|parameter)" + _CALL_NAMED + r"/?>")     # a call's own shape: name="…"
+_CALL_CLOSE_LINE = re.compile(r"(?m)^[ \t\x01]*(?:</(?:invoke|parameter)\s*>[ \t\x01]*)+$")   # alone on its line
+_CALL_LIVE_PARAM = re.compile(r"<(?:antml:)?parameter" + _CALL_NAMED
+                              + r"(?<!/)>(?![\s\S]*</(?:antml:)?parameter\s*>)[\s\S]*\Z")     # still being written
+_CALL_LIVE_TAG = re.compile(r"</?([A-Za-z_:]*)((?:\s[^<>\n]*)?)\Z")        # a tag at the end, its ">" not written yet
+_CALL_EMPTY_LINE = re.compile(r"(?m)^[ \t\x01]*\x01[ \t\x01]*(?:\n|\Z)")
+_APP_BLOCKS = re.compile(r"```[ \t]*ieustudia[\s\S]*?(?:```|\Z)")     # wherever they are, as chatactions.js finds them
+_INLINE_CODE = re.compile(r"`[^`\n]+`")                                # as the page reads it (app.js mdInline)
+_FENCE_OPEN = re.compile(r"\s*(```|~~~)")                              # a fenced block's first line (app.js mdRender)
+CALL_VALUE_MOST = 500         # a <parameter> longer than this (or with code or a blank line) reads as the answer itself
+
+
+def _call_tag_at_end(s: str) -> int:
+    """Where a tag at the end of ``s`` starts that may be one of a call's, its ">" not written yet (-1: none)."""
+    m = _CALL_LIVE_TAG.search(s)
+    if not m:
+        return -1
+    name, rest = m.group(1), m.group(2)
+    return m.start() if (name in _CALL_FULL_NAMES if rest else any(n.startswith(name) for n in _CALL_FULL_NAMES)) else -1
+
+
+def without_call_markup(text: str, live: bool = False) -> str:
+    """An answer without the stray markup of the model's own tool calls (see above), as it is shown and kept.
+
+    A <parameter name="…"> is the call's input and goes with its tags, unless it reads as the answer itself (it holds
+    code, a blank line or more than CALL_VALUE_MOST characters): then only its tags go. Any other text inside the call
+    stays, and lines left empty are dropped. ``live``: the answer is still being written, so a parameter not closed yet
+    and a tag whose ">" hasn't come yet are not shown either (the next piece shows what they turn out to be)."""
+    text = text or ""
+    if "<" not in text or "\x00" in text or "\x01" in text:
+        return text
+    if not _CALL_HINT.search(text) and not (live and _call_tag_at_end(text[-80:]) >= 0):
+        return text
+    keep: list[str] = []
+
+    def hold(code: str) -> str:
+        keep.append(code)
+        return f"\x00{len(keep) - 1}\x00"
+    s = _APP_BLOCKS.sub(lambda m: hold(m.group(0)), text)
+    lines, out, i = s.split("\n"), [], 0
+    while i < len(lines):                       # fenced blocks: to the line that starts with the same fence, or the end
+        m = _FENCE_OPEN.match(lines[i])
+        if not m:
+            out.append(lines[i])
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and not lines[j].strip().startswith(m.group(1)):
+            j += 1
+        out.append(hold("\n".join(lines[i:j + 1])))
+        i = j + 1
+    s = _INLINE_CODE.sub(lambda m: hold(m.group(0)), "\n".join(out))
+
+    def value(m: "re.Match[str]") -> str:
+        v = m.group(1)
+        answer = "\x00" in v or len(v) > CALL_VALUE_MOST or re.search(r"\n[ \t]*\n", v.strip())
+        return f"\x01{v}\x01" if answer else "\x01"
+    s = _CALL_PARAM.sub(value, s)
+    s = _CALL_INVOKE.sub(lambda m: f"\x01{m.group(1)}\x01", s)
+    if live:
+        s = _CALL_LIVE_PARAM.sub("\x01", s)
+    s = _CALL_STRAY.sub("\x01", s)
+    s = _CALL_CLOSE_LINE.sub(lambda m: re.sub(r"</(?:invoke|parameter)\s*>", "\x01", m.group(0)), s)
+    at = _call_tag_at_end(s) if live else -1
+    if at >= 0:
+        s = s[:at] + "\x01"
+    if "\x01" not in s:
+        return text
+    s = re.sub(r"\n{3,}", "\n\n", _CALL_EMPTY_LINE.sub("", s).replace("\x01", "")).strip("\n")
+    for _ in range(4):                          # (held code may hold the app's blocks)
+        if "\x00" not in s:
+            break
+        s = re.sub(r"\x00(\d+)\x00", lambda m: keep[int(m.group(1))], s)
+    return s
+
+
+def _kept_without_markup(session: Any, said: str) -> None:
+    """The answer as a ChatGPT (or Codex) session keeps it in its conversation, which goes with every question:
+    without the stray markup too, so the next answer doesn't see it there and write it again (Claude's process keeps
+    its own)."""
+    turns = getattr(session, "history", None)
+    if not said or not isinstance(turns, list) or not turns or not isinstance(turns[-1], tuple):
+        return
+    if len(turns[-1]) == 2 and turns[-1][1] == said:
+        clean = without_call_markup(said)
+        if clean != said:
+            turns[-1] = (turns[-1][0], clean)
+
+
+STEER_TAIL = 1500           # the end of the stopped answer, said again with a steering message
 
 
 def steer_text(partial: str, question: str) -> str:
@@ -2701,15 +2806,15 @@ class ChatService:
 
         def on_text(so_far: str) -> None:
             nonlocal text
-            text = so_far
+            text = without_call_markup(so_far, live=True)     # (a stray tool call's markup is never shown)
             now = time.monotonic()
             if now - last_emit[0] >= EMIT_EVERY_S:
                 last_emit[0] = now
-                self._emit(cid, seq, "streaming", so_far, wait=wait.snapshot(),
+                self._emit(cid, seq, "streaming", text, wait=wait.snapshot(),
                            **({"usage": {"notices": shown}} if shown else {}))
             if now - last_save[0] >= SAVE_EVERY_S:     # keep the partial answer if the app is closed meanwhile
                 last_save[0] = now
-                self.lib.update_chat_message(cid, seq, so_far, "streaming")
+                self.lib.update_chat_message(cid, seq, text, "streaming")
 
         try:
             self._emit(cid, seq, "streaming", "", wait=wait.snapshot())
@@ -2867,6 +2972,7 @@ class ChatService:
                                **({"usage": {"notices": shown}} if shown else {}))
                 with aiwait.tracking(stop, wait):
                     res = session.ask(content, on_text, stop)
+                _kept_without_markup(session, res.get("text") or "")
                 aiuse.note(ai.provider(), res.get("usage"))   # (the tally in Settings → AI → Advanced)
                 self._sent(session, content, res["text"])     # it went: what the conversation now holds
                 if not hasattr(session, "seed"):             # (Claude keeps it; the others get it again each time)
@@ -2876,7 +2982,7 @@ class ChatService:
                     shown += notices.fresh([notices.notice("codex_model", "info", model=res["model_refused"])], history)
                 if not quiz:              # it asked the app to look something up (find_video): the results, then the rest
                     res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
-            text = res["text"] or text
+            text = without_call_markup(res["text"]) if res["text"] else text    # (no stray tool-call markup)
             state = "stopped" if res["stopped"] else "done"
             # a note the AI kept about the student (memory.py): taken out of the answer, said under it
             remembered = self._remember(chat, text) if state == "done" and not quiz else []
@@ -2992,6 +3098,7 @@ class ChatService:
             lead = said + "\n\n" if said else ""
             with aiwait.tracking(stop, wait):
                 more = session.ask(follow, lambda so_far: on_text(lead + so_far), stop)
+            _kept_without_markup(session, more.get("text") or "")
             aiuse.note(ai.provider(), more.get("usage"))
             self._sent(session, follow, more.get("text") or "")
             res = {**more, "text": lead + (more.get("text") or ""), "usage": _add_usage(res.get("usage"), more.get("usage"))}
