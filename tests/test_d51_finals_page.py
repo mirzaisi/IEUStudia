@@ -40,11 +40,12 @@ def test_home_shows_finals_with_countdowns_set_the_day_and_todays_plan(tmp_path)
     out = run(tmp_path, WORDS + FINALS % {"cid": CID} + """
     const parts = (el) => [...el.children].map((x) => x.textContent.trim()).filter(Boolean).join(" ");
     St.go({ name: "home" }); await until(() => $("#view .fn-block") && $("#top .fn-streak")); await tick(200);
-    const look = () => ({ head: $("#view .fn-block h2").textContent, plan: $("#view .fn-plan h3").textContent.trim(),
+    // (5.3: Today's plan is the top of the right column, beside the next exam's cover)
+    const look = () => ({ head: $("#view .fn-block h2").textContent, plan: $("#view .fn-today h2").textContent.trim(),
       exams: $$("#view .fn-exam .fn-text b").map((b) => b.textContent), counts: $$("#view .fn-exam .fn-count").map(parts),
       items: $$("#view .fn-item").map((r) => [r.dataset.kind, r.querySelector(".fn-text b").textContent, r.querySelector("button").dataset.act]),
       nums: $$("#view .fn-exam")[0].querySelectorAll(".fn-num").length ? [...$$("#view .fn-exam")[0].querySelectorAll(".fn-num")].map(parts).join(" ") : "",
-      day: $$("#view .fn-exam .fn-text small").map((s) => s.textContent), words: words($("#view .fn-block")),
+      day: $$("#view .fn-exam .fn-text small").map((s) => s.textContent), words: words($("#view .fn-block")) + words($("#view .fn-today")),
       chip: $("#top .fn-streak").textContent.trim(), pct: $("#view .fn-block").textContent.includes("%%") });
     out.en = look();
     t.load({ lang: "tr", table: %(tr)s }); St.renderView(); St.renderTop(); out.tr = look(); t.load({ lang: "en", table: {} }); St.renderView(); St.renderTop();
@@ -90,7 +91,7 @@ def test_home_shows_each_exam_once_in_the_finals_fortnight(tmp_path):
     out.hero = pair($("#view .h5-hero .h5-go")); out.finals = $$("#view .fn-exam [data-act=ready-open]").map(pair);
     out.comingAfter = coming(); out.exams = exams.map((x) => [x.course_id, x.name]);
     out.carry = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());
-    out.labels = $$("#view .fn-block button[aria-label]").map((b) => b.getAttribute("aria-label"));
+    out.labels = [...$$("#view .fn-block button[aria-label]"), ...$$("#view .fn-today button[aria-label]")].map((b) => b.getAttribute("aria-label"));
     // the plan's cards of another course: Carry on's line stays (it says this course's)
     mine = plan("another"); await St.finals.load(); await tick(100);
     out.carryOther = $$("#view .h5-carry").map((x) => x.textContent.replace(/\\s+/g, " ").trim());

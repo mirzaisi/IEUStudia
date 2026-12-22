@@ -1,6 +1,7 @@
 """Full sync / course sync: what a course (or every course) still needs after a sync - the lectures of your own
-section that are not transcribed yet (newest first, so the lecturer's latest heads-ups show up first) and the
-materials not downloaded yet. Nothing here uses Claude: notes, plans and chats stay on demand."""
+section that are not transcribed yet (newest first, so the lecturer's latest heads-ups show up first; in finals mode
+the weeks of the exams ahead first, the nearest exam's first: queue_order) and the materials not downloaded yet.
+Nothing here uses Claude: notes, plans and chats stay on demand."""
 
 from __future__ import annotations
 
@@ -136,6 +137,10 @@ def summary(needs: list[CourseNeeds], gpu: Any, model: str = "large-v3-turbo") -
             "unknown": sum(len(n.unknown) for n in needs)}           # left out: not matched to your section
 
 
-def queue_order(needs: list[CourseNeeds]) -> list[str]:
-    """Every course's lectures in one list, newest first (the latest heads-ups across courses come first)."""
-    return [did for did, _ in sorted((x for n in needs for x in n.lectures), key=lambda x: x[1], reverse=True)]
+def queue_order(needs: list[CourseNeeds], first: Optional[dict[str, int]] = None) -> list[str]:
+    """Every course's lectures in one list, newest first (the latest heads-ups across courses come first). In finals
+    mode (5.3) the lectures of the exams ahead come before the rest: ``first`` gives each its exam's place (0: the
+    nearest exam; finals.exam_first), and each exam's go newest first (jobs.enqueue keeps this order with it)."""
+    newest = sorted((x for n in needs for x in n.lectures), key=lambda x: x[1], reverse=True)
+    first = first or {}
+    return [did for did, _ in sorted(newest, key=lambda x: (x[0] not in first, first.get(x[0], 0)))]   # (stable)

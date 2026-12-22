@@ -53,7 +53,8 @@
   function examHTML(x) {
     const c = St.findCourse(x.course_id), w = x.when;
     const day = x.needs_day ? t("Week of {day}", { day: dmw(w.date) }) : dmw(w.date) + (w.time ? `, ${w.time}` : "");
-    return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small>${esc(x.code)} · ${esc(day)}</small></span>
+    // (5.3: the day and time stay whole on their line; the course code gives way first: "MATH 240 · Mon 28 ..." cut the day)
+    return `<div class="fn-exam tone"${hue(c)}>${countHTML(x)}<span class="fn-text"><b>${esc(x.name)}</b><small class="fn-sub"><span class="fn-code">${esc(x.code)}</span><span class="fn-day"> · ${esc(day)}</span></small></span>
       ${numsHTML(x.counts)}<button class="btn ghost sm" data-act="ready-open" data-cid="${esc(x.course_id)}" data-key="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="${esc(t("Open {name}", { name: `${x.name}, ${x.code}` }))}">${t("Open")}</button></div>`;
   }
   // a plan item: [icon, what to do, its course and exam, its button] (the button's name says the item: a screen
@@ -82,16 +83,26 @@
   // (Home's Coming up leaves out what the Finals list shows: each exam once)
   const inFinals = (cid, key, name) => listed().some((x) => same(x, cid, key, name));
   // Home's Finals: each exam but the one on the next exam's cover above it (the cover has its countdown, its parts
-  // and its next step; one known only by its week stays, for its Set the day), with Today's plan beside them
-  St.finalsBlock = (hero) => {
+  // and its next step; one known only by its week stays, for its Set the day). Today's plan (5.3): at the top of the
+  // right column beside the cover (St.finalsPlan; ``planAbove``), the first thing seen in the finals fortnight; with no
+  // cover, beside the exams as in 5.1
+  const on = () => { const d = F.data; return !!d && d.on && !!(d.exams || []).length; };
+  const planBody = () => (F.data.plan || []).map(planItem).join("") || `<p class="dim">${esc(t("Nothing left for today."))}</p>`;
+  St.finalsPlan = () => (on() ? `<section class="h-block fn-today"><div class="section-title h-head"><h2>${t("Today's plan")}</h2></div>
+      <div class="card fn-plan">${planBody()}</div></section>` : "");
+  St.finalsBlock = (hero, planAbove) => {
+    if (!on()) return "";
     const d = F.data;
-    if (!d || !d.on || !(d.exams || []).length) return "";
     const exams = d.exams.filter((x) => !(hero && !x.needs_day && same(x, hero.c.id, hero.key, hero.e.name)));
+    if (planAbove) {
+      return exams.length ? `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
+        <div class="card fn-exams">${exams.map(examHTML).join("")}</div></section>` : "";
+    }
     const plan = (d.plan || []).map(planItem).join("");
     if (!exams.length && !plan) return "";
     return `<section class="h-block fn-block"><div class="section-title h-head"><h2>${t("Finals")}</h2></div>
       <div class="fn-wrap${exams.length ? "" : " solo"}">${exams.length ? `<div class="card fn-exams">${exams.map(examHTML).join("")}</div>` : ""}
-        <div class="card fn-plan"><h3>${I("list-checks", "sm")} ${t("Today's plan")}</h3>${plan || `<p class="dim">${esc(t("Nothing left for today."))}</p>`}</div></div></section>`;
+        <div class="card fn-plan"><h3>${I("list-checks", "sm")} ${t("Today's plan")}</h3>${planBody()}</div></div></section>`;
   };
 
   // ------------------------------------------------------------------ the study streak (Home's top bar)

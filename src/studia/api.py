@@ -1467,10 +1467,12 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def catch_up(self, course_ids: Optional[list[str]] = None, materials: bool = True,
                  include_unknown: Optional[list[str]] = None) -> dict[str, Any]:
-        """Sync, then queue every lecture of your sections that is not transcribed yet (newest first) and, if asked,
-        download the materials. ``course_ids``: None = every course; ``include_unknown``: courses whose lectures that
-        match no section are queued too this time (you said so in the dialog). Claude is not involved."""
+        """Sync, then queue every lecture of your sections that is not transcribed yet (newest first; in finals mode
+        the exams' weeks first, the nearest exam's first: finals.exam_first) and, if asked, download the materials.
+        ``course_ids``: None = every course; ``include_unknown``: courses whose lectures that match no section are
+        queued too this time (you said so in the dialog). Claude is not involved."""
         from .catchup import course_needs, queue_order
+        from .finals import exam_first
 
         ids = [str(c) for c in course_ids] if course_ids else None
         scope = "all" if ids is None else (ids[0] if len(ids) == 1 else "some")
@@ -1489,8 +1491,14 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
                 return
             try:
                 needs = course_needs(self._s.lib, self._s.settings, ids, self._s.jobs.active_ids(), include)
-                order = queue_order(needs)
-                queued = self._s.jobs.enqueue(order, batch=True) if order else 0     # after what you ask for
+                try:
+                    first = exam_first(self._s.lib, self._s.settings, self._s.jobs.snapshot())
+                except Exception:  # noqa: BLE001 - newest first, as outside finals mode
+                    log.warning("Get lectures ready: the exams' weeks could not be put first", exc_info=True)
+                    first = {}
+                order = queue_order(needs, first)
+                more = {"first": first} if first else {}
+                queued = self._s.jobs.enqueue(order, batch=True, **more) if order else 0     # after what you ask for
                 mats = [m for n in needs for m in n.materials] if materials else []
                 if mats:
                     self.materials_download(mats)

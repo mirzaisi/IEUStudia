@@ -643,6 +643,26 @@ def test_the_queue_is_newest_lecture_first(env):
     assert wait_for(lambda: not jm.busy())
 
 
+def test_finals_mode_puts_the_exams_lectures_first_in_a_batch(env):
+    """5.3: Get lectures ready in finals mode gives the exams' lectures a place (the nearest exam 0, finals.exam_first):
+    they go before the rest of the batch, each place newest first; one asked for by hand still goes before them all,
+    and a later batch without places goes after them."""
+    _more(env, ["o1", "o2"], day=14)                               # the nearest exam's weeks
+    _more(env, ["n1", "n2"], day=16)                               # no exam's: the newest, but after the exams'
+    _more(env, ["h1"], day=12)                                     # the next exam's
+    _more(env, ["x1"], day=17)
+    env["state"]["engine"] = engine = StepEngine()
+    jm = env["make"](parallel_downloads=1)
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: engine.started == ["r1"])
+    jm.enqueue(["n1", "n2", "o1", "o2", "h1"], batch=True, first={"o1": 0, "o2": 0, "h1": 1, "zz": 1})
+    jm.enqueue(["x1"], batch=True)
+    jm.enqueue(["r2"])
+    assert [j["id"] for j in jm.snapshot()] == ["r1", "r2", "o2", "o1", "h1", "x1", "n2", "n1"]
+    jm.cancel(None)
+    assert wait_for(lambda: not jm.busy())
+
+
 def test_a_lecture_reports_its_steps_model_and_notes_for_the_jobs_pane(env):
     class Engine(FakeEngine):
         model_name = "large-v3-turbo"

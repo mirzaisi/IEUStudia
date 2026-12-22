@@ -92,6 +92,26 @@ def test_finals_mode_turns_on_two_weeks_before_the_first_final(api):
     assert _finals(api, dt.datetime(2027, 1, 6, 10, 0))["exams"] == []
 
 
+def test_get_lectures_ready_puts_the_exams_weeks_first_only_in_finals_mode(api, monkeypatch):
+    """5.3: in finals mode each lecture of the final's weeks gets its exam's place (the nearest 0); off, none, so Get
+    lectures ready stays newest first. The places go to the queue with the batch."""
+    import threading
+
+    lib, s = api._s.lib, api._s.settings
+    assert finals.exam_first(lib, s, (), dt.datetime(2026, 12, 7, 10, 0)) == {}          # 21 days before: off
+    got = finals.exam_first(lib, s, (), NOW)
+    assert {"r1", "r2", "r3"} <= set(got) and set(got.values()) == {0}
+    # the batch gets them (and the order queue_order made with them)
+    monkeypatch.setattr(finals, "exam_first", lambda lib, settings, jobs=(), now=None: {"r2": 0})
+    asked, done = [], threading.Event()
+    api._s.jobs.enqueue = lambda ids, batch=False, first=None: asked.append((list(ids), batch, first)) or len(ids)
+    api._s.jobs.queue_event = lambda: {"type": "queue"}
+    api._push = lambda e: e.get("type") == "catchup" and e.get("phase") in ("done", "error") and done.set()
+    api._run_sync = lambda quiet=False: (api._sync_lock.release(), True)[1]
+    assert api.catch_up(["c"], False)["ok"] and done.wait(10)
+    assert asked == [(["r2", "r3"], True, {"r2": 0})]                     # (r1 is transcribed: not queued)
+
+
 def test_the_api_answers_with_ok(api, monkeypatch):
     monkeypatch.setattr(finals, "finals", lambda svc, jobs=(), now=None: {"on": False, "exams": [], "plan": []})
     assert api.finals() == {"ok": True, "on": False, "exams": [], "plan": []}

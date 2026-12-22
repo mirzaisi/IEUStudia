@@ -9,7 +9,7 @@
   "use strict";
   const St = window.Studia;
   const { S, call, esc, I, SPIN, toast, renderView, A } = St;
-  const CARRY_MAX = 3, COMING_MAX = 4, WEEK_MAX = 8;
+  const CARRY_MAX = 3, CARRY_FINALS = 1, COMING_MAX = 4, WEEK_MAX = 8;
   const H = S.home = { data: null, summary: null, sum: false, key: "", seq: 0, room: null, roomFor: "", made: null, chats: null };
   const pad2 = (n) => String(n).padStart(2, "0");
   const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
@@ -381,24 +381,29 @@
 
   function homeView() {
     const courses = S.courses.filter((c) => c.code);
-    const hero = soon()[0] || null, carry = carryItems(), coming = comingItems(hero);
+    const hero = soon()[0] || null, coming = comingItems(hero);
+    // (5.3, finals.js) in the finals fortnight Today's plan is the top of the right column, beside the next exam's
+    // cover, and Carry on under it keeps CARRY_FINALS things, so the column stays about the cover's height
+    const plan = hero && St.finalsPlan ? St.finalsPlan() : "";
+    const carry = carryItems().slice(0, plan ? CARRY_FINALS : CARRY_MAX);
     const wk = daysWeek();
     const calBtn = `${wk ? `<button class="btn sm h5-days-btn" data-act="home-days" aria-haspopup="dialog">${I("clock", "sm")} ${daysTitle(wk)}</button>` : ""}
       <button class="btn sm" data-act="go" data-view="calendar">${I("calendar", "sm")} ${t("Calendar")}</button>`;
     const loading = !H.data && !hero && !carry.length;
     // the top: the next exam and Carry on beside it; with no exam coming, Carry on alone, its things in a row
+    const carryBlock = carry.length ? `<section class="h-block h5-carry-list">${head(t("Carry on"))}<div class="h5-carries">${carry.map(carryHTML).join("")}</div></section>` : "";
     const top = loading ? `<div class="h5-top solo">${St.skeleton()}</div>`
       : hero || carry.length ? `<div class="h5-top${hero ? "" : " solo"}">${hero ? heroHTML(hero) : ""}
-        ${carry.length ? `<section class="h-block h5-carry-list">${head(t("Carry on"))}<div class="h5-carries">${carry.map(carryHTML).join("")}</div></section>` : ""}</div>` : "";
+        ${plan ? `<div class="h5-col">${plan}${carryBlock}</div>` : carryBlock}</div>` : "";
     const comingBlock = `<section class="h-block h5-coming-list">${head(t("Coming up"), calBtn)}${coming.length ? `<div class="h5-comings">${coming.map(comingHTML).join("")}</div>`
       : `<div class="card h-none">${loading ? St.skeleton() : t("Nothing due soon.")}</div>`}</section>`;
     const grid = courses.length ? `<div class="h-grid">${courses.map(courseCard).join("")}</div>`
       : S.sync.running || (!S.lastSync && !S.sync.error) ? `<div class="h-grid">${St.skeleton()}</div>`
       : `${St.emptyHTML("book", t("No courses yet"), t("IEUStudia lists the courses on your IEULearn dashboard after a sync."))}
         <div style="text-align:center;margin:-8px 0 20px"><button class="btn sm" data-act="sync">${I("refresh", "sm")} ${t("Check for new")}</button></div>`;
-    // (5.1, finals.js: in the finals fortnight, each exam's countdown and Today's plan, under the next exam; the one
-    // on the next exam's cover is not listed again)
-    const finals = St.finalsBlock ? St.finalsBlock(hero) : "";
+    // (5.1, finals.js: in the finals fortnight, each exam's countdown, under the next exam, with Today's plan beside
+    // them unless it is at the top already; the one on the next exam's cover is not listed again)
+    const finals = St.finalsBlock ? St.finalsBlock(hero, !!plan) : "";
     return `<div class="view-inner home home5">${noticesHTML()}<div class="h5-grid">${top}${finals}${comingBlock}<div class="h5-side">${daysBlock(wk)}${weekHTML()}</div>
       <section class="h-block h-courses">${head(t("Courses"))}${grid}</section></div></div>`;
   }

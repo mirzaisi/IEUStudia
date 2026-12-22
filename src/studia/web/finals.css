@@ -1,7 +1,8 @@
 /* Finals week (finals.js): Home's Finals with Today's plan, the study streak in the top bar, and What do I need on the
    final? Tokens and .tone colours are styles.css's. */
 
-/* ---------- Home: the exams with their countdowns, Today's plan beside them */
+/* ---------- Home: the exams with their countdowns, Today's plan beside them (or, beside the next exam's cover, at the
+   top of the right column: 5.3) */
 .fn-wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .fn-wrap.solo { grid-template-columns: minmax(0, 1fr); }      /* (the only exam is on the cover above: the plan alone) */
 .fn-exams { padding: 6px 8px; display: grid; gap: 2px; }
@@ -12,12 +13,16 @@
 :root[data-theme="dark"] .fn-count { background: hsl(var(--h, 220) 30% 22%); color: hsl(var(--h, 220) 70% 85%); }
 .fn-count b { font: 700 24px/26px var(--font-display); }
 .fn-count b.word { font-size: 15px; line-height: 20px; }
-.fn-count small { font-size: 11px; line-height: 14px; font-weight: 600; }
+.fn-count small { font-size: 12px; line-height: 14px; font-weight: 600; }     /* (12 px at least: 11 was hard to read) */
 .fn-count.set { border: 1px dashed currentColor; cursor: pointer; gap: 2px; font: inherit; padding: 4px; }
 .fn-count.set:hover { filter: brightness(.97); }
 .fn-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fn-text b { font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fn-text small { font-size: 13px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* an exam's course and day: the day and time on one line, whole; the course code gives way (ellipsized) first */
+.fn-text small.fn-sub { display: flex; min-width: 0; }
+.fn-sub .fn-code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fn-sub .fn-day { flex: none; white-space: pre; }
 .fn-nums { display: flex; gap: 14px; flex: none; }
 .fn-num { display: grid; grid-template-columns: auto auto; gap: 0 5px; align-items: center; font-size: 12px; line-height: 16px; }
 .fn-num small { color: var(--text-2); }
@@ -28,6 +33,10 @@
 .fn-item { display: flex; align-items: center; gap: 10px; padding: 7px 0; min-width: 0; }
 .fn-item + .fn-item { border-top: 1px solid var(--line); }
 .fn-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--soft); color: var(--text-2); }
+/* (5.3) finals mode: Today's plan at the top of the right column, above Carry on (home.js) */
+.fn-today .fn-plan { padding: 6px 16px; gap: 0; }
+/* (the column is narrower than the Finals block was: what to do wraps to a second line rather than being cut) */
+.fn-today .fn-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 @media (max-width: 1100px) {
   .fn-wrap { grid-template-columns: minmax(0, 1fr); }
 }

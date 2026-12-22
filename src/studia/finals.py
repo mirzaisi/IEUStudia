@@ -120,6 +120,25 @@ def is_on(rows: Iterable[dict[str, Any]]) -> bool:
     return any(r["kind"] == "final" and r["soon"] <= FINALS_DAYS for r in rows)
 
 
+def exam_first(lib: Any, settings: Any, jobs: Iterable[dict[str, Any]] = (),
+               now: Optional[dt.datetime] = None) -> dict[str, int]:
+    """Get lectures ready's order in finals mode (5.3; catchup.queue_order, jobs.enqueue): each recording of an exam's
+    weeks -> its exam's place among the exams ahead, the nearest 0 (one two exams share goes with the nearer); empty
+    when finals mode is off, so the queue stays newest first. What to transcribe is not changed, only its order."""
+    from .examroom import _covered
+
+    rows = exam_rows(lib, settings, jobs, now)
+    if not is_on(rows):
+        return {}
+    out: dict[str, int] = {}
+    for place, r in enumerate(rows):
+        keys = {x["day_key"] for w in _covered(r["d"], r["e"]) for x in w.get("days") or []}
+        for rec in lib.recordings(r["course_id"]):
+            if rec.day_key in keys:
+                out.setdefault(rec.delivery_id, place)
+    return out
+
+
 def readiness(svc: Any, row: dict[str, Any], jobs: Iterable[dict[str, Any]] = (),
               now: Optional[dt.datetime] = None) -> dict[str, Any]:
     """An exam's readiness as its Exam room counts it (examroom.room's "counts"), with what today's plan needs of it:

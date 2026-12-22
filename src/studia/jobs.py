@@ -475,7 +475,8 @@ class JobManager:
             spawn(self._gpu_loop, "transcribe" + (f"-{i + 1}" if i else ""), args=(i,))
         spawn(self._finish_loop, "finish")
 
-    def enqueue(self, ids: list[str], batch: bool = False, cpu: bool = False) -> int:
+    def enqueue(self, ids: list[str], batch: bool = False, cpu: bool = False,
+                first: Optional[dict[str, int]] = None) -> int:
         """Queue lectures. ``batch``: a full or course sync's; lectures asked for one by one go before those (one
         already waiting in such a batch moves ahead). ``cpu``: transcribed this once on the processor with the model
         in Settings (a Mac's GPU couldn't: the card's "Transcribe on the processor"); Settings stay as they are. A
@@ -483,8 +484,16 @@ class JobManager:
         Returns how many were queued or moved.
 
         Newest lecture first: a batch is ordered by the recordings' start (a later sync's newer lecture goes before
-        the older ones still waiting), and one request's lectures go newest first, after those asked for earlier."""
+        the older ones still waiting), and one request's lectures go newest first, after those asked for earlier.
+        ``first`` (a batch's, 5.3): lectures that go before the rest of the batch, by place (0 first; finals mode's
+        exam weeks, the nearest exam's first: finals.exam_first), each place's newest first."""
         n = 0
+        places = max(first.values()) + 1 if first else 0
+
+        def batch_seq(did: str, start: dt.datetime) -> int:
+            # (a place moves its lectures ahead by more than any start time's seconds: 10**10 s is past the year 2286)
+            return -int(start.timestamp()) - ((places - first[did]) * 10 ** 10 if first and did in first else 0)
+
         with self._lock:
             self._idle_gen += 1          # cancels a pending idle unload
             self._start()
@@ -513,7 +522,7 @@ class JobManager:
                 job = Job(id=did, title=f"{code} · {date_short(rec.start.date())} {rec.start:%H:%M}".strip(" ·"),
                           course_id=rec.course_id, course_code=code, prev_status=rec.status,
                           duration_s=max(0.0, rec.duration_s), rank=BATCH if batch else NOW,
-                          seq=-int(rec.start.timestamp()) if batch else next(self._seqs), day_key=rec.day_key,
+                          seq=batch_seq(did, rec.start) if batch else next(self._seqs), day_key=rec.day_key,
                           anomalies=odd.get(did, []), cpu=cpu or did in self._saved_cpu)
                 self._jobs[did] = job
                 self.lib.set_status(did, "queued")
