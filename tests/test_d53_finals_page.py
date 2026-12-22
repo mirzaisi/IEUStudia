@@ -7,6 +7,7 @@ transcribes this week, and every Transcribe button says how long it takes on thi
 import json
 import re
 
+import pytest
 from edge_page import browser, run
 
 from studia import i18n
@@ -220,6 +221,32 @@ def test_the_page_gets_the_apps_own_speeds_and_the_preview_has_the_same(monkeypa
         assert got == models, kind
 
 
+# A week's head, measured so that the fonts don't matter (Linux's are wider than Windows'): whether its title and quiz
+# pill fit side by side in the room the head leaves the title (the title's words at its own font, the gap, the pill),
+# whether the pill is on the title's line, and the words of its Transcribe week (5.3: its time only in its tooltip; a
+# time beside the week's chips took the title's room and pushed the quiz under it)
+WEEK_HEAD = """(wk) => {
+      const tt = wk.querySelector(".week-title .t"), pill = tt.querySelector(".pill"), tx = wk.querySelector("[data-act=wk-tx]");
+      if (!pill) return { pill: false };
+      const cs = getComputedStyle(tt), ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const words = [...tt.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").trim();
+      const need = ctx.measureText(words).width + (parseFloat(cs.columnGap) || 0) + pill.getBoundingClientRect().width;
+      return { pill: true, need: Math.ceil(need), room: Math.floor(tt.clientWidth),
+               oneLine: Math.abs(pill.getBoundingClientRect().top - tt.getBoundingClientRect().top) < 6,
+               whole: pill.getClientRects().length === 1, tx: tx ? tx.textContent.replace(/\\s+/g, " ").trim() : null };
+    }"""
+
+
+def _one_line_when_it_fits(head, label):
+    assert head["pill"] and head["whole"], head
+    assert re.fullmatch(re.escape(label) + r"( ?\d+)?", head["tx"]), head        # (no time beside the chips)
+    if head["need"] + 4 <= head["room"]:                                  # (4 px: canvas and layout round apart)
+        assert head["oneLine"], head
+    elif head["need"] > head["room"] + 4:
+        assert not head["oneLine"], head                                          # (under the title, not cut)
+
+
 @browser
 def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_says_its_time(tmp_path):
     out = run(tmp_path, """
@@ -248,9 +275,8 @@ def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_s
     const est = (sel) => { const b = $(sel); return b ? [(b.querySelector(".tx-est") || {}).textContent || "", b.title] : null; };
     out.course = est("#view [data-act=crs-tx]"); out.week5 = est("#view [data-act=wk-tx]");
     // (the week's head keeps its time in the title: its quiz stays on the title's line)
-    const wk = $("#view [data-act=wk-tx]").closest(".week");
-    out.weekLine = [Math.round(wk.querySelector(".week-title .t").getBoundingClientRect().height), !!wk.querySelector(".week-title .t .pill")];
-""" % {"cid": CID}, today="2026-12-16T10:00:00")
+    out.weekLine = (%(head)s)($("#view [data-act=wk-tx]").closest(".week"));
+""" % {"cid": CID, "head": WEEK_HEAD}, today="2026-12-16T10:00:00")
     n = len(out["week"])
     assert n == 2 and sorted(out["week"]) == sorted(out["made"]) and out["card"][0] == f"Transcribe this week ({n})"
     assert re.fullmatch(r"About \d+(–\d+)? min on this PC", out["card"][1]), out["card"]
@@ -260,4 +286,22 @@ def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_s
     assert out["course"][1].startswith("1 lecture not transcribed yet · About ")
     # a week's Transcribe week: its time in its title, not beside the week's chips
     assert out["week5"][0] == "" and re.fullmatch(r"1 lecture not transcribed yet · About \d+(–\d+)? min on this PC", out["week5"][1]), out["week5"]
-    assert out["weekLine"][1] and out["weekLine"][0] < 30, out["weekLine"]
+    _one_line_when_it_fits(out["weekLine"], "Transcribe week")
+
+
+@browser
+@pytest.mark.parametrize("size", ["1280,800", "1024,640"])
+@pytest.mark.parametrize("lang", ["en", "tr"])
+def test_a_weeks_head_keeps_its_quiz_on_the_titles_line_when_it_fits(tmp_path, lang, size):
+    """A week's head with Transcribe week and a quiz pill, in both languages, on a 1280 by 800 and a 1024 by 640
+    window: nothing beside the week's chips but the button's words, and the pill on the title's line whenever the two
+    fit in the room the head leaves (else it goes under the title, whole)."""
+    out = run(tmp_path, """
+    if ("%(lang)s" === "tr") t.load({ lang: "tr", table: %(tr)s });
+    S.courses.forEach((c) => { c.counts.done_any = 0; });
+    St.go({ name: "course", courseId: "%(cid)s", tab: "weeks" }); await until(() => $("#view [data-act=wk-tx]")); await tick(300);
+    out.label = t("Transcribe week");
+    out.head = (%(head)s)($("#view [data-act=wk-tx]").closest(".week"));
+""" % {"cid": CID, "tr": TR, "lang": lang, "head": WEEK_HEAD}, size=size, today="2026-12-16T10:00:00")
+    assert "error" not in out, out
+    _one_line_when_it_fits(out["head"], out["label"])
