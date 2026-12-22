@@ -599,10 +599,11 @@
     },
     "er-more": () => { ER.allStressed = true; renderView(); },
     "er-get": async (el) => {
-      // many lectures at once (a final's whole term): hours of transcribing, so asked first
+      // many lectures at once (a final's whole term): hours of transcribing, so asked first (with Windows' lid line:
+      // a finals week's night run starts here)
       const todo = ER.room ? ER.room.material.todo.length : 0;
       if (todo > GET_ASK && !(await St.ask({ title: t.n(todo, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: (St.findCourse(ER.cid) || {}).code || "" }),
-        text: St.txHours(todoAudio(ER.room)), ok: t("Transcribe missing lectures") }))) return;
+        text: St.longBatchText(todoAudio(ER.room)), ok: t("Transcribe missing lectures") }))) return;
       el.disabled = true;
       const r = await call("exam_get_everything", ER.cid, ER.key);
       if (!r.ok) { el.disabled = false; toast(r.error, "error"); return; }

@@ -43,7 +43,7 @@ from .net import plain_error
 from .panopto import NeedPanoptoAuth, NotReady, Panopto
 from .paths import audio_cache_dir
 from .quality import SILENT_DBFS, NoSpeech, is_silent
-from .osutil import KeepAwake, set_low_priority
+from .osutil import WINDOWS, KeepAwake, on_battery, set_low_priority
 from .callpool import spawn
 
 if TYPE_CHECKING:
@@ -63,6 +63,7 @@ MIC_HOLD_S = 135      # the chat's mic pressed: lectures wait at most this long 
 MIC_HOLD_MAX_S = 300  # a lecture waits for the mic at most this long at a time (with the clip turned into text)
 MIC_UNUSED_S = 60     # a speech model loaded for a mic that was then cancelled is freed after this
 LENT_WAIT_MAX_S = 60  # a lecture waits at most this for a study plan to give the card back (_wait_for_lent)
+POWER_LOOK_S = 30.0   # while lectures are queued, whether the PC runs on its battery is read this often (_watch_power)
 DECODED_MAX = 2       # decoded lectures in memory at once (~345 MB each for 90 minutes): one transcribing, one next
 LOW_MEMORY_GB = 6.0   # below this (e.g. 4 GB laptops) only one
 MORE_MEMORY_GB = 12.0  # from this (16 GB PCs) one more: a second lecture on the graphics card, or one more ready
@@ -440,6 +441,8 @@ class JobManager:
         self._saved_cpu: set[str] = set(self._stored_cpu) & set(self._saved)
         self._local_paths: dict[str, Path] = {}         # imported files' jobs (enqueue_local): their file, by id
         self._awake = KeepAwake("IEUStudia is transcribing lectures")
+        self._battery = False                            # the PC ran on its battery at the last look (_power_look)
+        self._power_stop: Optional[threading.Event] = None   # ends _watch_power's thread (None: none runs)
         self._started = False
         self._engine = None
         self._engine_key: Optional[tuple] = None
@@ -646,6 +649,7 @@ class JobManager:
         if not self._jobs:
             self._batch = {"done": 0, "ended": 0, "failed": 0, "audio_done": 0.0, "started": time.monotonic(),
                            "paused": 0.0}
+            self._power_look()             # on its battery as the batch starts: the queue bar says so at once
 
     def batch(self) -> dict[str, Any]:
         """How far the current batch is: finished / total jobs and, once one lecture is done, the time left at the
@@ -790,10 +794,42 @@ class JobManager:
         if on:
             if self._run.is_set():
                 self._awake.on()         # Windows' idle timer must not put the PC to sleep mid-batch
+            if WINDOWS and self._power_stop is None:
+                self._power_stop = threading.Event()
+                threading.Thread(target=self._watch_power, args=(self._power_stop,), name="power-look",
+                                 daemon=True).start()
         else:
             self._awake.off()
             self._run.set()              # a pause ends with the queue
+            if self._power_stop is not None:
+                self._power_stop.set()   # (not waited for: it takes this lock)
+                self._power_stop = None
+            self._battery = False
         set_low_priority(on)
+
+    def _power_look(self) -> bool:
+        """Whether the PC runs on its battery (with the lock held): read as a batch starts and then every POWER_LOOK_S
+        (_watch_power). A laptop on battery may run out or sleep before a long batch is done: the queue bar then says
+        "Plug in to keep going" (app.js). Only Windows reads it (osutil.on_battery: False elsewhere, nothing asked).
+        True when it changed."""
+        try:
+            battery = bool(on_battery())
+        except Exception:  # noqa: BLE001 - only a line on the page
+            battery = False
+        changed, self._battery = battery != self._battery, battery
+        return changed
+
+    def _watch_power(self, stop: threading.Event) -> None:
+        """While lectures are queued (Windows): the battery read every POWER_LOOK_S on a thread of its own, so plugging
+        in shows also while no lecture reports progress (the downloads wait for the connection, a lecture waits for
+        the graphics card or is in a long passage on the processor). Ends with the queue (_working)."""
+        while not stop.wait(POWER_LOOK_S):
+            with self._lock:
+                if stop.is_set():
+                    return
+                changed = self._power_look()
+            if changed:
+                self._emit_queue()
 
     def _mic_on(self) -> bool:
         """The chat's mic is on: pressed and its clip not in yet (mic_start, at most MIC_HOLD_S), or its clip being
@@ -1014,7 +1050,7 @@ class JobManager:
     # ------------------------------------------------------------------ events
     def queue_event(self) -> dict[str, Any]:
         return {"type": "queue", "jobs": self.snapshot(), "batch": self.batch(), "paused": self.paused(),
-                "waiting": self._waiting}
+                "waiting": self._waiting, "battery": self._battery}
 
     def _emit_queue(self) -> None:
         self.emit(self.queue_event())

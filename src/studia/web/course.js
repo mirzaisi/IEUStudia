@@ -1067,7 +1067,7 @@
       const c = St.findCourse(el.dataset.id); if (!c) return;
       const keys = txTodo((c.days || []).filter((x) => x.mine !== false)).map((x) => x.day_key);
       if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-        text: St.txHours(St.daysAudio(keys)), ok: t("Transcribe missing lectures") }))) return;
+        text: St.longBatchText(St.daysAudio(keys)), ok: t("Transcribe missing lectures") }))) return;     // (how long, with Windows' lid line)
       await txDays(c, keys, el);
     },
     "crs-tx-cancel": async (el) => {

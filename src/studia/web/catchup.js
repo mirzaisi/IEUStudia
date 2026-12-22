@@ -11,6 +11,11 @@
   S.catchup = { running: null, est: null, picked: null, scope: null, mats: true, unknown: new Set() };
 
   const speed = (est) => est.speed || (est.gpu ? 12 : 0.6);        // from catchup.py
+  // From this much work a batch is one you leave alone (to bed, to class), and Windows sleeps when the lid closes,
+  // whatever an app asks: the dialog says so. Under 2 hours you are usually still around when it ends, and from 1 hour
+  // the dialog already says the PC may get loud (one line is enough for those). On the processor that is about 70
+  // minutes of lectures; on a graphics card a whole term (about 24 hours of lectures).
+  const OVERNIGHT_S = 2 * 3600;
   const mb = (n) => (n >= 1024 ? `${t.num(n / 1024, 1)} GB` : `${Math.max(1, Math.round(n))} MB`);    // 1.5 GB · 1,5 GB
   const lectures = (n) => t.n(n, "{n} lecture", "{n} lectures");
   const files = (n) => t.n(n, "{n} file", "{n} files");
@@ -76,10 +81,12 @@
       + (one ? [c0] : tot.rows).filter((c) => c && c.unknown).map(unknownHTML).join("");
     const others = (one ? [c0] : tot.rows).reduce((a, c) => a + (c ? c.other_sections : 0), 0);
     const quiet = tot.lectures ? (big ? t("Your PC may get loud for a while.") : t("No AI is used.")) : "";
+    const lid = tot.lectures && tot.work >= OVERNIGHT_S ? St.lidLine() : "";      // (Windows only: app.js lidLine)
     return `${scopeLine ? `<div class="rd-scope">${scopeLine}</div>` : ""}
       ${one || none || !S.catchup.list ? "" : `<div class="sync-pick">${est.courses.map(rowHTML).join("")}</div>`}
       <div class="rd-sum">${summary}</div>
       ${quiet ? `<p class="rd-quiet">${quiet}</p>` : ""}
+      ${lid ? `<p class="rd-quiet rd-lid">${lid}</p>` : ""}
       ${section}
       ${none ? "" : `<details class="rd-more"><summary>${t("Options")}</summary>
         <label class="mini-toggle"><input type="checkbox" class="switch sm" data-act="cu-mats" ${mats ? "checked" : ""}>${tot.materials ? t("Also download materials ({files})", { files: files(tot.materials) }) : t("Also download materials (none missing)")}</label>

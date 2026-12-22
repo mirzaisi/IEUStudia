@@ -239,7 +239,7 @@ def test_get_everything_asks_first_when_it_would_transcribe_many_lectures(tmp_pa
     """A syllabus-only final's Get everything queued 20 lectures (hours on a laptop) in one click, unasked."""
     out = room_run(tmp_path, """
   const asked = []; let answer = false;
-  St.ask = (o) => { asked.push(o.title); return Promise.resolve(answer); };
+  St.ask = (o) => { asked.push(o.title); out.text = o.text; return Promise.resolve(answer); };
   const many = { ...room(FINAL).material, todo: Array.from({ length: 20 }, (_, i) => "c|d" + i + "|lecture") };
   St.mocks.exam_room = () => ({ ok: true, room: room(FINAL, { material: many }) });
   St.openReady("c", FINAL.key); await tick();
@@ -255,6 +255,9 @@ def test_get_everything_asks_first_when_it_would_transcribe_many_lectures(tmp_pa
 """)
     assert out["no"] == [["Transcribe 20 class days of MATH 240 on this PC?"], 0]
     assert out["yes"] == 1 and out["few"] == [2, 2]
+    # (d53-awake: a finals week's night run starts here, so Windows' lid line is said too)
+    assert out["text"] == ("Transcribed one after another on this PC; this can take hours. Leaving it overnight? "
+                           "Keep the lid open and plug in: Windows sleeps when the lid closes.")
 
 
 

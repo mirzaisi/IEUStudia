@@ -527,7 +527,9 @@ _awake_lock = threading.Lock()
 
 def _stay_awake(on: bool) -> None:
     """While at least one run goes on, Windows' idle timer doesn't put the PC to sleep: a study pack takes half an
-    hour, and a laptop left alone meanwhile would wake up to a run that "took too long"."""
+    hour, and a laptop left alone meanwhile would wake up to a run that "took too long". On Windows the one request
+    is made afresh every 5 minutes and after the PC wakes up, and the last run's end stops that too
+    (winutil.KeepAwake)."""
     global _awake, _awake_n
     with _awake_lock:
         _awake_n = max(0, _awake_n + (1 if on else -1))
