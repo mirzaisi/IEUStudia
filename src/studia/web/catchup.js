@@ -60,7 +60,8 @@
     const c0 = one ? est.courses[0] : null;
     const mats = S.catchup.mats;
     const big = tot.work > 3600 || tot.lectures > 8;
-    const sizes = { lectures: lectures(tot.days), audio: fmtDur(tot.audio), work: fmtDur(tot.work), size: mb(tot.audioMb) };
+    // (5.3: the time as a range, as every Transcribe button says it: app.js txWorkSpan)
+    const sizes = { lectures: lectures(tot.days), audio: fmtDur(tot.audio), work: (St.txWorkSpan && St.txWorkSpan(tot.work)) || fmtDur(tot.work), size: mb(tot.audioMb) };
     const none = !one && !est.courses.length;    // no course yet (the first sync still runs, or it failed): sync first
     // what it assumed, in one line: which courses (Change opens the list), then what that means
     const known = c0 && St.findCourse && St.courseSub ? St.findCourse(c0.course_id) : null;

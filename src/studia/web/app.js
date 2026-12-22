@@ -1854,7 +1854,8 @@
   // speeds (catchup.SPEED, sent as get_bootstrap's tx_speed; setup says them per lecture hour) for the speech model and
   // what transcribes (the NVIDIA card in use, else the processor), as a range: two thirds of that time to twice it
   // (Small on a processor: 20 minutes to an hour per lecture hour, as hardware.py says it). None on a Mac (setup gives
-  // no time there until real Macs are measured: catchup.SPEED's Mac speeds are a guess), nor before the PC's facts
+  // no time there until real Macs are measured: catchup.SPEED's Mac speeds are a guess), nor before the PC's facts are
+  // in (api._system_info)
   function txTime(audio_s) {
     const sp = (S.boot || {}).tx_speed, g = S.system.gpu;
     if (!sp || !g || g.mac || !(audio_s > 0)) return null;
@@ -1862,8 +1863,10 @@
     return x > 0 ? [(audio_s / x) * 2 / 3, (audio_s / x) * 2] : null;
   }
   // that range in words, rounded as an estimate is: "2–5 min", "20–60 min", "40 min–2 h", "1.5–4 h" ("" unknown)
-  function txSpan(audio_s) {
-    const r = txTime(audio_s);
+  const txSpan = (audio_s) => workSpan(txTime(audio_s));
+  // (Get lectures ready's own estimate, catchup.summary's work_s, said as the same range: catchup.js)
+  const txWorkSpan = (work_s) => (work_s > 0 ? workSpan([work_s * 2 / 3, work_s * 2]) : "");
+  function workSpan(r) {
     if (!r) return "";
     const m = (s) => (s < 600 ? Math.max(1, Math.round(s / 60)) : Math.round(s / 300) * 5), h = (s) => Math.max(0.5, Math.round(s / 1800) / 2);
     const hs = (x) => t.num(x, x % 1 ? 1 : 0), a = m(r[0]), b = m(r[1]);
@@ -3545,7 +3548,7 @@
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, heavyAnswer, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
     otherSection, oddMark, topNotes, warnText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
-    txTime, txSpan, txAbout, txTag, txTitle, txHours, dayAudio, daysAudio, recsAudio,
+    txTime, txSpan, txWorkSpan, txAbout, txTag, txTitle, txHours, dayAudio, daysAudio, recsAudio,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);

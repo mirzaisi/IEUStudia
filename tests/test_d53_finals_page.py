@@ -121,6 +121,26 @@ def test_the_cover_transcribes_its_lectures_with_a_click_and_says_how_long_on_th
     assert out["spans"] == ["1 min", "2–5 min", "5–15 min", "15–45 min"]
 
 
+def test_the_page_gets_the_apps_own_speeds_and_the_preview_has_the_same(monkeypatch):
+    """Each Transcribe button's time comes from catchup.SPEED (get_bootstrap's tx_speed, as setup says it per lecture
+    hour); the browser preview's made-up get_bootstrap carries the same numbers."""
+    from edge_page import WEB
+
+    from studia.api import Api
+    from studia.catchup import SPEED
+    from studia.services import Services
+
+    api = Api(Services())
+    monkeypatch.setattr(api, "_system_info", lambda: None)
+    assert api.get_bootstrap()["tx_speed"] == SPEED
+    src = (WEB / "app.js").read_text(encoding="utf-8")
+    block = src[src.index("tx_speed: {"):src.index("update: Mock.update_check()")]
+    for kind, models in SPEED.items():
+        row = re.search(rf"\b{kind}: \{{([^}}]*)\}}", block).group(1)
+        got = {k.strip().strip('"'): float(v) for k, v in (x.split(":") for x in row.split(","))}
+        assert got == models, kind
+
+
 @browser
 def test_the_first_days_card_transcribes_this_week_and_every_transcribe_button_says_its_time(tmp_path):
     out = run(tmp_path, """
