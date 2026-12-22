@@ -3,6 +3,7 @@ import os
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -10,6 +11,21 @@ _ended: dict[str, int] = {}
 _TIMER = threading.Timer
 _SLEEP = time.sleep                  # the real one (see isolated_home: no test stands in for it)
 _MONOTONIC = time.monotonic          # (the watchdog's own clock: a test's stand-in for time.monotonic doesn't stop it)
+_SLEEP_SWAPS = [0]                   # how many stand-ins for time.sleep were put in so far
+
+
+class _TimeModule(types.ModuleType):
+    """The time module, counting every stand-in for its sleep as it goes in (monkeypatch, mock.patch, an assignment):
+    so a test whose stand-in is gone again by its end (a "with mock.patch" block) is caught too, not only one whose
+    stand-in is still there (isolated_home)."""
+
+    def __setattr__(self, name, value):
+        if name == "sleep" and value is not _SLEEP:
+            _SLEEP_SWAPS[0] += 1
+        super().__setattr__(name, value)
+
+
+time.__class__ = _TimeModule
 
 
 def _speech_engine_loaded_first() -> None:
@@ -60,6 +76,7 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
 
     from studia import i18n, launch, net, paths      # (launch before the env changes: it notes the PC's XDG folder)
 
+    sleep_swaps = _SLEEP_SWAPS[0]
     monkeypatch.setenv("STUDIA_HOME", str(tmp_path / "home"))
     if sys.platform != "win32":                  # start at login: the test's own ~/.config/autostart, never the user's
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
@@ -90,7 +107,7 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(hardware, "on_card_change", None)
     monkeypatch.setattr(health, "on_change", lambda: None)
     yield tmp_path / "home"
-    swapped = time.sleep is not _SLEEP           # (still the test's stand-in here: monkeypatch undoes it after this)
+    swapped = _stood_in_for_sleep(sleep_swaps)   # (before monkeypatch undoes a stand-in it put in: that runs after this)
     _end_late_calls()
     _wait_for_answers()
     paths.set_profile_dir("")
@@ -102,6 +119,11 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
                     "thread (the 5.2.0 release build hung for half an hour in tests/test_usage_counts.py). Replace the "
                     "module's own wait instead: a constant such as usage.LOCK_WAIT_S or a function of its own such as "
                     "api._material_wait.", pytrace=False)
+
+
+def _stood_in_for_sleep(swaps_before: int) -> bool:
+    """A stand-in for time.sleep is still there, or one went in since swaps_before (and maybe out again)."""
+    return time.sleep is not _SLEEP or _SLEEP_SWAPS[0] != swaps_before
 
 
 def _end_late_calls(seconds: float = 10.0) -> None:
@@ -205,18 +227,21 @@ def pytest_configure(config):
 # faulthandler_timeout printed didn't say which test: it prints at most 100 threads, newest first, and the thousands of
 # tests before had left more than that, so the test's own thread (the oldest) wasn't among them. This watchdog says
 # the test's name and its own thread's stack first, then the other threads grouped by what they do. The test is then
-# failed with TestTookTooLong (the run goes on); one that doesn't stop within WATCH_GRACE_S more (stuck in a wait
-# Python can't break), or a second one that runs too long, ends the run there. STUDIA_TEST_TIMEOUT (seconds) changes
-# the limit, 0 turns the watchdog off (to step through a test in a debugger). faulthandler_timeout in pyproject.toml
-# stays above both: its dump needs no Python thread, for a hang that holds Python's lock so that none can run.
+# failed with TestTookTooLong and the run goes on, if it runs Python code; one that doesn't stop within WATCH_GRACE_S
+# more (stuck in a wait Python can't break: a thread's join, an Event, a queue, a child program, time.sleep on
+# Windows), or a second one that runs too long, ends the run there. STUDIA_TEST_TIMEOUT (seconds) changes the limit,
+# 0 turns the watchdog off (to step through a test in a debugger). faulthandler_timeout in pyproject.toml stays above
+# both: its dump needs no Python thread, for a hang that holds Python's lock so that none can run.
 WATCH_LIMIT_S = 300.0               # (the slowest test: ~150 s on a PC busy with other work, far less on GitHub's)
 WATCH_GRACE_S = 60.0
-_watch = {"test": "", "since": 0.0, "stage": 0, "timeouts": 0, "fd": -1, "limit": WATCH_LIMIT_S}
+_watch = {"test": "", "since": 0.0, "stage": 0, "phase": False, "timeouts": 0, "fd": -1, "limit": WATCH_LIMIT_S}
 _watch_lock = threading.Lock()
 
 
-class TestTookTooLong(BaseException):
-    """A test that ran past the watchdog's limit (a BaseException: the app's own "except Exception" doesn't take it)."""
+class TestTookTooLong(pytest.fail.Exception):
+    """A test that ran past the watchdog's limit. Not an Exception (the app's own "except Exception" doesn't take
+    it), but one of pytest's outcomes: stopped in a fixture's teardown, the test's other teardowns still run (its
+    monkeypatch is undone). A plain BaseException skipped them, and its stand-ins stayed for every later test."""
 
     __test__ = False                 # (not a test class for pytest to collect)
 
@@ -243,10 +268,36 @@ def _start_watchdog() -> None:
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_protocol(item, nextitem):
     with _watch_lock:
-        _watch.update(test=item.nodeid, since=_MONOTONIC(), stage=0)
+        _watch.update(test=item.nodeid, since=_MONOTONIC(), stage=0, phase=False)
     yield
     with _watch_lock:
-        _watch.update(test="", stage=0)
+        _watch.update(test="", stage=0, phase=False)
+
+
+# The test is failed only inside its setup, call or teardown, where pytest takes the failure and reports it. Between
+# them it is in pytest's own code (its report), and failing it there ended the whole run without a word (pytest takes
+# a stray failure as the run's end): the watchdog then looks again 5 s later. (trylast: inside pytest's own wrappers)
+def _in_phase():
+    with _watch_lock:
+        _watch["phase"] = True
+    yield
+    with _watch_lock:
+        _watch["phase"] = False
+
+
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_setup(item):
+    yield from _in_phase()
+
+
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_call(item):
+    yield from _in_phase()
+
+
+@pytest.hookimpl(hookwrapper=True, trylast=True)
+def pytest_runtest_teardown(item, nextitem):
+    yield from _in_phase()
 
 
 def _say(text: str) -> None:
@@ -278,28 +329,40 @@ def _threads_now() -> str:
 def _watch_tests(limit: float) -> None:
     tick = threading.Event()                    # (never set: a 5-second wait no stand-in for time.sleep touches)
     while not tick.wait(5.0):
+        _look(limit)
+
+
+def _look(limit: float, watch: dict = _watch) -> None:
+    """The watchdog's look at the test that runs (every 5 s)."""
+    with _watch_lock:
+        test, since, stage = watch["test"], watch["since"], watch["stage"]
+    if not test:
+        return
+    ran = _MONOTONIC() - since
+    if stage == 0 and ran >= limit:
+        threads = _threads_now()                # (before the lock: with hundreds of threads left it takes a while)
         with _watch_lock:
-            test, since, stage = _watch["test"], _watch["since"], _watch["stage"]
-        if not test:
-            continue
-        ran = _MONOTONIC() - since
-        if stage == 0 and ran >= limit:
-            _watch["timeouts"] += 1
-            last = _watch["timeouts"] > 1
-            _say(f"\n\n======== {test} has run for {ran:.0f} s (the limit is {limit:.0f} s): "
-                 + ("a second test that ran too long, so the run ends here" if last else "it fails, the run goes on")
-                 + f" ========\n{_threads_now()}")
-            if last:
-                _end_run()
-            with _watch_lock:
-                if _watch["test"] != test:      # (it ended meanwhile)
-                    continue
-                _watch["stage"] = 1
+            # a test that ended meanwhile (in the 5 s, or while the threads were written out) didn't run too long:
+            # counted, it made a later test's one timeout the second one, which ended the run at once
+            if (watch["test"], watch["since"]) != (test, since) or not watch["phase"]:
+                return
+            watch["timeouts"] += 1
+            last = watch["timeouts"] > 1
+            if not last:
+                watch["stage"] = 1
                 _raise_in_main_thread()
-        elif stage == 1 and ran >= limit + WATCH_GRACE_S:
-            _say(f"\n\n======== {test} still runs {ran:.0f} s on (failing it didn't stop it): the run ends here "
-                 f"========\n{_threads_now()}")
+        if last:
+            _say(f"\n\n======== {test} has run for {ran:.0f} s (the limit is {limit:.0f} s): a second test that ran "
+                 f"too long, so the run ends here ========\n{threads}")
             _end_run()
+            return
+        _say(f"\n\n======== {test} has run for {ran:.0f} s (the limit is {limit:.0f} s): it fails and the run goes on, "
+             "unless it waits where Python can't stop it (a thread's join, an Event, a queue, a child program, "
+             f"time.sleep on Windows): then the run ends {WATCH_GRACE_S:.0f} s from now ========\n{threads}")
+    elif stage == 1 and ran >= limit + WATCH_GRACE_S:
+        _say(f"\n\n======== {test} still runs {ran:.0f} s on (failing it didn't stop it): the run ends here "
+             f"========\n{_threads_now()}")
+        _end_run()
 
 
 def _raise_in_main_thread() -> None:
