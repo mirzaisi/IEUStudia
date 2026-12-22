@@ -539,8 +539,8 @@ def _without_calls(s: str, live: bool, counts: dict[str, int]) -> str:
         at_end = _CALL_TRAIL.fullmatch(s, end, len(s) if line_end < 0 else line_end) is not None
         left, closes, closed = dict(counts), 0, 0
         named = prefixed = block = False
-        for t in run:
-            kind, tag = t.lastgroup, t.group(0)
+        for tok in run:
+            kind, tag = tok.lastgroup, tok.group(0)
             prefixed |= kind == "pre"
             block |= kind == "block"
             named |= kind in ("pair", "live", "named")
@@ -565,10 +565,10 @@ def _without_calls(s: str, live: bool, counts: dict[str, int]) -> str:
             continue
         counts.update(left)
         out.append(s[at:start])
-        for k, t in enumerate(run):
+        for k, tok in enumerate(run):
             if k:
-                out.append(s[run[k - 1].end():t.start()])
-            v = t.group("v") if t.lastgroup == "pair" else ""
+                out.append(s[run[k - 1].end():tok.start()])
+            v = tok.group("v") if tok.lastgroup == "pair" else ""
             # an input that reads as the answer itself keeps its words (a long one, or one with code, isn't a pair)
             out.append(f"\x01{v}\x01" if v and re.search(r"\n[ \t\r]*\n", v.strip()) else "\x01")
         at = end
