@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 90          # a build takes about 35 minutes (5.0's tests alone ~25); one that hangs fails, not after GitHub's 6 hours
+    timeout-minutes: 90          # a build takes 25 to 40 minutes (5.2.0's tests alone 23 to 37); one that hangs fails, not after GitHub's 6 hours
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v10.4.2      # (an exact version: from v8 on there is no @v10 tag)
@@ -22,12 +22,15 @@ jobs:
       - name: Install
         run: uv sync --group build --group dev
       - name: Tests
-        timeout-minutes: 60      # (4.3.0's first build waited 6 hours on one test; 5.0's run takes ~25 minutes)
+        # (4.3.0's first build waited 6 hours on one test, 5.2.0's first one half an hour until this stopped it; the
+        # run takes 23 to 37 minutes, and tests/conftest.py's watchdog names and stops a test that hangs within ~5)
+        timeout-minutes: 60
         # a page test (a real browser) can be late on a busy runner: the ones that failed run once more, and a real
-        # failure fails twice (5.0.0's builds each lost a different, timing-only page test that passes on its own)
+        # failure fails twice (5.0.0's builds each lost a different, timing-only page test that passes on its own).
+        # A run the watchdog ended noted no failures: then nothing runs again (--lfnf=none) and the step fails at once
         run: |
-          uv run pytest -q
-          if ($LASTEXITCODE -ne 0) { Write-Host "Once more, only the tests that failed"; uv run pytest -q --lf }
+          uv run pytest -q --durations=25
+          if ($LASTEXITCODE -ne 0) { Write-Host "Once more, only the tests that failed"; uv run pytest -q --lf --lfnf=none }
       - name: Build the app (PyInstaller)
         run: uv run pyinstaller packaging/IEUStudia.spec --noconfirm --distpath build/dist --workpath build/work
       - name: Self-test of the build (imports, bundled files, Windows' text reading)

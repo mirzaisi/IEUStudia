@@ -300,7 +300,7 @@ def test_a_refusing_proxy_is_said_at_once_where_the_pc_cant_say_it_is_online(mon
 def test_course_files_that_wait_too_long_stop_with_the_reason_said_once(offline, monkeypatch):
     from studia import api as api_mod
 
-    monkeypatch.setattr(api_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(api_mod, "_material_wait", lambda s: None)
     monkeypatch.setattr(net, "BLOCKED_S", 0.05)
     offline.pc = "internet"
     a = Api.__new__(Api)

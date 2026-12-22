@@ -166,19 +166,72 @@ def test_a_slide_picture_or_index_held_for_a_moment_is_swapped_in_after_it(tmp_p
     from studia import slides, store
 
     real, held = os.replace, []
+    # the test's own folder: tmp_path also holds the app folder (STUDIA_HOME), which a thread an earlier test left
+    # can make meanwhile (5.2.0 CI: a "home" folder in this list); and os.replace is every thread's, so only this
+    # test's own files are held
+    work = tmp_path / "work"
 
     def busy_once(src, dst):
-        if Path(dst).name not in held:
+        if work in Path(dst).parents and Path(dst).name not in held:
             held.append(Path(dst).name)
             raise PermissionError(32, "The process cannot access the file because it is being used by another process")
         return real(src, dst)
 
     monkeypatch.setattr(store, "SWAP_WAIT", 0.01)
     monkeypatch.setattr(os, "replace", busy_once)
-    pic = tmp_path / "slides" / "MATH 240 - slide-03.jpg"
+    pic = work / "slides" / "MATH 240 - slide-03.jpg"
     slides.save_jpeg(av.VideoFrame.from_ndarray(np.zeros((40, 60, 3), np.uint8), format="rgb24"), pic)
-    index = tmp_path / "r1.slides.json"
+    index = work / "r1.slides.json"
     slides.save_index(index, [slides.Slide(1, 0, 5, "slides/x.jpg", str(pic))])
     assert held == [pic.name, index.name] and slides.jpeg_size(pic) == (60, 40)
     assert slides.load_index(index)[0].path == str(pic)
-    assert sorted(p.name for p in tmp_path.rglob("*")) == sorted(["slides", pic.name, index.name])   # no .tmp left
+    assert sorted(p.name for p in work.rglob("*")) == sorted(["slides", pic.name, index.name])   # no .tmp left
+
+
+def test_a_slide_index_that_cant_be_written_or_swapped_in_leaves_no_tmp(tmp_path, monkeypatch):
+    """A swap Windows refuses for another reason than a lock (the folder gone, say), an index on a full disk: the
+    error goes on to the caller as before, and the half-made .tmp goes with it (none left beside the index)."""
+    import os
+    from pathlib import Path
+
+    from studia import slides
+
+    work = tmp_path / "work"                  # (only this test's own files: see the test above)
+    index = work / "r1.slides.json"
+    real = os.replace
+
+    def gone(src, dst):
+        if work in Path(dst).parents:
+            raise FileNotFoundError(2, "The system cannot find the path specified")
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", gone)
+    with pytest.raises(FileNotFoundError):
+        slides.save_index(index, [slides.Slide(1, 0, 5, "slides/x.jpg", "x.jpg")])
+    assert list(work.iterdir()) == []
+    monkeypatch.setattr(os, "replace", real)  # (never monkeypatch.undo(): it would take the test's app folder away)
+
+    class Full:
+        """The .tmp is made, then the disk is full."""
+
+        def __init__(self, fh):
+            self.fh = fh
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.fh.close()
+            return False
+
+        def write(self, s):
+            raise OSError(28, "No space left on device")
+
+    def no_room(file, mode="r", *a, **kw):
+        fh = open(file, mode, *a, **kw)
+        return Full(fh) if str(file).endswith(".tmp") and "w" in mode else fh
+
+    monkeypatch.setattr(slides, "open", no_room, raising=False)     # (slides' own open: no other module's)
+    with pytest.raises(OSError, match="No space"):
+        slides.save_index(index, [])
+    assert list(work.iterdir()) == []

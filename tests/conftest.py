@@ -2,11 +2,14 @@ import functools
 import os
 import sys
 import threading
+import time
 
 import pytest
 
 _ended: dict[str, int] = {}
 _TIMER = threading.Timer
+_SLEEP = time.sleep                  # the real one (see isolated_home: no test stands in for it)
+_MONOTONIC = time.monotonic          # (the watchdog's own clock: a test's stand-in for time.monotonic doesn't stop it)
 
 
 def _speech_engine_loaded_first() -> None:
@@ -87,11 +90,18 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(hardware, "on_card_change", None)
     monkeypatch.setattr(health, "on_change", lambda: None)
     yield tmp_path / "home"
+    swapped = time.sleep is not _SLEEP           # (still the test's stand-in here: monkeypatch undoes it after this)
     _end_late_calls()
     _wait_for_answers()
     paths.set_profile_dir("")
     if windows:
         _forget_guard_key()
+    if swapped:
+        pytest.fail("This test stood in for time.sleep, which every thread shares: the threads earlier tests left that "
+                    "wait with it (a chat's reaper, a job's worker) then spin, and on Windows they starve the test's own "
+                    "thread (the 5.2.0 release build hung for half an hour in tests/test_usage_counts.py). Replace the "
+                    "module's own wait instead: a constant such as usage.LOCK_WAIT_S or a function of its own such as "
+                    "api._material_wait.", pytrace=False)
 
 
 def _end_late_calls(seconds: float = 10.0) -> None:
@@ -187,6 +197,125 @@ def no_real_mac_gpu(request, monkeypatch):
 def pytest_configure(config):
     config.addinivalue_line("markers", "mac_gpu: the test handles the Mac's own GPU check itself (no_real_mac_gpu "
                                        "stays out)")
+    _start_watchdog()
+
+
+# ---------------------------------------------------------------------------------------------- a test that hangs
+# The 5.2.0 release build waited half an hour on one test until GitHub stopped it, and the traceback pytest's
+# faulthandler_timeout printed didn't say which test: it prints at most 100 threads, newest first, and the thousands of
+# tests before had left more than that, so the test's own thread (the oldest) wasn't among them. This watchdog says
+# the test's name and its own thread's stack first, then the other threads grouped by what they do. The test is then
+# failed with TestTookTooLong (the run goes on); one that doesn't stop within WATCH_GRACE_S more (stuck in a wait
+# Python can't break), or a second one that runs too long, ends the run there. STUDIA_TEST_TIMEOUT (seconds) changes
+# the limit, 0 turns the watchdog off (to step through a test in a debugger). faulthandler_timeout in pyproject.toml
+# stays above both: its dump needs no Python thread, for a hang that holds Python's lock so that none can run.
+WATCH_LIMIT_S = 300.0               # (the slowest test: ~150 s on a PC busy with other work, far less on GitHub's)
+WATCH_GRACE_S = 60.0
+_watch = {"test": "", "since": 0.0, "stage": 0, "timeouts": 0, "fd": -1, "limit": WATCH_LIMIT_S}
+_watch_lock = threading.Lock()
+
+
+class TestTookTooLong(BaseException):
+    """A test that ran past the watchdog's limit (a BaseException: the app's own "except Exception" doesn't take it)."""
+
+    __test__ = False                 # (not a test class for pytest to collect)
+
+    def __init__(self, *args):
+        super().__init__(*(args or (f"The test ran for more than {_watch['limit']:.0f} s: see the threads above "
+                                    "(STUDIA_TEST_TIMEOUT changes the limit)",)))
+
+
+def _start_watchdog() -> None:
+    try:
+        limit = float(os.environ.get("STUDIA_TEST_TIMEOUT", "") or WATCH_LIMIT_S)
+    except ValueError:
+        limit = WATCH_LIMIT_S
+    if limit <= 0:
+        return
+    try:
+        _watch["fd"] = os.dup(2)      # the real error output (pytest captures fd 2 while a test runs)
+    except OSError:
+        return
+    _watch["limit"] = limit
+    threading.Thread(target=_watch_tests, args=(limit,), name="test-watchdog", daemon=True).start()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    with _watch_lock:
+        _watch.update(test=item.nodeid, since=_MONOTONIC(), stage=0)
+    yield
+    with _watch_lock:
+        _watch.update(test="", stage=0)
+
+
+def _say(text: str) -> None:
+    try:
+        os.write(_watch["fd"], text.encode("utf-8", "replace"))
+    except OSError:
+        pass
+
+
+def _threads_now() -> str:
+    """The test's own thread in full, then the others grouped by their stack (the innermost frames)."""
+    import traceback
+
+    frames, main, me = sys._current_frames(), threading.main_thread().ident, threading.get_ident()
+    names = {th.ident: th.name for th in threading.enumerate()}
+    out = []
+    if main in frames:
+        out.append("The test's thread (most recent call last):\n" + "".join(traceback.format_stack(frames[main])))
+    groups: dict[str, list[str]] = {}
+    for ident, frame in frames.items():
+        if ident not in (main, me):
+            groups.setdefault("".join(traceback.format_stack(frame, limit=6)), []).append(names.get(ident, "?"))
+    for stack, who in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        shown = ", ".join(sorted(set(who))[:4])
+        out.append(f"{len(who)} other thread(s) ({shown}), innermost calls:\n{stack}")
+    return "\n".join(out) + "\n"
+
+
+def _watch_tests(limit: float) -> None:
+    tick = threading.Event()                    # (never set: a 5-second wait no stand-in for time.sleep touches)
+    while not tick.wait(5.0):
+        with _watch_lock:
+            test, since, stage = _watch["test"], _watch["since"], _watch["stage"]
+        if not test:
+            continue
+        ran = _MONOTONIC() - since
+        if stage == 0 and ran >= limit:
+            _watch["timeouts"] += 1
+            last = _watch["timeouts"] > 1
+            _say(f"\n\n======== {test} has run for {ran:.0f} s (the limit is {limit:.0f} s): "
+                 + ("a second test that ran too long, so the run ends here" if last else "it fails, the run goes on")
+                 + f" ========\n{_threads_now()}")
+            if last:
+                _end_run()
+            with _watch_lock:
+                if _watch["test"] != test:      # (it ended meanwhile)
+                    continue
+                _watch["stage"] = 1
+                _raise_in_main_thread()
+        elif stage == 1 and ran >= limit + WATCH_GRACE_S:
+            _say(f"\n\n======== {test} still runs {ran:.0f} s on (failing it didn't stop it): the run ends here "
+                 f"========\n{_threads_now()}")
+            _end_run()
+
+
+def _raise_in_main_thread() -> None:
+    import ctypes
+
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(threading.main_thread().ident),
+                                               ctypes.py_object(TestTookTooLong))
+
+
+def _end_run() -> None:
+    for stream in (sys.__stdout__, sys.__stderr__):
+        try:
+            stream.flush()
+        except (AttributeError, OSError, ValueError):
+            pass
+    os._exit(1)
 
 
 @pytest.fixture(autouse=True)

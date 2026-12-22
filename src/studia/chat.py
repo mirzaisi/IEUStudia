@@ -795,6 +795,7 @@ class ChatService:
         self._reading: dict[str, dict[str, Any]] = {}      # chat id -> how far "Read everything" got for that answer
         self._looking: set[str] = set()                    # chats whose answer waits for a lookup (find_video)
         self._closing: list[threading.Thread] = []
+        self._ended = threading.Event()                      # shutdown: the reaper's look every 30 s stops
         # each chat's material as built (context), with what it was built from (_stamp) and the pages it reads first
         self._built: "OrderedDict[str, tuple[tuple[Any, ...], dict[str, Any], list[Any]]]" = OrderedDict()
         self._built_lock = threading.Lock()
@@ -3351,8 +3352,9 @@ class ChatService:
             self._close_later(s)
 
     def _reaper(self) -> None:
-        while True:
-            time.sleep(30)
+        # (an event's wait, not time.sleep: it ends with the service, and a test that stands in for time.sleep
+        # never makes the reapers of services earlier tests left spin and starve every other thread)
+        while not self._ended.wait(30):
             now = time.monotonic()
             with self._lock:
                 idle = [c for c, s in self._live.items()
@@ -3362,6 +3364,7 @@ class ChatService:
 
     def shutdown(self) -> None:
         """App is closing: end every Claude process right away."""
+        self._ended.set()
         with self._warm_lock:
             self._warm_off, self._warm_next = True, None
         with self._lock:

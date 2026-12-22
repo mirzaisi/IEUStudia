@@ -26,6 +26,7 @@ MAX_PATH_CHARS = 259
 MIN_STEM = 12                    # the least of a file's own name worth keeping (shorter: the folder is to blame)
 # names Windows keeps for its devices: "con.pdf" or a unit called "AUX" can't be a file or folder there
 _RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+SWAP_WAIT_S = 0.25               # a file held by another program: atomic_write tries again after this, 8 times
 
 
 class PathTooLong(RuntimeError):
@@ -96,7 +97,7 @@ def atomic_write(path: Path, text: str) -> None:
                 except OSError:
                     pass
                 raise
-            time.sleep(0.25)
+            time.sleep(SWAP_WAIT_S)
 
 
 def course_dir(output_root: Path, course: Course, all_courses: Sequence[Course]) -> Path:

@@ -40,19 +40,26 @@ SWAP_TRIES, SWAP_WAIT = 8, 0.25     # a file held by another program: tried agai
 
 def _swap_in(tmp: Path, path: Path) -> None:
     """The new file takes the old one's place. An antivirus or another program reading the old transcript can hold it
-    for a moment: the swap is tried again for about two seconds (as outputs.writer.atomic_write does)."""
+    for a moment: the swap is tried again for about two seconds (as outputs.writer.atomic_write does). A swap that
+    fails all the same takes its temporary file away with it."""
     for attempt in range(SWAP_TRIES):
         try:
             os.replace(tmp, path)
             return
-        except PermissionError:
-            if attempt == SWAP_TRIES - 1:
-                try:
-                    tmp.unlink()
-                except OSError:
-                    pass
-                raise
-            time.sleep(SWAP_WAIT)
+        except OSError as exc:
+            if isinstance(exc, PermissionError) and attempt < SWAP_TRIES - 1:
+                time.sleep(SWAP_WAIT)
+                continue
+            drop_tmp(tmp)
+            raise
+
+
+def drop_tmp(tmp: Path) -> None:
+    """A temporary file that won't be swapped in (its write or its swap failed) goes, so none is left behind."""
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def save_transcript(t: Transcript) -> Path:

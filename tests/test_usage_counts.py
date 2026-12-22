@@ -174,7 +174,8 @@ def test_a_part_noted_while_the_other_process_writes_never_undoes_its_count(monk
     old state back: the next count sent day, week, month and install again. Now every write holds usage.lock."""
     gh = GitHub()
     count(gh)
-    monkeypatch.setattr(usage.time, "sleep", lambda s: None)  # (the short waits for the lock)
+    monkeypatch.setattr(usage, "LOCK_WAIT_S", 0)              # (the short waits for the lock; never time.sleep itself:
+    # every thread shares it, and the ones earlier tests left that wait with it then spin and starve this one)
     release = usage._release
     # (in the full run a helper thread left by an earlier test can note a part and release the lock: the planted
     # "other process" lock must stay until the test lifts it)

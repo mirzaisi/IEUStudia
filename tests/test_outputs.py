@@ -77,6 +77,7 @@ def test_writer_names_and_files(tmp_path):
 
 def test_a_file_held_open_for_a_moment_is_still_replaced(tmp_path, monkeypatch):
     import os
+    from pathlib import Path
 
     import pytest
 
@@ -86,18 +87,23 @@ def test_a_file_held_open_for_a_moment_is_still_replaced(tmp_path, monkeypatch):
     target.write_text("old", encoding="utf-8")
     real, tries = os.replace, []
 
+    # (os.replace is every thread's: what other threads swap meanwhile goes through untouched)
     def busy_twice(a, b):
+        if Path(b) != target:
+            return real(a, b)
         tries.append(1)
         if len(tries) < 3:
             raise PermissionError(13, "Access is denied")       # e.g. OneDrive or an antivirus has it open
         return real(a, b)
 
-    monkeypatch.setattr(writer.time, "sleep", lambda s: None)
+    monkeypatch.setattr(writer, "SWAP_WAIT_S", 0)
     monkeypatch.setattr(writer.os, "replace", busy_twice)
     writer.atomic_write(target, "new")
     assert target.read_text(encoding="utf-8") == "new" and len(tries) == 3
 
     def always(a, b):
+        if Path(b) != target:
+            return real(a, b)
         raise PermissionError(13, "Access is denied")
 
     monkeypatch.setattr(writer.os, "replace", always)
