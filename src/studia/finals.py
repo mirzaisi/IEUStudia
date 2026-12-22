@@ -18,6 +18,9 @@
                   2026: AA 90-100 down to DD 60-64, FD 50-59 and FF below are not a pass). The grades stay in this
                   profile's library and never reach the AI (no prompt reads them). A part with no grade typed gets
                   the average of IEULearn's graded work of its kind (coursegrades.prefill), until one is typed.
+                  Until a part has a grade (typed or from IEULearn) the page asks for them instead of showing seven
+                  letters out of reach; then the best letter within reach comes first, and the parts still without
+                  a grade are named (5.3).
 """
 
 from __future__ import annotations
@@ -374,11 +377,16 @@ def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
     """The final score each letter needs: the course grade is every part's weight times its grade, over all the
     weights (a part left empty counts as 0, so the need is never too low). {"ok", "why" ("no_final": no part is the
     final; "no_weight": the final has no weight), "total" (the weights added up), "final_weight", "points" (what the
-    parts typed give, of the total), "empty" (parts with a weight but no grade), "letters": [{"letter", "from",
-    "need" (whole points, rounded up), "state": "need" | "any" (reached whatever the final) | "out" (more than 100)}]}."""
+    parts typed give, of the total), "parts" (the parts besides the final with a weight), "graded" (those of them with
+    a grade: typed, or filled in from IEULearn), "empty" (those without one), "missing" (their names, in order), "best"
+    (the highest letter still within reach, as in "letters"; None when even 100 on the final reaches none),
+    "letters": [{"letter", "from", "need" (whole points, rounded up), "state": "need" | "any" (reached whatever the
+    final) | "out" (more than 100)}]}. With parts to grade and none graded yet the page says only to type them: every
+    letter would be out of reach, a panic screen before a grade is in."""
     fin = next((p for p in parts if p.get("final")), None)
     total = round(sum(p.get("weight") or 0 for p in parts), 2)
-    base = {"ok": False, "why": "", "total": total, "final_weight": 0, "points": 0, "empty": 0, "letters": []}
+    base = {"ok": False, "why": "", "total": total, "final_weight": 0, "points": 0, "parts": 0, "graded": 0,
+            "empty": 0, "missing": [], "best": None, "letters": []}
     if fin is None:
         return {**base, "why": "no_final"}
     wf = fin.get("weight") or 0
@@ -392,8 +400,12 @@ def needed(parts: list[dict[str, Any]]) -> dict[str, Any]:
         need = math.ceil(round(x, 6))
         letters.append({"letter": letter, "from": low, "need": max(0, need),
                         "state": "any" if need <= 0 else "out" if need > 100 else "need"})
-    return {**base, "ok": True, "final_weight": wf, "points": round(points, 2),
-            "empty": sum(1 for p in others if p.get("grade") is None), "letters": letters}
+    # (a part left without a name is said by its place in the list: "Part 2")
+    missing = [str(p.get("name") or "").strip() or t("Part {n}", n=i) for i, p in enumerate(parts, 1)
+               if any(p is o for o in others) and p.get("grade") is None]
+    return {**base, "ok": True, "final_weight": wf, "points": round(points, 2), "parts": len(others),
+            "graded": len(others) - len(missing), "empty": len(missing), "missing": missing,
+            "best": next((x for x in letters if x["state"] != "out"), None), "letters": letters}
 
 
 def saved_parts(lib: Any, course_id: str) -> Optional[list[dict[str, Any]]]:

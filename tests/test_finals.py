@@ -231,6 +231,33 @@ def test_each_letter_says_the_final_score_it_needs_on_ieus_standard_scale():
     assert {x["letter"]: x["state"] for x in easy["letters"]}["DD"] == "any"        # 60 already: any score
 
 
+def test_before_any_grade_the_page_is_told_to_ask_for_them_then_the_best_letter_and_whats_missing():
+    """5.3: with nothing graded every letter is out of reach, a panic screen: "graded" 0 of "parts" tells the page to
+    ask for the grades instead. A grade filled in from IEULearn counts as one. Then "best" is the highest letter
+    still within reach, and "missing" names the parts without a grade (a part with no name by its place)."""
+    parts = [{"name": "Quizzes", "weight": 20, "grade": None, "final": False},
+             {"name": "", "weight": 30, "grade": None, "final": False},
+             {"name": "Project", "weight": 0, "grade": None, "final": False},      # (no weight: nothing to type)
+             {"name": "Final", "weight": 50, "grade": None, "final": True}]
+    r = finals.needed(parts)
+    assert r["ok"] and (r["parts"], r["graded"], r["empty"]) == (2, 0, 2) and r["missing"] == ["Quizzes", "Part 2"]
+    assert all(x["state"] == "out" for x in r["letters"]) and r["best"] is None
+    # IEULearn's average of the graded quizzes, filled in (coursegrades.prefill): that part is graded now
+    filled = [{**parts[0], "grade": 90.0, "auto": {"n": 2, "names": ["Quiz 1", "Quiz 2"]}}, *parts[1:]]
+    r = finals.needed(filled)
+    assert (r["graded"], r["missing"]) == (1, ["Part 2"])
+    assert r["best"] == {"letter": "DC", "from": 65, "need": 94, "state": "need"}    # (65 - 18) / 0.5 = 94; CC 104
+    r = finals.needed([filled[0], {**parts[1], "name": "Midterm", "grade": 70}, *parts[2:]])
+    assert (r["graded"], r["empty"], r["missing"]) == (2, 0, [])
+    assert r["best"] == {"letter": "BA", "from": 85, "need": 92, "state": "need"}    # (85 - 18 - 21) / 0.5 = 92
+    # every letter reached whatever the final: AA is the best
+    rich = finals.needed([{"name": "Q", "weight": 90, "grade": 100, "final": False}, {"name": "F", "weight": 10, "final": True}])
+    assert rich["best"]["letter"] == "AA" and rich["best"]["state"] == "any"
+    # the final alone is the grade: nothing to type, every letter says its score
+    only = finals.needed(finals.syllabus_parts([{"activity": "Final Exam", "weight": 100}]))
+    assert only["parts"] == 0 and only["best"] == {"letter": "AA", "from": 90, "need": 90, "state": "need"}
+
+
 def test_typed_numbers_are_kept_safe_and_one_part_is_the_final():
     parts = finals.clean_parts([{"name": " Quiz ", "weight": "25,5", "grade": "120", "final": False},
                                 {"name": "x" * 200, "weight": "abc", "grade": "", "final": False},

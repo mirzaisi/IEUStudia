@@ -8,7 +8,8 @@
  *    pressed, what counts, the freezes left, and Hide (also Settings → Study).
  *  - What do I need on the final? (the course page's Grading, and a final's page): the parts of the grade with their
  *    weights, the student types the grades they have, and each letter of IEU's standard scale says the final score it
- *    needs. The grades stay on this PC (the library) and never go to the AI.
+ *    needs, the best one within reach first (before any grade is in: only what to type). The grades stay on this PC
+ *    (the library) and never go to the AI.
  * Plugs into home.js (St.finalsBlock, St.streakChip), examroom.js and course.js (St.finals.gradeBtn). */
 (function () {
   "use strict";
@@ -139,13 +140,22 @@
           : `<input class="input sm fn-g${p.auto ? " auto" : ""}" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(p.auto ? `${t("Your grade")}: ${autoTip(p)}` : t("Your grade"))}" placeholder="${esc(t("grade"))}"${p.auto ? ` title="${esc(autoTip(p))}"` : ""}>`}
         ${p.final ? "<span></span>" : `<button class="btn ghost icon sm" data-act="fn-del" data-i="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${I("x", "sm")}</button>`}</div>`).join("");
   }
+  // (5.3) until a part has a grade, typed or IEULearn's, only what to do: seven letters "out of reach" before any grade
+  // was in read as a panic screen. Then the best letter within reach first (also marked in the row, not by colour
+  // alone), and the parts still without a grade by name (they count as 0, so a need is never too low)
   function resultHTML(res) {
     if (!res) return "";
     if (!res.ok) return `<p class="dim">${esc(res.why === "no_final" ? t("No part is the final.") : t("Type the final's weight."))}</p>`;
-    const cell = (x) => `<div class="fn-letter ${x.state}"><b>${esc(x.letter)}</b><span>${esc(x.state === "any" ? t("any score") : x.state === "out" ? t("out of reach") : String(x.need))}</span></div>`;
+    if (res.parts && !res.graded) return `<p class="fn-wait">${I("info", "sm")}<span>${esc(t("Type your grades and I'll show what you need on the final for each letter."))}</span></p>`;
+    const best = res.best, last = (res.letters[res.letters.length - 1] || {}).letter || "DD";
+    const top = !best ? esc(res.empty ? t("No letter is within reach yet: type the missing grades.") : t("Even 100 on the final doesn't reach {letter}.", { letter: last }))
+      : best.state === "any" ? t.html("Best within reach: <b>{letter}</b>, whatever you score on the final.", { letter: best.letter })
+        : t.html("Best within reach: <b>{letter}</b>, with {n} on the final.", { letter: best.letter, n: best.need });
+    const cell = (x) => `<div class="fn-letter ${x.state}${best && x.letter === best.letter ? " best" : ""}"><b>${esc(x.letter)}</b><span>${esc(x.state === "any" ? t("any score") : x.state === "out" ? t("out of reach") : String(x.need))}</span></div>`;
+    const missing = res.missing || [];
     const notes = [res.total !== 100 ? t("The weights add up to {n}%, not 100%.", { n: t.num(res.total, res.total % 1 ? 1 : 0) }) : "",
-      res.empty ? t("Empty grades count as 0.") : ""].filter(Boolean);
-    return `<div class="fn-letters">${res.letters.map(cell).join("")}</div>${notes.map((x) => `<p class="fn-note sm">${I("info", "xs")} ${esc(x)}</p>`).join("")}`;
+      missing.length ? t.n(missing.length, "{names} has no grade yet, so it counts as 0.", "{names} have no grade yet, so they count as 0.", { names: t.list(missing) }) : ""].filter(Boolean);
+    return `<p class="fn-best">${top}</p><div class="fn-letters">${res.letters.map(cell).join("")}</div>${notes.map((x) => `<p class="fn-note sm">${I("info", "xs")} ${esc(x)}</p>`).join("")}`;
   }
   function gradesDialog() {
     const g = F.g; if (!g) return;
@@ -230,8 +240,10 @@
     if (!fin) return { ok: false, why: "no_final", letters: [] };
     if (!(+fin.weight > 0)) return { ok: false, why: "no_weight", letters: [] };
     const others = parts.filter((p) => p !== fin && +p.weight > 0), pts = others.reduce((n, p) => n + (+p.weight * (+p.grade || 0)) / 100, 0);
-    return { ok: true, total, final_weight: +fin.weight, points: pts, empty: others.filter((p) => p.grade === "" || p.grade == null).length,
-      letters: LETTERS.map(([letter, low]) => { const need = Math.ceil(+(((low * total) / 100 - pts) / +fin.weight * 100).toFixed(6)); return { letter, from: low, need: Math.max(0, need), state: need <= 0 ? "any" : need > 100 ? "out" : "need" }; }) };
+    const missing = parts.map((p, i) => (others.includes(p) && (p.grade === "" || p.grade == null) ? String(p.name || "").trim() || t("Part {n}", { n: i + 1 }) : null)).filter((x) => x != null);
+    const letters = LETTERS.map(([letter, low]) => { const need = Math.ceil(+(((low * total) / 100 - pts) / +fin.weight * 100).toFixed(6)); return { letter, from: low, need: Math.max(0, need), state: need <= 0 ? "any" : need > 100 ? "out" : "need" }; });
+    return { ok: true, total, final_weight: +fin.weight, points: pts, parts: others.length, graded: others.length - missing.length, empty: missing.length, missing,
+      best: letters.find((x) => x.state !== "out") || null, letters };
   }
   St.mocks.final_grades = (cid) => {
     const g = ((S.cd || {})[cid] || {}).grading || [];
