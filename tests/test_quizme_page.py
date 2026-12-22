@@ -314,7 +314,7 @@ def test_a_failed_quiz_is_tried_again_and_a_saved_one_has_no_copy(tmp_path):
 
 @node
 def test_a_quiz_stopped_before_its_first_sentence_says_so_once(tmp_path):
-    """(A4 review) A "/quiz" stopped while its questions were written, with no sentence before them, keeps no text (the
+    """(5.3 review) A "/quiz" stopped while its questions were written, with no sentence before them, keeps no text (the
     half-written questions are left out): under "Writing your quiz…" it then said "Nothing was written yet", not the
     quiz's own line. Now the quiz's line and its Try again, as for one stopped after its first sentence; a quiz
     stopped while the slides were read still says that."""

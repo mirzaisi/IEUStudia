@@ -109,7 +109,7 @@ def test_home_has_the_previews_blocks_within_their_limits_and_few_words(tmp_path
     # (281: scripts/wordcount.py's Home target, the made-up term reaching today since the look review, and the invented lecturer's longer name; +1 for a two-word greeting, as İyi geceler is before 05:00 and İyi günler or İyi akşamlar later)
     # (+5, 15 Dec: Carry on lists only what you can carry on with, so the finished short study guide takes the place of
     # the cheatsheet still being written)
-    # (+5, 5.3, roadmap C2: the cover's next step to transcribe is a button of its own, "Transcribe 1 lecture", and its
+    # (+5, 5.3: the cover's next step to transcribe is a button of its own, "Transcribe 1 lecture", and its
     # line says how long that takes on this PC, "About 2–5 min on this PC", where "Next: transcribe 1 lecture" was)
     assert out["en"]["words"] <= 292 and out["tr"]["words"] <= 292, (out["en"]["words"], out["tr"]["words"])
     assert out["busy"]["coming"] == 4 and out["busy"]["week"] == 8 and out["busy"]["words"] <= 320   # (the most it shows; 280 before the term reached today)

@@ -685,7 +685,7 @@ def test_the_size_watch_follows_the_page_drawn_again_and_ctrl_wheel_is_no_scroll
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_a_stopped_answer_shows_what_it_wrote_with_stopped_under_it(tmp_path):
-    """A4 (5.3): the owner pressed Stop, the answer stayed empty and he typed his question again. A stopped answer
+    """5.3: the owner pressed Stop, the answer stayed empty and he typed his question again. A stopped answer
     shows what it wrote with "Stopped" under it and, as the chat's last answer, Continue (sent as the next question);
     one stopped before it wrote anything says so, with Try again (its question asked again in its place). In Turkish
     too."""

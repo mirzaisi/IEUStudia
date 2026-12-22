@@ -76,7 +76,7 @@
     }[p.kind];
     if (!what) return "";
     const text = what(), named = (label) => `aria-label="${esc(`${label}: ${text}, ${p.code}`)}"`;
-    // (5.3) its lectures are transcribed from here (C2: a known next step is a button, with its time on this PC; the
+    // (5.3) its lectures are transcribed from here (a known next step is a button, with its time on this PC; the
     // name starts with what the button shows, its time included, as a voice control user says it)
     const audio = p.kind === "transcribe" ? planAudio(p) : 0, span = audio ? St.txSpan(audio) : "";
     const [icon, btn] = {

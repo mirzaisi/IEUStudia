@@ -2051,7 +2051,7 @@
     const err = m.status === "error" ? notes.error || `<div class="callout error">${I("alert-circle")}<div>${esc(u.error || t("{ai} could not answer.", { ai: aiName() }))}${retry}</div></div>` : "";
     return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div>${Studia.chatOfferHTML ? Studia.chatOfferHTML(m) : ""}</div></div>`;
   }
-  // an answer stopped with Stop (5.3, A4): what it wrote stays above "Stopped". Under the chat's last one, Continue (it
+  // an answer stopped with Stop (5.3): what it wrote stays above "Stopped". Under the chat's last one, Continue (it
   // goes on from where it stopped: the AI is told where that was, chat.py), or, when it had written nothing yet, Try
   // again (its question asked again in its place). A quiz has its own line and Try again (chatactions.js: never
   // "Nothing was written yet" under "Writing your quiz…"); a reading stopped says so.

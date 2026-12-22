@@ -1,4 +1,4 @@
-"""Stop keeps what the answer wrote (A4, 5.3; fake AIs, no network).
+"""Stop keeps what the answer wrote (5.3; fake AIs, no network).
 
 The owner's chats: 3 answers stopped, 2 of them empty, and the question typed again by hand. ChatGPT (also through the
 Codex CLI) and the offline model gave back nothing when stopped (after a lookup, what they wrote since was lost) and
@@ -159,7 +159,7 @@ def test_a_stopped_answer_is_never_taken_for_a_whole_one(env):  # noqa: F811
 
 
 def test_chatgpt_s_conversation_keeps_a_stopped_answer_as_the_page_does(env):  # noqa: F811
-    """(A4 review) Stopped while it wrote a suggestion block (the page hides it while it streams), the page kept the
+    """(5.3 review) Stopped while it wrote a suggestion block (the page hides it while it streams), the page kept the
     answer without it, but ChatGPT's own conversation kept it as written: its next prompt had ```ieustudia {"action":
     "make", "kind": "qu (answer was stopped early), the fence never closed, and Continue could go on with the JSON,
     shown as stray text that opens a code block. A note it asked to keep (never kept) stayed there too, and the chat

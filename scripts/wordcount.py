@@ -66,7 +66,7 @@ LOCALES = WEB.parent / "locales"
 # of log files: settings-about 78 -> 80)
 # (d52, 21 Dec, the owner's decision to bring IEULearn's grades and progress in: the Grading card says "IEULearn 2 of
 # 4 graded, 6 of 15 items opened" from IEULearn's own tabs, 10 words: course-overview 328 -> 338)
-# (d53-finals, 5.3, roadmap C2: every Transcribe button says how long it takes on this PC, "4–10 min", two words each:
+# (5.3: every Transcribe button says how long it takes on this PC, "4–10 min", two words each:
 # the course's Transcribe missing lectures on every course tab, Transcribe week and the All lectures rows' Transcribe:
 # course-overview 338 -> 340, course-weeks 232 -> 236, course-lectures 160 -> 164; and Home's cover has a Transcribe
 # button of its own with that time beside it, "Transcribe 1 lecture" and "About 2–5 min on this PC", where "Next:
