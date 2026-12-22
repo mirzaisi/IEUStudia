@@ -154,6 +154,34 @@ def test_a_question_for_many_class_days_says_how_long_on_this_pc_and_the_lid_lin
     assert few == out["four"] and mac == long
 
 
+@node
+def test_a_batch_well_under_two_hours_of_work_says_nothing_about_the_night(tmp_path):
+    """7 class days of 2 × 50 minutes on a graphics card: "About 20 min–1 h on this PC" was followed by "Leaving it
+    overnight?". Now the lid line comes from 2 hours of work, as in Get lectures ready (and when the time isn't
+    known), the same for the course page, the chat and Home."""
+    out = feedback.run(tmp_path, """
+  S.boot = { tx_speed: { gpu: { "large-v3-turbo": 22 }, cpu: { "large-v3-turbo": 1 } } };
+  S.system = { ...(S.system || {}), gpu: { available: true, libraries: true, vram_mb: 8000 } };
+  S.settings = { ...(S.settings || {}), model: "large-v3-turbo", device: "auto" };
+  const day = (w, i) => ({ day_key: `e|w${w}d${i}|lecture`, mine: true, parts: 2, transcribed: false,
+    recordings: [{ id: `r${w}${i}a`, duration_s: 3000, status: "available" }, { id: `r${w}${i}b`, duration_s: 3000, status: "available" }] });
+  const days = (w, n) => Array.from({ length: n }, (_, i) => day(w, i));
+  const c = { id: "e", code: "EEE 215", days: [...days(1, 4), ...days(2, 3)], counts: {} };
+  S.courses = [c]; S.cd.e = { weeks: [{ no: 1, days: days(1, 4) }, { no: 2, days: days(2, 3) }] };
+  const asked = []; St.ask = async (o) => { asked.push(o.text || ""); return false; };
+  const keys = c.days.map((d) => d.day_key);
+  await A["crs-tx"]({ dataset: { id: "e" } });
+  await St.runAction({ action: "transcribe", weeks: [1, 2] }, "e");
+  await St.txExam(keys, c, el(), St.daysAudio(keys));
+  out.asked = asked;
+  out.two = St.longBatchText(2 * 3600 * 22);                  // exactly 2 hours of work on the card
+  out.under = St.longBatchText(2 * 3600 * 22 - 22 * 60);
+""")
+    course, chat, home = out["asked"]
+    assert course == chat == home == "About 20 min–1 h on this PC, one lecture after another."
+    assert out["two"].endswith(" " + LID) and LID not in out["under"]
+
+
 @browser
 def test_the_battery_line_leaves_the_lecture_title_its_room(tmp_path):
     """Beside the bar's text it took 130-160 px from the title column (51 px left for "EEE 215 · 13 Eki 11:00" in

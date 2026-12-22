@@ -2573,10 +2573,13 @@
   // Windows sleeps when a laptop's lid closes, whatever an app asks (Microsoft's notes on PowerSetRequest): said where a
   // batch that can run for hours starts. Get lectures ready says it from 2 hours of work (catchup.js); the course page's
   // and the exam page's Transcribe missing lectures and the chat's transcribing from 7 class days, after their question's
-  // line on how long the lectures (``audio_s``) take on this PC, or that it can take hours (txHours: longBatchText). A
-  // Mac or Linux says nothing (LS_LINUX is a Mac too).
+  // line on how long the lectures (``audio_s``) take on this PC, or that it can take hours (txHours: longBatchText),
+  // from 2 hours of work as in Get lectures ready (txTime's range is 2/3 to 2 times the work), or when the time isn't
+  // known: "About 20 min–1 h" on a graphics card says nothing about the night. A Mac or Linux says nothing (LS_LINUX is
+  // a Mac too).
+  const LID_WORK_S = 2 * 3600;
   const lidLine = () => (window.LS_LINUX ? "" : t("Leaving it overnight? Keep the lid open and plug in: Windows sleeps when the lid closes."));
-  const longBatchText = (audio_s) => [txHours(audio_s), lidLine()].filter(Boolean).join(" ");
+  const longBatchText = (audio_s) => { const r = txTime(audio_s); return [txHours(audio_s), !r || r[1] / 2 >= LID_WORK_S ? lidLine() : ""].filter(Boolean).join(" "); };
 
   // A job's progress between stage changes: only the text and the bars change, the buttons stay where they are.
   function updateQueueBar(j) {
