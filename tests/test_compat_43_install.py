@@ -191,7 +191,7 @@ def test_app_json_from_43_counts_nothing_before_the_note_and_respects_an_update_
     cfg = appconfig.load()
     assert cfg.onboarded and cfg.tray and cfg.start_with_windows and not cfg.check_updates and cfg.sync_minutes == 30
     assert cfg.usage_notice == "" and not usage.allowed(cfg)
-    assert Api._usage_note() is False                    # update check off in 4.3.0 (and with it its count): stays off
+    assert Api._usage_note() == ""                       # update check off in 4.3.0 (and with it its count): stays off
     assert not appconfig.load().usage_counts
 
 

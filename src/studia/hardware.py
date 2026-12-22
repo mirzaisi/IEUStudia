@@ -255,6 +255,52 @@ def _cap_number(cap: Any) -> float:
         return 0.0
 
 
+# ------------------------------------------------------------------ who made the graphics (the anonymous counts only)
+class _DisplayDevice(ctypes.Structure):
+    _fields_ = [("cb", wt.DWORD), ("DeviceName", wt.WCHAR * 32), ("DeviceString", wt.WCHAR * 128),
+                ("StateFlags", wt.DWORD), ("DeviceID", wt.WCHAR * 128), ("DeviceKey", wt.WCHAR * 128)]
+
+
+GRAPHICS_MAKERS = ("nvidia", "amd", "intel")      # the first one found wins: a card before a laptop's own graphics
+_PCI_VENDORS = {"10DE": "nvidia", "1002": "amd", "1022": "amd", "8086": "intel"}
+
+
+def graphics_vendor(device_id: str, name: str = "") -> str:
+    """The maker of one display adapter: the PCI vendor in its device ID ("PCI\\VEN_8086&DEV_A7A0&..." is Intel),
+    else a word of its name; "" for any other (Microsoft's basic or remote display, a virtual machine's, Qualcomm)."""
+    up = (device_id or "").upper()
+    vendor = _PCI_VENDORS.get(up.split("VEN_", 1)[1][:4], "") if "VEN_" in up else ""
+    if vendor:
+        return vendor
+    low = (name or "").lower()
+    for word, vendor in (("nvidia", "nvidia"), ("geforce", "nvidia"), ("radeon", "amd"), ("amd", "amd"),
+                         ("intel", "intel")):
+        if word in low:
+            return vendor
+    return ""
+
+
+def graphics_brand() -> str:
+    """Who made this PC's graphics: "nvidia", "amd" or "intel" (with more than one, the first of GRAPHICS_MAKERS), ""
+    when none of them or not known. From the display adapters Windows lists (user32's EnumDisplayDevicesW, a few
+    milliseconds): only each adapter's maker is looked at. No program is started for it (WMI's Win32_VideoController
+    would need PowerShell, and wmic is gone from new Windows 11). Only Windows: a Mac is Apple's."""
+    if not WINDOWS:
+        return ""
+    found: set[str] = set()
+    try:
+        enum = ctypes.windll.user32.EnumDisplayDevicesW
+        for i in range(32):
+            d = _DisplayDevice()
+            d.cb = ctypes.sizeof(d)
+            if not enum(None, i, ctypes.byref(d), 0):
+                break
+            found.add(graphics_vendor(d.DeviceID, d.DeviceString))
+    except (AttributeError, OSError):
+        return ""
+    return next((m for m in GRAPHICS_MAKERS if m in found), "")
+
+
 # ------------------------------------------------------------------ a graphics card that can't run the speech model
 # CTranslate2 (4.x) has code for compute capability 6.0 and up: a GTX 750 or 900 series card (5.x) passes the memory
 # and driver checks but can't run the speech model or the offline AI. A card that failed when it was tried (another
@@ -373,6 +419,15 @@ def _driver_number(driver: str) -> float:
         return 0.0
 
 
+def card_fits(gpu: dict[str, Any]) -> bool:
+    """An NVIDIA card the speech model can run on (nvidia_gpu()'s facts): a recent enough driver, enough graphics
+    memory, not too old a card, and not remembered as failing with this driver. (assess, and the anonymous counts'
+    kind of PC: usage.device)"""
+    cap = _cap_number(gpu.get("compute_cap"))
+    return (bool(gpu.get("present")) and _driver_number(gpu.get("driver", "")) >= MIN_CUDA_DRIVER
+            and int(gpu.get("vram_mb") or 0) >= 3500 and not (cap and cap < MIN_COMPUTE) and not card_failed(gpu))
+
+
 def disk_free_gb(path: Path) -> float:
     p = Path(path)
     while not p.exists() and p.parent != p:
@@ -442,8 +497,7 @@ def assess(facts: dict[str, Any], need_gb: float = 0.0) -> dict[str, Any]:
     cap = _cap_number(gpu.get("compute_cap"))
     old_card = bool(cap) and cap < MIN_COMPUTE
     failed = card_failed(gpu) if gpu.get("present") else {}
-    cuda = (bool(gpu.get("present")) and driver >= MIN_CUDA_DRIVER and int(gpu.get("vram_mb") or 0) >= 3500
-            and not old_card and not failed)
+    cuda = card_fits(gpu)
     if gpu.get("present") and not cuda:
         if driver and driver < MIN_CUDA_DRIVER:
             warnings.append(t("Your NVIDIA driver ({driver}) is too old for transcribing on the graphics card. Update it "

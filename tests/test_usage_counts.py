@@ -2,7 +2,9 @@
 "counts" prerelease, day.txt once a calendar day, week.txt once an ISO week, month.txt once a month, install.txt once
 ever (a copy set up with 5.0), and in the week after one f-<part>.txt for each part used; only once the notice was
 accepted, only while "Count me in, anonymously" is on, never from source or a test home, never retried in a loop.
-The workflow's snapshot script makes the public page from GitHub's counters. No network: GitHub is a stand-in."""
+5.3 (the owner's decision, 22 Dec): once a month one dev-<kind>.txt, the kind of PC (what transcribes, who made the
+graphics), only once that was said. The workflow's snapshot script makes the public page from GitHub's counters. No
+network: GitHub is a stand-in, and so are nvidia-smi and the display adapters."""
 
 import datetime as dt
 import importlib.util
@@ -16,19 +18,23 @@ from pathlib import Path
 import pytest
 import requests
 
-from studia import __version__, appconfig, updates, usage
+from studia import __version__, appconfig, hardware, updates, usage
 
 ROOT = Path(usage.__file__).parents[2]
 BASE = "https://github.com/mirzaisi/IEUStudia/releases/download/counts/"
 HERE = usage.here                              # as it is, before the fixture's stand-in
+DEVICE = usage.device
 MON = dt.date(2026, 12, 14)                    # a Monday (ISO week 2026-W51)
+DEV = "dev-cpu-intel.txt"                      # the fixture's PC: the processor transcribes, Intel graphics
+LOOKED = []                                    # each time the fixture's PC was looked at (usage.device)
 
 
 class GitHub:
-    """GitHub as the counts see it: what each request asked for; ``fail_at``: the n-th usage file has no connection."""
+    """GitHub as the counts see it: what each request asked for; ``fail_at``: the n-th usage file has no connection;
+    ``missing``: files the release doesn't have (404)."""
 
-    def __init__(self, fail_at=None):
-        self.asked, self.fail_at = [], fail_at
+    def __init__(self, fail_at=None, missing=()):
+        self.asked, self.fail_at, self.missing = [], fail_at, set(missing)
         self.cookies = types.SimpleNamespace(set_policy=lambda p: None)
         self.headers = {}
 
@@ -37,7 +43,7 @@ class GitHub:
         self.asked.append(url)
         if url.startswith(BASE) and self.fail_at is not None and before == self.fail_at:
             raise requests.ConnectionError("offline")
-        return types.SimpleNamespace(status_code=200, close=lambda: None)
+        return types.SimpleNamespace(status_code=404 if url[len(BASE):] in self.missing else 200, close=lambda: None)
 
     def files(self):
         return [u[len(BASE):] for u in self.asked if u.startswith(BASE)]
@@ -45,12 +51,16 @@ class GitHub:
 
 @pytest.fixture(autouse=True)
 def copy(monkeypatch):
-    """An installed copy, set up with 5.0 (its notice accepted), on Monday 14 December 2026."""
+    """An installed copy, set up with 5.3 (its notice accepted, the kind of PC said in it), on Monday 14 December
+    2026: a PC whose processor transcribes, with Intel graphics."""
     monkeypatch.setattr(usage, "here", lambda: True)
     monkeypatch.setattr(usage, "_date", lambda: MON)
     monkeypatch.setattr(updates, "_today", lambda: usage._date().isoformat())
+    LOOKED.clear()
+    monkeypatch.setattr(usage, "device", lambda: LOOKED.append(1) or "cpu-intel")
     usage._noted.clear()
-    appconfig.update({"terms_accepted": "2026-12-14", "usage_notice": "setup", "usage_counts": True})
+    appconfig.update({"terms_accepted": "2026-12-14", "usage_notice": "setup", "usage_counts": True,
+                      "device_told": True})
     yield
     usage._noted.clear()
 
@@ -68,11 +78,11 @@ def count(gh):
 def test_the_first_count_asks_for_each_file_once_spaced_out_and_this_versions_active_txt():
     gh = GitHub()
     waits = count(gh)
-    assert gh.files() == ["day.txt", "week.txt", "month.txt", "install.txt"]
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", DEV, "install.txt"]
     assert sum(u.endswith(f"/v{__version__}/active.txt") for u in gh.asked) == 1
-    assert waits == [usage.SPACE_S] * 3                       # small pauses between them, none before the first
+    assert waits == [usage.SPACE_S] * 4                       # small pauses between them, none before the first
     count(gh)
-    assert len(gh.asked) == 5                                 # the same day: nothing again
+    assert len(gh.asked) == 6 and len(LOOKED) == 1            # the same day: nothing again, the PC not looked at
 
 
 def test_once_a_day_once_a_week_once_a_month_and_install_once_ever(monkeypatch):
@@ -84,15 +94,16 @@ def test_once_a_day_once_a_week_once_a_month_and_install_once_ever(monkeypatch):
     count(gh)
     on(monkeypatch, dt.date(2027, 1, 1))                      # a Friday in another week, month and year
     count(gh)
-    assert gh.files() == ["day.txt", "week.txt", "month.txt", "install.txt", "day.txt", "day.txt", "week.txt",
-                          "day.txt", "week.txt", "month.txt"]
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", DEV, "install.txt", "day.txt", "day.txt", "week.txt",
+                          "day.txt", "week.txt", "month.txt", DEV]
+    assert len(LOOKED) == 2                                   # the PC is looked at only when its month's is due
 
 
 def test_an_updated_copy_is_not_a_new_install():
     appconfig.update({"usage_notice": "told"})                # set up before 5.0, told once after the update
     gh = GitHub()
     count(gh)
-    assert "install.txt" not in gh.files() and gh.files() == ["day.txt", "week.txt", "month.txt"]
+    assert "install.txt" not in gh.files() and gh.files() == ["day.txt", "week.txt", "month.txt", DEV]
 
 
 @pytest.mark.parametrize("cfg", [{"usage_counts": False}, {"terms_accepted": ""}, {"usage_notice": ""}])
@@ -148,9 +159,9 @@ def test_without_a_connection_the_rest_waits_for_the_next_count_and_nothing_loop
     assert gh.files() == ["day.txt", "week.txt"]              # asked once each: no retry within the count
     gh.fail_at = None
     count(gh)
-    assert gh.files()[2:] == ["month.txt", "install.txt", "f-ask.txt"]   # the rest; week.txt may have reached GitHub
+    assert gh.files()[2:] == ["month.txt", DEV, "install.txt", "f-ask.txt"]   # the rest; week.txt may have reached GitHub
     count(gh)
-    assert len(gh.files()) == 5
+    assert len(gh.files()) == 6
 
 
 def test_a_note_that_cant_be_kept_sends_nothing(monkeypatch):
@@ -188,7 +199,7 @@ def test_a_part_noted_while_the_other_process_writes_never_undoes_its_count(monk
     st = usage._load()
     assert st["used"] == {"2026-W51": ["ask"]} and st["day.txt"] == "2026-12-14" and st["install"]
     count(gh)
-    assert gh.files() == ["day.txt", "week.txt", "month.txt", "install.txt"]
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", DEV, "install.txt"]
     monkeypatch.setattr(usage, "_release", lambda: None)
     usage._lock_file().write_text("")                         # a dropped connection's put-back waits for it too
     usage._put_back(["f-ask.txt"])
@@ -204,15 +215,15 @@ def test_a_clock_set_back_doesnt_count_again(monkeypatch):
     count(gh)
     on(monkeypatch, MON + dt.timedelta(days=8))               # and right again
     count(gh)
-    assert gh.files() == ["day.txt", "week.txt", "month.txt", "install.txt"]
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", DEV, "install.txt"]
     on(monkeypatch, MON + dt.timedelta(days=9))
     count(gh)
-    assert gh.files()[4:] == ["day.txt"]                       # a later day counts as usual
+    assert gh.files()[5:] == ["day.txt"]                       # a later day counts as usual
     st = usage._load()
-    st.update({"day.txt": "2099-12-31", "week.txt": "2099-W52", "month.txt": "2099-12"})   # noted by a wrong clock
-    usage._save(st)
+    st.update({"day.txt": "2099-12-31", "week.txt": "2099-W52", "month.txt": "2099-12", "device": "2099-12"})
+    usage._save(st)                                            # (noted by a wrong clock)
     count(gh)
-    assert gh.files()[5:] == ["day.txt", "week.txt", "month.txt"]   # forgotten, or it would stop the count for years
+    assert gh.files()[6:] == ["day.txt", "week.txt", "month.txt", DEV]   # forgotten, or it would stop the count for years
     assert usage.again("2026-12-15", "2026-12-14", "2027-01-24") and not usage.again("2026-12-14", "2026-12-15", "2027-01-23")
     assert usage.again("2027-W01", "2026-W53", "2027-W06") and usage.again("2027-01", "2026-12", "2027-02")
 
@@ -223,6 +234,104 @@ def test_turning_it_off_during_a_count_stops_the_rest(monkeypatch):
     gh = GitHub()
     asked = usage.count(session=gh, sleep=lambda s: appconfig.update({"usage_counts": False}))
     assert asked == ["day.txt"] and gh.files() == ["day.txt"]           # week, month, install and f-ask.txt: not sent
+
+
+# ------------------------------------------------------------------ the kind of PC (5.3)
+CARD = {"present": True, "name": "NVIDIA GeForce RTX 4070 Laptop GPU", "vram_mb": 8188, "driver": "566.36",
+        "compute_cap": "8.9"}
+NO_CARD = {"present": False, "name": "", "vram_mb": 0, "driver": "", "compute_cap": ""}
+
+
+@pytest.mark.parametrize("gpu, brand, kind", [
+    (CARD, "intel", "nvidia"),                                         # a laptop's card beside its own graphics
+    ({**CARD, "compute_cap": "5.2"}, "", "cpu-nvidia"),                # a GTX 900 card: too old for the model
+    ({**CARD, "vram_mb": 2048}, "", "cpu-nvidia"),                     # too little graphics memory
+    ({**CARD, "driver": "472.12"}, "", "cpu-nvidia"),                  # a driver too old for CUDA 12
+    (NO_CARD, "nvidia", "cpu-nvidia"),                                 # a card without its driver (no nvidia-smi)
+    (NO_CARD, "amd", "cpu-amd"), (NO_CARD, "intel", "cpu-intel"), (NO_CARD, "", "cpu-other")])
+def test_the_kind_of_pc_comes_from_what_the_app_already_asks(monkeypatch, gpu, brand, kind):
+    monkeypatch.setattr(hardware, "_card_now", lambda: gpu)            # (nvidia-smi's answer for the speech model)
+    monkeypatch.setattr(hardware, "graphics_brand", lambda: brand)
+    monkeypatch.setattr(hardware, "card_failed", lambda g=None: {})
+    monkeypatch.setattr(hardware, "MAC", False)
+    assert DEVICE() == kind and f"dev-{kind}.txt" in usage.files()
+
+
+def test_a_card_that_failed_and_a_mac(monkeypatch):
+    monkeypatch.setattr(hardware, "_card_now", lambda: CARD)
+    monkeypatch.setattr(hardware, "graphics_brand", lambda: "intel")
+    monkeypatch.setattr(hardware, "MAC", False)
+    monkeypatch.setattr(hardware, "card_failed", lambda g=None: {"sure": True})   # failed with this driver: remembered
+    assert DEVICE() == "cpu-nvidia"
+    monkeypatch.setattr(hardware, "MAC", True)               # IEUStudia.app: Apple silicon only
+    assert DEVICE() == "mac"
+
+
+@pytest.mark.parametrize("device_id, name, maker", [
+    ("PCI\\VEN_8086&DEV_A7A0&SUBSYS_0B191028&REV_04", "Intel(R) Iris(R) Xe Graphics", "intel"),
+    ("PCI\\VEN_10DE&DEV_2820&SUBSYS_0B191028&REV_A1", "NVIDIA GeForce RTX 4070 Laptop GPU", "nvidia"),
+    ("PCI\\VEN_1002&DEV_1681&SUBSYS_3BAA17AA&REV_C7", "AMD Radeon(TM) Graphics", "amd"),
+    ("PCI\\VEN_1414&DEV_008C", "Microsoft Basic Render Driver", ""),
+    ("ROOT\\BasicDisplay", "Microsoft Basic Display Adapter", ""),
+    ("", "AMD Radeon RX 6600", "amd"),                                 # (no device ID: its name)
+    ("ACPI\\VEN_QCOM&DEV_043A", "Qualcomm(R) Adreno(TM) X1-85 GPU", "")])
+def test_the_graphics_maker_is_only_the_vendor_of_each_adapter(device_id, name, maker):
+    assert hardware.graphics_vendor(device_id, name) == maker
+
+
+def test_the_graphics_maker_on_this_pc_never_fails():
+    assert hardware.graphics_brand() in ("nvidia", "amd", "intel", "")
+
+
+def test_the_kind_of_pc_goes_once_a_month_and_only_its_month_is_noted(monkeypatch):
+    gh = GitHub()
+    count(gh)
+    for day in (1, 7, 17):                                             # later days, later weeks, the same month
+        on(monkeypatch, MON + dt.timedelta(days=day))
+        count(gh)
+    assert gh.files().count(DEV) == 1 and len(LOOKED) == 1
+    assert usage._load()["device"] == "2026-12"                        # the month only: not which kind
+    assert "cpu-intel" not in usage._state_file().read_text(encoding="utf-8")
+    on(monkeypatch, dt.date(2027, 1, 4))
+    count(gh)
+    assert gh.files().count(DEV) == 2 and len(LOOKED) == 2
+
+
+def test_the_kind_of_pc_respects_the_switch_and_the_rules_of_the_others(monkeypatch):
+    appconfig.update({"usage_counts": False})
+    gh = GitHub()
+    assert usage.count(session=gh, sleep=lambda s: None) == [] and not LOOKED   # not even looked at (no nvidia-smi)
+    appconfig.update({"usage_counts": True})
+    monkeypatch.setattr(usage, "here", HERE)                          # from source, with a test home
+    assert usage.count(session=gh, sleep=lambda s: None) == [] and not LOOKED and gh.asked == []
+    monkeypatch.setattr(usage, "here", lambda: True)
+    usage._lock_file().write_text("")                                 # the other process is counting right now
+    assert usage.count(session=gh, sleep=lambda s: None) == [] and DEV not in gh.files()
+    usage._lock_file().unlink()
+    asked = usage.count(session=gh, sleep=lambda s: appconfig.update({"usage_counts": False}))
+    assert asked == ["day.txt"] and DEV not in gh.files()             # turned off during the count: it doesn't go
+
+
+def test_a_kind_of_pc_without_its_file_on_the_release_isnt_asked_again(monkeypatch):
+    """The release gets the new files from the workflow (or by hand): until then a 404, noted like any count."""
+    gh = GitHub(missing={DEV})
+    count(gh)
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", DEV, "install.txt"]   # the rest goes on
+    for day in (0, 1, 2):
+        on(monkeypatch, MON + dt.timedelta(days=day))
+        count(gh)
+    assert gh.files().count(DEV) == 1 and len(LOOKED) == 1            # never again that month: no loop
+
+
+def test_without_a_connection_the_kind_of_pc_waits_for_the_next_count():
+    gh = GitHub(fail_at=2)                                            # day and week go, month.txt meets no connection
+    assert usage.count(session=gh, sleep=lambda s: None) == ["day.txt", "week.txt", "month.txt"]
+    assert "device" not in usage._load()                              # not asked: put back, found out again
+    gh.fail_at = None
+    count(gh)
+    assert gh.files()[3:] == [DEV, "install.txt"] and len(LOOKED) == 2
+    count(gh)
+    assert gh.files().count(DEV) == 1
 
 
 def test_no_login_from_a_netrc_file_goes_with_a_count(monkeypatch):
@@ -289,37 +398,56 @@ def test_the_update_check_passes_over_the_usage_prerelease():
 def test_a_copy_from_before_5_0_is_told_once_and_a_new_one_counts_as_installed():
     from studia.api import Api
 
-    appconfig.update({"onboarded": True, "usage_notice": "", "check_updates": True})
-    assert Api._usage_note() is True and usage.allowed() is False     # nothing new counted before the note
-    appconfig.update({"usage_notice": "told"})                        # (the page, when it showed the note)
-    assert Api._usage_note() is False and usage.allowed() is True
-    appconfig.update({"usage_notice": "", "check_updates": False})    # the old count turned off: so is the new
-    assert Api._usage_note() is False
+    appconfig.update({"onboarded": True, "usage_notice": "", "device_told": False, "check_updates": True})
+    assert Api._usage_note() == "parts" and usage.allowed() is False  # nothing new counted before the note
+    appconfig.update({"usage_notice": "told", "device_told": True})   # (the page, when it showed the note)
+    assert Api._usage_note() == "" and usage.allowed() is True
+    appconfig.update({"usage_notice": "", "device_told": False, "check_updates": False})  # the old count off: the new too
+    assert Api._usage_note() == ""
     cfg = appconfig.load()
-    assert cfg.usage_notice == "told" and cfg.usage_counts is False
+    assert cfg.usage_notice == "told" and cfg.usage_counts is False and cfg.device_told
     app = (ROOT / "src" / "studia" / "web" / "app.js").read_text(encoding="utf-8")
-    assert "S.boot.usage_note" in app and 'call("app_config", { usage_notice: "told" })' in app
+    assert "S.boot.usage_note" in app and "usageNote(kind)" in app
     # it stays until pressed (What's New opens at the same start): "told" is saved only by its buttons
-    note = app.split("function usageNote()", 1)[1].split("\n  }\n", 1)[0]
+    note = app.split("function usageNote(kind)", 1)[1].split("\n  }\n", 1)[0]
     assert "setTimeout" not in note and 'data-act="usage-settings"' in note and "data-usage-ok" in note
     pressed = note.split('addEventListener("click"', 1)[1]
-    assert 'call("app_config", { usage_notice: "told" })' in pressed
-    assert app.count('usage_notice: "told"') == 1
+    assert 'call("app_config", told)' in pressed
+    assert 'parts ? { usage_notice: "told", device_told: true } : { device_told: true }' in pressed
+    assert app.count('usage_notice: "told"') == 1 and app.count("device_told: true") == 2
     api = (ROOT / "src" / "studia" / "api.py").read_text(encoding="utf-8")
     assert '"usage_notice": before.usage_notice or ("told" if before.onboarded else "setup")' in api
+
+
+def test_a_copy_from_5_0_to_5_2_is_told_once_before_its_kind_of_pc_counts():
+    """Its setup's notice said copies and parts, not the kind of PC: that one waits for the note (the others go on)."""
+    from studia.api import Api
+
+    appconfig.update({"onboarded": True, "usage_notice": "setup", "device_told": False})
+    assert Api._usage_note() == "device" and usage.allowed() is True
+    gh = GitHub()
+    count(gh)
+    assert gh.files() == ["day.txt", "week.txt", "month.txt", "install.txt"] and not LOOKED
+    appconfig.update({"device_told": True})                            # (the note was pressed)
+    assert Api._usage_note() == ""
+    count(gh)                                                          # the same day: only the kind of PC, this month
+    assert gh.files()[4:] == [DEV]
+    appconfig.update({"device_told": False, "usage_counts": False})    # counts turned off: not told, nothing goes
+    assert Api._usage_note() == "" and appconfig.load().device_told    # (the switch's own line says it when turned on)
 
 
 def test_the_texts_say_what_is_counted():
     setup = (ROOT / "src" / "studia" / "web" / "setup.js").read_text(encoding="utf-8")
     notice = setup.split("const NOTICE", 1)[1].split("St.NOTICE", 1)[0]
-    assert "copies in use and parts used. No ID, nothing about you." in notice
+    assert "copies in use, parts used and the kind of graphics (NVIDIA, AMD, Intel or Apple). No ID, nothing about you." in notice
     row = setup.split('"Count me in, anonymously"', 1)[1].split("\n", 1)[0]
-    assert '"usage_counts"' in row and "IEUStudia#privacy" in row
+    assert '"usage_counts"' in row and "IEUStudia#privacy" in row and "the kind of graphics" in row
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     privacy = readme.split("## Privacy", 1)[1].split("\n## ", 1)[0]
     for said in ("day.txt", "week.txt", "month.txt", "install.txt", "f-<part>.txt", "IP address", "Count me in",
-                 "https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md"):
-        assert said in privacy, said
+                 "https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md", "dev-<kind>.txt", "Once a month",
+                 "no model, no memory, no processor name", *(f"`dev-{k}.txt`" for k in usage.DEVICES)):
+        assert said in " ".join(privacy.split()), said
 
 
 # ------------------------------------------------------------------ the workflow, the page, the script
@@ -354,10 +482,11 @@ def test_the_release_tag_and_the_page_branch_never_share_a_name():
     assert "/refs/heads/usage/data/usage.csv" in _script("usage").HISTORY
 
 
-def rel(day, week, month, install, parts=None, active=0, setup=0):
+def rel(day, week, month, install, parts=None, active=0, setup=0, devices=None):
     assets = [{"name": n, "download_count": c} for n, c in
               (("day.txt", day), ("week.txt", week), ("month.txt", month), ("install.txt", install))]
     assets += [{"name": f"f-{k}.txt", "download_count": c} for k, c in (parts or {}).items()]
+    assets += [{"name": f"dev-{k}.txt", "download_count": c} for k, c in (devices or {}).items()]
     return [{"tag_name": "counts", "prerelease": True, "assets": assets},
             {"tag_name": "v5.0.0", "assets": [{"name": "active.txt", "download_count": active},
                                               {"name": "IEUStudia-Setup-5.0.0.exe", "download_count": setup},
@@ -406,7 +535,36 @@ def test_the_snapshot_page_before_two_days():
     snap = _script("usage_snapshot")
     history = {dt.date(2026, 12, 15): snap.snapshot(rel(0, 0, 0, 0))}
     assert "Not enough days yet" in snap.svg(history)
-    assert "| on 2026-12-15 | - |" in snap.markdown(history)
+    page = snap.markdown(history)
+    assert "| on 2026-12-15 | - |" in page
+    assert "## Kind of PC, month by month" in page and "Not known yet." in page.split("## Kind of PC", 1)[1]
+
+
+def test_the_page_and_the_script_show_the_kind_of_pc_a_month(tmp_path, capsys, monkeypatch):
+    """Each copy downloads one dev-<kind>.txt a month: a month's are its copies, split by kind."""
+    snap, mod = _script("usage_snapshot"), _script("usage")
+    assert snap.devices() == list(usage.DEVICES)
+    first = {"nvidia": 1, "cpu-intel": 2, "cpu-amd": 1}
+    now = {"nvidia": 1, "cpu-intel": 3, "cpu-amd": 1, "mac": 1}
+    snap.run(rel(0, 0, 0, 0), tmp_path, dt.date(2026, 11, 30))       # the day before December
+    snap.run(rel(5, 5, 5, 1, devices=first), tmp_path, dt.date(2026, 12, 1))
+    snap.run(rel(9, 6, 6, 1, devices=now), tmp_path, dt.date(2026, 12, 2))
+    f = snap.figures(snap.read_csv((tmp_path / "data" / "usage.csv").read_text(encoding="utf-8")))
+    assert f["devices"] == {"nvidia": 1, "cpu-nvidia": 0, "cpu-amd": 1, "cpu-intel": 3, "cpu-other": 0, "mac": 1}
+    assert set(f["last_devices"].values()) == {None}                  # (no snapshot from before November)
+    assert snap.split(f["devices"])["cpu-intel"] == (3, 50) and snap.split({"mac": 0}) == {"mac": None}
+    page = (tmp_path / "USAGE.md").read_text(encoding="utf-8")
+    kinds = page.split("## Kind of PC, month by month", 1)[1].split("\n## ", 1)[0]
+    assert "| Kind of PC | 2026-11 | 2026-12 (so far) |" in kinds
+    assert "| Processor: Intel graphics | - | 3 (50%) |" in kinds and "| Transcribes on an NVIDIA card | - | 1 (17%) |" in kinds
+    assert "| A Mac (Apple's graphics) | - | 1 (17%) |" in kinds and "| Processor: other or unknown graphics | - | 0 (0%) |" in kinds
+    assert "Kind of PC" in page.split("## How to read this", 1)[1] and "—" not in page
+    monkeypatch.setattr(mod, "via_gh", lambda: rel(9, 6, 6, 1, devices=now))
+    assert mod.main(["--csv", str(tmp_path / "data" / "usage.csv")]) == 0
+    out = capsys.readouterr().out
+    assert ("kind of PC, this month so far (2026-12): nvidia 1 (17%), cpu-nvidia 0 (0%), cpu-amd 1 (17%), "
+            "cpu-intel 3 (50%), cpu-other 0 (0%), mac 1 (17%)") in out
+    assert "kind of PC, last month (2026-11): not known" in out and "dev-cpu-intel.txt 3" in out
 
 
 def test_a_missing_snapshot_shows_dash_not_a_wrong_week():

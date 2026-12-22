@@ -3,7 +3,9 @@
     python scripts/usage.py           every release, newest first
     python scripts/usage.py --json    the same as JSON (to keep, or to compare with a later run; with --csv or
                                       --history, the kept days' figures too)
-    python scripts/usage.py --history the day, week and month figures from the usage branch's data/usage.csv
+    python scripts/usage.py --history the day, week and month figures from the usage branch's data/usage.csv, and
+                                      the kind of PC (what transcribes, who made the graphics) of last month's and
+                                      this month's copies
     python scripts/usage.py --csv usage.csv   the same from a copy of that file
 
 The columns:
@@ -16,8 +18,8 @@ The columns:
   a day       active.txt divided by the days since the release came out: about how many copies used that version on
               an average day (copies that updated count for the newer version from then on)
 
-Then the totals of the "counts" release's files (src/studia/usage.py: day.txt, week.txt, month.txt, install.txt and
-one f-<part>.txt a part). GitHub keeps only totals, so the figures a day, a week and a month come from the daily
+Then the totals of the "counts" release's files (src/studia/usage.py: day.txt, week.txt, month.txt, install.txt,
+one f-<part>.txt a part and one dev-<kind>.txt a kind of PC). GitHub keeps only totals, so the figures a day, a week and a month come from the daily
 snapshots .github/workflows/usage.yml keeps (scripts/usage_snapshot.py; the public page is USAGE.md on the usage
 branch).
 
@@ -167,6 +169,12 @@ def history_text(text: str) -> str:
     for w in f["weeks"]:
         lines.append(f"  {w['week']:<10}{n(w['active']):>8}{n(w['installs']):>10}{n(w['installer']):>21}"
                      + ("  (so far)" if w["so_far"] else ""))
+    # the kind of PC: one dev-<kind>.txt a copy a month (5.3), so each month's split is of its copies
+    for label, name, kinds in (("last month", f["last_month_name"], f["last_devices"]),
+                               ("this month so far", f["month_name"], f["devices"])):
+        shares = snap.split(kinds)
+        said = ", ".join(f"{k} {v[0]} ({v[1]}%)" for k, v in shares.items() if v is not None)
+        lines.append(f"  kind of PC, {label} ({name}): {said or 'not known'}")
     return "\n".join(lines)
 
 

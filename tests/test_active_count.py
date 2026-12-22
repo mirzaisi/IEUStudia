@@ -163,7 +163,8 @@ def test_every_release_attaches_active_txt_and_its_checksums_stay_as_they_were()
 def test_the_notices_say_what_the_daily_look_does():
     setup = (WEB / "setup.js").read_text(encoding="utf-8")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    said = "downloads tiny files there so GitHub can count copies in use and parts used. No ID, nothing about you."
+    said = ("downloads tiny files there so GitHub can count copies in use, parts used and the kind of graphics "
+            "(NVIDIA, AMD, Intel or Apple). No ID, nothing about you.")
     assert said in setup.split("const NOTICE", 1)[1].split("St.NOTICE", 1)[0]    # the setup's notice (and About's)
     # (5.0: the count has its own switch, under the update check's, and says what it sends)
     row = setup.split('"Look for new versions by itself"', 1)[1].split("su-notice-small", 1)[0]

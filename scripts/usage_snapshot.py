@@ -6,8 +6,9 @@ every day (and by hand), with the releases as GitHub's API lists them, and it
   1. appends the day's counters to data/usage.csv (date,file,count; a second run the same day replaces that day's),
   2. writes USAGE.md (the figures, and how to read them) and usage.svg (active copies a day and a week).
 
-The files counted are the "counts" release's (src/studia/usage.py says which, and why), each version's active.txt
-and its installers. Only the standard library, no network:
+The files counted are the "counts" release's (src/studia/usage.py says which, and why: day, week, month, install,
+the parts used and, once a month, the kind of PC), each version's active.txt and its installers. Only the standard
+library, no network:
 
     python scripts/usage_snapshot.py --files                       the "counts" release's file names, one a line
     python scripts/usage_snapshot.py --releases releases.json --out <folder of the usage branch> [--date 2026-12-15]
@@ -35,13 +36,17 @@ LABELS = {"ask": "Asked a question in a chat", "mic": "Used the mic", "transcrib
           "make-review": "Made a review sheet", "make-quiz": "Made a quiz", "make-cards": "Made flashcards",
           "quiz-taken": "Took a quiz", "cards-studied": "Studied flashcards", "exam-page": "Opened an exam's page",
           "calendar": "Opened the Calendar", "export": "Exported something"}
+DEVICE_LABELS = {"nvidia": "Transcribes on an NVIDIA card", "mac": "A Mac (Apple's graphics)",
+                 "cpu-nvidia": "Processor: an NVIDIA card it can't use", "cpu-amd": "Processor: AMD graphics",
+                 "cpu-intel": "Processor: Intel graphics", "cpu-other": "Processor: other or unknown graphics"}
 WEEKS_SHOWN = 8
 DAILY_COLOR, WEEKLY_COLOR = "#f47230", "#257de0"      # (the dataviz palette's slots 2 and 1, checked on white)
 
 
 # ----------------------------------------------------------------------------- the files
 def _app(root: Path = ROOT) -> dict[str, Any]:
-    """The app's own names (src/studia/usage.py: TAG, BRANCH, PERIODS, INSTALL, FEATURES), without importing it."""
+    """The app's own names (src/studia/usage.py: TAG, BRANCH, PERIODS, INSTALL, FEATURES, DEVICES), without importing
+    it."""
     tree = ast.parse((root / "src" / "studia" / "usage.py").read_text(encoding="utf-8"))
     names: dict[str, Any] = {}
     for node in tree.body:
@@ -60,11 +65,17 @@ TAG, BRANCH = _NAMES["TAG"], _NAMES["BRANCH"]      # the release with the files,
 def files(root: Path = ROOT) -> list[str]:
     """The "counts" release's files, read from the app's own list."""
     names = _app(root)
-    return [*names["PERIODS"], names["INSTALL"], *(f"f-{k}.txt" for k in names["FEATURES"])]
+    return [*names["PERIODS"], names["INSTALL"], *(f"f-{k}.txt" for k in names["FEATURES"]),
+            *(f"dev-{k}.txt" for k in names.get("DEVICES", ()))]
 
 
 def features(root: Path = ROOT) -> list[str]:
     return [n[2:-4] for n in files(root) if n.startswith("f-")]
+
+
+def devices(root: Path = ROOT) -> list[str]:
+    """The kinds of PC (usage.py's DEVICES): each copy downloads one dev-<kind>.txt a month."""
+    return [n[4:-4] for n in files(root) if n.startswith("dev-")]
 
 
 # ----------------------------------------------------------------------------- one day's counters
@@ -164,6 +175,10 @@ def figures(history: History, root: Path = ROOT) -> dict[str, Any]:
                       "parts": parts, "parts_so_far": nxt <= last < nxt + dt.timedelta(days=6)})
     versions = sorted({k.split("/")[0] for k in history[last] if k.endswith("/active.txt")}, key=_version_key, reverse=True)
     per_version = [(v, day_delta(history, f"{v}/active.txt", last)) for v in versions]
+    # the kind of PC: each copy downloads one dev-<kind>.txt a calendar month, so a month's add up to its copies
+    kinds = devices(root)
+    last_devices = {k: delta(history, f"{TAG}/dev-{k}.txt", prev_m0, m0 - dt.timedelta(days=1)) for k in kinds}
+    this_devices = {k: delta(history, f"{TAG}/dev-{k}.txt", m0, last) for k in kinds}
     return {"last": last, "first": min(history),
             "day": day_delta(history, f"{TAG}/day.txt", last),
             "day_all": delta_sum(history, "/active.txt", last, last),   # every version's active.txt: 4.x copies too
@@ -173,7 +188,16 @@ def figures(history: History, root: Path = ROOT) -> dict[str, Any]:
             "month": delta(history, f"{TAG}/month.txt", m0, last), "month_name": m0.strftime("%Y-%m"),
             "last_month": delta(history, f"{TAG}/month.txt", prev_m0, m0 - dt.timedelta(days=1)),
             "last_month_name": prev_m0.strftime("%Y-%m"),
-            "weeks": weeks, "versions": [(v, n) for v, n in per_version if n]}
+            "weeks": weeks, "versions": [(v, n) for v, n in per_version if n],
+            "devices": this_devices, "last_devices": last_devices}
+
+
+def split(counts: dict[str, Optional[int]]) -> dict[str, Optional[tuple[int, int]]]:
+    """Each kind's copies and its share of the month's in whole percent ({kind: (n, percent)}); None for a kind not
+    known (a snapshot missing), and every share None when none of the month's is known or none counted in."""
+    known = [n for n in counts.values() if n is not None]
+    total = sum(known)
+    return {k: (None if n is None or not total else (n, round(100 * n / total))) for k, n in counts.items()}
 
 
 def _version_key(tag: str) -> tuple[int, ...]:
@@ -202,6 +226,10 @@ def _n(v: Optional[int]) -> str:
     return "-" if v is None else str(v)
 
 
+def _share(v: Optional[tuple[int, int]]) -> str:
+    return "-" if v is None else f"{v[0]} ({v[1]}%)"
+
+
 HOW_TO_READ = """## How to read this
 
 - **Copies, not people.** Each number counts copies of IEUStudia, not students: one student with IEUStudia on two
@@ -211,13 +239,19 @@ HOW_TO_READ = """## How to read this
 - **How a copy is counted.** An installed copy downloads a tiny file from the
   [counts release](https://github.com/mirzaisi/IEUStudia/releases/tag/counts): `day.txt` at most once a calendar day,
   `week.txt` once a week, `month.txt` once a month, `install.txt` once after its setup (an update is not an install),
-  and once a week one `f-<part>.txt` for each part used the week before. GitHub counts the downloads of each file;
+  once a week one `f-<part>.txt` for each part used the week before, and once a month one `dev-<kind>.txt` for its
+  kind of PC (5.3 and later). GitHub counts the downloads of each file;
   this page is the difference between two days' totals. No ID and nothing about the student is sent; GitHub sees the
   address of any download, as with any file on GitHub. Details: the README's
   [Privacy](https://github.com/mirzaisi/IEUStudia#privacy) section, the code: `src/studia/usage.py`.
 - **A few downloads can be bots** or someone opening a file's link by hand. The maker's own copy counts too.
 - **Parts used** are counted in the week after their use (that is when a copy sends them), so the latest week fills
   in over the following week. "Copies" there means copies that used that part at least once that week.
+- **Kind of PC** is what transcribes the lectures (an NVIDIA card, a Mac's own graphics, or the processor) and who
+  made the graphics (NVIDIA, AMD, Intel, Apple, or other), nothing more: no model, no memory, no processor name.
+  "An NVIDIA card it can't use" is one too old, with too little memory or too old a driver, or one that failed to
+  run the speech model (no NVIDIA driver at all counts here too). A copy says it once a calendar month, so a
+  month's column is its copies (only those on 5.3 or later); the share is of that column.
 - **Installer downloads** include updates the app downloads itself, so they are more than new installs.
 - **Copies per version** come from each version's own `active.txt` (once a day): what the copies that counted in
   ran that day.
@@ -256,6 +290,15 @@ def markdown(history: History, root: Path = ROOT) -> str:
               "|---|" + "---:|" * len(shown)]
     for k in features(root):
         lines.append(f"| {LABELS.get(k, k)} | " + " | ".join(_n(w["parts"].get(k)) for w in shown) + " |")
+    lines += ["", "## Kind of PC, month by month", "",
+              "What transcribes the lectures, and who made the graphics: each copy says it once a month (from 5.3).", ""]
+    months = [(f["last_month_name"], split(f["last_devices"])), (f"{f['month_name']} (so far)", split(f["devices"]))]
+    if any(v for _, s in months for v in s.values()):
+        lines += ["| Kind of PC | " + " | ".join(name for name, _ in months) + " |", "|---|" + "---:|" * len(months)]
+        for k in devices(root):
+            lines.append(f"| {DEVICE_LABELS.get(k, k)} | " + " | ".join(_share(s.get(k)) for _, s in months) + " |")
+    else:
+        lines.append("Not known yet.")
     lines += ["", f"## Copies per version on {f['last'].isoformat()}", ""]
     if f["versions"]:
         lines += ["| Version | Copies |", "|---|---:|"] + [f"| {v} | {n} |" for v, n in f["versions"]]

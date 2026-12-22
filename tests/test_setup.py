@@ -502,6 +502,8 @@ def test_setup_api(monkeypatch):
     assert plan["ok"] and "items" in plan
     done = api.finish_setup()
     assert done["ok"] and done["app"]["onboarded"] and done["app"]["terms_accepted"]
+    # (its notice said what the anonymous counts are, the kind of graphics included: usage.py)
+    assert done["app"]["usage_notice"] == "setup" and done["app"]["device_told"] is True
     assert api.get_bootstrap()["app"]["onboarded"]
     # a finished sign-in or install, and signing out, change whether the AI can be used: the app checks again
     checked, pushed = threading.Event(), []
