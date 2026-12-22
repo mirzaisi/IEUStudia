@@ -96,7 +96,7 @@ def test_words_the_filter_refuses_in_the_add_box_are_not_saved_and_said_there(tm
 @browser
 def test_an_answer_whose_note_was_refused_says_so_in_one_line(tmp_path):
     out = run(tmp_path, """
-    const m = { usage: { not_kept: [{ reason: "sensitive", category: "health" }] } };
+    const m = { usage: { not_kept: [{ reason: "sensitive" }] } };
     const host = document.createElement("div"); $("#view").prepend(host);
     host.innerHTML = St.memoryLineHTML(m, false);
     out.line = [host.querySelectorAll(".mem-line").length, host.textContent.replace(/\\s+/g, " ").trim(),
@@ -111,3 +111,33 @@ def test_an_answer_whose_note_was_refused_says_so_in_one_line(tmp_path):
     assert out["line"] == [1, NOT_SAVED, False]
     assert out["streaming"] == "" and out["none"] == ""
     assert out["tr"] == "Kaydedilmedi: notlarda sağlık, din, köken ya da benzeri bilgiler tutulamaz."
+
+
+@browser
+def test_an_old_answer_whose_note_is_now_held_no_longer_says_saved(tmp_path):
+    """(The review of 22 Dec 2026) An answer from 5.0.1 to 5.2.0 that kept a note now held: its line says the note is
+    kept but not sent, with no Undo, both when the notes are already known and when they come after it is drawn."""
+    out = run(tmp_path, """
+    const n = St.mocks.memory_add("Takes Ritalin in the morning").items.find((i) => /Ritalin/.test(i.text));
+    // (ids of their own: the made-up ones go by the clock, and two added in one millisecond would share one)
+    Object.assign(n, { id: "held1", source: "chat", held: "health", held_why: %(why)s });
+    const kept = St.mocks.memory_add("Wants short steps").items.find((i) => /short steps/.test(i.text));
+    Object.assign(kept, { id: "kept1", source: "chat" });
+    const m = { usage: { remembered: [{ id: n.id, text: n.text, kind: "habit" }, { id: kept.id, text: kept.text, kind: "preference" }] } };
+    const host = document.createElement("div"); $("#view").prepend(host);
+    // drawn before the notes came: the held one is put right when they do
+    host.innerHTML = St.memoryLineHTML(m, false);
+    out.first = [...host.querySelectorAll(".mem-line")].map((e) => e.textContent.replace(/\\s+/g, " ").trim());
+    await until(() => host.querySelector(".mem-line.held")); await tick(30);
+    const lines = () => [...host.querySelectorAll(".mem-line")].map((e) => [e.classList.contains("held"),
+      e.textContent.replace(/\\s+/g, " ").trim(), !!e.querySelector("[data-act=mem-undo]"), !!e.querySelector("[data-act=mem-settings]")]);
+    out.pruned = lines();
+    // drawn again, the notes known
+    host.innerHTML = St.memoryLineHTML(m, false);
+    out.drawn = lines();
+""" % {"why": json.dumps(WHY)})
+    assert "error" not in out, out
+    assert out["first"][0].startswith("Saved to memory: Takes Ritalin")                    # (nothing known yet)
+    want = [[True, "Kept, but not sent to the AI: Takes Ritalin in the morning Chat memory", False, True],
+            [False, "Saved to memory: Wants short steps Undo · Chat memory", True, True]]
+    assert out["pruned"] == want and out["drawn"] == want, out

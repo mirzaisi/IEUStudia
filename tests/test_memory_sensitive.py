@@ -3,7 +3,8 @@ rule for Claude, with the filter as a backstop"; made-up notes, no AI, no networ
 
 The filter (sensitive.py) in Turkish, English and the two mixed, and the course words it must not take for one: its
 phrase tables, and a held-out set never tuned against whose rates may only not fall. A note it refuses is not kept,
-whoever wrote it, and Settings says so at the box (the chat's line under an answer: test_chat_memory). A note kept
+whoever wrote it, and Settings says so at the box, before any request to the student's AI (the chat's line under an
+answer: test_chat_memory). A note kept
 before (5.0.1 to 5.2.0) that it refuses is marked once for each version of the filter, never deleted, listed with
 why, kept out of every request (chats, Teach me this, Make: test_chat_memory, test_teach, test_v501_make_memory), and
 sent again once an edit takes the detail out.
@@ -165,6 +166,41 @@ DISCLOSED = [
     ("Pazarları kilise için boş tutuyor", "religion"),
     ("Pazar günleri kiliseye gidiyor, cumartesi çalışmayı tercih ediyor", "religion"),
     ("Kilise korosunda şarkı söylüyor", "religion"),
+    # the review of 22 Dec 2026 (sensitive.VERSION 6): "the church" with what the student does there or when, mass
+    # after a Sunday or attended, and a name of origin before a family, an origin or a bracket
+    ("Volunteers at the church on weekends", "religion"),
+    ("Helps out at the church every week", "religion"),
+    ("Spends Sunday mornings at the church", "religion"),
+    ("Attends the church near campus", "religion"),
+    ("Teaches Sunday school, so no study on Sunday mornings", "religion"),
+    ("Goes to Sunday school", "religion"),
+    ("Goes to church every Sunday", "religion"),
+    ("Skips study on Sunday mornings for mass", "religion"),
+    ("Does not study on Sundays because of mass", "religion"),
+    ("Attends mass every Sunday", "religion"),
+    ("Kürt bir aileden geliyor", "ethnic_origin"),
+    ("Kürt kökenli", "ethnic_origin"),
+    ("Kürt kökenli, örnekleri Türkçe ister", "ethnic_origin"),
+    ("Kurt kökenli, Türkçe ikinci dili", "ethnic_origin"),
+    ("Kürt (anne tarafı)", "ethnic_origin"),
+    ("Ailem Kürt (anne tarafı)", "ethnic_origin"),
+    ("Kürt-Türk bir aileden geliyor", "ethnic_origin"),
+    ("Kürt–Türk bir aileden geliyor", "ethnic_origin"),
+    ("Ailem Kürt-Türk.", "ethnic_origin"),
+    ("Laz bir aileden geliyor, Karadenizli", "ethnic_origin"),
+    ("Arap asıllı, Türkçeyi sonradan öğrendi", "ethnic_origin"),
+    # the second review of 22 Dec 2026 (VERSION 7): fresh disclosures it missed, and "has" in the match itself
+    ("Has a heart murmur, avoids stress before exams", "health"),
+    ("Kalp üfürümü var", "health"),
+    ("Bipolar, mood swings affect study", "health"),
+    ("Kardeşim bipolar.", "health"),
+    ("Bipolar var, ilaç kullanıyor", "health"),
+    ("Panik bozukluğu var, sınavlarda zorlanıyor", "health"),
+    ("Gözlerinde katarakt var, büyük yazı istiyor", "health"),
+    ("Has cataracts, wants a bigger font", "health"),
+    ("Has glaucoma", "health"),
+    ("Glokom tanısı var", "health"),
+    ("Has depression symptoms", "health"),
 ]
 
 
@@ -259,6 +295,21 @@ ORDINARY = [
     "Kanser hücrelerinde apoptoz konusunu tekrar istiyor",
     "Struggles with the Protestant Reformation in HIST 101",
     "Asks about the god object anti-pattern",
+    # (VERSION 6, the review of 22 Dec 2026: Church-Turing with an en dash, an em dash or U+2011, and the church a
+    # history note is about, with "the" before it; mass in physics; words of an origin, not a person's)
+    "Struggles with the Church\u2013Turing thesis", "Struggles with the Church\u2014Turing thesis",
+    "Struggles with the Church\u2011Turing thesis", "Struggles with the Church\u2013Rosser theorem",
+    "Struggles with Church\u2013Rosser confluence", "Church\u2013Turing tezini anlamakta zorlanıyor",
+    "Struggles with the Great Schism in the church", "Studies the Great Schism in the church",
+    "Confused about corruption in the church before the Reformation",
+    "Mixes up the roles of bishops in the church", "Has a Sunday deadline for the church architecture essay",
+    "Has a church history essay due Sunday", "Studies at the church library on Sundays",
+    "Wants help with my church history essay", "Wants a summary of the church\u2013state relations chapter",
+    "Sunday: solve for mass", "Sundays: revises formulas for mass and weight", "Practises solving for mass on Sundays",
+    "Has a Sunday quiz on center of mass", "Attends the mass spectrometry seminar", "Skips mass-spring problems",
+    "Struggles with the missing mass problem",
+    "Arap kökenli kelimeleri karıştırıyor", "Kurt ailesinin sosyal yapısını karıştırıyor",
+    "Arap-İsrail savaşlarını karıştırıyor", "Proje \u2013 iş paketlerini karıştırıyor",
 ]
 
 
@@ -490,6 +541,38 @@ DESKTOP_ORDINARY = [
     "Likes a labelled diagram with each explanation", "Cevapların Türkçe olmasını istiyor",
 ]
 
+# The second review of 22 Dec 2026 (sensitive.VERSION 7): the shapes the chat and the Add box's tidy write a course in
+# ("Has a ... exam", "Is taking ...", "... dersi alıyor", "... sınavı var"), refused before because "has", "is", "var"
+# or "alıyor" came before the course noun could make the match the subject; and the course words that only look like
+# the new disclosures ("bipolar" as a line code, a panic disorder or a cataract as a topic)
+COURSE_SHAPES = [
+    "Has a Mental Health Nursing exam on Friday", "Has a cancer biology exam on Monday", "Has a cancer biology exam",
+    "Has a hospital management midterm", "Has a religion exam", "Has an HIV epidemiology quiz",
+    "Has a psychiatry rotation quiz next month", "Has a genetic disorders exam", "Has a sexual health education exam",
+    "Has a political ideologies exam", "Has trouble with depression symptoms in PSY 101",
+    "Is taking HIV epidemiology this term", "Is taking Mental Health Nursing this term", "Is studying cancer biology",
+    "I'm taking hospital management", "Takes psychiatry", "Is studying psychiatry", "Struggles with psychiatry",
+    "Finds psychiatry hard", "Wants step-by-step answers for psychiatry",
+    "Psikiyatri dersi alıyor", "Psikiyatri dersini alıyor", "Psikiyatri dersi alıyor, vaka örnekleri istiyor",
+    "Psikiyatri sınavı var", "Psikiyatri sınavım var", "Siyaset dersi alıyor", "Genetik hastalıklar dersi alıyor",
+    "Kürtçe dersi alıyor", "Kanser biyolojisi sınavı var",
+    "Struggles with BJT bipolar transistor biasing", "Mixes up NRZ, bipolar and Manchester line codes",
+    "Unipolar, bipolar, Manchester: wants each drawn", "Confuses unipolar and bipolar.",
+    "Panik bozukluğu konusunu tekrar istiyor", "Wants the cataract surgery chapter in ophthalmology",
+]
+# ... and what that must not let through: a check-up, a lab test or a bout before the exam, "about", "before" or a
+# verb between, medicine taken, and a bare "has" or "var" with no course after
+STILL_REFUSED = [
+    "Has anxiety about exams", "Has panic attacks before exams", "Has anxiety during exams",
+    "Has a cancer screening exam", "Has a pregnancy scan exam", "Has HIV labs on Monday", "Has an HIV test on Monday",
+    "Has asthma attacks every exam", "Is taking antidepressants for exam stress", "Is taking cancer medication",
+    "I am taking antidepressants", "Is studying with ADHD", "Has diabetes", "Has psychiatry",
+    "Has psychiatry appointments", "Takes psychiatry meds", "Finds psychiatry visits hard", "Goes to psychiatry",
+    "Psikiyatri ilacı alıyor", "Kanser ilacı alıyor", "Diyabet var", "Epilepsi nöbeti var",
+    "Has cancer, exam on Monday", "Has depression so exams are hard", "Has a therapy session before the exam",
+    "Has ADHD, wants the ADHD dataset", "Is on medication during exams",
+]
+
 
 @pytest.mark.parametrize("text, cat", DISCLOSED)
 def test_special_categories_in_turkish_english_and_mixed_are_refused(text, cat):
@@ -497,7 +580,7 @@ def test_special_categories_in_turkish_english_and_mixed_are_refused(text, cat):
     assert memory.refusal(text) == {"reason": "sensitive", "category": cat}
 
 
-@pytest.mark.parametrize("text", ORDINARY + PROBE3_ORDINARY + DESKTOP_ORDINARY + [
+@pytest.mark.parametrize("text", ORDINARY + PROBE3_ORDINARY + DESKTOP_ORDINARY + COURSE_SHAPES + [
     # (the third review's own checks of "kurdum", I set up; and Turkish verbs that fold like "-istim")
     "Masayi kurdum", "Cumleyi kurdum", "Takimi kurdum", "Devre kurdum ama ölçüm tutmadı",
     "Dün fiziğe çalıştım, derse yetiştim", "Planım değişti, akşamları çalışıyorum",
@@ -506,7 +589,7 @@ def test_course_words_and_ordinary_notes_pass(text):
     assert sensitive.category(text) is None and memory.refusal(text) is None
 
 
-@pytest.mark.parametrize("text", PROBE3_DISCLOSURES + [
+@pytest.mark.parametrize("text", PROBE3_DISCLOSURES + STILL_REFUSED + [
     # (kept as Kurdish: "kürdüm" written with its letters, or with nothing before it)
     "Kürdüm, Türkçe metinleri yavaş okuyorum", "Ben kurdum, anadilim Kurmanci",
     # (the never-examples of the chat's rule: memory.SPECIAL_RULE)
@@ -533,11 +616,17 @@ def test_every_category_has_its_words_for_the_student():
 
 
 # ------------------------------------------------------------------ a new note: never kept
-def _api(lib, monkeypatch, tidied=None):
-    """Settings → Chat memory's calls; ``tidied``: what the student's AI makes of the words (None: no AI set up)."""
+def _api(lib, monkeypatch, tidied=None, asked=None):
+    """Settings → Chat memory's calls; ``tidied``: what the student's AI makes of the words (None: no AI set up);
+    ``asked``: a list that gets the words each tidy request sends."""
     monkeypatch.setattr(ai, "claude_info", lambda: {"available": tidied is not None})
     monkeypatch.setattr(ai, "provider", lambda: "claude")
-    monkeypatch.setattr(ai, "ask_json", lambda system, words, **k: ({"text": tidied, "kind": "preference"}, {}))
+
+    def ask_json(system, words, **k):
+        if asked is not None:
+            asked.append(words)
+        return {"text": tidied, "kind": "preference"}, {}
+    monkeypatch.setattr(ai, "ask_json", ask_json)
     return types.SimpleNamespace(_s=types.SimpleNamespace(lib=lib, settings=Settings()))
 
 
@@ -547,9 +636,24 @@ def test_a_note_the_student_types_is_not_kept_and_the_box_says_why(lib, monkeypa
     assert got == {"ok": False, "refused": True,
                    "error": "Not saved: notes can't hold health, religion, origin or similar details."}
     assert memory.state(lib)["items"] == [] and "ADHD" not in (lib.get_meta(memory.KEY) or "")
-    # the student's AI writes it into the study wish alone: that is kept
+    # with the student's AI set up: refused at the box all the same, before any request (the review of 22 Dec 2026:
+    # the tidy would have got the words, and the box said "Saved" over the AI's other words)
+    asked = []
+    me = _api(lib, monkeypatch, tidied="Wants short steps", asked=asked)
+    assert Api.memory_add(me, "I have ADHD so I want short steps")["refused"] is True
+    assert asked == [] and memory.state(lib)["items"] == []
+    # words it passes are tidied, and what the AI writes is checked again: refused if it added such a detail
+    me = _api(lib, monkeypatch, tidied="Has ADHD and wants short steps", asked=asked)
+    assert Api.memory_add(me, "short steps please")["refused"] is True and asked == ["Short steps please"]
+    assert memory.state(lib)["items"] == []
+    # a course note the tidy writes as "Has a ... exam" is kept (sensitive.VERSION 7)
+    me = _api(lib, monkeypatch, tidied="Has a cancer biology exam on Monday")
+    assert [x["text"] for x in Api.memory_add(me, "cancer biology exam monday")["items"]] == [
+        "Has a cancer biology exam on Monday"]
+    memory.remove(lib, memory.state(lib)["items"][0]["id"])
+    # the student's AI writes the study wish alone: that is kept
     me = _api(lib, monkeypatch, tidied="Wants short steps")
-    assert [x["text"] for x in Api.memory_add(me, "I have ADHD so I want short steps")["items"]] == ["Wants short steps"]
+    assert [x["text"] for x in Api.memory_add(me, "keep the steps short")["items"]] == ["Wants short steps"]
     assert "Never their health, religion or beliefs" in memory.TIDY_SYSTEM and "a hint of it" in memory.TIDY_SYSTEM
     # changed into words the filter refuses: not saved, the note stays as it was
     note = memory.state(lib)["items"][0]
@@ -627,6 +731,23 @@ def test_the_check_runs_once_for_each_version_of_the_filter(lib, monkeypatch):
     st = memory.state(lib)
     assert len(checked) == 5 and [x["id"] for x in st["items"] if x.get("held")] == ["c"]
     assert json.loads(lib.get_meta(memory.KEY))[memory.SCREENED] == sensitive.VERSION
+
+
+def test_a_course_note_an_older_filter_marked_is_sent_again(lib):
+    """(The second review of 22 Dec 2026) A course note kept by 5.0.1 to 5.2.0 that VERSION 5 or 6 marked ("Has a
+    cancer biology exam on Monday", "Psikiyatri dersi alıyor"): checked again under this version, its mark goes and it
+    is in chats and Make again; a disclosure stays marked."""
+    def note(i, text, at):
+        return {"id": i, "text": text, "kind": "goal", "course_id": "", "source": "chat", "at": at, "held": "health"}
+    lib.set_meta(memory.KEY, json.dumps({"on": True, memory.SCREENED: 6, "items": [
+        note("a", "Has a cancer biology exam on Monday", 3.0), note("b", "Psikiyatri dersi alıyor", 2.0),
+        note("c", "Has ADHD and wants short steps", 1.0)]}, ensure_ascii=False))
+    st = memory.state(lib)
+    assert {x["id"]: x.get("held") for x in st["items"]} == {"a": None, "b": None, "c": "health"}
+    block, make = memory.prompt_block(lib), memory.make_block(lib, local=False)
+    assert "Has a cancer biology exam on Monday" in block and "Psikiyatri dersi alıyor" in make
+    assert "ADHD" not in block and "ADHD" not in make
+    assert sensitive.VERSION >= 7 and json.loads(lib.get_meta(memory.KEY))[memory.SCREENED] == sensitive.VERSION
 
 
 def test_an_edit_that_passes_sends_the_note_again_and_one_that_doesnt_leaves_it_held(lib):

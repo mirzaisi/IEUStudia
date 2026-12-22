@@ -3,6 +3,7 @@
   "Not saved: notes can't hold health, religion, origin or similar details.": "Kaydedilmedi: notlarda sağlık, din, köken ya da benzeri bilgiler tutulamaz.",
   "Not sent to the AI: it seems to mention {what}. Edit it to leave that out, or delete it.": "Yapay zekaya gönderilmiyor: {what} ile ilgili bilgi içeriyor gibi. O kısmı çıkarıp düzenle ya da sil.",
   "health, beliefs or similar details": "sağlık, inanç ya da benzeri bilgiler",
+  "Kept, but not sent to the AI:": "Tutuluyor ama yapay zekaya gönderilmiyor:",
   "race": "ırk",
   "ethnic origin": "etnik köken",
   "political opinion": "siyasi düşünce",

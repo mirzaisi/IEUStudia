@@ -3223,10 +3223,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def memory_add(self, text: str) -> dict[str, Any]:
         """A note in the student's words, rewritten into a short one by their AI (one small request) when one is set
-        up, else kept as typed."""
+        up, else kept as typed. Words the special-category filter refuses are refused at the box before any request
+        (their AI never gets them), and what the AI makes of the words is checked again (memory.add)."""
         from . import memory
         from .ai import ask_json, claude_info, provider
 
+        if memory.refusal(text):
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         ask = None
         if claude_info()["available"] and provider() != "local":
             model = getattr(self._s.settings, "ai_model_light", "") or "haiku"

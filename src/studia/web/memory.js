@@ -3,7 +3,8 @@
  * (their words, written into a short note by their AI) and a switch that turns it off; an answer that kept a note says
  * so under it, with Undo. Notes stay on this PC and go only inside the student's own AI requests. (5.3.0) A note with
  * health, beliefs or the like is not saved (said under the answer, or at the box), and one kept before that holds them
- * is listed with why it is not sent to the AI (memory.py). Plugs into app.js and chatactions.js through window.Studia. */
+ * is listed with why it is not sent to the AI (memory.py), and the answer that kept it says it is kept but not sent.
+ * Plugs into app.js and chatactions.js through window.Studia. */
 (function () {
   "use strict";
   const St = window.Studia;
@@ -61,9 +62,19 @@
   };
   // a note the student changed in Settings is theirs now (memory.update): Undo under the answer no longer takes it back
   const mine = (id) => !!M.data && (M.data.items || []).some((x) => x.id === id && x.source === "student");
+  // (5.3.0) a note an answer kept before that is now held (memory.py: it holds health, beliefs and the like): its line
+  // no longer says it was saved and offers no Undo; it says the note is kept but not sent, and leads to Chat memory
+  const heldNote = (id) => (M.data && (M.data.items || []).find((x) => x.id === id && x.held)) || null;
+  const heldInner = (text) => `${I("eye-off", "xs")}<span>${esc(t("Kept, but not sent to the AI:"))} <b>${esc(text)}</b></span>
+      <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button>`;
   function prune() {
     for (const el of document.querySelectorAll(".mem-line[data-mem]")) {
       if (gone(el.dataset.mem)) { el.remove(); continue; }
+      const h = !M.undone.has(el.dataset.mem) && heldNote(el.dataset.mem);
+      if (h) {
+        if (!el.classList.contains("held")) { el.classList.add("held"); el.innerHTML = heldInner(h.text); }
+        continue;
+      }
       const b = mine(el.dataset.mem) && el.querySelector("[data-act=mem-undo]");
       if (!b) continue;
       const dot = b.nextSibling;
@@ -123,6 +134,7 @@
       setTimeout(load, 0);
     }
     return got.filter((x) => !gone(x.id)).map((x) => M.undone.has(x.id) ? undoneHTML(x.id)
+      : heldNote(x.id) ? `<div class="mem-line held" data-mem="${esc(x.id)}">${heldInner(heldNote(x.id).text)}</div>`
       : `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span>
       ${mine(x.id) ? "" : `<button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · `}<button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("") + refused;
   };

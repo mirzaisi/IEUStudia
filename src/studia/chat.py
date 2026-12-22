@@ -2941,15 +2941,16 @@ class ChatService:
                   not_kept: Optional[list[dict[str, str]]] = None) -> list[dict[str, Any]]:
         """The note an answer's "remember" block asks to keep (one, memory.add: off, empty or the same as one kept: not
         again), as the answer keeps it: [{"id", "text", "kind"}]. One the special-category filter refuses is not kept
-        and goes in ``not_kept`` as {"reason": "sensitive", "category"} (never its words)."""
+        and goes in ``not_kept`` as {"reason": "sensitive"} (never its words, nor which kind of detail it held: the
+        line under the answer needs neither)."""
         out = []
         for b in [b for b in _blocks(text) if b.get("action") == "remember"][:1]:
             try:
                 item = memory.add(self.lib, b.get("text"), str(b.get("kind") or ""),      # (for every course unless
                                   course_id=(chat.get("course_id") or "") if b.get("course") else "")   # it says)
-            except memory.Refused as exc:
+            except memory.Refused:
                 if not_kept is not None:
-                    not_kept.append({"reason": "sensitive", "category": exc.category})
+                    not_kept.append({"reason": "sensitive"})
                 item = None
             except Exception:  # noqa: BLE001 - the answer is kept all the same
                 log.debug("A memory note was not kept", exc_info=True)

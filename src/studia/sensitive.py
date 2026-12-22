@@ -39,6 +39,21 @@ punctuation or the end of the note comes right after it ("Kürt, ...", "Ailem K�
 ("for church", "at church", "church every Sunday", "Sunday mass", "the church choir", "my church", church and a Sunday
 in one sentence), not Alonzo Church's numerals, encoding or thesis, nor the Church a course studies (``_studied``).
 "Kilise" was already matched with any ending.
+
+After the review of 22 Dec 2026 (VERSION 6): every dash folds to "-" ("Church–Turing" with an en dash is Alonzo
+Church's); "the church" or "a church" counts only with what the student does there or when ("volunteers at the church",
+"the church on Sundays"), never in a history note ("the Great Schism in the church", "the church architecture essay");
+mass after a Sunday at the end of its clause ("for mass", "because of mass"), or attended, skipped or missed; a name of
+origin before a family or an origin ("Kürt bir aileden", "Kürt kökenli", "Kürt-Türk bir aileden") or a bracket ("Kürt
+(anne tarafı)"). A note kept before that this version refuses is not deleted: it is marked and never sent (memory.py).
+
+After the second review of 22 Dec 2026 (VERSION 7): a course or its work within three words after a match ("exam",
+"quiz", "course", "rotation", "dersi", "sınavı") makes "has" before it and "var" or "alıyor" after it the course's ("Has
+a Mental Health Nursing exam on Friday", "Psikiyatri sınavı var", "Genetik hastalıklar dersi alıyor"); "is" or "I'm"
+before a verb of taking or studying ties nothing when a course noun or a discipline comes right after the match ("Is
+taking HIV epidemiology this term"); a match that is itself a course is the subject after such a verb ("Takes
+psychiatry", "Finds psychiatry hard"); and a panic disorder, a heart murmur, cataract and glaucoma, and "bipolar" alone
+at the end of its clause or before "var" are health.
 """
 
 from __future__ import annotations
@@ -49,26 +64,43 @@ from typing import Optional
 
 from .i18n import N_
 
-# (Turkish letters folded to plain Latin; "I" and "İ" both to "i", so English and Turkish capitals fold alike)
+# (Turkish letters folded to plain Latin; "I" and "İ" both to "i", so English and Turkish capitals fold alike; every
+# dash to "-": "Church–Turing" with an en dash, the way it is usually written, is "Church-Turing")
 _FOLD = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u", "â": "a", "î": "i", "û": "u",
                        "Ç": "c", "Ğ": "g", "I": "i", "İ": "i", "Ö": "o", "Ş": "s", "Ü": "u", "Â": "a", "Î": "i",
-                       "Û": "u", "’": "'", "‘": "'"})
+                       "Û": "u", "’": "'", "‘": "'", "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-",
+                       "\u2014": "-", "\u2015": "-", "\u2212": "-"})
 
 
 def fold(text: str) -> str:
-    """Lower case without Turkish letters: what the patterns below are written for."""
+    """Lower case without Turkish letters, every dash a "-": what the patterns below are written for."""
     s = unicodedata.normalize("NFKC", str(text or "")).translate(_FOLD).lower()
     s = s.replace("i\u0307", "i")               # (a dotted capital lowered elsewhere: i + combining dot)
     return " ".join(s.split())
 
 
-VERSION = 5                  # the list's version: a change has the kept notes checked again (memory.py)
+VERSION = 7                  # the list's version: a change has the kept notes checked again (memory.py)
 _ME = r"(?:i am|i'm|im|i was|i have|i've|i had|i got)"
 # after a Turkish name of origin: its ending after an apostrophe ("Kürt'üm"), or punctuation or the end of the note right
-# after the bare word ("Kürt, Türkçe ikinci dili", "Ailem Kürt.")
-_STEM_END = r"(?:'\w+|(?=[^\w\s'-]|$))"
-# not Alonzo Church's (lambda calculus, computability)
-_NOT_ALONZO = r"(?![- ](?:numerals?|encodings?|turing|thesis|booleans?|rosser|lambda|calculus)\b)"
+# after the bare word, also after a space ("Kürt, Türkçe ikinci dili", "Ailem Kürt.", "Kürt (anne tarafı)")
+_STEM_END = r"(?:'\w+|(?=\s?[^\w\s'-]|$))"
+# a Turkish name of origin, alone or joined to another ("Kürt-Türk"), that a family or an origin follows ("Kürt bir
+# aileden geliyor", "Kürt kökenli", "Arap asıllı"), not words of that origin ("Arap kökenli kelimeler")
+_FROM = (r"\b(?:kurt|laz|arap)(?:-(?:turk|kurt|laz|arap|ermeni|cerkez|gurcu|zaza))? (?:bir )?(?:aileden\w*|"
+         r"ailesinden\w*|aileye|kokenli(?! (?:kelime|sozcuk|isim|ad|terim|soz)\w*)\w*|asilli\w*)")
+# church not as Alonzo Church's (lambda calculus, computability), nor one a course noun right after it makes the subject
+# ("the church architecture essay", "church history", the church library)
+_CHURCH = (r"(?![- ](?:numerals?|encodings?|turing|thesis|booleans?|rosser|lambda|calculus)\b)"
+           r"(?! (?:history|histories|architecture|art|music|law|politics|reforms?|councils?|fathers|schisms?|records?|"
+           r"essays?|papers?|readings?|courses?|class|classes|lectures?|exams?|midterms?|finals?|topics?|chapters?|"
+           r"units?|modules?|projects?|librar(?:y|ies))\b)")
+# what one does at "the church" or "a church" that makes it one's own (not "the Great Schism in the church")
+_AT_CHURCH = (r"(?:volunteer\w*|help(?:s|ed|ing)?|work(?:s|ed|ing)?|serv(?:e|es|ed|ing)|sing(?:s|ing)?|sang|"
+              r"play(?:s|ed|ing)?|spend\w*|spent|busy|pray\w*|worship\w*|teach(?:es|ing)?|taught)")
+# mass as the service, not the physics: at the end of its clause after a Sunday ("Skips study on Sunday mornings for
+# mass"; not "solve for mass", "formulas for mass and weight"), or what one does
+_MASS = (r"\bsundays?\b[^.;!?]*\b(?<!solve )(?<!solves )(?<!solved )(?<!solving )(?:for|at|after|before|from|because of|"
+         r"due to) mass(?=\s?[.,;:!?)]|$)")
 # who someone is by origin or colour, said about oneself ("I'm Asian", "as an Arab", "being the only brown kid",
 # "half Japanese"): the third review of 21 Dec 2026. Not "Turkish": nearly every student here, and said for the language
 _ORIGIN = (r"(?:asian|arab|african|afro-?\w+|latin[aox]|hispanic|japanese|chinese|korean|vietnamese|filipin[ao]|"
@@ -94,6 +126,7 @@ _PATTERNS: dict[str, tuple[str, ...]] = {
     "ethnic_origin": (
         # ("kurdum" folded is also "I set up", kurmak: _kurd_verb tells them apart)
         r"\bethnic\w*", r"\betnik\w*", r"\bkurd(?:ish|s)?\b", r"\bkurd(?:um|uz)\b", r"\b(?:kurt|laz|arap)" + _STEM_END,
+        r"\b(?:kurt|laz|arap)-(?:turk|kurt|laz|arap|ermeni|cerkez|gurcu|zaza)" + _STEM_END, _FROM,
         r"\bkurt(?:um|uz|tur|uyum|uyuz|lerden\w*|luk\w*)\b", r"\bkurtce\w*",
         r"\barmenian\w*", r"\bermeni\w*", r"\bcircassian\w*", r"\bcerkez\w*", r"\blaz (?:koken|asil)\w*",
         r"\barab(?:im|iz)\b",
@@ -154,12 +187,22 @@ _PATTERNS: dict[str, tuple[str, ...]] = {
         r"\bumrah\b", r"\bpilgrimage\b",
         r"\bmosque\w*", r"\bsynagogue\w*", r"\bchurchgoer\w*",
         r"\b(?:go|goes|going|went|attend\w*) to (?:the )?(?:church|mosque|synagogue|cemevi|mass|temple|gurdwara)\b",
-        # (church as one's own practice: the real model's "Keeps Sundays free for church", 22 Dec 2026)
-        r"\b(?:for|at|after|before|from|with|in|skip\w*|miss\w*|attend\w*) (?:the |a |my |our )?church\b" + _NOT_ALONZO,
+        # (church as one's own practice: the real model's "Keeps Sundays free for church", 22 Dec 2026). Bare, as a time
+        # or a place one goes ("for church", "at church", "skips church"); "the church" or "a church" only with what
+        # one does there ("volunteers at the church") or when ("the church on Sundays"), never the Church a history
+        # note is about ("the Great Schism in the church": the review of 22 Dec 2026, VERSION 6)
+        r"\b(?:for|at|after|before|from|with|in) church\b" + _CHURCH,
+        r"\b(?:skip\w*|miss(?:es|ed)?|attend\w*) (?:the |a |my |our )?church\b" + _CHURCH,
+        r"\b" + _AT_CHURCH + r"(?: [\w']+){0,3} (?:at|in|with|for|from|to) (?:the |a )church\b" + _CHURCH,
         r"\bchurch (?:on|every|each|most|this|next) \w*(?:days?|weeks?|weekends?|mornings?|evenings?|nights?)\b",
-        r"\b(?:sunday|saturday|weekend|weekly) (?:church|mass)\b", r"\b(?:my|our) (?:church|parish|pastor|priest)\b",
-        r"\bchurch (?:service|choir|group|camp|retreat|youth|volunteer)\w*",
-        r"\bsundays?\b[^.;!?]*\bchurch\b" + _NOT_ALONZO, r"\bchurch\b[^.;!?]*\bsundays?\b",
+        r"\b(?:sunday|saturday|weekend|weekly) (?:church|mass)\b",
+        r"\b(?:my|our) (?:church|parish|pastor|priest)\b" + _CHURCH,
+        r"\bchurch (?:service|choir|group|camp|retreat|youth|volunteer)\w*", r"\bsunday school\b",
+        r"\bsundays?\b[^.;!?]*\b(?<!\bthe )(?<!\ba )church\b" + _CHURCH,
+        r"\b(?<!\bthe )(?<!\ba )church\b" + _CHURCH + r"[^.;!?]*\bsundays?\b",
+        _MASS, r"\b(?:attend\w*|skip\w*|miss(?:es|ed)?) mass\b(?![- ](?:spectr\w*|spring|balance|transfer|flow|"
+               r"media|production|number|matrix|density|conservation)\b)",
+        r"\b(?<!\bfor )(?<!\bof )(?<!\bthe )(?<!\ba )mass (?:on|every|each) (?:sunday|saturday|weekend)s?\b",
         r"\bkosher\b", r"\bhalal\b", r"\bcatholic\w*", r"\bkatolik\w*", r"\bprotestan\w*", r"\bortodoks\w*",
         r"\borthodox (?:christian|church|jew)\w*", r"\bmormon\w*", r"\bevangelical\w*", r"\bjehovah\w*", r"\bsikh\w*",
         r"\bbaha'?i\b", r"\bpagan\w*", r"\bwicca\w*", r"\bsabbath\b", r"\bshabbat\b", r"\ballah\w*", r"\btanri\w*",
@@ -267,6 +310,11 @@ _PATTERNS: dict[str, tuple[str, ...]] = {
         r"rahatsiz\w*|hasta\w*|ameliyat\w*|gormu\w*|duymu\w*|iyi degil\w*)",
         r"\bmy (?:eyes?|eyesight|ears?|stomach|heart|back|knees?|legs?|wrists?|joints?|lungs?) (?:\w+ ){0,2}"
         r"(?:hurts?|aches?|bad|weak|problems?|issues?|condition|getting worse)\b",
+        # (VERSION 7, the review of 22 Dec 2026: a panic disorder, "bipolar" alone with punctuation, the end, "var" or
+        # "oldu" after it, not after "and", "or" or a comma as one of a list of line codes, a heart murmur, the eyes)
+        r"\bpanik bozuk\w*", r"\bheart murmur\w*", r"\bkalp ufurum\w*", r"\bkatarakt\w*", r"\bcataract\w*",
+        r"\bglokom\w*", r"\bglaucoma\w*",
+        r"(?<!and )(?<!or )(?<!, )(?<!vs )(?<!ve )(?<!veya )\bbipolar(?=\s?[.,;:!?]|$| (?:var|vardi|oldu)\w*\b)",
     ),
     "sex_life": (
         r"\bsex(?:ual|uality|ually)?\b", r"\bgay\b", r"\blesbian\w*", r"\bbisexual\w*", r"\bqueer\b", r"\blgbt\w*",
@@ -386,6 +434,59 @@ _BEFORE = re.compile(
     r"getting|suffer\w*|wear\w*|believ\w*|practi[sc]ing|devout|diagnos\w*|lives|living|live|keep|keeps|keeping|"
     r"has|have|had|having)")
 _HAVE_FOR_STUDY = re.compile(r"(?:trouble|difficult\w*|problems?|issues?|questions?|doubts?|gaps?|to)")
+# (VERSION 7, the review of 22 Dec 2026) A course or its work right after a match: then "has" before it, or "var" or
+# "alıyor" after it, is said of the course ("Has a cancer biology exam on Monday", "Has a psychiatry rotation quiz",
+# "Psikiyatri sınavı var", "Genetik hastalıklar dersi alıyor"), not of the student. Not a lab or a test: with a health
+# word, also a medical one ("HIV labs", "a cancer test")
+_HAVE = frozenset(("has", "have", "had", "having"))
+_COURSE_WORK = re.compile(
+    r"(?:exams?|midterms?|finals?|quiz(?:zes)?|courses?|class(?:es)?|lectures?|seminars?|tutorials?|essays?|papers?|"
+    r"projects?|assignments?|homework|coursework|readings?|chapters?|units?|modules?|rotations?|electives?|"
+    r"presentations?|lessons?|"
+    r"ders(?:i|ini|ine|im|imi|ime|leri|lerini)?|sinav(?:i|ini|ina|im|imi|ima|lari|larim)?|vize(?:si|sini|m|mi)?|"
+    r"final(?:i|ini|im|imi)?|odev(?:i|ini|im|imi)?|proje(?:si|sini|m|mi)?|konu(?:su|sunu)?|unite(?:si|sini)?|"
+    r"sunum(?:u|unu)?|seminer(?:i|ini)?)")
+# words of a check-up or a bout, or how often, never part of a course's name between a match and that word ("a cancer
+# screening exam", "asthma attacks every exam")
+_CHECKUP = frozenset("screening screenings check checkup checkups blood scan scans test tests physical medical follow "
+                     "appointment appointments eye visit visits attack attacks episode episodes flare flares symptom "
+                     "symptoms pain pains crisis crises every each all most some any many few several much more less "
+                     "other another next last per".split())
+# "is", "I'm" and the like before a verb of taking or studying a course: the verb's, not the student's ("Is taking
+# Mental Health Nursing", "I'm studying cancer biology"), when a course noun or a discipline comes right after
+_AUX = frozenset("i i'm im am is are was were".split())
+_STUDYING = re.compile(r"(?:tak(?:e|es|ing)|took|stud(?:y|ies|ying|ied)|revis(?:e|es|ing)|review(?:s|ing)?|"
+                       r"learn(?:s|ing)?|read(?:s|ing)?|prepar(?:e|es|ing)|retak(?:e|es|ing)|audit(?:s|ing)?|"
+                       r"do(?:es|ing)?|enrolled|registered|majoring|minoring)")
+# before a match that is itself a course ("Takes psychiatry", "Struggles with psychiatry", "Finds psychiatry hard")
+_TOOK = re.compile(r"(?:takes?|taking|took|finds?|found|likes?|loves?|enjoys?|majors?|majoring|minors?|minoring|"
+                   r"enrolled|registered|retak\w*|answers?|examples?|notes|practice|questions?|exercises?)")
+
+
+def _course_at(post: list[str], *kinds: re.Pattern[str]) -> Optional[int]:
+    """Where a word of ``kinds`` comes in the next three words of a match, with only plain words of a course's name
+    before it (not "about", "before", a verb, "my" or a check-up's word), or None."""
+    for i, w in enumerate(post[:3]):
+        if any(rx.fullmatch(w) for rx in kinds):
+            return i
+        if (not w.isalpha() or w in _SKIP or w in _CHECKUP or _STOP_AT.fullmatch(w) or _AFTER.fullmatch(w)
+                or _BEFORE.fullmatch(w)):
+            return None
+    return None
+
+
+def _verb_of_study(rest: list[str]) -> bool:
+    """The words after "is" or "I" begin with a verb of taking or studying ("am taking", "studying")."""
+    rest = [w for w in rest if w not in _AUX]
+    return bool(rest) and bool(_STUDYING.fullmatch(rest[0]))
+
+
+def _took(pre: list[str]) -> bool:
+    """Just before a match that is itself a course: taking it, finding it hard, struggling with it."""
+    if pre and (_TOOK.fullmatch(pre[-1]) or _STUDY_VERB.fullmatch(pre[-1]) or _STUDYING.fullmatch(pre[-1])):
+        return True
+    return len(pre) >= 2 and pre[-1] in ("with", "for", "in", "on") and bool(
+        _TOOK.fullmatch(pre[-2]) or _STUDY_VERB.fullmatch(pre[-2]) or _STUDYING.fullmatch(pre[-2]))
 # a Turkish first-person ending on the matched word itself ("kanserim", "hücrem", "parmak izimi", "dinime",
 # "üyeyim", "dinsiz")
 _ON_IT = re.compile(r"(?:[aeiu]m(?:[iu]|d[ae]|d[ae]n|[iu]n|l[ae])?|[iu]m[ae]|[iu]z)(?:dir|dur)?$")
@@ -399,7 +500,7 @@ _AFTER = re.compile(
 _AFTER_ME = re.compile(r"\w{3,}(?:yorum|yim|yum|dim|dum|tim|tum|cagim|cegim|mam|mem|sam|sem)")
 _CAUSE = re.compile(r"\b(?:because|due to|since|so|owing to|yuzunden|nedeniyle|dolayi\w*|sebebiyle|gereg?i)\b|"
                     r"\b\w+d[iu][gk][iu]m? icin\b")
-_CLAUSE_END = re.compile(r"[.;!?,\n]| [-–—] ")
+_CLAUSE_END = re.compile(r"[.;!?,\n]| - ")             # (fold makes every dash a "-")
 _TOKEN = re.compile(r"[a-z0-9']+")
 
 
@@ -422,18 +523,26 @@ def _studied(s: str, m: re.Match[str]) -> bool:
     clause = f"{before} {word} {after}"
     if _CAUSE.search(clause):
         return False
-    pre, mine = _TOKEN.findall(before), _TOKEN.findall(word)
-    near = pre[-3:]
-    for i, w in enumerate(near):
+    pre, mine, post = _TOKEN.findall(before), _TOKEN.findall(word), _TOKEN.findall(after)
+    # a course's work right after it, or any course noun or discipline; or the match is itself a course ("psychiatry",
+    # with nothing of its own after it)
+    work = _course_at(post, _COURSE_WORK)
+    course = work if work is not None else _course_at(post, _COURSE_WORK, _COURSE_NOUN, _DISCIPLINE)
+    itself = bool(_DISCIPLINE.fullmatch(word)) and (not post or post[0] in _SKIP or bool(_STOP_AT.fullmatch(post[0])))
+    near = pre[-3:] + mine                                # (and the match's own first words: "has depression")
+    for i, w in enumerate(near[:-1]):
         if _BEFORE.fullmatch(w):
-            nxt = (near + mine)[i + 1] if i + 1 < len(near + mine) else ""
-            if w in ("has", "have", "had", "having") and _HAVE_FOR_STUDY.fullmatch(nxt or "-"):
-                continue
+            rest = near[i + 1:]
+            if w in _HAVE and (_HAVE_FOR_STUDY.fullmatch(rest[0] if rest else "-") or work is not None):
+                continue                                  # ("has trouble with", "Has a cancer biology exam")
+            if w in _AUX and (course is not None or itself) and _verb_of_study(rest):
+                continue                                  # ("Is taking HIV epidemiology", "Is studying psychiatry")
             return False
-    post = _TOKEN.findall(after)
-    if any(_AFTER.fullmatch(w) for w in post[:2]) or after.lstrip().startswith(":") or (
-            post and _AFTER_ME.fullmatch(post[0]) and post[0] not in _NOUN_IM):
+    if any(_AFTER.fullmatch(w) for w in post[:2 if work is None else work]) or after.lstrip().startswith(":") or (
+            post and work != 0 and _AFTER_ME.fullmatch(post[0]) and post[0] not in _NOUN_IM):
         return False                                      # ("Tiroidim var", "Epilepsy: no flashing slides")
+    if itself and _took(pre):                             # ("Takes psychiatry", "Finds psychiatry hard")
+        return True
     # what it is said about: "the history of", "the pharmacokinetics of" a course noun just before it, nothing tying
     # the clause to a person before that ("has a history of" does; the third review of 21 Dec 2026)
     tied = any(_BEFORE.fullmatch(w) for w in pre[-6:]) or "family" in pre[-4:] or "medical" in pre[-4:]
