@@ -433,17 +433,16 @@ notes in Documents are never deleted.
   mic, transcribing, making videos, a study guide, a cheatsheet, a review sheet, a quiz or flashcards, taking a quiz,
   studying flashcards, opening an exam's page or the Calendar, exporting) is kept on your PC as a short list of names,
   with no counts and no content. The next week it downloads one `f-<part>.txt` for each, then deletes the list.
-  Once a month it downloads one `dev-<kind>.txt` for the kind of graphics: `dev-nvidia.txt` (an NVIDIA card that
-  can transcribe, also when Settings has the processor do it), `dev-mac.txt` (a Mac), or, when only the processor
-  can, `dev-cpu-nvidia.txt` (an NVIDIA card the speech model can't use), `dev-cpu-amd.txt`, `dev-cpu-intel.txt` or
-  `dev-cpu-other.txt` (who made the graphics).
-  Nothing more about the PC: no model, no memory, no processor name. GitHub counts the downloads of each file, and
-  those counters are all there is: a daily snapshot of them is the
+  Once a month it downloads one `dev-<kind>.txt` for the kind of graphics: `dev-nvidia.txt` (an NVIDIA card that can
+  transcribe, also when Settings has the processor do it), `dev-mac.txt` (a Mac), or, when only the processor can,
+  `dev-cpu-nvidia.txt` (an NVIDIA card the speech model can't use), `dev-cpu-amd.txt`, `dev-cpu-intel.txt` or
+  `dev-cpu-other.txt` (who made the graphics). Nothing more about the PC: no model, no memory size, no processor name.
+  GitHub counts the downloads of each file, and those counters are all there is: a daily snapshot of them is the
   public [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md). Nothing about you or your courses
   is sent: no ID, no cookie, no login, no content, only IEUStudia's name and version. GitHub sees the IP address of
-  any download, as it does for the update check and for any file on GitHub. A copy run from source or from the portable
-  zip doesn't count. Turn it off in *Settings → About → Advanced* (*Count me in, anonymously*): then nothing is
-  counted, `active.txt` included, and the list of parts is deleted.
+  any download, as it does for the update check and for any file on GitHub. A copy run from source or from the
+  portable zip doesn't count. Turn it off in *Settings → About → Advanced* (*Count me in, anonymously*): then nothing
+  is counted, `active.txt` included, and the list of parts is deleted.
 - The ChatGPT sign-in is kept on your PC encrypted with DPAPI, like your EkoID password. It only allows requests on
   your plan, not access to your ChatGPT conversations.
 - The services IEUStudia uses have their own privacy policies:

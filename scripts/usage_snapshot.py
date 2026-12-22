@@ -248,10 +248,10 @@ HOW_TO_READ = """## How to read this
 - **Parts used** are counted in the week after their use (that is when a copy sends them), so the latest week fills
   in over the following week. "Copies" there means copies that used that part at least once that week.
 - **Kind of PC** is what can transcribe the lectures (an NVIDIA card, a Mac's own graphics, or only the processor)
-  and who made the graphics (NVIDIA, AMD, Intel, Apple, or other), nothing more: no model, no memory, no processor
-  name. "An NVIDIA card that can transcribe" counts a card the speech model can run on, also when Settings has the
-  processor transcribe or the NVIDIA libraries aren't downloaded yet. "An NVIDIA card it can't use" is one too old,
-  with too little memory or too old a driver, or one that failed to run the speech model (no NVIDIA driver at all
+  and who made the graphics (NVIDIA, AMD, Intel, Apple, or other), nothing more: no model, no memory size, no
+  processor name. "An NVIDIA card that can transcribe" counts a card the speech model can run on, also when Settings
+  has the processor transcribe or the NVIDIA libraries aren't downloaded yet. "An NVIDIA card it can't use" is one too
+  old, with too little memory or too old a driver, or one that failed to run the speech model (no NVIDIA driver at all
   counts here too). A copy says it once a calendar month, so a month's column is its copies (only those on 5.3 or
   later); the share is of that column.
 - **Installer downloads** include updates the app downloads itself, so they are more than new installs.

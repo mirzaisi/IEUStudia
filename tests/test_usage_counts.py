@@ -510,7 +510,7 @@ def test_the_texts_say_what_is_counted():
     privacy = readme.split("## Privacy", 1)[1].split("\n## ", 1)[0]
     for said in ("day.txt", "week.txt", "month.txt", "install.txt", "f-<part>.txt", "IP address", "Count me in",
                  "https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md", "dev-<kind>.txt", "Once a month",
-                 "no model, no memory, no processor name", *(f"`dev-{k}.txt`" for k in usage.DEVICES)):
+                 "no model, no memory size, no processor name", *(f"`dev-{k}.txt`" for k in usage.DEVICES)):
         assert said in " ".join(privacy.split()), said
 
 

@@ -16,7 +16,7 @@ The files, each downloaded by a copy at most:
   f-<feature>.txt      once a week for each part used the week before (the keys of FEATURES)
   dev-<kind>.txt       once a calendar month, the kind of PC (DEVICES, 5.3: the owner's decision, 22 Dec 2026)
 
-The kind of PC is what can transcribe and who made the graphics, nothing more (no model, no memory, no processor's
+The kind of PC is what can transcribe and who made the graphics, nothing more (no model, no memory size, no processor
 name): "nvidia" (an NVIDIA card the speech model can run on, whatever Settings → Processor says and whether its
 NVIDIA libraries are downloaded yet), "mac" (a Mac: Apple's graphics), or the processor and the graphics' maker,
 "cpu-nvidia" (an NVIDIA card it can't use), "cpu-amd", "cpu-intel", "cpu-other" (none of these, or not known). It is
