@@ -66,6 +66,42 @@ def test_a_note_the_ai_keeps_is_taken_out_and_said_under_the_answer(env):  # noq
     assert system.index("=== COURSE ===") < system.index("=== STUDENT MEMORY ===")
 
 
+def test_a_note_with_health_or_beliefs_is_not_kept_and_said_once_under_that_answer(env):  # noqa: F811
+    """5.3.0 (KVKK md. 6/1: sensitive.py, the backstop to SPECIAL_RULE): a remember block the filter refuses keeps
+    nothing, and its answer says so in one line (usage "not_kept": the category, never the words); the next answer
+    doesn't. A note kept before that holds such data is in no chat's instructions, the others are."""
+    chat = env.svc.create("c", [DAY1])
+    replies = iter(["Short steps then.\n```ieustudia\n{\"action\": \"remember\", \"text\": \"Has ADHD, wants short "
+                    "steps\", \"kind\": \"preference\"}\n```", "Sure."])
+
+    class One:
+        def alive(self):
+            return True
+
+        def ask(self, content, on_text, stop):
+            reply = next(replies)
+            on_text(reply)
+            return {"text": reply, "usage": {}, "stopped": False}
+    env.mp.setattr(env.svc, "_session", lambda c: (One(), None))
+    seq = env.svc.send(chat["id"], "remember that I have ADHD")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    m = env.lib.chat_messages(chat["id"])[-1]
+    assert m["text"] == "Short steps then." and m["usage"]["not_kept"] == [{"reason": "sensitive", "category": "health"}]
+    assert "remembered" not in m["usage"] and memory.state(env.lib)["items"] == []
+    assert "ADHD" not in (env.lib.get_meta(memory.KEY) or "")
+    assert final(env.events, chat["id"], seq)["usage"]["not_kept"] == m["usage"]["not_kept"]     # (the page has it)
+    seq = env.svc.send(chat["id"], "thanks")["seq"]
+    assert wait_for(lambda: final(env.events, chat["id"], seq) is not None)
+    assert "not_kept" not in env.lib.chat_messages(chat["id"])[-1]["usage"]
+    # notes kept by 5.2.0: the one that holds health is marked and stays, and goes in no chat's instructions
+    env.lib.set_meta(memory.KEY, json.dumps({"on": True, "items": [
+        {"id": "a", "text": "Wants short steps", "kind": "preference", "source": "chat", "at": 2},
+        {"id": "b", "text": "Takes Ritalin in the morning", "kind": "habit", "source": "chat", "at": 1}]}))
+    system = env.svc.context("c", [DAY1])["system"]
+    assert "- (preference) Wants short steps" in system and "Ritalin" not in system
+    assert [x.get("held") for x in memory.state(env.lib)["items"]] == [None, "health"]
+
+
 def test_the_student_adds_edits_deletes_and_turns_memory_off(env):  # noqa: F811
     words, kind = memory.tidy("remember that  i find AC analysis hard ", None)
     assert (words, kind) == ("I find AC analysis hard", "preference")

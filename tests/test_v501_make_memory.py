@@ -1,6 +1,10 @@
 """The student's memory in Make (v501-more, the owner's list, item 18): the notes the chat keeps about the student
 (Settings → Chat memory) go into a study guide's, a cheatsheet's, a quiz's, the cards' and a video plan's requests, the
-struggles first, kept short, never with memory off (fake AI, no network)."""
+struggles first, kept short, never with memory off, never a note that holds health, beliefs and the like (5.3.0)
+(fake AI, no network)."""
+
+import json
+import time
 
 from test_studypack import env, fake_ai, wait_done  # noqa: F401 - env is a fixture
 
@@ -71,3 +75,32 @@ def test_every_kind_of_make_says_them(env):  # noqa: F811
     # a job gathered before (its facts kept without the notes) asks as it did
     old = {k: v for k, v in facts.items() if k != "student"}
     assert memory.MAKE_HEAD not in quizzes.write_prompt(scope, old, 4, {"mc": 4, "short": 0, "problem": 0})
+
+
+def test_a_note_that_holds_health_or_beliefs_goes_into_no_make_request(env):  # noqa: F811
+    """5.3.0 (KVKK md. 6/1): a note kept before that the special-category filter refuses stays in Settings (held) and
+    goes into none of Make's requests; a job gathered before 5.3.0 with it in its facts, picked up again, leaves out
+    its line and asks with the others."""
+    notes(env.lib)
+    raw = json.loads(env.lib.get_meta(memory.KEY))
+    raw.pop(memory.SCREENED, None)                                            # (as 5.2.0 kept it)
+    raw["items"].append({"id": "h", "text": "Takes Ritalin before class", "kind": "struggle", "course_id": "",
+                         "source": "chat", "at": time.time()})
+    env.lib.set_meta(memory.KEY, json.dumps(raw))
+    assert [x["held"] for x in memory.state(env.lib)["items"] if x.get("held")] == ["health"]
+    scope = Scope(kind="pack", weeks=[1], files=["r1"])
+    facts = studypack.gather(env.lib, env.svc.settings, "c", scope)
+    assert "Ritalin" not in facts["student"] and "- (struggle) Struggles with Bayes denominators" in facts["student"]
+    before = {**facts, "student": facts["student"] + "\n- (struggle) Takes Ritalin before class"}
+    video = plans.gather(env.lib, env.svc.settings, "c", Scope(kind="plan", weeks=[1]))
+    assert "Ritalin" not in video["student"]
+    asked = {
+        "study guide": studypack.outline_prompt(scope, before),
+        "cheatsheet": cheatsheet.topics_prompt(before),
+        "quiz": quizzes.write_prompt(scope, before, 4, {"mc": 4, "short": 0, "problem": 0}),
+        "cards": cards.cards_prompt(before, {"text": "[F1 p.1] Conditional probability"}, 5, []),
+        "video plan": plans.concepts_prompt(Scope(kind="plan", weeks=[1], video_lang="en"),
+                                            {**video, "student": before["student"]}),
+    }
+    for kind, prompt in asked.items():
+        assert "Ritalin" not in prompt and "- (struggle) Struggles with Bayes denominators" in prompt, kind

@@ -3234,15 +3234,22 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         note, kind = memory.tidy(str(text or ""), ask)
         if not note:
             return {"ok": False, "error": t("Type what the chat should remember first.")}
-        memory.add(self._s.lib, note, kind, source="student")
+        try:
+            memory.add(self._s.lib, note, kind, source="student")
+        except memory.Refused:                  # special-category data (sensitive.py): not kept, said at the box
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         return {"ok": True, **memory.state(self._s.lib)}
 
     @safe
     def memory_update(self, item_id: str, text: str) -> dict[str, Any]:
+        """A note changed in Settings. Words the special-category filter refuses are not saved ("refused", said at the
+        box; the note stays as it was); words it passes make a held note one that is sent again."""
         from . import memory
 
         try:
             memory.update(self._s.lib, str(item_id or ""), str(text or ""))
+        except memory.Refused:
+            return {"ok": False, "error": memory.refused_text(), "refused": True}
         except ValueError:
             return {"ok": False, "error": t("Type what the chat should remember first.")}
         return {"ok": True, **memory.state(self._s.lib)}

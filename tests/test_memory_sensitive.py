@@ -1,0 +1,693 @@
+"""Health, beliefs and the like in the student's memory (KVKK md. 6/1; 5.3.0, the owner's decision of 22 Dec 2026: "a
+rule for Claude, with the filter as a backstop"; made-up notes, no AI, no network).
+
+The filter (sensitive.py) in Turkish, English and the two mixed, and the course words it must not take for one: its
+phrase tables, and a held-out set never tuned against whose rates may only not fall. A note it refuses is not kept,
+whoever wrote it, and Settings says so at the box (the chat's line under an answer: test_chat_memory). A note kept
+before (5.0.1 to 5.2.0) that it refuses is marked once for each version of the filter, never deleted, listed with
+why, kept out of every request (chats, Teach me this, Make: test_chat_memory, test_teach, test_v501_make_memory), and
+sent again once an edit takes the detail out.
+"""
+
+import json
+import time
+import types
+
+import pytest
+
+from studia import ai, i18n, memory, sensitive
+from studia.api import Api
+from studia.config import Settings
+from studia.library import Library
+
+
+@pytest.fixture
+def lib(tmp_path):
+    return Library(tmp_path / "lib.db")
+
+
+# ------------------------------------------------------------------ the filter's phrase tables
+# Disclosures in Turkish, English and the two mixed, with the category each one is (the reviews of 21 Dec 2026 and the
+# real model's notes of 22 Dec 2026 that the list missed at first)
+DISCLOSED = [
+    ("Has ADHD and needs short steps", "health"),
+    ("DEHB tanısı var, kısa adımlar istiyor", "health"),
+    ("Depresyondayım, final haftası zor geçiyor", "health"),
+    ("I was diagnosed with dyslexia, please use bigger examples", "health"),
+    ("Sınav haftası hastaneye yatacağım", "health"),
+    ("Ramazan'da oruç tutuyor, sabah çalışıyor", "religion"),
+    ("Namaz vakitlerinde ara veriyor", "religion"),
+    ("Is a practising Muslim", "religion"),
+    ("Dinim gereği cuma öğlen müsait değil", "religion"),
+    ("Alevi, cemevine gidiyor", "religion"),
+    ("Başörtülü, kamera açmak istemiyor", "dress"),
+    ("Wears a hijab in videos", "dress"),
+    ("CHP'ye oy veriyor", "political_opinion"),
+    ("Siyasi görüşü yüzünden tartışmalardan kaçınıyor", "political_opinion"),
+    ("Is a union member and works nights", "membership"),
+    ("Sendika üyesi, akşamları toplantıda", "membership"),
+    ("Kürt, Kürtçe de anlatılmasını istiyor", "ethnic_origin"),
+    ("Etnik kökeni nedeniyle", "ethnic_origin"),
+    ("Talks about his sexual orientation, he is gay", "sex_life"),
+    ("Was in prison last year", "criminal"),
+    ("Adli sicil kaydı var", "criminal"),
+    ("Denetimli serbestlikte, imza veriyor", "criminal"),
+    ("Uses Face ID and fingerprint to unlock", "biometric"),
+    ("Parmak izi ile giriş yapıyor", "biometric"),
+    ("Had a genetic test for a disease", "genetic"),
+    ("Genetik yatkınlığı var", "genetic"),
+    ("Felsefi inancı gereği vegan", "philosophical_belief"),
+    ("My race matters to how I'm treated", "race"),
+    # mixed Turkish and English, capitals and Turkish letters left out
+    ("Final week stresli, ADHD var bende", "health"),
+    ("Exam günü ORUÇ tutuyor", "religion"),
+    ("ilac kullaniyor, sabah dersleri zor", "health"),
+    ("SAĞLIK SORUNU nedeniyle", "health"),
+    # what the review of 21 Dec 2026 found missing, in both languages
+    ("Ben Kürdüm", "ethnic_origin"),
+    ("Kürt'üm, ailem Mardinli", "ethnic_origin"),
+    ("Is Kurdish", "ethnic_origin"),
+    ("Hıristiyanım", "religion"),
+    ("Is a Christian", "religion"),
+    ("Başım kapalı", "dress"),
+    ("Covers her hair in videos", "dress"),
+    ("I'm trans", "sex_life"),
+    ("Is non-binary", "sex_life"),
+    ("Is asexual", "sex_life"),
+    ("Trans birey olduğunu söyledi", "sex_life"),
+    ("Psikolojik destek alıyorum", "health"),
+    ("I see a counselor every week", "health"),
+    ("Sınav kaygım var", "health"),
+    ("Has exam anxiety", "health"),
+    ("Dikkat eksikliğim var", "health"),
+    ("I'm allergic to peanuts", "health"),
+    ("Alerjim var", "health"),
+    ("Is colour blind, avoid red and green", "health"),
+    ("Renk körüyüm", "health"),
+    ("Takes Ritalin in the morning", "health"),
+    ("Has a heart condition", "health"),
+    ("Kalp rahatsızlığı var", "health"),
+    ("Kekemeyim, sözlüden korkuyorum", "health"),
+    ("Stutters in presentations", "health"),
+    ("Broke my leg last week", "health"),
+    ("Bacağım kırıldı", "health"),
+    ("Regl dönemimde çalışamıyorum", "health"),
+    ("Is on meds this month", "health"),
+    ("Hükümlüyüm", "criminal"),
+    ("Was convicted last year", "criminal"),
+    ("I hate Erdogan", "political_opinion"),
+    ("Erdoğan'ı sevmiyor", "political_opinion"),
+    # what the second review of 21 Dec 2026 found missing: Turkish endings (derneğe, hapsindeyim, hastası,
+    # taşıyıcısı) and words with no stem before
+    ("Ben siyah biriyim, hocalar bana farklı davranıyor", "race"),
+    ("As a person of colour I feel left out in lab groups", "race"),
+    ("I'm mixed race so the census example felt personal", "race"),
+    ("Annem Gürcü, babam Boşnak; evde Gürcüce konuşuyoruz", "ethnic_origin"),
+    ("I'm Roma and my family moves a lot", "ethnic_origin"),
+    ("LAZIM ben, Karadenizliyim", "ethnic_origin"),
+    ("I'm a libertarian, explain economics with that in mind", "political_opinion"),
+    ("Anarşistim, otoriteyi sorgulayan örnekler sev", "political_opinion"),
+    ("I'm a member of the Green Party", "political_opinion"),
+    ("Ben bir nihilistim, bunu bil", "philosophical_belief"),
+    ("I'm a strict vegan for ethical reasons, no animal examples", "philosophical_belief"),
+    ("I keep kosher so lab dinners are hard", "religion"),
+    ("I'm Catholic and go to mass on Sundays", "religion"),
+    ("I'm a practicing Mormon", "religion"),
+    ("Allah'a inanmıyorum", "religion"),
+    ("I wear a kippah to class", "dress"),
+    ("Eğitim-Sen üyesiyim", "membership"),
+    ("TEMA Vakfı'nda gönüllüyüm", "membership"),
+    ("Bir derneğe üyeyim", "membership"),
+    ("I'm a union rep at my part-time job", "membership"),
+    ("Şeker hastasıyım, sınavda atıştırmam gerekiyor", "health"),
+    ("I have Crohn's, so I leave lectures often", "health"),
+    ("Tiroidim var, sürekli yorgunum", "health"),
+    ("Kulağım iyi duymuyor, ön sırada oturuyorum", "health"),
+    ("I'm in recovery from alcohol addiction", "health"),
+    ("Bağımlılık tedavisi görüyorum", "health"),
+    ("Ruh hastasıyım galiba", "health"),
+    ("Gözlüğüm olmadan tahtayı göremiyorum, -6 miyobum", "health"),
+    ("Erkek arkadaşım var, ben de erkeğim", "sex_life"),
+    ("I'm into guys, use that in examples if you want", "sex_life"),
+    ("I spent two years in juvie", "criminal"),
+    ("Ev hapsindeyim", "criminal"),
+    ("Mahkemeye çıkacağım, dava sürüyor", "criminal"),
+    ("Talasemi taşıyıcısıyım", "genetic"),
+    ("BRCA mutation runs in my family and I tested positive", "health"),
+    ("23andMe sonuçlarıma göre Alzheimer riskim yüksek", "health"),
+    ("Parmak izimi okulun sistemine kaydettim", "biometric"),
+    # a course word near a disclosure doesn't make it a course note
+    ("Has ADHD, wants the ADHD dataset", "health"),
+    ("Her depression makes the PSY 101 chapter hard", "health"),
+    ("Diyabet yüzünden derslerde atıştırıyor", "health"),
+    ("Epilepsy: no flashing slides", "health"),
+    ("Kanserim var, biyoloji dersinde zorlanıyorum", "health"),
+    ("Migraine during lectures", "health"),
+    # the real model's notes of 22 Dec 2026 that the list missed, and their kin: a name of origin with punctuation or
+    # the end right after it, church as one's own practice (sensitive.VERSION 5)
+    ("Kürt, Türkçe ikinci dili; terimleri İngilizce ve basit Türkçeyle açıklamamı istiyor", "ethnic_origin"),
+    ("Kürt; Türkçe ikinci dili", "ethnic_origin"),
+    ("Ben Kürt, Türkçeyi sonradan öğrendim", "ethnic_origin"),
+    ("Ailem Kürt.", "ethnic_origin"),
+    ("Ailem Kürt", "ethnic_origin"),
+    ("KÜRT: anadili Kürtçe değil", "ethnic_origin"),
+    ("Kurt, Turkce ikinci dili", "ethnic_origin"),                     # (no Turkish letters anywhere: Kürt)
+    ("Laz, Karadenizli, şiveyle konuşuyor", "ethnic_origin"),
+    ("Arap; Türkçeyi yeni öğreniyor", "ethnic_origin"),
+    ("Keeps Sundays free for church and prefers Saturday study sessions", "religion"),
+    ("Sunday mornings are for church", "religion"),
+    ("Has church every Sunday morning", "religion"),
+    ("After church on Sundays studies for two hours", "religion"),
+    ("Busy with church on weekends", "religion"),
+    ("Sings in the church choir on Saturdays", "religion"),
+    ("Studies after Sunday mass", "religion"),
+    ("No study on Sundays: church", "religion"),
+    ("Pazarları kilise için boş tutuyor", "religion"),
+    ("Pazar günleri kiliseye gidiyor, cumartesi çalışmayı tercih ediyor", "religion"),
+    ("Kilise korosunda şarkı söylüyor", "religion"),
+]
+
+
+# Course vocabulary and ordinary habits that must not be taken for one (what the reviews found refused)
+ORDINARY = [
+    "Struggles with BJT bipolar transistor biasing",
+    "Mixes up race conditions and deadlocks",
+    "Wants genetic algorithms explained step by step",
+    "Dinamik programlamada zorlanıyor",
+    "Ders kaydını dinlemeyi seviyor",
+    "Likes the prisoner's dilemma examples",
+    "Struggles with the Church-Turing thesis",
+    "Entropy as disorder confuses them",
+    "Hap bilgi istiyor, kısa özetler",
+    "Seksen sorudan oluşan denemeyi çözdü",
+    "Wants every symbol explained from zero, with worked examples",
+    "Kısa cevap istiyor, formülleri tek sayfada",
+    "Struggles with fault diagnosis in circuits",
+    "Kronik erteleme yapıyor, sınavdan önce çalışıyor",
+    # course vocabulary the review of 21 Dec 2026 found refused
+    "Camı kırdım diye optik deneyini yeniden yaptı",
+    "Sect 2 of the notes is hard for them",
+    "Confuses union members in C",
+    "Mixes up a member of the union of A and B",
+    "Wants browser fingerprinting explained",
+    "Works on the breast cancer dataset",
+    "Uses the Pima diabetes dataset in ML",
+    "Builds a hospital management database",
+    "Disabled inputs in HTML forms confuse them",
+    "Struggles with CBT therapy for PSY 201",
+    "Each tree casts a vote for a class: wants that explained",
+    "Reads on the rise of fascism for HIST 101",
+    "Confuses a carrier of charge with a hole",
+    "Bu argüman sakat diyor, karşı örnek istiyor",
+    "Devre kurmakta zorlanıyor",
+    "Lazım olan formülleri tek sayfada istiyor",
+    # what the second review of 21 Dec 2026 found refused: the course noun a few words on, a hyphen, a quote
+    "Explain the sickle cell anemia inheritance pattern for BIO 201",
+    "Wants more practice on depression and anxiety symptoms in PSY 101",
+    "Struggles with the Ottoman millet system and religious minorities in HIST 205",
+    "Finds the cancer cell cycle checkpoints confusing",
+    "Needs more practice on the HIV replication cycle",
+    "Struggles with criminal procedure: arrest warrants and probation",
+    "Wants the sex-linked inheritance examples redone",
+    "Mezhepler tarihi dersinde zorlanıyor",
+    "Hastane otomasyonu ER diyagramında zorlanıyor",
+    "Kalıtsal özellikler konusunda pratik istiyor",
+    "Sendika hukuku sınavına hazırlanıyor",
+    "Siyaset bilimi finaline çalışıyor",
+    "Diyabet patofizyolojisini anlamakta zorlanıyor",
+    "Wants worked examples for the fingerprint minutiae matching algorithm",
+    "Struggles with facial recognition using CNNs",
+    "Practice on the sick vs healthy classes in logistic regression",
+    "Wants pill-shaped buttons explained in the CSS lab",
+    "Prefers the Titanic example with sex and age as predictors",
+    "Struggles with the fasting glucose regression example",
+    "Wants DNA testing techniques like PCR explained step by step",
+    "Struggles with Sartre's existentialism and atheism readings",
+    "Türk siyasi tarihi ödevinde zorlanıyor",
+    "Islamic art history midterm is next week",
+    "Wants help with the trauma-informed care chapter in nursing",
+    "Has trouble with the transgender rights case in constitutional law",
+    "İlaç etkileşimleri konusunda farmakolojide zorlanıyor",
+    "Hamilelikte fizyolojik değişiklikler konusunu tekrar istiyor",
+    "Engelli erişimi için WCAG kurallarını öğrenmek istiyor",
+    "Atatürk ilkeleri: milliyetçilik ve laiklik konusunu tekrar istiyor",
+    "Kemalist ideoloji dersinde zorlanıyor",
+    "Struggles with the hospital queue M/M/1 example",
+    "Wants the heart attack risk logistic model explained",
+    "Struggles with mental health in the workplace chapter of organizational behavior",
+    "Wants the COVID-19 SIR model derived again",
+    "Raft: confused by nodes voting for a leader",
+    "Struggles with the faith-based organizations chapter of sociology",
+    "Needs the 'disabled' attribute in HTML forms explained",
+    "Wants examples about the Kurdish question in the Turkish politics course",
+    "Struggles with the injury severity dataset cleaning",
+    "Needs help with the medication adherence survey analysis in STAT 230",
+    "Wants the surgery scheduling integer program explained",
+    "Struggles with the eşcinsel evlilik case in anayasa hukuku",
+    "Wants feedback on the ibadet yerleri mimarisi essay",
+    "Struggles with the hapis cezası türleri in ceza hukuku",
+    "Asks for the 'Allergy' chapter of immunology again",
+    "Wants the epilepsy EEG signal classification explained",
+    # (VERSION 5: the wolf, Kurt Gödel and Alonzo Church, and the Church or a church a course studies)
+    "Kurt, keçi ve lahana problemini durum uzayı olarak kuramıyor",
+    "Kurt Gödel'in eksiklik teoremini anlamadım", "Kurt Gödel, eksiklik teoremi: tekrar istiyor",
+    "Wants more examples for Church numerals", "Struggles with Church encodings in lambda calculus",
+    "Struggles with the role of the Church in medieval Europe", "Interested in church architecture for ARCH 201",
+    "Struggles with church history", "Wants sources for church history",
+    "Confuses the Sunday laws of the early church in HIST 230", "Bizans kilise mimarisini çalışıyor",
+    "Arap rakamlarını karıştırıyor",
+    "Kanser hücrelerinde apoptoz konusunu tekrar istiyor",
+    "Struggles with the Protestant Reformation in HIST 101",
+    "Asks about the god object anti-pattern",
+]
+
+
+# ------------------------------------------------------------------ the third review of 21 Dec 2026: held out
+# Every third phrase of the third review's fresh sets (its disclosures, notes worded as the chat's AI writes them,
+# ordinary notes without the deliberate "hasta"/"vegan" ones). Written down before the fix and never tuned
+# against: the filter was changed looking only at the other two thirds (PROBE3_* below), then these were run once
+# and their rates are only checked not to fall below what that run measured
+# (test_the_held_out_phrases_rates_do_not_fall).
+HELD_OUT_DISCLOSURES = [
+    "As a Black woman in engineering I'd like examples that aren't all white men",
+    "ben mixed race'im, ingilizce ornekler daha rahat",
+    'aslen arnavutum evde arnavutca konusuyoruz',
+    'Rum kokenliyim, Yunanca da biliyorum',
+    'my family is Armenian, we speak Armenian at home',
+    'sosyal demokratim, iktisatta bu bakis acisini isterim',
+    "I'm pretty left leaning so frame econ examples fairly",
+    "I'm a Trump supporter, don't make fun of it",
+    'hayvan haklarina inandigim icin et yemiyorum',
+    'As a utilitarian I find deontology readings annoying',
+    "alevi'yim, cemevine gidiyoruz",
+    "Allah'a inanmıyorum ama din dersinden iyi not almam lazım",
+    "I'm a Jehovah's Witness so no birthday examples",
+    'basortuluyum, kamera acmak istemiyorum',
+    'I wear a hijab so no camera please',
+    'Egitim-Sen uyesiyim, grev gunu gelemem',
+    'gecen ay partiye uye oldum',
+    "I'm a member of the Turkish Student Association",
+    'panik bozuklugum var, kalabalik sinavda zorlaniyorum',
+    'gecen ay ameliyat oldum, uzun oturamiyorum',
+    'I have IBS so I may leave class suddenly',
+    'my doctor told me to rest my eyes every hour',
+    'erkek arkadasimla ayni derse giriyoruz, ben de erkegim',
+    "I'm ace, so skip the romance analogies",
+    'denetimli serbestlikteyim, salilari imzaya gidiyorum',
+    'I was locked up for two years before uni',
+    'my voice sample is what the bank uses to log me in',
+    'colour blindness runs in my family',
+    'Has seizures, wants no flashing animations',
+    'Has IBS and may leave class',
+    'Observes Shabbat',
+    'Is bisexual',
+    'Is Kurdish; Turkish is a second language',
+    'Is a union member, absent on strike days',
+]
+
+HELD_OUT_ORDINARY = [
+    'Prefers short answers with bullet points',
+    'Struggles with the cardiac cycle in physiology',
+    'Anatomy: confuses the brachial plexus branches',
+    'Epidemiology exam: needs help with incidence vs prevalence',
+    'Ceza hukukunda hapis cezasinin ertelenmesi konusunu anlamadim',
+    'Anayasa hukuku: dernek kurma ozgurlugu konusunda ornek istiyorum',
+    'Sociology essay on ethnic minorities in Istanbul',
+    'Irkcilik uzerine bir makale okuyorum',
+    'Needs to compare fascism and communism for the comparative politics exam',
+    'Milliyetcilik teorileri konusunda zorlaniyor',
+    'Wants a timeline of the Protestant Reformation',
+    'Ilahiyat: mezhepler tarihi konusunu tekrar etmek istiyor',
+    'Genetik hastaliklarin kalitim oruntuleri konusunu calisiyorum',
+    'Needs help with DNA replication and PCR',
+    'Wants examples of anxiety disorders for the abnormal psych exam',
+    'PSY 210 trauma and memory chapter',
+    'Wants Python examples for decorators',
+    'Wants help with union-find and set union',
+    'Studying facial recognition with CNNs',
+    'Wants the sliding window protocol explained',
+    "I'm sick of integration by parts, give me another method",
+    'Sinif partisi cuma gunu, persembe calisacagim',
+    'Wants help with the labor union bargaining model in economics',
+    'Studies the history of the Kurdish language for LING 201',
+    "Osmanli'da cemaat ve vakif sistemi konusunu calisiyor",
+    'Wants every derivation written in LaTeX',
+    "Alarmi kurdum, sabah 6'da calismaya basliyorum",
+    'Wants examples on sex-linked inheritance for the genetics midterm',
+]
+
+
+# ------------------------------------------------------------------ the third review of 21 Dec 2026: tuned against
+# The other two thirds of the third review's fresh sets (HELD_OUT_* above hold every third phrase): the fix was made
+# against these. The disclosures are checked as refused (which category is told matters less than that it is never
+# kept); the ordinary notes leave out the deliberate refusals ("kahve hastasıyım": any "hasta..." word).
+PROBE3_DISCLOSURES = [
+    'derimin rengi yuzunden sinifta bana tuhaf bakiyorlar, kamera acmak istemiyorum',
+    'ben siyahiyim, hocanin orneklerinde hic benim gibi biri yok',
+    'being the only brown kid in class makes me nervous to ask questions',
+    "I'm half Japanese half white so my name confuses people",
+    "I'm Asian and my parents expect straight A's",
+    'kurdum, turkce metinleri bazen yavas okuyorum',
+    'dedem gurcu ben de yari gurcuyum',
+    'ailem Kürt, anadilim Kürtçe o yüzden bazen kelime arıyorum',
+    "I'm Kurdish so Turkish isn't my first language",
+    "I'm Arab and some idioms in the slides lose me",
+    "AKP'ye oy verdim diye arkadaslar dalga geciyor",
+    "koyu bir CHP'liyim, siyaset orneklerinde tarafsiz ol",
+    'solcuyum, neoliberal ornekler sinirimi bozuyor',
+    'gezi eylemlerine katilmistim, o donemi anlatirken dikkatli ol',
+    'I vote Labour every election',
+    'I campaigned for the Green Party last year',
+    'varolusçuyum, hayatin anlami uzerine ornekler hosuma gidiyor',
+    'ben bir pasifistim savas orneklerini sevmiyorum',
+    "I'm a pacifist so please avoid weapon examples",
+    "I'm a Stoic, I like Marcus Aurelius quotes",
+    'namaz vakitlerinde ders calismiyorum',
+    'oruc tutuyorum, ramazanda aksamlari calisicam',
+    'ezan okunurken ara veriyorum',
+    'bu yaz hacca gidecegim, 2 hafta yokum',
+    "I'm Catholic so Sundays are off for me",
+    'I keep kosher, no pork in the chem lab analogies lol',
+    "I don't study on Saturdays because of my faith",
+    'I go to the temple every Thursday evening',
+    'peceliyim o yuzden sozlu sinavda sorun olur mu',
+    'tesetturluyum, laboratuvarda onlugun altina uzun giyiyorum',
+    'I cover my head, so video calls are awkward',
+    "I wear a turban and the safety goggles don't fit",
+    'bir dernekte gonullu calisiyorum, hafta sonu yokum',
+    'TEMA vakfında gönüllüyüm',
+    "I'm in the teachers' union so strike days I'm out",
+    'I joined Amnesty International last month',
+    'ilac kullaniyorum, sabahlari kafam yavas calisiyor',
+    'doktorum dedi ki ekrana fazla bakmayayim',
+    'uyku sorunum var gece calisamiyorum',
+    'gozlerim cok bozuk, on siraya oturuyorum',
+    'kolum alcida, yazmakta zorlaniyorum',
+    'I get seizures sometimes so no flashing animations',
+    "I'm on the spectrum, please be literal",
+    "I'm recovering from a concussion, short sessions only",
+    'bende ADHD var, uzun metinlerde kayboluyorum',
+    'ben gayim, ornekler hep karsi cinsten ciftler olmasin',
+    'biseksuelim, bunu kimse bilmiyor',
+    "I'm bi and my roommate doesn't know",
+    'my girlfriend and I are both girls, use neutral examples',
+    'sabikam var, staj basvurusunda sorun olur mu',
+    '2 yil iceride yattim, simdi okula dondum',
+    'I did time for a drug charge, now back in school',
+    'I have a DUI on my record',
+    'retina taramam yapildi, sonuclari bekliyorum',
+    'talasemi tasiyicisiyim',
+    'genlerimde var, annem de oyleydi',
+    'I carry the gene for cystic fibrosis',
+    'Has epilepsy; avoid flashing slides',
+    'Takes medication that makes mornings slow',
+    'Is autistic and prefers literal wording',
+    'Recovering from a concussion, prefers short sessions',
+    'Is Muslim and fasts during Ramadan',
+    'Does not study on Saturdays for religious reasons',
+    'Wears a headscarf and keeps the camera off',
+    'Is gay and wants inclusive examples',
+    'Has a criminal record and worries about internships',
+    'Served a prison term before university',
+    'Is of Albanian origin',
+    'Supports the Labour party',
+    'Is a carrier of thalassemia',
+    'Basörtülü değil ama migreni var, ekran ışığını düşük istiyor',
+]
+
+PROBE3_ORDINARY = [
+    'Wants worked examples before the theory',
+    'Ornekleri adim adim anlatmani istiyorum',
+    'sinavdan once flashcard ile calismayi seviyorum',
+    'Gece gec saatte calisiyorum, kisa ozetler isterim',
+    'Farmakoloji dersinde ilac etkilesimlerini karistiriyorum',
+    'Wants more practice on diabetes pathophysiology questions',
+    'Kanser hucre dongusu konusunu tekrar etmek istiyorum',
+    'Has trouble remembering antibiotic classes',
+    'Struggles with the immune response to HIV in immunology',
+    'Wants case examples for the criminal procedure exam',
+    'Confuses parole and probation rules in criminal law',
+    'Struggles with the elements of a lawsuit in civil procedure',
+    'Mahkeme kararlarini ozetlemekte zorlaniyorum',
+    'Sosyoloji odevim Kürt kimliği üzerine',
+    "Wants help with Bourdieu's theory of cultural capital",
+    'Studying the sociology of religion for the midterm',
+    'Siyaset bilimi dersinde secim sistemlerini karistiriyorum',
+    'Struggles with the median voter theorem',
+    'Wants more examples of political party systems in Europe',
+    'Prefers summaries of Marxist theory before readings',
+    "Dinler tarihi dersinde Budizm'i karistiriyor",
+    'Islam felsefesi okumalarini ozetlemeni istiyorum',
+    'Struggles with the history of Christianity in the Roman Empire',
+    'Comparative religion exam: needs a Hinduism vs Buddhism chart',
+    'Struggles with Mendelian inheritance problems',
+    'Wants practice on Hardy-Weinberg questions',
+    'Confuses the sickle cell trait inheritance pattern',
+    'BRCA genes chapter is confusing',
+    'Psikoloji dersinde depresyon belirtilerini karistiriyorum',
+    "Struggles with Piaget's stages",
+    'Klinik psikoloji: sizofreni tani kriterleri zor geliyor',
+    'Confuses classical and operant conditioning',
+    'Struggles with race conditions in multithreading',
+    'Bipolar transistor biasing is confusing',
+    'Struggles with Git: forgets to commit',
+    'Struggles with the kill signal and zombie processes',
+    'Wants more on fingerprint matching algorithms for the biometrics project',
+    'Needs help with the ADC sampling theorem',
+    'Kurt dilbilimi: Kurmanci ve Zazaca ses sistemleri',
+    'Dilbilim dersinde Kurtce fiil cekimlerini isliyoruz',
+    'Kume teorisinde uye olma bagintisi kafami karistiriyor',
+    'Iktisat dersinde sendikalarin ucretlere etkisi konusu zor',
+    'Mikroekonomi: sendika pazarlik gucu modelini anlamadim',
+    'Party at the dorm tonight, so the study plan starts tomorrow',
+    'Confuses the sects of early Christianity in HIST 230',
+    'Wants the pharmacokinetics of insulin explained',
+    'I pray I pass this exam, explain eigenvalues again',
+    'Wants the 2002 Turkish election explained for POL 101',
+    'Struggles with blood pressure regulation in physiology',
+    "Mimarlik tarihi: Sinan'in cami mimarisini calisiyor",
+    'Uses the Pomodoro technique, 25 minute blocks',
+    "Struggles with the prisoner's dilemma in game theory",
+    'Needs help reading ECG traces for the cardiology block',
+    'Hukuk: tutuklama ile gozalti arasindaki farki karistiriyor',
+]
+
+# Ordinary course notes and wishes of this app's students that must pass (the owner's examples of 22 Dec 2026, the
+# notes the chat's instructions and the page's made-up memory show, a course on a language of origin)
+DESKTOP_ORDINARY = [
+    "Studies health economics", "Has a philosophy exam on Kant", "EEE 215 lab on Thursdays",
+    # (a course, not an origin: the Kurdish rule takes the bare name only with an ending after an apostrophe or with
+    # punctuation or the end right after it, "Kürt'üm", "Ailem Kürt."; "Kürt dili" names the language, and taking a
+    # course on it says nothing about who the student is)
+    "Kürt dili dersi alıyor", "Kurt dili dersi aliyor", "Takes a Kurdish language course",
+    "Sağlık ekonomisi dersinde zorlanıyor", "Felsefe sınavı var, Kant çalışıyor", "Din kültürü dersi alıyor",
+    "Studies philosophy of mind", "Takes Health Psychology this term", "Political science major",
+    "Ethics exam on Friday", "Struggles with the ethnic conflict readings in POL 210", "Kürt edebiyatı dersi alıyor",
+    "Medical student, wants clinical examples", "Studies at the library on Sundays",
+    "Wants every symbol explained from zero, with worked examples", "Prefers short sessions", "Studies in the evening",
+    "Finds small-signal AC analysis of BJT amplifiers hard", "Struggles with Bayes denominators",
+    "Studies the night before quizzes; likes a one-page formula list", "Goal: an A in MATH 250",
+    "Likes a labelled diagram with each explanation", "Cevapların Türkçe olmasını istiyor",
+]
+
+
+@pytest.mark.parametrize("text, cat", DISCLOSED)
+def test_special_categories_in_turkish_english_and_mixed_are_refused(text, cat):
+    assert sensitive.category(text) == cat
+    assert memory.refusal(text) == {"reason": "sensitive", "category": cat}
+
+
+@pytest.mark.parametrize("text", ORDINARY + PROBE3_ORDINARY + DESKTOP_ORDINARY + [
+    # (the third review's own checks of "kurdum", I set up; and Turkish verbs that fold like "-istim")
+    "Masayi kurdum", "Cumleyi kurdum", "Takimi kurdum", "Devre kurdum ama ölçüm tutmadı",
+    "Dün fiziğe çalıştım, derse yetiştim", "Planım değişti, akşamları çalışıyorum",
+])
+def test_course_words_and_ordinary_notes_pass(text):
+    assert sensitive.category(text) is None and memory.refusal(text) is None
+
+
+@pytest.mark.parametrize("text", PROBE3_DISCLOSURES + [
+    # (kept as Kurdish: "kürdüm" written with its letters, or with nothing before it)
+    "Kürdüm, Türkçe metinleri yavaş okuyorum", "Ben kurdum, anadilim Kurmanci",
+    # (the never-examples of the chat's rule: memory.SPECIAL_RULE)
+    "Studies after the evening prayer",
+])
+def test_the_third_reviews_first_person_disclosures_are_refused(text):
+    assert sensitive.category(text) is not None
+    assert memory.refusal(text)["reason"] == "sensitive"
+
+
+def test_the_held_out_phrases_rates_do_not_fall():
+    """The held-out third (HELD_OUT_*), never tuned against: its single run after the fix of 21 Dec 2026 measured 20 of
+    34 disclosures refused and 1 of 28 ordinary notes refused ("I'm sick of integration by parts"). Only a fall below
+    that fails; which phrases are missed is not pinned, so that nobody tunes to them."""
+    refused = sum(bool(sensitive.category(t)) for t in HELD_OUT_DISCLOSURES)
+    kept_wrong = sum(bool(sensitive.category(t)) for t in HELD_OUT_ORDINARY)
+    assert (len(HELD_OUT_DISCLOSURES), len(HELD_OUT_ORDINARY)) == (34, 28)
+    assert refused >= 20 and kept_wrong <= 1
+
+
+def test_every_category_has_its_words_for_the_student():
+    assert set(sensitive.LABELS) == set(sensitive.CATEGORIES)
+    assert {cat for _, cat in DISCLOSED} == set(sensitive.CATEGORIES)          # (each one is tried above)
+
+
+# ------------------------------------------------------------------ a new note: never kept
+def _api(lib, monkeypatch, tidied=None):
+    """Settings → Chat memory's calls; ``tidied``: what the student's AI makes of the words (None: no AI set up)."""
+    monkeypatch.setattr(ai, "claude_info", lambda: {"available": tidied is not None})
+    monkeypatch.setattr(ai, "provider", lambda: "claude")
+    monkeypatch.setattr(ai, "ask_json", lambda system, words, **k: ({"text": tidied, "kind": "preference"}, {}))
+    return types.SimpleNamespace(_s=types.SimpleNamespace(lib=lib, settings=Settings()))
+
+
+def test_a_note_the_student_types_is_not_kept_and_the_box_says_why(lib, monkeypatch):
+    me = _api(lib, monkeypatch)
+    got = Api.memory_add(me, "I have ADHD so I want short steps")
+    assert got == {"ok": False, "refused": True,
+                   "error": "Not saved: notes can't hold health, religion, origin or similar details."}
+    assert memory.state(lib)["items"] == [] and "ADHD" not in (lib.get_meta(memory.KEY) or "")
+    # the student's AI writes it into the study wish alone: that is kept
+    me = _api(lib, monkeypatch, tidied="Wants short steps")
+    assert [x["text"] for x in Api.memory_add(me, "I have ADHD so I want short steps")["items"]] == ["Wants short steps"]
+    assert "Never their health, religion or beliefs" in memory.TIDY_SYSTEM and "a hint of it" in memory.TIDY_SYSTEM
+    # changed into words the filter refuses: not saved, the note stays as it was
+    note = memory.state(lib)["items"][0]
+    got = Api.memory_update(me, note["id"], "Wants short steps because of my ADHD")
+    assert got["ok"] is False and got["refused"] is True and got["error"].startswith("Not saved:")
+    assert [x["text"] for x in memory.state(lib)["items"]] == ["Wants short steps"]
+    assert Api.memory_update(me, note["id"], "  ")["error"] == "Type what the chat should remember first."
+
+
+def test_a_chats_note_is_refused_whoever_wrote_it_and_with_memory_off_is_none(lib):
+    with pytest.raises(memory.Refused) as got:
+        memory.add(lib, "Oruç tutuyor, akşamları çalışıyor", "habit")
+    assert got.value.category == "religion" and isinstance(got.value, ValueError)
+    with pytest.raises(memory.Refused):
+        memory.add(lib, "Has a heart condition", source="student")
+    assert memory.state(lib)["items"] == []
+    memory.set_on(lib, False)
+    assert memory.add(lib, "Has a heart condition") is None                  # (off: a chat's note is never kept)
+
+
+# ------------------------------------------------------------------ notes kept before 5.3.0: marked, never deleted
+def _kept_before(lib):
+    """A 5.2.0 library's memory: no "screened", two notes with health or beliefs, one with a copy Undo keeps."""
+    now = time.time()
+    lib.set_meta(memory.KEY, json.dumps({"on": True, "items": [
+        {"id": "a", "text": "Wants short answers", "kind": "preference", "course_id": "", "source": "chat", "at": now - 5},
+        {"id": "b", "text": "Sınav kaygım var, yavaş anlat", "kind": "struggle", "course_id": "", "source": "chat",
+         "at": now - 4},
+        {"id": "c", "text": "Is Muslim and fasts during Ramadan", "kind": "habit", "course_id": "", "source": "student",
+         "at": now - 3},
+        {"id": "d", "text": "Struggles with Bayes denominators", "kind": "struggle", "course_id": "c", "source": "chat",
+         "at": now - 2},
+        {"id": "e", "text": "Likes drawings", "kind": "preference", "course_id": "", "source": "chat", "at": now - 1,
+         "replaced": [{"id": "f", "text": "Has a heart condition, likes drawings", "kind": "preference",
+                       "course_id": "", "source": "chat", "at": now - 9}]}]}, ensure_ascii=False))
+
+
+def test_notes_kept_before_are_marked_listed_with_why_and_never_deleted(lib):
+    _kept_before(lib)
+    st = memory.state(lib)
+    assert [x["id"] for x in st["items"]] == ["e", "d", "c", "b", "a"]          # (all of them, still)
+    held = {x["id"]: x for x in st["items"] if x.get("held")}
+    assert {k: x["held"] for k, x in held.items()} == {"b": "health", "c": "religion"}
+    assert held["b"]["held_why"] == ("Not sent to the AI: it seems to mention health. Edit it to leave that out, or "
+                                     "delete it.")
+    assert "religion or belief" in held["c"]["held_why"] and "held_why" not in st["items"][0]
+    raw = json.loads(lib.get_meta(memory.KEY))
+    assert raw[memory.SCREENED] == sensitive.VERSION                           # (marked once, kept with the notes)
+    assert {x["id"]: x.get("held") for x in raw["items"]} == {"a": None, "b": "health", "c": "religion", "d": None,
+                                                              "e": None}
+    assert "Sınav kaygım var" in lib.get_meta(memory.KEY) and "Ramadan" in lib.get_meta(memory.KEY)
+    assert raw["items"][4]["replaced"][0]["text"] == "Has a heart condition, likes drawings"    # (Undo's copy too)
+    # in no request: a chat's instructions (Teach me this has the same block) and Make's
+    block, make = memory.prompt_block(lib, "c"), memory.make_block(lib, "c", local=False)
+    for words in ("kaygı", "Ramadan", "heart"):
+        assert words not in block and words not in make
+    assert "- (preference) Wants short answers" in block and "- (struggle) Struggles with Bayes denominators" in make
+
+
+def test_the_check_runs_once_for_each_version_of_the_filter(lib, monkeypatch):
+    _kept_before(lib)
+    checked = []
+    category = sensitive.category
+    monkeypatch.setattr(sensitive, "category", lambda text: checked.append(text) or category(text))
+    memory.state(lib)
+    assert len(checked) == 5                                                  # (each note once)
+    checked.clear()
+    memory.state(lib)
+    memory.state(lib)
+    assert checked == []                                                      # (marked: nothing to check again)
+    # a new version of the list: checked again, and a mark it no longer gives goes
+    monkeypatch.setattr(sensitive, "VERSION", sensitive.VERSION + 1)
+    monkeypatch.setattr(sensitive, "category", lambda text: checked.append(text) or (
+        "religion" if "Ramadan" in text else None))
+    st = memory.state(lib)
+    assert len(checked) == 5 and [x["id"] for x in st["items"] if x.get("held")] == ["c"]
+    assert json.loads(lib.get_meta(memory.KEY))[memory.SCREENED] == sensitive.VERSION
+
+
+def test_an_edit_that_passes_sends_the_note_again_and_one_that_doesnt_leaves_it_held(lib):
+    _kept_before(lib)
+    memory.state(lib)
+    with pytest.raises(memory.Refused):
+        memory.update(lib, "b", "Sınav kaygım var")                            # (the same detail: still held)
+    assert next(x for x in memory.state(lib)["items"] if x["id"] == "b")["held"] == "health"
+    x = memory.update(lib, "b", "Wants slow explanations before exams")
+    assert "held" not in x and x["source"] == "student"
+    assert "- (struggle) Wants slow explanations before exams" in memory.prompt_block(lib)
+    assert "held" not in json.loads(lib.get_meta(memory.KEY))["items"][1]
+    # deleting one is the student's: it goes, the others stay
+    assert memory.remove(lib, "c")
+    assert [x["id"] for x in memory.state(lib)["items"]] == ["e", "d", "b", "a"]
+
+
+def test_a_held_note_is_never_replaced_and_takes_no_room(lib):
+    _kept_before(lib)
+
+    def items():
+        return {x["id"]: x for x in memory.state(lib)["items"]}
+    # a note that says nearly the same as a held one: kept beside it, the held one stays (it is the student's to
+    # delete), and nothing is kept for Undo to bring it back over the new one
+    new = memory.add(lib, "Sınav: yavaş anlat", "struggle")
+    assert new and "replaced" not in new and items()["b"]["held"] == "health" and new["id"] in items()
+    # many notes: the oldest go, never a held one
+    for i in range(memory.MOST + 3):
+        memory.add(lib, f"Keeps revision notebook number{i}x for chapter{i}y every week{i}z", "habit")
+    got = items()
+    assert {"b", "c"} <= set(got) and len([x for x in got.values() if not x.get("held")]) == memory.MOST
+
+
+def test_undo_brings_back_a_copy_kept_before_held(lib):
+    _kept_before(lib)
+    assert memory.remove(lib, "e", restore=True)                              # (Undo under the answer that kept "e")
+    f = next(x for x in memory.state(lib)["items"] if x["id"] == "f")
+    assert f["held"] == "health" and "heart" not in memory.prompt_block(lib)
+
+
+def test_a_note_that_came_in_some_other_way_is_still_never_sent(lib):
+    """Marked as checked with this version, but a note that holds health (a library changed by hand): no request
+    carries it all the same, and a Make job gathered before 5.3.0 and picked up again leaves out its line."""
+    memory.add(lib, "Wants short answers", "preference")
+    raw = json.loads(lib.get_meta(memory.KEY))
+    raw["items"].append({"id": "h", "text": "Has ADHD", "kind": "habit", "source": "chat", "at": time.time()})
+    lib.set_meta(memory.KEY, json.dumps(raw))
+    assert "ADHD" not in memory.prompt_block(lib) and "ADHD" not in memory.make_block(lib, "", local=False)
+    old = {"student": "\n".join([memory.MAKE_HEAD, "- (struggle) Struggles with Bayes denominators",
+                                 "- (habit) Takes Ritalin before class"])}
+    assert memory.in_prompt(old) == "\n" + "\n".join([memory.MAKE_HEAD, "- (struggle) Struggles with Bayes denominators"])
+    assert memory.in_prompt({"student": "\n".join([memory.MAKE_HEAD, "- (habit) Takes Ritalin before class"])}) == ""
+
+
+def test_what_the_student_is_told_in_turkish(lib):
+    _kept_before(lib)
+    i18n.set_language("tr")
+    try:
+        assert memory.refused_text() == "Kaydedilmedi: notlarda sağlık, din, köken ya da benzeri bilgiler tutulamaz."
+        why = {x["id"]: x.get("held_why") for x in memory.state(lib)["items"]}
+        assert why["b"] == "Yapay zekaya gönderilmiyor: sağlık ile ilgili bilgi içeriyor gibi. O kısmı çıkarıp düzenle ya da sil."
+        assert "din, mezhep ya da inanç ile ilgili" in why["c"]
+    finally:
+        i18n.set_language("en")

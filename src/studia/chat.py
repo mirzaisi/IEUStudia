@@ -2878,13 +2878,16 @@ class ChatService:
                     res, tools_used = self._use_tools(chat, session, res, on_text, stop, wait)
             text = res["text"] or text
             state = "stopped" if res["stopped"] else "done"
-            # a note the AI kept about the student (memory.py): taken out of the answer, said under it
-            remembered = self._remember(chat, text) if state == "done" and not quiz else []
+            # a note the AI kept about the student (memory.py): taken out of the answer, said under it (and one the
+            # special-category filter refused: said under it too, without its words)
+            not_kept: list[dict[str, str]] = []
+            remembered = self._remember(chat, text, not_kept) if state == "done" and not quiz else []
             if "\"remember\"" in text:
                 text = without_tools(text, ("remember",))
             usage = {**(res["usage"] or {}), "ai": made_by, **({"sources": sources} if sources else {}),
                      **({"tools": tools_used} if tools_used else {}),
                      **({"remembered": remembered} if remembered else {}),
+                     **({"not_kept": not_kept} if not_kept else {}),
                      **({"read": read} if read else {}),
                      **({"notices": shown, "notices_ai": made_by} if shown else {}),
                      # its buttons' weeks are all the weeks the exam covers (the prompt says so since 5.0), so pressing
@@ -2934,14 +2937,20 @@ class ChatService:
             if lim:
                 self.lib.set_meta("claude_limits", json.dumps(lim))
 
-    def _remember(self, chat: dict[str, Any], text: str) -> list[dict[str, Any]]:
+    def _remember(self, chat: dict[str, Any], text: str,
+                  not_kept: Optional[list[dict[str, str]]] = None) -> list[dict[str, Any]]:
         """The note an answer's "remember" block asks to keep (one, memory.add: off, empty or the same as one kept: not
-        again), as the answer keeps it: [{"id", "text", "kind"}]."""
+        again), as the answer keeps it: [{"id", "text", "kind"}]. One the special-category filter refuses is not kept
+        and goes in ``not_kept`` as {"reason": "sensitive", "category"} (never its words)."""
         out = []
         for b in [b for b in _blocks(text) if b.get("action") == "remember"][:1]:
             try:
                 item = memory.add(self.lib, b.get("text"), str(b.get("kind") or ""),      # (for every course unless
                                   course_id=(chat.get("course_id") or "") if b.get("course") else "")   # it says)
+            except memory.Refused as exc:
+                if not_kept is not None:
+                    not_kept.append({"reason": "sensitive", "category": exc.category})
+                item = None
             except Exception:  # noqa: BLE001 - the answer is kept all the same
                 log.debug("A memory note was not kept", exc_info=True)
                 item = None
