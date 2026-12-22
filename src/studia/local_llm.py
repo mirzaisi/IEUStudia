@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import aiwait
-from .cancel import Cancelled
+from .cancel import STOPPED_EARLY, Cancelled
 from .i18n import N_, t
 
 log = logging.getLogger("studia")
@@ -594,6 +594,12 @@ def _course_essentials(brief: str) -> str:
     return "\n".join(out)
 
 
+def _kept(text: str, stopped: bool = False) -> str:
+    """A message as the offline chat's conversation keeps it: its end (the window is small); an answer the student
+    stopped says so first, where the shortened last exchange (LocalSession._recent) still has it."""
+    return (STOPPED_EARLY.strip() + "\n" if stopped else "") + text[-1500:]
+
+
 class LocalSession:
     """A chat with the offline model. Its window holds a few thousand tokens, so instead of the whole lectures it gets
     short instructions, the course's assessments and, for each question, the lecture passages that match it
@@ -619,8 +625,8 @@ class LocalSession:
 
     def seed(self, history: list[dict[str, Any]]) -> None:
         """The conversation so far, from the library (a new session for an earlier chat)."""
-        self.history = [{"role": m["role"], "content": (m.get("text") or "")[-1500:]} for m in history
-                        if m.get("role") in ("user", "assistant") and (m.get("text") or "").strip()][-4:]
+        kept = [m for m in history if m.get("role") in ("user", "assistant") and (m.get("text") or "").strip()][-4:]
+        self.history = [{"role": m["role"], "content": _kept(m["text"], m.get("status") == "stopped")} for m in kept]
 
     def _recent(self) -> list[dict[str, str]]:
         """The last exchange, shortened: the model's window is small."""
@@ -645,21 +651,36 @@ class LocalSession:
         texts = [b["text"] for b in content if b.get("type") == "text" and (b.get("text") or "").strip()]
         question = texts[-1].strip() if texts else ""
         extra = "\n\n".join(texts[:-1])           # matching passages of course files and of other lectures
+        said, musing = [""], t("*Thinking…*")     # what it wrote, kept if Stop is pressed (never the line said
+                                                  # while it thinks)
+
+        def shown(so_far: str) -> None:
+            said[0] = "" if so_far == musing else so_far
+            if on_text:
+                on_text(so_far)
+
         def turn() -> dict[str, Any]:
             msgs = [{"role": "system", "content": self._system(question, extra)}]
             msgs += self._recent()
             msgs.append({"role": "user", "content": question})
             thinking = think_budget(self.key_name, self.think)
-            return generate(msgs, self.key_name, 700, on_text, stop, **({"think": thinking} if thinking else {}))
+            return generate(msgs, self.key_name, 700, shown, stop, **({"think": thinking} if thinking else {}))
 
         with self._turn:
             try:
                 r = _with_less_memory(self.key_name, turn)
                 stopped = False
             except Cancelled:
-                return {"text": "", "usage": {}, "stopped": True}
-            self.history += [{"role": "user", "content": question[-1500:]},
-                             {"role": "assistant", "content": r["text"][-1500:]}]
+                # stopped: what it wrote stays (the chat is told it again: stopped while it thought, nothing, not the
+                # "Thinking…" line), in the conversation too, marked, so a "go on" goes on from there
+                if on_text:
+                    on_text(said[0])
+                if said[0].strip():
+                    self.history += [{"role": "user", "content": _kept(question)},
+                                     {"role": "assistant", "content": _kept(said[0], True)}]
+                return {"text": said[0], "usage": {}, "stopped": True}
+            self.history += [{"role": "user", "content": _kept(question)},
+                             {"role": "assistant", "content": _kept(r["text"])}]
             self.last_used = time.monotonic()
             return {"text": r["text"], "usage": r["usage"], "stopped": stopped}
 

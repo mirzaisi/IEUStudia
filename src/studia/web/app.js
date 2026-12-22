@@ -2001,10 +2001,19 @@
     const notes = Studia.chatNotices ? Studia.chatNotices(m, isLast) : {};    // the app's notices with this answer (notices.js)
     const line = streaming && m.text && m.wait && Studia.waitLine ? Studia.waitLine(m.wait) : "";
     const foot = streaming ? (waiting ? "" : line ? `<span class="dim">${SPIN()} ${line}</span>` : `<span class="dim">${SPIN()} ${(u.reading || {}).total && !m.text ? t.html("{ai} is reading your slides and files…", { ai: aiName() }) : t.html("{ai} is answering…", { ai: aiName() })}</span>`)
-      : `${m.status === "stopped" ? `<span class="pill">${t("Stopped")}</span>` : ""}${tok ? `<span class="tok" title="${esc(`${t("How much this answer read and wrote")}: ${tokLine(tokSplit(u))}`)}">${tok}</span>` : ""}${reading.foot}${m.text && !acts.noCopy ? `<button class="btn ghost sm" data-act="chat-copy" data-seq="${m.seq}">${I("copy", "sm")} ${t("Copy")}</button>` : ""}`;
+      : `${m.status === "stopped" ? stoppedHTML(m, isLast, acts, reading) : ""}${tok ? `<span class="tok" title="${esc(`${t("How much this answer read and wrote")}: ${tokLine(tokSplit(u))}`)}">${tok}</span>` : ""}${reading.foot}${m.text && !acts.noCopy ? `<button class="btn ghost sm" data-act="chat-copy" data-seq="${m.seq}">${I("copy", "sm")} ${t("Copy")}</button>` : ""}`;
     const retry = isLast && (S.system.ai || {}).available !== false ? `<div style="margin-top:8px"><button class="btn sm" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button></div>` : "";
     const err = m.status === "error" ? notes.error || `<div class="callout error">${I("alert-circle")}<div>${esc(u.error || t("{ai} could not answer.", { ai: aiName() }))}${retry}</div></div>` : "";
     return `<div class="msg ai" data-seq="${m.seq}"><div class="ai-av">${I("ai")}</div><div class="ai-body">${notes.before || ""}${body ? `<div class="md">${body}</div>` : ""}${err}<div class="msg-foot">${foot}</div>${Studia.chatOfferHTML ? Studia.chatOfferHTML(m) : ""}</div></div>`;
+  }
+  // an answer stopped with Stop (5.3, A4): what it wrote stays above "Stopped". Under the chat's last one, Continue (it
+  // goes on from where it stopped: the AI is told where that was, chat.py), or, when it had written nothing yet, Try
+  // again (its question asked again in its place). A quiz has its own line (chatactions.js); a reading stopped says so.
+  function stoppedHTML(m, isLast, acts, reading) {
+    const empty = !(m.text || "").trim(), can = isLast && !acts.noCopy && (S.system.ai || {}).available !== false;
+    const btn = !can ? "" : empty ? `<button class="btn ghost sm" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button>`
+      : `<button class="btn ghost sm" data-act="chat-suggest" data-text="${esc(t("Go on from where you stopped."))}">${I("arrow-right", "sm")} ${t("Continue")}</button>`;
+    return `<span class="pill">${t("Stopped")}</span>${empty && !reading.body ? `<span class="dim">${t("Nothing was written yet.")}</span>` : ""}${btn}`;
   }
   // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)
   function composerPlaceholder() {

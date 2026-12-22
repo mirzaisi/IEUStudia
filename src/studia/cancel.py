@@ -5,6 +5,9 @@ from __future__ import annotations
 import threading
 from typing import Optional
 
+# a chat answer stopped by the student, as its AI is told it in the conversation that goes on (what it wrote is kept)
+STOPPED_EARLY = " (answer was stopped early)"
+
 
 class Cancelled(Exception):
     """Raised when the user cancels a running operation."""
