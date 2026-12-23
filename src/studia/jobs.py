@@ -2055,6 +2055,9 @@ class JobManager:
             job.own_speed = False
             self._drop_engine(engine)
             if wait:
+                # (said in the log above already: the error's frames would keep what the failed load or decode held on
+                # the card through the waits and the pause)
+                stopped = None
                 if not freed and self._free_ai_card(job):
                     freed = True          # IEUStudia's own offline AI held the card: tried again at once
                     continue

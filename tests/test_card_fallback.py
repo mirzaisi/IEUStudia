@@ -466,7 +466,7 @@ def test_the_pause_toast_comes_only_when_the_lecture_paused_the_queue_itself(env
     assert wait_for(lambda: finals(env["events"], "r1"))
 
 
-STOPPED_TEXT ="The graphics card stopped working while this lecture was transcribed"
+STOPPED_TEXT = "The graphics card stopped working while this lecture was transcribed"
 FULL_TEXT = "The graphics card ran out of memory while this lecture was transcribed: another program may be using it."
 
 

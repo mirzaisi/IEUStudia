@@ -25,13 +25,18 @@ def test_processor_threads_are_capped_at_8(monkeypatch):
 
 
 def _fake_load(monkeypatch, gpu_fails=False):
-    """``gpu_fails``: the card's first pass fails (True: a missing cuBLAS; a text: those words)."""
-    made = []
+    """``gpu_fails``: the card's first pass fails (True: a missing cuBLAS; a text: those words). The list returned
+    has the loads (device, threads); its ``unloaded``: the devices whose model was unloaded."""
+    class Made(list):
+        pass
+
+    made = Made()
+    made.unloaded = []
 
     class WM:
         def __init__(self, path, device, compute_type, cpu_threads, num_workers=1):
             made.append((device, cpu_threads))
-            self.model = types.SimpleNamespace(n_mels=128)
+            self.model = types.SimpleNamespace(n_mels=128, unload_model=lambda: made.unloaded.append(device))
 
         def encode(self, x):
             if gpu_fails:
@@ -70,6 +75,8 @@ def test_a_full_card_that_only_the_card_was_asked_for_raises_without_loading_on_
     with pytest.raises(CardFull, match="out of memory"):
         e.ensure_model(lambda *a: None, card_only=True)
     assert made == [("cuda", 1)] and not e.loaded and not e.gpu_error and not e.card_threads
+    # the model that loaded is unloaded at once: the error's frames would keep it on the card while the lecture waits
+    assert made.unloaded == ["cuda"]
     e.ensure_model(lambda *a: None)                      # not asked so: the processor takes over, as before
     assert made == [("cuda", 1), ("cuda", 1), ("cpu", 8)] and e.device == "cpu" and "out of memory" in e.gpu_error
     made = _fake_load(monkeypatch, gpu_fails=True)       # not its memory: the processor, also when asked for the card

@@ -351,7 +351,12 @@ class Engine:
                         drop_damaged(self.model_name, path, exc)        # its files damaged: downloaded afresh next
                         raise
                     if card_only and _memory_error(exc):
-                        wm = None              # (what loaded is freed now, not kept by the error's frame meanwhile)
+                        # what loaded is freed now: the error's frames (faster_whisper's encode, when the warm-up ran
+                        # out) keep the model object itself while the lecture waits for the card
+                        if wm is not None:
+                            with contextlib.suppress(Exception):
+                                wm.model.unload_model()
+                        wm = None
                         drive_card(self.card_threads, False)
                         self.card_threads = set()
                         self.log.warning("The graphics card's memory is full: the speech model didn't load on it (%s)",
