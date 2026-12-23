@@ -5,7 +5,7 @@ Updated 2026-12-23, from GitHub's download counters (kept every day since 2026-1
 | Active copies | |
 |---|---:|
 | on 2026-12-23 | 4 |
-| on 2026-12-23, every version (`active.txt`) | 8 |
+| on 2026-12-23, every version (`active.txt`) | 11 |
 | this week so far (2026-W52) | 5 |
 | last week (2026-W51) | - |
 | this month so far (2026-12) | - |
@@ -17,7 +17,7 @@ Updated 2026-12-23, from GitHub's download counters (kept every day since 2026-1
 
 | Week | Active copies | New installs | Installer downloads |
 |---|---:|---:|---:|
-| 2026-W52 (so far) | 5 | 0 | 10 |
+| 2026-W52 (so far) | 5 | 0 | 12 |
 
 ## Parts used, week by week
 
@@ -50,11 +50,13 @@ Not known yet.
 
 | Version | Copies |
 |---|---:|
+| v5.3.0 | 1 |
 | v5.2.0 | 1 |
 | v5.1.0 | 2 |
 | v5.0.0 | 1 |
 | v4.2.0 | 2 |
-| v4.0.1 | 2 |
+| v4.0.1 | 3 |
+| v4.0.0 | 1 |
 
 ## How to read this
 

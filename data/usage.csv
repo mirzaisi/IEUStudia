@@ -755,10 +755,10 @@ date,file,count
 2026-12-23,v3.3.1/active.txt,41
 2026-12-23,v3.3.1/installer,7
 2026-12-23,v3.3.1/portable,5
-2026-12-23,v4.0.0/active.txt,58
+2026-12-23,v4.0.0/active.txt,59
 2026-12-23,v4.0.0/installer,8
 2026-12-23,v4.0.0/portable,2
-2026-12-23,v4.0.1/active.txt,82
+2026-12-23,v4.0.1/active.txt,83
 2026-12-23,v4.0.1/installer,6
 2026-12-23,v4.0.1/portable,2
 2026-12-23,v4.1.0/active.txt,3
@@ -794,3 +794,6 @@ date,file,count
 2026-12-23,v5.2.0/active.txt,3
 2026-12-23,v5.2.0/installer,2
 2026-12-23,v5.2.0/portable,1
+2026-12-23,v5.3.0/active.txt,1
+2026-12-23,v5.3.0/installer,2
+2026-12-23,v5.3.0/portable,1
