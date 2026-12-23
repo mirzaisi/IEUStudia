@@ -330,10 +330,19 @@ def test_a_quiz_stopped_before_its_first_sentence_says_so_once(tmp_path):
   out.intro = view();
   msgs[1] = { ...msgs[1], text: "", usage: { read: { pages: 9, read: 3, stopped: true } } };
   out.reading = view();
+  // an older stopped quiz (another question after it): its line, still no "Stopped" under it
+  msgs[1] = { ...msgs[1], text: "Here is your quiz.", usage: {} };
+  msgs.push({ seq: 3, role: "user", text: "thanks", status: "done", usage: {} }, { seq: 4, role: "assistant", text: "You're welcome.", status: "done", usage: {} });
+  const h = (St.renderView(), els["#view"].innerHTML);
+  out.older = h.slice(h.indexOf('data-seq="2"'), h.indexOf('data-seq="3"'));
 """)
     for html in (out["cut"], out["intro"]):
         assert "Stopped before the quiz was finished." in html and 'data-act="chat-suggest" data-text="/quiz 3 capacitor energy"' in html
         assert "Nothing was written yet." not in html and "chat-retry" not in html and "Continue" not in html
+        # (5.3 screens) one signal: the quiz's line says it was stopped, so no "Stopped" pill under its Try again
+        assert '<span class="pill">Stopped</span>' not in html
+    assert "Stopped before the quiz was finished. Type /quiz to try again." in out["older"]
+    assert '<span class="pill">Stopped</span>' not in out["older"] and "chat-suggest" not in out["older"]
     assert "Stopped while reading the slides." not in out["cut"]
     assert "Stopped before the quiz was finished." not in out["reading"]
 

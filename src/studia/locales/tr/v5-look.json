@@ -1,6 +1,6 @@
 {
   "_unit": "v5-look: the 5.0 look's shorter texts (build-look)",
-  "Uses {plan}": "{plan} kullanılır",
+  "Uses {plan}": "Kullanılan: {plan}",
   "Other files": "Diğer dosyalar",
   "Other and announcement files": "Diğer ve duyuru dosyaları",
   "A second IEULearn account, with its own courses and notes.": "Kendi dersleri ve notlarıyla ikinci bir IEULearn hesabı.",

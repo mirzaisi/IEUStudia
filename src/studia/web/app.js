@@ -2058,11 +2058,14 @@
   // an answer stopped with Stop (5.3): what it wrote stays above "Stopped". Under the chat's last one, Continue (it
   // goes on from where it stopped: the AI is told where that was, chat.py), or, when it had written nothing yet, Try
   // again (its question asked again in its place). A quiz has its own line and Try again (chatactions.js: never
-  // "Nothing was written yet" under "Writing your quiz…"); a reading stopped says so.
+  // "Nothing was written yet" under "Writing your quiz…", and no "Stopped" under its line, which says so already:
+  // stopSaid); a reading stopped says so. Continue and Try again are the next step: a normal button, never faded
+  // (.ch-next, styles.css), not the faint ghost of Copy.
   function stoppedHTML(m, isLast, acts, reading) {
+    if (acts.stopSaid) return "";
     const empty = !(m.text || "").trim(), can = isLast && !acts.noCopy && (S.system.ai || {}).available !== false;
-    const btn = !can ? "" : empty ? `<button class="btn ghost sm" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button>`
-      : `<button class="btn ghost sm" data-act="chat-suggest" data-text="${esc(t("Go on from where you stopped."))}">${I("arrow-right", "sm")} ${t("Continue")}</button>`;
+    const btn = !can ? "" : empty ? `<button class="btn sm ch-next" data-act="chat-retry" data-seq="${m.seq}">${I("retry", "sm")} ${t("Try again")}</button>`
+      : `<button class="btn sm ch-next" data-act="chat-suggest" data-text="${esc(t("Go on from where you stopped."))}">${I("arrow-right", "sm")} ${t("Continue")}</button>`;
     return `<span class="pill">${t("Stopped")}</span>${empty && !reading.body && !acts.html ? `<span class="dim">${t("Nothing was written yet.")}</span>` : ""}${btn}`;
   }
   // the box's hint, and that "/" opens the commands (/quiz, /plan, /notes…: chatactions.js)

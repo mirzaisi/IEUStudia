@@ -65,8 +65,8 @@
   // (5.3.0) a note an answer kept before that is now held (memory.py: it holds health, beliefs and the like): its line
   // no longer says it was saved and offers no Undo; it says the note is kept but not sent, and leads to Chat memory
   const heldNote = (id) => (M.data && (M.data.items || []).find((x) => x.id === id && x.held)) || null;
-  const heldInner = (text) => `${I("eye-off", "xs")}<span>${esc(t("Kept, but not sent to the AI:"))} <b>${esc(text)}</b></span>
-      <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button>`;
+  // (its words, then " · " before what can be done, as the line of a note saved: "… · Undo · Chat memory")
+  const heldInner = (text) => `${I("eye-off", "xs")}<span>${esc(t("Kept, but not sent to the AI:"))} <b>${esc(text)}</b></span> · <button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button>`;
   function prune() {
     for (const el of document.querySelectorAll(".mem-line[data-mem]")) {
       if (gone(el.dataset.mem)) { el.remove(); continue; }
@@ -135,8 +135,7 @@
     }
     return got.filter((x) => !gone(x.id)).map((x) => M.undone.has(x.id) ? undoneHTML(x.id)
       : heldNote(x.id) ? `<div class="mem-line held" data-mem="${esc(x.id)}">${heldInner(heldNote(x.id).text)}</div>`
-      : `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span>
-      ${mine(x.id) ? "" : `<button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · `}<button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("") + refused;
+      : `<div class="mem-line" data-mem="${esc(x.id)}">${I("bookmark", "xs")}<span>${esc(t("Saved to memory:"))} <b>${esc(x.text)}</b></span> · ${mine(x.id) ? "" :`<button class="link" data-act="mem-undo" data-id="${esc(x.id)}">${esc(t("Undo"))}</button> · `}<button class="link" data-act="mem-settings">${esc(t("Chat memory"))}</button></div>`).join("") + refused;
   };
   const undoneInner = () => `${I("check", "xs")}<span>${esc(t("Not kept."))}</span>`;
   const undoneHTML = (id) => `<div class="mem-line" data-mem="${esc(id)}">${undoneInner()}</div>`;

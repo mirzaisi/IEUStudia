@@ -84,7 +84,8 @@
         <div class="d">${esc(t.n(made.questions, "{n} question", "{n} questions"))} · ${esc(t("saved to My study"))}</div></div>
         <button class="btn primary sm" data-act="qz-play" data-id="${esc(made.id)}">${I("play", "sm")} ${t("Play quiz")}</button></div></div>` };
     }
-    if (m && m.status === "stopped") return { noCopy: true, text: intro, html: quizAgain(asked, m, t("Stopped before the quiz was finished."), t("Stopped before the quiz was finished. Type /quiz to try again.")) };
+    // (stopSaid: its line says it was stopped, so the answer's foot shows no "Stopped" under it: one signal, app.js)
+    if (m && m.status === "stopped") return { noCopy: true, stopSaid: true, text: intro, html: quizAgain(asked, m, t("Stopped before the quiz was finished."), t("Stopped before the quiz was finished. Type /quiz to try again.")) };
     return { text, html: u.quiz_error ? quizAgain(asked, m, t("The quiz in this answer could not be read, so it wasn't saved."), t("The quiz in this answer could not be read, so it wasn't saved. Type /quiz to try again.")) : "" };
   }
   // "Quiz me on this" under the last answer: a quiz on what the chat just covered (a "/quiz" sent as a question)

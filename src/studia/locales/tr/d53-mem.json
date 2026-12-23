@@ -1,7 +1,7 @@
 {
   "_unit": "d53-mem: chat memory notes with health, beliefs and the like (KVKK md. 6/1): not saved, and kept ones not sent to the AI",
   "Not saved: notes can't hold health, religion, origin or similar details.": "Kaydedilmedi: notlarda sağlık, din, köken ya da benzeri bilgiler tutulamaz.",
-  "Not sent to the AI: it seems to mention {what}. Edit it to leave that out, or delete it.": "Yapay zekaya gönderilmiyor: {what} ile ilgili bilgi içeriyor gibi. O kısmı çıkarıp düzenle ya da sil.",
+  "Not sent to the AI: it seems to mention {what}. Edit it to leave that out, or delete it.": "Yapay zekaya gönderilmiyor: hassas bir konuya değiniyor gibi ({what}). O kısmı çıkarıp düzenle ya da sil.",
   "health, beliefs or similar details": "sağlık, inanç ya da benzeri bilgiler",
   "Kept, but not sent to the AI:": "Tutuluyor ama yapay zekaya gönderilmiyor:",
   "race": "ırk",

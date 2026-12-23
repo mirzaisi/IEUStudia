@@ -718,3 +718,46 @@ def test_a_stopped_answer_shows_what_it_wrote_with_stopped_under_it(tmp_path):
     assert "Durduruldu" in out["trNone"] and "Henüz bir şey yazılmamıştı." in out["trNone"] and "Tekrar dene" in out["trNone"]
     assert "Durduruldu" in out["trOlder"] and "Devam et" not in out["trOlder"]
     assert 'data-text="Kaldığın yerden devam et."' in out["trPart"] and "Devam et" in out["trPart"]
+    # (5.3 screens) Continue and Try again are the next step: a normal button, not the faint ghost of Copy
+    assert '<button class="btn sm ch-next" data-act="chat-suggest"' in part
+    assert '<button class="btn sm ch-next" data-act="chat-retry" data-seq="4"' in out["none"]
+    assert "ghost sm\" data-act=\"chat-suggest\"" not in part and "ghost sm\" data-act=\"chat-retry\"" not in out["none"]
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert ".msg-foot .btn.ch-next { opacity: 1; }" in css and css.index(".msg-foot .btn { opacity: .7; }") < css.index(".msg-foot .btn.ch-next")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_an_answer_stopped_before_it_wrote_anything_doesnt_say_it_went_through_the_pages(tmp_path):
+    """(5.3 screens) An answer stopped after its pages were read but before it wrote a word showed "Went through all 15
+    pages first" beside "Nothing was written yet.", as if something had come of them. Now only Stopped, the line and
+    Try again; one stopped after it wrote something, and a done answer, still say it."""
+    out = run(tmp_path, """
+  const read = { pages: 15, read: 15, done: 3, total: 3 };
+  out.empty = St.chatReadingHTML({ seq: 2, status: "stopped", text: "", usage: { read } });
+  out.blank = St.chatReadingHTML({ seq: 2, status: "stopped", text: "  \\n", usage: { read } });
+  out.part = St.chatReadingHTML({ seq: 2, status: "stopped", text: "Bayes", usage: { read } }).foot;
+  out.done = St.chatReadingHTML({ seq: 2, status: "done", text: "Bayes", usage: { read } }).foot;
+""")
+    assert out["empty"] == {"body": "", "foot": ""} and out["blank"] == {"body": "", "foot": ""}
+    assert "Went through all 15 pages first" in out["part"] and "Went through all 15 pages first" in out["done"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_the_chat_s_footer_starts_with_a_capital_in_turkish_too(tmp_path):
+    """(5.3 screens) Under the box the Turkish said "kendi Claude planın kullanılır", starting with a small letter where
+    the English says "Uses your own Claude plan". Now "Kullanılan: …" for Claude, ChatGPT, Codex and the offline model."""
+    out = run(tmp_path, """
+  t.load({ lang: "tr", table: %TR% });
+  out.notes = {};
+  for (const provider of ["claude", "chatgpt", "codex", "local", "other"]) {
+    S.system = { ...(S.system || {}), ai: { available: true, provider } };
+    out.notes[provider] = t.html("Uses {plan}", { plan: St.aiPlan() });
+  }
+  t.load({ lang: "en", table: {} });
+  out.en = t.html("Uses {plan}", { plan: St.aiPlan() });
+""".replace("%TR%", json.dumps(i18n.table("tr"), ensure_ascii=False)))
+    assert out["notes"] == {"claude": "Kullanılan: kendi Claude planın", "chatgpt": "Kullanılan: kendi ChatGPT planın",
+                            "codex": "Kullanılan: kendi ChatGPT planın", "local": "Kullanılan: bu bilgisayardaki çevrimdışı model",
+                            "other": "Kullanılan: seçtiğin yapay zeka"}, out
+    assert out["en"] == "Uses the AI you chose"
+    assert 't.html("Uses {plan}", { plan: aiPlan() })' in (WEB / "app.js").read_text(encoding="utf-8")

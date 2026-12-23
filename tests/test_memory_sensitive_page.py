@@ -135,9 +135,18 @@ def test_an_old_answer_whose_note_is_now_held_no_longer_says_saved(tmp_path):
     // drawn again, the notes known
     host.innerHTML = St.memoryLineHTML(m, false);
     out.drawn = lines();
+    // (5.3 screens) a narrow chat: the note's words wrap, Undo and Chat memory stay on one line each
+    host.style.width = "300px"; await tick(30);
+    out.narrow = [...host.querySelectorAll(".mem-line > .link")].map((b) => {
+      const r = b.getBoundingClientRect(), fs = parseFloat(getComputedStyle(b).fontSize);
+      return r.height < fs * 1.8;
+    });
+    out.wrapped = host.querySelector(".mem-line.held > span").getBoundingClientRect().height > 30;
 """ % {"why": json.dumps(WHY)})
     assert "error" not in out, out
     assert out["first"][0].startswith("Saved to memory: Takes Ritalin")                    # (nothing known yet)
-    want = [[True, "Kept, but not sent to the AI: Takes Ritalin in the morning Chat memory", False, True],
-            [False, "Saved to memory: Wants short steps Undo · Chat memory", True, True]]
+    # (5.3 screens: both lines put " · " between the note and what can be done, the held one too)
+    want = [[True, "Kept, but not sent to the AI: Takes Ritalin in the morning · Chat memory", False, True],
+            [False, "Saved to memory: Wants short steps · Undo · Chat memory", True, True]]
     assert out["pruned"] == want and out["drawn"] == want, out
+    assert out["narrow"] == [True, True, True] and out["wrapped"] is True, out
