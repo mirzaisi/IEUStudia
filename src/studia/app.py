@@ -802,14 +802,16 @@ def say_legacy_move(moved: str) -> None:
 def _main(argv: Optional[list[str]] = None) -> Optional[str]:
     """The app's window, until it closes. "restart": a profile switch started the next copy; "closed": the window was
     closed (main() ends this copy at once after either, see _end_now); None: it didn't open, or an update runs.
-    A thread's unhandled error goes to the log while the window lives (_run_window: thread_error); once it has closed
-    the hook from before is back, as the copy ends then: a test that called it left the app's hook for every later test
-    (pytest's own among them, which says a thread's error)."""
+    A thread's unhandled error goes to the log while the window lives (_run_window: thread_error). A hook someone else
+    set before (pytest's, which says a thread's error) is put back once it has closed: a test that called it left the
+    app's hook for every later test. Python's own default is not: a real copy keeps logging a thread's error until it
+    ends (after an update's installer started, or behind the crash message)."""
     hook = threading.excepthook
     try:
         return _run_window(argv)
     finally:
-        threading.excepthook = hook
+        if hook is not threading.__excepthook__:
+            threading.excepthook = hook
 
 
 def _run_window(argv: Optional[list[str]] = None) -> Optional[str]:

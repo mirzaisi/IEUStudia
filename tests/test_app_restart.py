@@ -185,10 +185,12 @@ def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_h
     assert [c for c in calls if c[1:3] == ["-m", "studia.app"]]                 # opened again
 
 
+@pytest.mark.parametrize("default", [False, True])
 def test_a_threads_error_is_logged_while_the_window_lives_and_the_hook_from_before_is_back_after(isolated_home,
-                                                                                                 monkeypatch):
+                                                                                                 monkeypatch, default):
     """_main set threading.excepthook and left it: in the test run every later test had the app's hook instead of
-    pytest's own (which reports a thread's unhandled error as a warning)."""
+    pytest's own (which reports a thread's unhandled error as a warning). ``default``: a real run, where the hook
+    before is Python's own: the app's stays, so a thread's error is logged until the copy ends."""
     import logging
 
     from studia import app, osutil
@@ -217,6 +219,9 @@ def test_a_threads_error_is_logged_while_the_window_lives_and_the_hook_from_befo
     def before(args):                # the hook the run had (pytest's own, in a test run)
         pass
 
+    if default:
+        before = threading.__excepthook__     # noqa: F811 - (a real run's)
+
     class Lines(logging.Handler):
         def emit(self, record):
             logged.append((record.getMessage(), record.exc_info[1] if record.exc_info else None))
@@ -236,7 +241,8 @@ def test_a_threads_error_is_logged_while_the_window_lives_and_the_hook_from_befo
         logging.getLogger("studia").removeHandler(lines)
     assert seen["during"] is not before                                  # the app's own hook while the window lives,
     assert [str(e) for m, e in logged if m == "Unhandled error in thread boom"] == ["a thread's error"]   # to the log
-    assert threading.excepthook is before                                # and the one from before once it has closed
+    # the one from before once it has closed; in a real run the app's own stays until the copy ends
+    assert threading.excepthook is (seen["during"] if default else before)
 
 
 @pytest.mark.parametrize("area,size", [((0, 0, 1440, 852), (1280, 820, False, 80, 16)),    # fits: centred
