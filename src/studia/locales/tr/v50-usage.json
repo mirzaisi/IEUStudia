@@ -1,10 +1,6 @@
 {
-  "_unit": "5.0: the anonymous usage counts (usage.py): the setup's notice, Settings → About's switch, the one note after the update (setup.js, app.js); 5.3: the kind of graphics, and its note for a copy set up before",
-  "<b>New versions and anonymous counts.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and downloads tiny files there so GitHub can count copies in use, parts used and the kind of graphics (its maker, and whether it can transcribe). No ID, nothing about you. Turn both off in Settings → About.": "<b>Yeni sürümler ve anonim sayım.</b> IEUStudia aşağı yukarı günde bir kez, yayımlandığı GitHub'a yeni bir sürüm olup olmadığını sorar. Oradan küçük dosyalar da indirir; böylece GitHub kullanılan kopyaları, kullanılan bölümleri ve ekran kartı türünü (markasını ve yazıya dökebilip dökemediğini) sayabilir. Kimlik yok, senin hakkında hiçbir şey yok. İkisini de Ayarlar → Hakkında bölümünden kapatabilirsin.",
+  "_unit": "5.0: the anonymous usage counts (usage.py): the setup's notice, Settings → About's switch, the one note after the update (setup.js, app.js); 5.3: the kind of graphics, and its note for a copy set up before (their texts since d53-ui-c: d53-ui-c.json)",
   "About once a day IEUStudia asks GitHub, where it's published, whether there's a new version. You decide when to update.": "IEUStudia aşağı yukarı günde bir kez, yayımlandığı GitHub'a yeni bir sürüm olup olmadığını sorar. Ne zaman güncelleyeceğine sen karar verirsin.",
   "Count me in, anonymously": "Anonim sayıma katıl",
-  "Tiny downloads from GitHub show how many copies are in use, which parts get used and the kind of graphics. No ID, nothing about you.": "GitHub'dan yapılan küçük indirmeler, kaç kopyanın kullanıldığını, hangi bölümlerin kullanıldığını ve ekran kartı türünü gösterir. Kimlik yok, senin hakkında hiçbir şey yok.",
-  "What is counted": "Neler sayılıyor",
-  "IEUStudia now also counts which parts are used and the kind of graphics, without any ID. Settings → About to turn it off.": "IEUStudia artık hangi bölümlerin kullanıldığını ve ekran kartı türünü de sayıyor, hiçbir kimlik olmadan. Kapatmak için Ayarlar → Hakkında.",
-  "IEUStudia now also counts the kind of graphics (its maker, and whether it can transcribe) once a month, without any ID. Settings → About to turn it off.": "IEUStudia artık ayda bir ekran kartı türünü de (markasını ve yazıya dökebilip dökemediğini) sayıyor, hiçbir kimlik olmadan. Kapatmak için Ayarlar → Hakkında."
+  "What is counted": "Neler sayılıyor"
 }

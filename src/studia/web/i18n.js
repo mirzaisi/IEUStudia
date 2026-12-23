@@ -54,10 +54,10 @@
   t.num = (x, digits = 0, group = true) => made(`${locale()}|num|${digits}|${group}`, () => new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: group })).format(x || 0);
   t.pct = (f) => made(`${locale()}|pct`, () => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 })).format(f || 0);   // 45% · %45
   t.list = (items, type = "conjunction") => made(`${locale()}|list|${type}`, () => new Intl.ListFormat(locale(), { type })).format(items.map(String));      // A, B and C · A, B ve C
-  t.dur = (s) => {                                                                                                  // 1 h 5 min · 1 sa 5 dk
-    const m = Math.round((s || 0) / 60);
-    if (m < 60) return t("{m} min", { m });
-    return t("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 });
+  t.dur = (s) => {                                                                                                  // 1 h 5 min · 1 sa 5 dk; 3 h · 3 sa
+    const m = Math.round((s || 0) / 60), h = Math.floor(m / 60);
+    if (!h) return t("{m} min", { m });
+    return m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{h} h", { h });   // (not "3 h 0 min")
   };
   t.left = (s) => (s == null ? "" : s < 60 ? t("less than a minute left") : t("about {time} left", { time: t.dur(s) }));
   t.ago = (iso) => {

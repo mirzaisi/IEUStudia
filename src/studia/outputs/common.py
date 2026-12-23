@@ -56,7 +56,7 @@ def format_ts(seconds: float) -> str:
 
 
 def format_duration(seconds: float) -> str:
-    """Human duration rounded to minutes: ``40 min``, ``2 h 0 min``, ``<1 min``."""
+    """Human duration rounded to minutes: ``40 min``, ``2 h 5 min``, ``2 h`` (not ``2 h 0 min``), ``<1 min``."""
     try:
         secs = max(0.0, float(seconds))
     except (TypeError, ValueError):
@@ -65,7 +65,7 @@ def format_duration(seconds: float) -> str:
     if minutes == 0:
         return "<1 min" if secs > 0 else "0 min"
     h, m = divmod(minutes, 60)
-    return f"{h} h {m} min" if h else f"{m} min"
+    return (f"{h} h {m} min" if m else f"{h} h") if h else f"{m} min"
 
 
 def to_date(value: Any) -> dt.date:

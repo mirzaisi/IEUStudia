@@ -85,8 +85,9 @@ TARGETS = {
     # (setup-welcome 250 -> 260, 5.0 release: on Linux and macOS its words for running from source are a few more)
     # (5.3, the owner's decision of 22 Dec: the notice says the anonymous counts now include the kind of graphics, its
     # maker and whether it can transcribe, 11 words more; a notice of what is sent says all of it. Windows 260, macOS
-    # 263, Linux 264: setup-welcome 260 -> 265)
-    "signin": 100, "setup-welcome": 265, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
+    # 263, Linux 264: setup-welcome 260 -> 265; d53-ui-c: "and, once a month," as Settings and the note after an
+    # update say it, 3 words more, Linux 267: 265 -> 268)
+    "signin": 100, "setup-welcome": 268, "setup-pc": 60, "setup-speech": 130, "setup-ai": 190, "setup-background": 110,
     "setup-download": 60, "setup-signin": 50,
 }
 

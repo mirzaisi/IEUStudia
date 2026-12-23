@@ -46,7 +46,7 @@
   "Review…": "İncele…",
   "No quiz or exam has been announced for this course yet.": "Bu ders için henüz bir quiz ya da sınav duyurulmadı.",
   "Those lectures are already transcribed (or not recorded yet).": "Bu dersler zaten yazıya dökülmüş (ya da henüz kaydedilmemiş).",
-  "Transcribe {n} class day of {course} on this PC?": "Bu bilgisayarda {course} için {n} ders günü yazıya dökülsün mü?",
+  "Transcribe {n} class day of {course} on this PC?": "{course} için {n} ders günü bu bilgisayarda yazıya dökülsün mü?",
   "{n} recording queued": "{n} kayıt sıraya eklendi",
   "Those files are already on this PC.": "Bu dosyalar zaten bu bilgisayarda.",
   "Downloading {n} file": "{n} dosya indiriliyor",

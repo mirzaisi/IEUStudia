@@ -499,15 +499,24 @@ def test_a_copy_that_never_counts_isnt_told_it_counts(monkeypatch, before):
 def test_the_texts_say_what_is_counted():
     setup = (ROOT / "src" / "studia" / "web" / "setup.js").read_text(encoding="utf-8")
     notice = setup.split("const NOTICE", 1)[1].split("St.NOTICE", 1)[0]
-    # (the kind of graphics is its maker and whether the speech model can use it: dev-nvidia or dev-cpu-nvidia)
-    assert ("copies in use, parts used and the kind of graphics (its maker, and whether it can transcribe). No ID, "
-            "nothing about you.") in notice
+    # (the kind of graphics is its maker and whether the speech model can use it: dev-nvidia or dev-cpu-nvidia). The
+    # setup's notice, Settings → About's switch and both notes after an update say the same facts in the same words:
+    # the Settings row said only "the kind of graphics", the notice had no "once a month"
+    said = "once a month, the kind of graphics (its maker, and whether it can transcribe)"
+    assert f"copies in use, parts used and, {said}. No ID, nothing about you." in notice
     app = (ROOT / "src" / "studia" / "web" / "app.js").read_text(encoding="utf-8")
-    assert "the kind of graphics (its maker, and whether it can transcribe) once a month" in app
+    note = app.split("function usageNote", 1)[1].split("\n  }\n", 1)[0]
+    assert f'"IEUStudia now also counts parts used and, {said}, without any ID.' in note
+    assert f'"IEUStudia now also counts, {said}, without any ID.' in note
     row = setup.split('"Count me in, anonymously"', 1)[1].split("\n", 1)[0]
-    assert '"usage_counts"' in row and "IEUStudia#privacy" in row and "the kind of graphics" in row
+    assert '"usage_counts"' in row and "IEUStudia#privacy" in row
+    assert f"count copies in use, parts used and, {said}. No ID, nothing about you." in row
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     privacy = readme.split("## Privacy", 1)[1].split("\n## ", 1)[0]
+    assert f"copies in use, parts used and, {said}, with no ID" in " ".join(privacy.split())
+    page = " ".join(_script("usage_snapshot").HOW_TO_READ.split())
+    assert "once a month one `dev-<kind>.txt` for its kind of graphics" in page
+    assert "**Kind of graphics** is its maker" in page and "whether it can transcribe the lectures" in page
     for said in ("day.txt", "week.txt", "month.txt", "install.txt", "f-<part>.txt", "IP address", "Count me in",
                  "https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md", "dev-<kind>.txt", "Once a month",
                  "no model, no memory size, no processor name", *(f"`dev-{k}.txt`" for k in usage.DEVICES)):
@@ -601,7 +610,7 @@ def test_the_snapshot_page_before_two_days():
     assert "Not enough days yet" in snap.svg(history)
     page = snap.markdown(history)
     assert "| on 2026-12-15 | - |" in page
-    assert "## Kind of PC, month by month" in page and "Not known yet." in page.split("## Kind of PC", 1)[1]
+    assert "## Kind of graphics, month by month" in page and "Not known yet." in page.split("## Kind of graphics", 1)[1]
 
 
 def test_the_page_and_the_script_show_the_kind_of_pc_a_month(tmp_path, capsys, monkeypatch):
@@ -618,14 +627,14 @@ def test_the_page_and_the_script_show_the_kind_of_pc_a_month(tmp_path, capsys, m
     assert set(f["last_devices"].values()) == {None}                  # (no snapshot from before November)
     assert snap.split(f["devices"])["cpu-intel"] == (3, 50) and snap.split({"mac": 0}) == {"mac": None}
     page = (tmp_path / "USAGE.md").read_text(encoding="utf-8")
-    kinds = page.split("## Kind of PC, month by month", 1)[1].split("\n## ", 1)[0]
-    assert "| Kind of PC | 2026-11 | 2026-12 (so far) |" in kinds
+    kinds = page.split("## Kind of graphics, month by month", 1)[1].split("\n## ", 1)[0]
+    assert "| Kind of graphics | 2026-11 | 2026-12 (so far) |" in kinds
     assert "| Processor: Intel graphics | - | 3 (50%) |" in kinds and "| An NVIDIA card that can transcribe | - | 1 (17%) |" in kinds
     # (a card that can: also with Settings → Processor chosen, or before the NVIDIA libraries are downloaded)
     read = " ".join(page.split("## How to read this", 1)[1].split())
     assert "also when Settings has the processor transcribe or the NVIDIA libraries aren't downloaded yet" in read
     assert "| A Mac (Apple's graphics) | - | 1 (17%) |" in kinds and "| Processor: other or unknown graphics | - | 0 (0%) |" in kinds
-    assert "Kind of PC" in page.split("## How to read this", 1)[1] and "—" not in page
+    assert "Kind of graphics" in page.split("## How to read this", 1)[1] and "—" not in page
     monkeypatch.setattr(mod, "via_gh", lambda: rel(9, 6, 6, 1, devices=now))
     assert mod.main(["--csv", str(tmp_path / "data" / "usage.csv")]) == 0
     out = capsys.readouterr().out

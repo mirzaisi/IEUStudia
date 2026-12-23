@@ -25,7 +25,7 @@
       <li>${window.LS_MAC ? t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this Mac it is stored encrypted with a key in your Keychain, so only your user account can read it. It never goes to any other server: there is no IEUStudia server.") : window.LS_LINUX ? t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this PC it is stored encrypted with a key in your desktop's keyring, so only your user account can read it. It never goes to any other server: there is no IEUStudia server.") : t("<b>Your EkoID password stays with you.</b> It is sent only to learn.ieu.edu.tr to sign you in. On this PC it is stored encrypted with Windows' own protection, so only your Windows account can read it. It never goes to any other server: there is no IEUStudia server.")}</li>
       <li>${t("<b>Your lectures stay on this PC.</b> Audio is transcribed on your own computer. Recordings, slides and materials belong to your lecturers and the university: keep them for your own study and do not share them.")}</li>
       <li>${t("<b>AI is optional and can make mistakes.</b> Nothing is sent to an AI service until you use an AI feature. Then the lectures and course files you chose are sent to the service you picked (OpenAI or Anthropic, under your own account). Always check AI answers against your lectures and materials.")}</li>
-      <li>${t("<b>New versions and anonymous counts.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and downloads tiny files there so GitHub can count copies in use, parts used and the kind of graphics (its maker, and whether it can transcribe). No ID, nothing about you. Turn both off in Settings → About.")}</li></ul>`;
+      <li>${t("<b>New versions and anonymous counts.</b> About once a day IEUStudia asks GitHub, where it's published, whether there's a new version, and downloads tiny files there so GitHub can count copies in use, parts used and, once a month, the kind of graphics (its maker, and whether it can transcribe). No ID, nothing about you. Turn both off in Settings → About.")}</li></ul>`;
   St.NOTICE = NOTICE;
 
   // ------------------------------------------------------------------ flow
@@ -1236,7 +1236,7 @@
     // looking for new versions by itself, the anonymous counts' switch (usage.py) and the notices (About, Advanced)
     aboutMore() {
       return swRow(t("Look for new versions by itself"), t("About once a day IEUStudia asks GitHub, where it's published, whether there's a new version. You decide when to update."), "check_updates")
-        + `<div id="set-usage">${swRow(t("Count me in, anonymously"), `<span>${t("Tiny downloads from GitHub show how many copies are in use, which parts get used and the kind of graphics. No ID, nothing about you.")}</span> <a class="ext" role="link" tabindex="0" data-act="url" data-url="https://github.com/mirzaisi/IEUStudia#privacy">${t("What is counted")}</a>`, "usage_counts")}</div>`
+        + `<div id="set-usage">${swRow(t("Count me in, anonymously"), `<span>${t("Tiny downloads from GitHub count copies in use, parts used and, once a month, the kind of graphics (its maker, and whether it can transcribe). No ID, nothing about you.")}</span> <a class="ext" role="link" tabindex="0" data-act="url" data-url="https://github.com/mirzaisi/IEUStudia#privacy">${t("What is counted")}</a>`, "usage_counts")}</div>`
         + `<div class="su-notice-small">${NOTICE()}</div>`;
     },
   };

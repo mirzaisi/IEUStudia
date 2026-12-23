@@ -7,7 +7,7 @@ every day (and by hand), with the releases as GitHub's API lists them, and it
   2. writes USAGE.md (the figures, and how to read them) and usage.svg (active copies a day and a week).
 
 The files counted are the "counts" release's (src/studia/usage.py says which, and why: day, week, month, install,
-the parts used and, once a month, the kind of PC), each version's active.txt and its installers. Only the standard
+the parts used and, once a month, the kind of graphics), each version's active.txt and its installers. Only the standard
 library, no network:
 
     python scripts/usage_snapshot.py --files                       the "counts" release's file names, one a line
@@ -240,20 +240,20 @@ HOW_TO_READ = """## How to read this
   [counts release](https://github.com/mirzaisi/IEUStudia/releases/tag/counts): `day.txt` at most once a calendar day,
   `week.txt` once a week, `month.txt` once a month, `install.txt` once after its setup (an update is not an install),
   once a week one `f-<part>.txt` for each part used the week before, and once a month one `dev-<kind>.txt` for its
-  kind of PC (5.3 and later). GitHub counts the downloads of each file;
+  kind of graphics (5.3 and later). GitHub counts the downloads of each file;
   this page is the difference between two days' totals. No ID and nothing about the student is sent; GitHub sees the
   address of any download, as with any file on GitHub. Details: the README's
   [Privacy](https://github.com/mirzaisi/IEUStudia#privacy) section, the code: `src/studia/usage.py`.
 - **A few downloads can be bots** or someone opening a file's link by hand. The maker's own copy counts too.
 - **Parts used** are counted in the week after their use (that is when a copy sends them), so the latest week fills
   in over the following week. "Copies" there means copies that used that part at least once that week.
-- **Kind of PC** is what can transcribe the lectures (an NVIDIA card, a Mac's own graphics, or only the processor)
-  and who made the graphics (NVIDIA, AMD, Intel, Apple, or other), nothing more: no model, no memory size, no
-  processor name. "An NVIDIA card that can transcribe" counts a card the speech model can run on, also when Settings
-  has the processor transcribe or the NVIDIA libraries aren't downloaded yet. "An NVIDIA card it can't use" is one too
-  old, with too little memory or too old a driver, or one that failed to run the speech model (no NVIDIA driver at all
-  counts here too). A copy says it once a calendar month, so a month's column is its copies (only those on 5.3 or
-  later); the share is of that column.
+- **Kind of graphics** is its maker (NVIDIA, AMD, Intel, Apple, or other; graphics built into the processor count
+  too) and whether it can transcribe the lectures (an NVIDIA card, a Mac's own graphics, or only the processor),
+  nothing more: no model, no memory size, no processor name. "An NVIDIA card that can transcribe" counts a card the
+  speech model can run on, also when Settings has the processor transcribe or the NVIDIA libraries aren't downloaded
+  yet. "An NVIDIA card it can't use" is one too old, with too little memory or too old a driver, or one that failed
+  to run the speech model (no NVIDIA driver at all counts here too). A copy says it once a calendar month, so a
+  month's column is its copies (only those on 5.3 or later); the share is of that column.
 - **Installer downloads** include updates the app downloads itself, so they are more than new installs.
 - **Copies per version** come from each version's own `active.txt` (once a day): what the copies that counted in
   ran that day.
@@ -292,12 +292,12 @@ def markdown(history: History, root: Path = ROOT) -> str:
               "|---|" + "---:|" * len(shown)]
     for k in features(root):
         lines.append(f"| {LABELS.get(k, k)} | " + " | ".join(_n(w["parts"].get(k)) for w in shown) + " |")
-    lines += ["", "## Kind of PC, month by month", "",
-              "What can transcribe the lectures, and who made the graphics: each copy says it once a month (from 5.3).",
+    lines += ["", "## Kind of graphics, month by month", "",
+              "Its maker, and whether it can transcribe the lectures: each copy says it once a month (from 5.3).",
               ""]
     months = [(f["last_month_name"], split(f["last_devices"])), (f"{f['month_name']} (so far)", split(f["devices"]))]
     if any(v for _, s in months for v in s.values()):
-        lines += ["| Kind of PC | " + " | ".join(name for name, _ in months) + " |", "|---|" + "---:|" * len(months)]
+        lines += ["| Kind of graphics | " + " | ".join(name for name, _ in months) + " |", "|---|" + "---:|" * len(months)]
         for k in devices(root):
             lines.append(f"| {DEVICE_LABELS.get(k, k)} | " + " | ".join(_share(s.get(k)) for _, s in months) + " |")
     else:

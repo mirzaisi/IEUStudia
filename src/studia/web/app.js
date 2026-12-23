@@ -2548,7 +2548,7 @@
     const more = jobs.length > 1 ? `<button class="btn ghost sm" data-act="queue-toggle" aria-expanded="${open}">${open ? t("Hide") : t("+{n} more", { n: jobs.length - 1 })}</button>` : "";
     const b = S.batch || {};
     const batch = b.total > 1 ? `<span class="q-batch" title="${esc(t("Lectures finished in this batch"))}">${esc(qBatchText(b))}</span>` : "";
-    el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : `${qPowerHTML()}<span class="q-dtext">${detail}</span>`}</div></div>
+    el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : `<span class="q-dtext">${detail}</span>`}</div>${qPowerHTML()}</div>
       ${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
       <button class="btn ghost icon sm" data-act="queue-expand" aria-controls="qpane" aria-expanded="${!!S.qpOpen}" title="${esc(t("Show each lecture's steps and details"))}">${I("chevron-up", "sm")}</button>
       ${cur && !eng ? `<button class="btn ${paused ? "primary" : "ghost"} sm" data-act="queue-pause" title="${esc(paused ? t("Go on transcribing") : t("Pause: the lecture being transcribed stops after the passages it is on. Nothing is lost."))}">${I(paused ? "play" : "pause", "sm")}<span class="lbl"> ${paused ? t("Continue") : t("Pause")}</span></button>` : ""}
@@ -2562,8 +2562,9 @@
 
   const qBatchText = (b) => t("{done} of {total} done", { done: b.finished, total: b.total }) + (batchLeft(b) ? " · " + t("about {time} left", { time: fmtDur(batchLeft(b)) }) : "");
   // A batch of lectures transcribed while the PC runs on its battery (jobs.JobManager._power_look; only Windows says
-  // so): a few words in the pane and at the start of the bar's second line, as long as it does. Not beside the bar's
-  // text: there it took 130-160 px from the lecture's title (at 1280 px wide, a title of 50 px). One lecture alone, a
+  // so): a few words in the pane and on a line of their own under the bar's second line, as long as it does. Not
+  // beside the bar's text: there it took 130-160 px from the lecture's title (at 1280 px wide, a title of 50 px); and
+  // not before what the lecture does on its second line: that was cut to "Transcribing p…" in Turkish. One lecture alone, a
   // paused queue, or a batch that ends within POWER_SHORT_S at its pace so far (left_s, known once a lecture is done:
   // two short lectures on a graphics card) says nothing.
   const POWER_SHORT_S = 20 * 60;
@@ -2585,7 +2586,7 @@
   function updateQueueBar(j) {
     const el = $("#queue"); if (!el) return;
     if (S.queueShown === j.id) {
-      const d = el.querySelector(".q-main .q-dtext"), bar = el.querySelector(".q-main > .bar");     // (after the battery's words)
+      const d = el.querySelector(".q-main .q-dtext"), bar = el.querySelector(".q-main > .bar");     // (not the battery's words under it)
       if (d && !S.paused) d.textContent = jobDetail(j);
       if (bar) { bar.classList.toggle("indet", !j.progress); bar.firstElementChild.style.transform = scaleX(j.progress); }
     }
@@ -3842,8 +3843,9 @@
     const parts = kind === "parts";
     const box = document.createElement("div");
     box.className = "toast info usage-note";
-    box.innerHTML = `${I("info")}<div>${esc(parts ? t("IEUStudia now also counts which parts are used and the kind of graphics, without any ID. Settings → About to turn it off.")
-        : t("IEUStudia now also counts the kind of graphics (its maker, and whether it can transcribe) once a month, without any ID. Settings → About to turn it off."))}
+    // (the same facts in the same words as the setup's notice and Settings → About's switch: setup.js)
+    box.innerHTML = `${I("info")}<div>${esc(parts ? t("IEUStudia now also counts parts used and, once a month, the kind of graphics (its maker, and whether it can transcribe), without any ID. Settings → About to turn it off.")
+        : t("IEUStudia now also counts, once a month, the kind of graphics (its maker, and whether it can transcribe), without any ID. Settings → About to turn it off."))}
       <div class="xp-acts"><button class="btn sm" data-act="usage-settings">${esc(t("Settings"))}</button><button class="btn sm" data-usage-ok>${esc(t("OK"))}</button></div></div>`;
     box.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
       box.remove();
