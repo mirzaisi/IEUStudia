@@ -323,7 +323,9 @@
       return { body: done.stopped && !m.text ? `<div class="cf-reading stopped">${I("info", "sm")}<div class="cf-reading-t"><b>${t("Stopped while reading the slides.")}</b><span class="dim sm">${esc(said)}</span></div></div>` : "",
         foot: done.failed ? `<span class="cf-read-foot dim sm">${esc(said)}</span>` : "" };
     }
-    if (done.again || !done.pages) return { body: "", foot: "" };
+    // (an answer stopped before it wrote anything: "Stopped · Nothing was written yet · Try again" only, no "Went through
+    // all N pages first" beside it, as if something had come of them)
+    if (done.again || !done.pages || (m.status === "stopped" && !(m.text || "").trim())) return { body: "", foot: "" };
     const what = t.n(done.pages, "Went through {n} page first", "Went through all {n} pages first") + (done.cached ? ` (${t.n(done.cached, "{n} read before", "{n} read before")})` : "");
     return { body: "", foot: `<span class="cf-read-foot dim sm" title="${esc(t("Pages that didn't fit whole: {ai} read them in batches and answered from its notes and the pages that matter most.", { ai: St.aiName() }))}">${I("list-checks", "xs")} ${esc(what)}</span>` };
   };

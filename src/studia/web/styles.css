@@ -509,6 +509,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .ai-use-row { display: flex; justify-content: space-between; gap: 16px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .ai-use .d { margin-top: 4px; color: var(--text-3); font-size: 12px; }
 .msg-foot .btn { opacity: .7; } .msg:hover .msg-foot .btn { opacity: 1; }
+.msg-foot .btn.ch-next { opacity: 1; }     /* a stopped answer's Continue or Try again: the next step (app.js stoppedHTML) */
 .msg-foot .dim { color: var(--text-3); }
 .typing { display: inline-flex; gap: 4px; padding: 8px 0; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-2); animation: typing 1.2s infinite ease-in-out; }

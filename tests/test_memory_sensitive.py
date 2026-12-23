@@ -851,7 +851,27 @@ def test_what_the_student_is_told_in_turkish(lib):
     try:
         assert memory.refused_text() == "Kaydedilmedi: notlarda sağlık, din, köken ya da benzeri bilgiler tutulamaz."
         why = {x["id"]: x.get("held_why") for x in memory.state(lib)["items"]}
-        assert why["b"] == "Yapay zekaya gönderilmiyor: sağlık ile ilgili bilgi içeriyor gibi. O kısmı çıkarıp düzenle ya da sil."
-        assert "din, mezhep ya da inanç ile ilgili" in why["c"]
+        assert why["b"] == "Yapay zekaya gönderilmiyor: hassas bir konuya değiniyor gibi (sağlık). O kısmı çıkarıp düzenle ya da sil."
+        assert "(din, mezhep ya da inanç)" in why["c"]
     finally:
         i18n.set_language("en")
+
+
+def test_the_turkish_reason_reads_the_same_way_for_every_category(lib):
+    """(5.3 screens) "sağlık ile ilgili bilgi içeriyor gibi" read stiffly, and no one suffix after {what} fits all twelve
+    Turkish labels: the category now stands in brackets after a sentence that needs no ending on it. Every label, and the
+    words used when a category has none, fills it as a whole phrase."""
+    lib.set_meta(memory.KEY, json.dumps({"on": True, memory.SCREENED: sensitive.VERSION, "items": [
+        {"id": c, "text": f"Note {c}", "kind": "habit", "course_id": "", "source": "chat", "at": float(i), "held": c}
+        for i, c in enumerate([*sensitive.CATEGORIES, "unknown"])]}))
+    i18n.set_language("tr")
+    try:
+        labels = {c: i18n.t(sensitive.LABELS[c]) for c in sensitive.CATEGORIES}
+        labels["unknown"] = "sağlık, inanç ya da benzeri bilgiler"
+        why = {x["id"]: x["held_why"] for x in memory.state(lib)["items"]}
+    finally:
+        i18n.set_language("en")
+    assert len(why) == 13 and all(labels[c] != sensitive.LABELS.get(c) for c in sensitive.CATEGORIES)   # (all Turkish)
+    for c, said in why.items():
+        assert said == f"Yapay zekaya gönderilmiyor: hassas bir konuya değiniyor gibi ({labels[c]}). O kısmı çıkarıp düzenle ya da sil."
+        assert "ile ilgili" not in said and "{" not in said
