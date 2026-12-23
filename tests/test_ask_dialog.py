@@ -199,14 +199,18 @@ def test_each_question_of_the_page_is_asked_in_the_apps_own_dialog(tmp_path):
 
 
 # ------------------------------------------------------------------ WebView2's own permission questions
-def test_the_apps_own_page_may_read_the_clipboard_and_nothing_else_asks_in_the_window():
+def test_the_apps_own_page_may_read_the_clipboard_and_nothing_else_asks_in_the_window(monkeypatch):
+    from studia import features
     from studia.app import permission_answer
 
     page = (WEB / "index.html").as_uri()
     assert permission_answer(page, "ClipboardRead") and permission_answer("file:///", "ClipboardRead")
     assert permission_answer(page, "Autoplay")
     # the chat's mic (r4, owner): while the window shows the app's own page only. WebView2 names the origin alone
-    # ("file:///", seen in a real window), so the page shown (the window's Source) is what is checked
+    # ("file:///", seen in a real window), so the page shown (the window's Source) is what is checked. Turned off in
+    # 5.3.0 (features.CHAT_MIC): no page gets the microphone then
+    assert not permission_answer("file:///", "Microphone", page) and permission_answer(page, "ClipboardRead")
+    monkeypatch.setattr(features, "CHAT_MIC", True)
     assert permission_answer("file:///", "Microphone", page) and permission_answer("file:///", "Microphone", page + "#chat")
     assert permission_answer("file:///", "Microphone", page.replace("%20", " ").upper().replace("FILE:", "file:"))
     assert not permission_answer("file:///", "Microphone") and not permission_answer("file:///", "Microphone", "file:///C:/x/web/index.html")

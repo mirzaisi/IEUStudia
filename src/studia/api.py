@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
-from . import __version__, net, store, usage, views
+from . import __version__, features, net, store, usage, views
 from . import search as search_mod
 from .cancel import Cancelled
 from .i18n import t, tn
@@ -603,6 +603,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             "paused": self._s.jobs.paused(), "resume": self._s.jobs.leftover_view() if signed_in else None,
             "pending_downloads": self._pending_downloads(), "downloading": self._setup_running,
             "notes": notes, "draw": drawing.guarded(),     # chat answers' drawings shown (web/chatdraw.js)
+            "mic": features.CHAT_MIC,                     # the chat's mic offered at all (web/mic.js; off in 5.3.0)
             # how fast this PC transcribes, by what transcribes and the model: each Transcribe button's time (app.js
             # txTime, 5.3), as setup says it per lecture hour
             "tx_speed": SPEED,
@@ -1714,10 +1715,18 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         return {"ok": True, "queued": len(paths or [])}
 
     # ------------------------------------------------------------------ the chat's mic (dictate.py)
+    # turned off for now (features.CHAT_MIC, 5.3.0): the page shows no mic then (get_bootstrap's "mic"), and each call
+    # here refuses all the same, before dictate.py is even loaded (no speech model, no lecture held)
+    @staticmethod
+    def _mic_off() -> dict[str, Any]:
+        return {"ok": False, "why": "off", "error": t("The mic can't be used in this window.")}
+
     @safe
     def dictate_available(self) -> dict[str, Any]:
         """Is the mic offered in the chat's box? Only where its words come while the student talks (a graphics card
-        for the speech model): {"live": bool}."""
+        for the speech model): {"live": bool}. Never while it is turned off ({"live": False, "off": True})."""
+        if not features.CHAT_MIC:
+            return {"ok": True, "live": False, "off": True}
         from .dictate import live_available
 
         return {"ok": True, "live": live_available(self._s.jobs, self._s.settings)}
@@ -1725,6 +1734,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def dictate_warm(self) -> dict[str, Any]:
         """The chat's box with the mic is shown: its speech model loads now, so the first words come at once."""
+        if not features.CHAT_MIC:
+            return {**self._mic_off(), "loading": False}
         from .dictate import warm
 
         return {"ok": True, "loading": warm(self._s.jobs, self._s.settings)}
@@ -1733,6 +1744,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     def dictate_ready(self) -> dict[str, Any]:
         """The mic was pressed: can what is said be written here, with the speech model picked in Settings?
         {"ready", "why", "error", "model", "label"}. Its model starts loading meanwhile."""
+        if not features.CHAT_MIC:
+            return {**self._mic_off(), "ready": False}
         from .dictate import ready
 
         return {"ok": True, **ready(self._s.jobs, self._s.settings)}
@@ -1740,6 +1753,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def dictate_start(self) -> dict[str, Any]:
         """The microphone is on: the words are written while the student talks. {"id"}."""
+        if not features.CHAT_MIC:
+            return self._mic_off()
         from .dictate import live_start
 
         return live_start(self._s.jobs)
@@ -1747,6 +1762,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def dictate_feed(self, sid: str, pcm_b64: str) -> dict[str, Any]:
         """A quarter second more of sound (16 kHz, 16-bit, base64): the words so far {"text", "tail", "state"}."""
+        if not features.CHAT_MIC:
+            return self._mic_off()
         from .dictate import live_feed
 
         return live_feed(str(sid or ""), str(pcm_b64 or ""))
@@ -1755,6 +1772,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     def dictate_stop(self, sid: str, pcm_b64: str = "") -> dict[str, Any]:
         """Stop: the last bit of sound, then all the words {"text", "lang"}, or {"ok": False, "error", "why"}.
         Nothing is kept."""
+        if not features.CHAT_MIC:
+            return self._mic_off()
         from .dictate import live_stop
 
         out = live_stop(str(sid or ""), str(pcm_b64 or ""))
@@ -1765,6 +1784,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     @safe
     def dictate_cancel(self, sid: str = "") -> dict[str, Any]:
         """The mic was pressed but nothing is sent (Esc, the chat left, the microphone refused): the lectures go on."""
+        if not features.CHAT_MIC:
+            return self._mic_off()
         from .dictate import cancel
 
         cancel(self._s.jobs, str(sid or ""))

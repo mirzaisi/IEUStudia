@@ -6,7 +6,9 @@
  * graphics card fast enough for it (dictate_available; on a processor one guess took 8-11 s). The sound: getUserMedia →
  * an AudioContext at 16 kHz (else resampled here) → an AudioWorklet (else a ScriptProcessor) → 16-bit samples sent every
  * fifth of a second (dictate_feed), each answer the words so far; Stop takes what the worklet still holds. app.py lets
- * the app's own page use the microphone. Its button sits in the chat's box only (app.js composer: St.micBtn). */
+ * the app's own page use the microphone. Its button sits in the chat's box only (app.js composer: St.micBtn).
+ * Turned off for now (5.3.0, owner: too slow even on his PC): only with get_bootstrap's "mic" (features.CHAT_MIC in
+ * Python) is it offered at all; else no button whatever was kept from earlier use, nothing asked or loaded ahead. */
 (function () {
   "use strict";
   const St = window.Studia;
@@ -24,10 +26,12 @@
     pend: [], rest: null, sending: null, before: "", text: "", tail: "", kb: false, asked: 0, warmed: false,
     live: kept(LIVE_KEY) === "1" ? true : kept(LIVE_KEY) === "0" ? false : null, flushing: null, sendAfter: false };
   St.mic = M;                        // (the tests)
+  // turned on in this version at all (features.CHAT_MIC): off, nothing here is shown, asked for or loaded
+  const on = () => (S.boot || {}).mic === true;
 
   // ------------------------------------------------------------------ is it offered here (a fast enough graphics card)
   function check() {
-    if (Date.now() - M.asked < 30000) return;
+    if (!on() || Date.now() - M.asked < 30000) return;
     M.asked = Date.now();
     call("dictate_available").then((r) => {
       const live = !!(r && r.ok && r.live);
@@ -44,7 +48,7 @@
   // mic in the last two weeks, else when the pointer or the keyboard comes to the mic. Once until the mic is used again,
   // so a model freed after 10 idle minutes isn't loaded again and again for nothing
   function warm() {
-    if (M.warmed || M.state !== "idle") return;
+    if (!on() || M.warmed || M.state !== "idle") return;
     M.warmed = true;
     call("dictate_warm");
   }
@@ -54,6 +58,7 @@
 
   const clock = () => { const s = Math.max(0, Math.floor((Date.now() - M.t0) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   function btnHTML() {
+    if (!on()) return `<span id="mic" hidden></span>`;         // turned off: never, whatever localStorage says
     if (M.state === "idle") { check(); if (M.live && recent()) warm(); }
     if (M.state === "listening") {
       // (how loud it hears you: the dot's ring grows with your voice; the clock isn't read out every second)
@@ -333,7 +338,7 @@
   document.addEventListener("submit", (e) => { if (e.target && e.target.dataset && e.target.dataset.form === "chat") holdSend(e); }, true);
 
   Object.assign(A, {
-    mic: () => (M.state === "listening" ? stop() : M.state === "idle" ? start() : undefined),
+    mic: () => (!on() ? undefined : M.state === "listening" ? stop() : M.state === "idle" ? start() : undefined),
   });
 
   // ------------------------------------------------------------------ browser preview (mock): the words come as you talk

@@ -8,10 +8,16 @@ import types
 
 import pytest
 
-from studia import dictate
+from studia import dictate, features
 from studia import jobs as jobs_mod
 from studia.config import Settings
 from studia.library import Library
+
+
+@pytest.fixture(autouse=True)
+def mic_on(monkeypatch):
+    # (turned off in 5.3.0, features.CHAT_MIC: these tests turn it on to test the mic's own code; off: test_mic_off.py)
+    monkeypatch.setattr(features, "CHAT_MIC", True)
 
 
 @pytest.fixture

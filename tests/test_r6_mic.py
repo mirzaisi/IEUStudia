@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from studia import dictate, i18n
+from studia import dictate, features, i18n
 from studia import jobs as jobs_mod
 from studia.config import Settings
 
@@ -103,6 +103,12 @@ def fake_jobs(wm, device="cuda", busy=None, load_s=0.0):
 def pcm(seconds, loud=True):
     x = (np.sin(np.arange(int(SR * seconds)) / 8) * (8000 if loud else 0)).astype("<i2")
     return x.tobytes()
+
+
+@pytest.fixture(autouse=True)
+def mic_on(monkeypatch):
+    # (turned off in 5.3.0, features.CHAT_MIC: these tests turn it on to test the mic's own code; off: test_mic_off.py)
+    monkeypatch.setattr(features, "CHAT_MIC", True)
 
 
 @pytest.fixture
@@ -503,6 +509,7 @@ const later = setTimeout;
 globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0; globalThis.clearInterval = () => {};
 for (const f of ["i18n.js", "icons.js", "app.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
+S.boot = { ...(S.boot || {}), ...%(boot)s };          // (get_bootstrap's "mic": features.CHAT_MIC)
 const toasts = [];
 St.toast = (m, level, action) => toasts.push([m, level, action ? action.act : null]);
 St.sendChat = () => { calls.push(["send", els["#chat-input"].value]); };
@@ -532,10 +539,10 @@ const out = {};
 """
 
 
-def run(tmp_path, body, store=None):
+def run(tmp_path, body, store=None, boot=None):
     script = tmp_path / "r6.js"
-    script.write_text(HARNESS % {"web": json.dumps(WEB.as_posix()), "body": body, "store": json.dumps(store or {})},
-                      encoding="utf-8")
+    script.write_text(HARNESS % {"web": json.dumps(WEB.as_posix()), "body": body, "store": json.dumps(store or {}),
+                                 "boot": json.dumps({"mic": True} if boot is None else boot)}, encoding="utf-8")
     r = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
