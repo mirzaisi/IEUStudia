@@ -55,7 +55,7 @@
   t.pct = (f) => made(`${locale()}|pct`, () => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 0 })).format(f || 0);   // 45% · %45
   t.list = (items, type = "conjunction") => made(`${locale()}|list|${type}`, () => new Intl.ListFormat(locale(), { type })).format(items.map(String));      // A, B and C · A, B ve C
   t.dur = (s) => {                                                                                                  // 1 h 5 min · 1 sa 5 dk; 3 h · 3 sa
-    const m = Math.round((s || 0) / 60), h = Math.floor(m / 60);
+    const m = Math.round((s || 0) / 60) || (s > 0 ? 1 : 0), h = Math.floor(m / 60);   // (a recording of 20 s: 1 min, not 0)
     if (!h) return t("{m} min", { m });
     return m % 60 ? t("{h} h {m} min", { h, m: m % 60 }) : t("{h} h", { h });   // (not "3 h 0 min")
   };

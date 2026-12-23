@@ -7,6 +7,7 @@ import json
 
 import test_page_feedback as feedback
 from edge_page import browser, run as page_run
+from test_v4_pages import node, run
 
 from studia import i18n
 from studia.outputs.common import format_duration
@@ -25,6 +26,41 @@ def test_a_time_of_whole_hours_says_no_zero_minutes(tmp_path):
     # (3570 s is 59.5 min: rounded to a whole hour; 7170 s: 2 h)
     assert out["en"] == ["3 h", "3 h 5 min", "5 min", "1 h", "2 h", "about 3 h left"]
     assert out["tr"] == ["3 sa", "3 sa 5 dk", "5 dk", "1 sa", "2 sa", "yaklaşık 3 sa kaldı"]
+
+
+@feedback.node
+def test_a_short_time_never_says_zero_minutes(tmp_path):
+    # (review of d53: a recording of 20 s said "0 min"; nothing at all is still "0 min")
+    out = feedback.run(tmp_path, """
+  out.en = [t.dur(20), t.dur(0), t.dur(29), t.dur(31)];
+  t.load({ lang: "tr", table: %s });
+  out.tr = [t.dur(20), t.dur(0)];
+""" % TR)
+    assert out["en"] == ["1 min", "0 min", "1 min", "1 min"] and out["tr"] == ["1 dk", "0 dk"]
+
+
+@node
+def test_the_queue_bars_last_half_minute_says_less_than_a_minute(tmp_path):
+    # (review of d53: a batch with 20 s left said "about 0 min left" beside its count)
+    out = run(tmp_path, """
+  const bar = { innerHTML: "", hidden: false, offsetHeight: 40, style: {}, dataset: {}, contains: () => false,
+    classList: { add: (c) => { if (c === "hidden") bar.hidden = true; }, remove: (c) => { if (c === "hidden") bar.hidden = false; },
+      toggle() {}, contains: (c) => c === "hidden" && bar.hidden }, querySelector: () => null, querySelectorAll: () => [] };
+  els["#queue"] = bar;
+  const shown = () => plain(bar.innerHTML.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim());
+  const job = (id) => ({ id, title: "EEE 215 · lecture " + id, stage: id === "r1" ? "transcribing" : "queued", progress: 0.2, detail: "Transcribing" });
+  const two = [job("r1"), job("r2")], batch = { finished: 1, done: 1, failed: 0, total: 3 };
+  ev({ type: "queue", jobs: two, batch: { ...batch, left_s: 20 }, paused: false });
+  out.short = shown();
+  ev({ type: "queue", jobs: two, batch: { ...batch, left_s: 3 * 3600 }, paused: false });
+  out.long = shown();
+  t.load({ lang: "tr", table: %s });
+  ev({ type: "queue", jobs: two, batch: { ...batch, left_s: 20 }, paused: false });
+  out.tr = shown();
+""" % TR)
+    assert "1 of 3 done · less than a minute left" in out["short"] and "0 min" not in out["short"], out["short"]
+    assert "1 of 3 done · about 3 h left" in out["long"], out["long"]
+    assert "1/3 bitti · " + i18n.table("tr")["less than a minute left"] in out["tr"] and "0 dk" not in out["tr"], out["tr"]
 
 
 def test_the_files_say_no_zero_minutes_either():

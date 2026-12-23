@@ -2567,7 +2567,8 @@
     if (again) { const f = el.querySelector(again) || el.querySelector("[data-act='queue-expand']"); if (f) f.focus({ preventScroll: true }); }   // its button was drawn again
   }
 
-  const qBatchText = (b) => t("{done} of {total} done", { done: b.finished, total: b.total }) + (batchLeft(b) ? " · " + t("about {time} left", { time: fmtDur(batchLeft(b)) }) : "");
+  // (its last half minute says "less than a minute left", never "about 0 min left": t.left)
+  const qBatchText = (b) => t("{done} of {total} done", { done: b.finished, total: b.total }) + (batchLeft(b) ? " · " + t.left(batchLeft(b)) : "");
   // A batch of lectures transcribed while the PC runs on its battery (jobs.JobManager._power_look; only Windows says
   // so): a few words in the pane and on a line of their own under the bar's second line, as long as it does. Not
   // beside the bar's text: there it took 130-160 px from the lecture's title (at 1280 px wide, a title of 50 px); and
