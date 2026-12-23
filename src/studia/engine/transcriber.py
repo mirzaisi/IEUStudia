@@ -63,6 +63,25 @@ def _work(u: Unit) -> float:
 log = logging.getLogger("studia")
 
 
+def _memory_error(exc: BaseException) -> bool:
+    """CTranslate2's words for running out of the graphics card's memory (as jobs._out_of_memory reads them)."""
+    low = str(exc).lower()
+    return "out of memory" in low or "alloc_failed" in low
+
+
+def _commit_text() -> str:
+    """Windows' free and total commit (the memory plus the page file) for an out-of-memory warning in the log: on 23 Dec
+    2026 the card's out-of-memory errors came as Windows ran out of it, which only its event log showed. "" on a Mac
+    or Linux, or when it can't be read (only a log line: it never raises)."""
+    try:
+        from ..hardware import commit_gb
+
+        free, total = commit_gb()
+        return f"; Windows' commit: {free:.1f} of {total:.1f} GB free" if total else ""
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def cpu_threads() -> int:
     """CTranslate2's threads on the processor: all but two logical processors, at most 8. On a 20-thread laptop i7,
     18 threads were slower than 8 while the PC was in use and took ~45 % more processor time; the transcripts are the
@@ -606,14 +625,29 @@ class Engine:
             if "out of memory" not in str(exc).lower() or len(batch) == 1:
                 raise
             half = len(batch) // 2
-            self.log.warning("GPU out of memory with %d passages per batch; retrying with %d", len(batch), half)
+            self.log.warning("GPU out of memory with %d passages per batch; retrying with %d%s", len(batch), half,
+                             _commit_text() if self._device == "cuda" else "")
             self._oom_batch = half
-            a = self._encode_generate(audio, batch[:half], [l[:half] for l in langs_per_pass], opts, priors=priors)
-            b = self._encode_generate(audio, batch[half:], [l[half:] for l in langs_per_pass], opts, priors=priors)
+            try:
+                a = self._encode_generate(audio, batch[:half], [l[:half] for l in langs_per_pass], opts, priors=priors)
+                b = self._encode_generate(audio, batch[half:], [l[half:] for l in langs_per_pass], opts, priors=priors)
+            except RuntimeError as again:
+                # the half batch failed at once with another error that running out of memory left behind (23 Dec
+                # 2026: "parallel_for failed: cudaErrorInvalidDevice: invalid device ordinal", and the card worked on
+                # afterwards): raised as the out-of-memory error it is, which jobs.py knows (a fresh model, plain
+                # words), not as CUDA's raw text on the lecture. A Mac's GPU keeps its own errors
+                if self._device != "cuda" or _memory_error(again):
+                    raise
+                raise exc from again
             return [x + y for x, y in zip(a, b)]
         if priors is not None:
             priors.extend(lid)
         return passes
+
+    def _card_full(self, exc: BaseException) -> bool:
+        """The graphics card ran out of memory (CTranslate2's error on an NVIDIA card; not a Mac's GPU, whose MLX
+        errors stop the lecture as before, nor the processor)."""
+        return self._device == "cuda" and isinstance(exc, RuntimeError) and _memory_error(exc)
 
     def _make_way_for_ai(self, frac: float, progress: Progress, cancel: Optional[threading.Event]) -> float:
         """Before a batch: while the offline AI writes on the processor, it goes first (not when a graphics card or a
@@ -778,7 +812,11 @@ class Engine:
         speech Whisper repeats it, or says "Thank you."), in each language, and on the graphics card sampled at a
         temperature as well. The best decode of all is then kept: as it is when it is sure (RELISTEN_SURE), else as a
         marked guess (Decoded.unsure: "[unclear, may be wrong: …]") when core.guessable; else the passage stays as
-        before ([unclear], or nothing for a short one). ``best_conf`` is raised for the passages kept."""
+        before ([unclear], or nothing for a short one). ``best_conf`` is raised for the passages kept.
+
+        The graphics card running out of memory here ends the second listen early: what it heard so far is kept (a
+        group whose sampled decode failed keeps its plain one), and the rest stay as without it. On 23 Dec 2026 such an
+        error, with another program using the card, threw away a lecture whose passages were all decoded."""
         from .core import RelistenOptions, guessable
 
         lost = [k for k, d in enumerate(chosen) if d is not None and units[k].dur >= RELISTEN_MIN_S
@@ -802,9 +840,22 @@ class Engine:
                                             "Listening again to {n} unclear passages"))
             batch = [units[k] for k in idx]
             passes = [[lang] * len(batch) for lang in langs]
-            heard = self._encode_generate(audio, batch, passes, plain)
+            full: Optional[BaseException] = None
+            try:
+                heard = self._encode_generate(audio, batch, passes, plain)
+            except RuntimeError as exc:
+                if not self._card_full(exc):
+                    raise
+                self._relisten_stopped(g, len(lost), exc)
+                break
             if self._device == "cuda":                 # (cheap on the card; on the processor one more encoder pass)
-                heard += self._encode_generate(audio, batch, [[chosen[k].lang for k in idx]], sampled)  # type: ignore[union-attr]
+                own = [[chosen[k].lang for k in idx]]  # type: ignore[union-attr]
+                try:
+                    heard += self._encode_generate(audio, batch, own, sampled)
+                except RuntimeError as exc:
+                    if not self._card_full(exc):
+                        raise
+                    full = exc                         # (this group's plain decodes are still used, below)
             for j, k in enumerate(idx):
                 dur = units[k].dur
                 tries = [d for d in [*cands[k], *(res[j] for res in heard)] if d is not None and d.text]
@@ -817,7 +868,15 @@ class Engine:
                 if maybe:
                     best = max(maybe, key=lambda d: d.conf)
                     out[k] = dc.replace(best, unsure=True)
+            if full is not None:
+                self._relisten_stopped(g + len(idx), len(lost), full)
+                break
         return out
+
+    def _relisten_stopped(self, done: int, of: int, exc: BaseException) -> None:
+        """The card ran out of memory in the second listen (_relisten) after ``done`` of its ``of`` passages."""
+        self.log.warning("The graphics card ran out of memory while listening again: %d of %d passages were listened "
+                         "to again, the rest stay as they were (%s)%s", done, of, exc, _commit_text())
 
     @staticmethod
     def _dominant(cands: list[list[Decoded]], units: list[Unit]) -> str:
@@ -838,7 +897,8 @@ class Engine:
                    best_conf: Optional[list[float]] = None) -> list[Optional[Decoded]]:
         """Re-decode units with repetition loops / very low confidence using temperature fallback. A passage below
         MIN_CONF in both languages (``best_conf``) is not retried: it becomes [unclear] whatever a retry finds, and on
-        the processor every retry costs another encoder pass."""
+        the processor every retry costs another encoder pass. The graphics card running out of memory ends the retries:
+        the passages keep what they have (the main pass is done, and is not thrown away for them)."""
         dec = self._decoder
         assert dec is not None
         bad = [k for k, d in enumerate(chosen)
@@ -866,7 +926,14 @@ class Engine:
                 self._make_way_for_ai(frac, progress, cancel)          # again: a pause just ended may find the AI writing
                 batch = [units[k] for k in idx]
                 langs = [chosen[k].lang for k in idx]  # type: ignore[union-attr]
-                retry = self._encode_generate(audio, batch, [langs], DecodeOptions(temperature=temp, best_of=3))[0]
+                try:
+                    retry = self._encode_generate(audio, batch, [langs], DecodeOptions(temperature=temp, best_of=3))[0]
+                except RuntimeError as exc:
+                    if not self._card_full(exc):
+                        raise
+                    self.log.warning("The graphics card ran out of memory while checking passages again: the rest keep "
+                                     "what they have (%s)%s", exc, _commit_text())
+                    return chosen
                 for k, d in zip(idx, retry):
                     old = chosen[k]
                     assert old is not None

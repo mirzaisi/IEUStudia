@@ -103,6 +103,23 @@ def memory_gb() -> tuple[float, float]:
     return st.ullTotalPhys / GB, st.ullAvailPhys / GB
 
 
+def commit_gb() -> tuple[float, float]:
+    """(free, total) of what Windows lets programs commit, in GB: the memory plus the page file. The graphics card's
+    out-of-memory errors of 23 Dec 2026 came as Windows ran out of it (whether the card's own memory was full too is
+    not known), so an out-of-memory warning in the log says it (engine.transcriber). (0, 0) on a Mac or Linux, or when
+    Windows doesn't say."""
+    if not WINDOWS:
+        return 0.0, 0.0
+    st = _MemoryStatus()
+    st.dwLength = ctypes.sizeof(_MemoryStatus)
+    try:
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return 0.0, 0.0
+    except (AttributeError, OSError):
+        return 0.0, 0.0
+    return st.ullAvailPageFile / GB, st.ullTotalPageFile / GB
+
+
 def installed_memory_gb() -> float:
     """The memory built into the PC, as its specs say ("8 GB"); 0 if unknown. Windows can use a little less: the
     firmware and the integrated graphics keep some, so an 8 GB laptop has about 7.7 GB usable."""

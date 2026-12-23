@@ -1,10 +1,13 @@
 """Low-end PCs: no retries of passages that end up [unclear] anyway, transcription on the processor makes way for the
-offline AI, and a PC with little memory keeps one decoded lecture."""
+offline AI, and a PC with little memory keeps one decoded lecture. A graphics card that runs out of memory in the
+second listen or the retries keeps the lecture's main pass."""
 
+import logging
 import threading
 import time
 
 import numpy as np
+import pytest
 
 from studia.engine import Engine
 from studia.engine import core
@@ -170,3 +173,138 @@ def test_a_pc_with_little_memory_keeps_one_decoded_lecture(tmp_path, monkeypatch
     assert make()._places == jobs.DECODED_MAX == 2
     monkeypatch.setattr(jobs, "_memory_gb", lambda: 15.7)      # one more: a second lecture on the graphics card
     assert make()._places == 3
+
+
+# ------------------------------------------------------------------ the graphics card's memory full after the main pass
+FULL = "CUDA failed with error out of memory"
+UNITS20 = [Unit(k * 6 * SR, k * 6 * SR + 5 * SR) for k in range(20)]
+AUDIO20 = np.zeros(120 * SR, dtype=np.float32)
+
+
+class SecondListen:
+    """A lecture of 20 passages whose main pass heard 17-19 as nothing (RELISTEN_SHARE of 20: all three are listened
+    to again, _relisten). A second listen hears them clearly: plainly (RelistenOptions at temperature 0) or sampled (a
+    little surer). ``fail(kind, k)``: the error the call of that kind ("main", "plain" or "sampled") raises for passage
+    ``k``, or None."""
+
+    def __init__(self, fail=lambda kind, k: None):
+        self.fail, self.calls = fail, []
+
+    def features(self, audio, batch):
+        return [u.start for u in batch]
+
+    def encode(self, feats):
+        return feats
+
+    def generate(self, enc, batch, langs, opts):
+        relisten = isinstance(opts, core.RelistenOptions)
+        kind = ("sampled" if opts.temperature > 0 else "plain") if relisten else "main"
+        ks = [u.start // (6 * SR) for u in batch]
+        self.calls.append((kind, ks))
+        for k in ks:
+            error = self.fail(kind, k)
+            if error is not None:
+                raise error
+        if kind == "main":
+            return [_d(lang, f"Passage {k} is clear.", -0.2) if k < 17 else _d(lang, "Hmm.", -2.0)
+                    for k, lang in zip(ks, langs)]
+        return [_d(lang, f"The {kind} listen heard passage {k}.", -0.2 if kind == "sampled" else -0.3)
+                for k, lang in zip(ks, langs)]
+
+
+def _relisten(device, fail):
+    """The second listen of SecondListen's lecture after its main pass, one passage at a time."""
+    e = Engine("small")
+    e._device, e._decoder = device, SecondListen(fail)
+    chosen = [_d("en", f"Passage {k} is clear.", -0.2) if k < 17 else _d("en", "Hmm.", -2.0) for k in range(20)]
+    best = [0.82 if k < 17 else 0.0 for k in range(20)]
+    out = e._relisten(AUDIO20, UNITS20, [[d] for d in chosen], chosen, best, core.DecodeOptions(batch_size=1), None)
+    return e, out
+
+
+@pytest.mark.parametrize("where", ["plain", "sampled"])
+def test_the_card_running_out_of_memory_in_the_second_listen_keeps_what_it_heard(caplog, where):
+    """23 Dec 2026: the second listen's sampled call ran out of memory (another program used the card) and threw away
+    a lecture whose passages were all decoded. Now it only ends the second listen."""
+    fail = lambda kind, k: RuntimeError(FULL) if kind == where and k == 18 else None     # noqa: E731
+    with caplog.at_level(logging.WARNING, logger="studia"):
+        e, out = _relisten("cuda", fail)
+    assert [d.text for d in out[:17]] == [f"Passage {k} is clear." for k in range(17)]          # the main pass's
+    assert out[17].text == "The sampled listen heard passage 17."            # heard before the card was full
+    # the group whose sampled decode failed keeps its plain one; the passages after it stay as they were
+    assert out[18].text == ("The plain listen heard passage 18." if where == "sampled" else "Hmm.")
+    assert out[19].text == "Hmm." and not [c for c in e._decoder.calls if c[1] == [19]]
+    said = [r.getMessage() for r in caplog.records if "while listening again" in r.getMessage()]
+    assert len(said) == 1 and f": {2 if where == 'sampled' else 1} of 3 passages were listened to again" in said[0]
+
+
+def test_a_lecture_whose_second_listen_runs_out_of_memory_is_still_transcribed(monkeypatch, caplog):
+    """The whole decode on the graphics card: its main pass, then a second listen whose sampled call can't get the
+    card's memory at any batch size."""
+    monkeypatch.setattr(tr, "detect_gpu", lambda *a, **k: {"vram_mb": 8000})
+    e = Engine("small")
+    e._device, e._decoder = "cuda", SecondListen(lambda kind, k: RuntimeError(FULL) if kind == "sampled" else None)
+    with caplog.at_level(logging.WARNING, logger="studia"):
+        chosen, best = e._decode_units(AUDIO20, UNITS20, lambda *a: None, None)
+    assert [d.text for d in chosen] == ([f"Passage {k} is clear." for k in range(17)]
+                                        + [f"The plain listen heard passage {k}." for k in (17, 18, 19)])
+    assert min(best[17:]) >= tr.RELISTEN_SURE and "3 of 3 passages were listened to again" in caplog.text
+
+
+@pytest.mark.parametrize("device, error", [("cuda", "other"), ("cuda", "cancelled"), ("cpu", FULL), ("mps", FULL)])
+def test_other_errors_in_the_second_listen_still_stop_the_lecture(device, error):
+    """A mistake, a cancel, the processor running out of memory and a Mac's GPU (whose MLX errors jobs.py handles)
+    are not a full graphics card."""
+    from studia.cancel import Cancelled
+    from studia.engine import mlx_decoder
+
+    exc = {"other": RuntimeError("something else"), "cancelled": Cancelled()}.get(error) or (
+        mlx_decoder.MlxError("out of memory: [METAL] Insufficient Memory") if device == "mps" else RuntimeError(FULL))
+    with pytest.raises(type(exc)):
+        _relisten(device, lambda kind, k: exc if kind == "plain" and k == 18 else None)
+
+
+class Retries:
+    """Two repetition loops, one in each language (so two groups, English first): a retry at a temperature hears the
+    English one clearly; ``turkish`` is what the Turkish one's retry raises."""
+
+    def __init__(self, turkish):
+        self.turkish = turkish
+
+    def features(self, audio, batch):
+        return [u.start for u in batch]
+
+    def encode(self, feats):
+        return feats
+
+    def generate(self, enc, batch, langs, opts):
+        if "tr" in langs:
+            raise self.turkish
+        return [_d(lang, "So we go on with the proof.", -0.2) for lang in langs]
+
+
+LOOP = "go on go on go on go on go on go on go on go on go on go on go on go on"
+
+
+def _retry(device, turkish):
+    e = Engine("small")
+    e._device, e._decoder = device, Retries(turkish)
+    chosen = [_d("en", LOOP, -0.3, cr=2.6), _d("tr", LOOP, -0.3, cr=2.6)]
+    return e._retry_bad(np.zeros(12 * SR, dtype=np.float32), [Unit(0, 5 * SR), Unit(6 * SR, 11 * SR)], chosen,
+                        DecodeOptions(batch_size=4), None, lambda *a: None, [0.9, 0.9])
+
+
+def test_the_card_running_out_of_memory_while_checking_passages_again_keeps_them(caplog):
+    with caplog.at_level(logging.WARNING, logger="studia"):
+        out = _retry("cuda", RuntimeError(FULL))
+    assert out[0].text == "So we go on with the proof." and out[1].text == LOOP and out[1].lang == "tr"
+    assert "ran out of memory while checking passages again" in caplog.text
+
+
+@pytest.mark.parametrize("device, error", [("cuda", "other"), ("cuda", "cancelled"), ("cpu", FULL)])
+def test_other_errors_while_checking_passages_again_still_stop_the_lecture(device, error):
+    from studia.cancel import Cancelled
+
+    exc = {"other": RuntimeError("something else"), "cancelled": Cancelled()}.get(error) or RuntimeError(FULL)
+    with pytest.raises(type(exc)):
+        _retry(device, exc)
