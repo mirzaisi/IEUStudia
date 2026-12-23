@@ -185,6 +185,60 @@ def test_an_update_windows_wont_start_is_said_and_the_app_opens_again(isolated_h
     assert [c for c in calls if c[1:3] == ["-m", "studia.app"]]                 # opened again
 
 
+def test_a_threads_error_is_logged_while_the_window_lives_and_the_hook_from_before_is_back_after(isolated_home,
+                                                                                                 monkeypatch):
+    """_main set threading.excepthook and left it: in the test run every later test had the app's hook instead of
+    pytest's own (which reports a thread's unhandled error as a warning)."""
+    import logging
+
+    from studia import app, osutil
+
+    winutil = osutil.impl()          # winutil on Windows, linuxutil on Linux
+
+    seen, logged = {}, []
+    fake = types.ModuleType("webview")
+
+    def create_window(title, url=None, js_api=None, **kw):
+        seen["window"] = FakeWindow(js_api)
+        return seen["window"]
+
+    def boom():
+        raise ValueError("a thread's error")
+
+    def start(**kw):
+        w = seen["window"]
+        assert w.api._ready.wait(30)
+        seen["during"] = threading.excepthook
+        th = threading.Thread(target=boom, name="boom")
+        th.start()
+        th.join(10)
+        w.destroy()
+
+    def before(args):                # the hook the run had (pytest's own, in a test run)
+        pass
+
+    class Lines(logging.Handler):
+        def emit(self, record):
+            logged.append((record.getMessage(), record.exc_info[1] if record.exc_info else None))
+
+    lines = Lines()
+    logging.getLogger("studia").addHandler(lines)
+    monkeypatch.setattr(threading, "excepthook", before)
+    fake.create_window, fake.start = create_window, start
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    monkeypatch.setattr(winutil, "acquire_single_instance", lambda *a, **k: True)
+    monkeypatch.setattr(app, "acquire_single_instance", lambda *a, **k: True)
+    monkeypatch.setattr(app, "set_app_id", lambda *a, **k: None)
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: None)
+    try:
+        assert app._main([]) == "closed"
+    finally:
+        logging.getLogger("studia").removeHandler(lines)
+    assert seen["during"] is not before                                  # the app's own hook while the window lives,
+    assert [str(e) for m, e in logged if m == "Unhandled error in thread boom"] == ["a thread's error"]   # to the log
+    assert threading.excepthook is before                                # and the one from before once it has closed
+
+
 @pytest.mark.parametrize("area,size", [((0, 0, 1440, 852), (1280, 820, False, 80, 16)),    # fits: centred
                                        ((0, 0, 1366, 720), (1280, 704, True, 43, 8)),      # 1366 x 768: maximized
                                        ((0, 0, 1280, 672), (1264, 656, True, 8, 8)),       # 1920 x 1080 at 150 %
