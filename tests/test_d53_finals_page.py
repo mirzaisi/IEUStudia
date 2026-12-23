@@ -17,9 +17,11 @@ CID = "17933"
 FINALS = """
   const cid = "%(cid)s";
   const counts = { lectures: { done: 5, of: 12 }, files: { done: 3, of: 4 }, practised: { answers: 30, reviews: 12 }, made: { done: 1, of: 2 }, missed: 4, todo: 7 };
+  // (a lecture the cover's Quiz 3 doesn't offer: its 16 Nov is the cover's own Transcribe, left out of the plan)
+  const planDays = [`${cid}|2026-11-23|lecture`];
   St.mocks.finals = () => ({ ok: true, on: true, plan: [
-      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 1,
-        days: [`${cid}|2026-11-16|lecture`], audio: { [`${cid}|2026-11-16|lecture`]: 3000 } },
+      { kind: "transcribe", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: planDays.length,
+        days: planDays, audio: Object.fromEntries(planDays.map((k) => [k, 3000])) },
       { kind: "cards", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", n: 18 },
       { kind: "weak", course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", week: 9, why: "missed", n: 3, quiz: "" }],
     exams: [{ course_id: cid, code: "MATH 240", key: "syllabus:Final Exam:16", name: "Final Exam", kind: "final", needs_day: false,
@@ -127,7 +129,7 @@ def test_finals_mode_puts_todays_plan_at_the_top_of_the_right_column(tmp_path):
     btn, title, label = out["planTx"]
     assert re.fullmatch(r"Transcribe \d+(–\d+)? min", btn) and title == f"About {btn[len('Transcribe '):]} on this PC", out["planTx"]
     assert label == f"{btn}: Transcribe 1 lecture, MATH 240", label          # (what it shows first, its time included)
-    assert out["txCalls"] == [[f"{CID}|2026-11-16|lecture"]]
+    assert out["txCalls"] == [[f"{CID}|2026-11-23|lecture"]]
     assert out["afterTx"] == ["cards", "weak"] and out["txFocus"] == "fc-study"      # gone once queued; the keyboard goes on
     # nothing left for today: no plan at the top, Carry on as without finals, the plan's "nothing left" by the exams
     assert not out["empty"]["top"] and out["empty"]["carry"] == out["noFinals"] >= 2, (out["empty"], out["noFinals"])

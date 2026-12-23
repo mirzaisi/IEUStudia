@@ -1875,7 +1875,11 @@
     return h(r[0]) === h(r[1]) ? t("{h} h", { h: hs(h(r[0])) }) : t("{a}–{b} h", { a: hs(h(r[0])), b: hs(h(r[1])) });
   }
   const txAbout = (audio_s) => { const s = txSpan(audio_s); return s ? t("About {time} on this PC", { time: s }) : ""; };
-  // inside a Transcribe button, after its words, and its title (" title=…", with what the button said there before)
+  // (5.3) the same line as markup for a narrow place: the time stays whole on its line ("2–5 dk" never split
+  // from its unit when the line wraps: txvoice.css .tx-keep)
+  const txAboutHTML = (audio_s) => { const s = txSpan(audio_s); return s ? esc(txAbout(audio_s)).replace(esc(s), `<span class="tx-keep">${esc(s)}</span>`) : ""; };
+  // inside a Transcribe button, after its words, as a quieter part of its own (txvoice.css), and its title (" title=…",
+  // with what the button said there before)
   const txTag = (audio_s) => { const s = txSpan(audio_s); return s ? `<span class="tx-est">${esc(s)}</span>` : ""; };
   const txTitle = (audio_s, also = "") => { const s = [also, txAbout(audio_s)].filter(Boolean).join(" · "); return s ? ` title="${esc(s)}"` : ""; };
   // what "Transcribe N class days on this PC?" says under it: how long here, else that it can take hours
@@ -3577,7 +3581,7 @@
     newHTML, courseHTML, heroHTML, syncChecks, updateSelectionUI, A, shortDate, fmtK, pagesOf, pagesTok, limitsHTML, isReal: () => REAL,
     aiName, aiPlan, aiHint, isChatGPT, modelsFor, heavyAnswer, afterBoot, openTarget, runSearch, setCourses, findCourse, courseSub, copyAI,
     otherSection, oddMark, topNotes, warnText, lidLine, longBatchText, reportProblem, renderChatHead, renderChatMsg, renderChatMsgs, renderComposerBtn, questionUsage, askedAgain, sendChat, chatOn, panelOn, renderPanel, openChat, loadChats, trapTab, inRequests, silentTip, silentPill, applyTheme, aiBtn, whyOff, settingsSections, aiOffAsk,
-    txTime, txSpan, txWorkSpan, txAbout, txTag, txTitle, txHours, dayAudio, daysAudio, recsAudio,
+    txTime, txSpan, txWorkSpan, txAbout, txAboutHTML, txTag, txTitle, txHours, dayAudio, daysAudio, recsAudio,
     newToDoCount: () => newRecs().reduce((n, g) => n + newToDo(g).length, 0) });
   async function saveSetting(patch) {
     const r = await call("update_settings", patch);

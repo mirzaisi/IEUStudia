@@ -30,7 +30,7 @@
   "No part is the final.": "Hiçbir bölüm final değil.",
   "Type the final's weight.": "Finalin ağırlığını yaz.",
   "any score": "her not yeter",
-  "out of reach": "mümkün değil",
+  "out of reach": "ulaşılamaz",
   "The weights add up to {n}%, not 100%.": "Ağırlıkların toplamı %100 değil, %{n}.",
   "Type your grades so far. They stay on this PC and never go to the AI.": "Şimdiye kadarki notlarını yaz. Bu bilgisayarda kalır, yapay zekaya hiç gitmez.",
   "Add a part": "Bölüm ekle",

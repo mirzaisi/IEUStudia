@@ -70,7 +70,7 @@
   function planItem(p) {
     const ex = `data-cid="${esc(p.course_id)}" data-key="${esc(p.key)}" data-name="${esc(p.name)}"`;
     const what = {
-      transcribe: () => t.n(p.n, "Transcribe {n} lecture", "Transcribe {n} lectures"), cards: () => t.n(p.n, "Study {n} flashcard", "Study {n} flashcards"),
+      transcribe: () => (p.more ? t.n(p.n, "Transcribe {n} more lecture", "Transcribe {n} more lectures") : t.n(p.n, "Transcribe {n} lecture", "Transcribe {n} lectures")), cards: () => t.n(p.n, "Study {n} flashcard", "Study {n} flashcards"),
       mistakes: () => t.n(p.n, "Redo {n} missed question", "Redo {n} missed questions"),
       weak: () => (p.why === "missed" ? t("Practise week {n}: the most missed", { n: p.week }) : t("Practise week {n}: not practised yet", { n: p.week })),
     }[p.kind];
@@ -99,13 +99,15 @@
   // has something for today; with no cover, or nothing left for today, beside the exams as in 5.1
   const on = () => { const d = F.data; return !!d && d.on && !!(d.exams || []).length; };
   // the plan as it is now: its lectures to transcribe less those queued since it was read (from its Transcribe or
-  // anywhere else: home.js), the item gone with none left
+  // anywhere else: home.js), the item gone with none left. (5.3) Less those the next exam's cover beside it offers
+  // with its own Transcribe (St.homeCovered): one lecture is offered once; with others left the item says "more"
   function planNow() {
     const q = St.homeQueued ? St.homeQueued() : new Set((S.queue || []).map((j) => j.day));
+    const cover = St.homeCovered ? St.homeCovered() : new Set();
     return (F.data.plan || []).flatMap((p) => {
       if (p.kind !== "transcribe") return [p];
-      const days = (p.days || []).filter((k) => !q.has(k));
-      return days.length ? [{ ...p, days, n: days.length }] : [];
+      const days = (p.days || []).filter((k) => !q.has(k)), rest = days.filter((k) => !cover.has(k));
+      return rest.length ? [{ ...p, days: rest, n: rest.length, more: rest.length < days.length }] : [];
     });
   }
   // its lectures' length: each class day's from the course list, else as the plan read it
@@ -172,10 +174,13 @@
   const MAX_PARTS = 12;              // (finals.MAX_PARTS: one more would be cut)
   // a grade IEULearn filled in (coursegrades.prefill): the average of its graded work of that kind, until one is typed
   const autoTip = (p) => t.n(p.auto.n, "From IEULearn: {n} graded item ({names})", "From IEULearn: average of {n} graded items ({names})", { names: (p.auto.names || []).join(", ") });
+  // (5.3) the weight's % where the language writes it, as the Grading card behind says it: 20% · %20 (t.pct)
+  const pctFirst = () => /^\s*%/.test(t.pct(0));
   function partsHTML(parts) {
+    const pc = "<span>%</span>", first = pctFirst();
     return parts.map((p, i) => `<div class="fn-part${p.final ? " final" : ""}" data-i="${i}">
         <input class="input sm fn-name" data-act="fn-in" value="${esc(p.name || "")}" aria-label="${esc(t("Part"))}" maxlength="80" autocomplete="off" spellcheck="false">
-        <label class="fn-w"><input class="input sm" data-act="fn-in" data-f="weight" inputmode="decimal" value="${esc(num(p.weight))}" aria-label="${esc(t("Weight"))}" placeholder="0"><span>%</span></label>
+        <label class="fn-w">${first ? pc : ""}<input class="input sm" data-act="fn-in" data-f="weight" inputmode="decimal" value="${esc(num(p.weight))}" aria-label="${esc(t("Weight"))}" placeholder="0">${first ? "" : pc}</label>
         ${p.final ? `<span class="fn-q pill">${esc(t("Final"))}</span>`
           : `<input class="input sm fn-g${p.auto ? " auto" : ""}" data-act="fn-in" data-f="grade" inputmode="decimal" value="${esc(num(p.grade))}" aria-label="${esc(p.auto ? `${t("Your grade")}: ${autoTip(p)}` : t("Your grade"))}" placeholder="${esc(t("grade"))}"${p.auto ? ` title="${esc(autoTip(p))}"` : ""}>`}
         ${p.final ? "<span></span>" : `<button class="btn ghost icon sm" data-act="fn-del" data-i="${i}" title="${esc(t("Remove"))}" aria-label="${esc(t("Remove"))}">${I("x", "sm")}</button>`}</div>`).join("");

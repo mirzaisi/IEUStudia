@@ -854,8 +854,8 @@
     const step = (n, title, text) => `<div class="howto-step"><span class="howto-n">${n}</span><div><b>${title}</b><span>${text}</span></div></div>`;
     // (5.3) step 2 is the button itself when this week has lectures to transcribe (Home's New this week lists them;
     // still a click), with how long they take on this PC
-    const week = St.homeWeekToDo ? St.homeWeekToDo() : null, n = week ? week.keys.length : 0, about = n ? St.txAbout(week.audio) : "";
-    const two = n ? `<div class="howto-step"><span class="howto-n">2</span><div><button class="btn sm howto-tx" data-act="howto-tx"${St.txTitle(week.audio)}>${I("wave", "sm")} ${t("Transcribe this week ({n})", { n })}</button>${about ? `<span>${esc(about)}</span>` : ""}</div></div>`
+    const week = St.homeWeekToDo ? St.homeWeekToDo() : null, n = week ? week.keys.length : 0, about = n ? St.txAboutHTML(week.audio) : "";
+    const two = n ? `<div class="howto-step"><span class="howto-n">2</span><div><button class="btn sm howto-tx" data-act="howto-tx"${St.txTitle(week.audio)}>${I("wave", "sm")} ${t("Transcribe this week ({n})", { n })}</button>${about ? `<span>${about}</span>` : ""}</div></div>`
       : step(2, t("You pick what to transcribe"), t("Open a course and click Transcribe on a lecture."));
     return `<div class="card howto"><div class="howto-head"><b>${t("How IEUStudia works")}</b>
         <button class="btn ghost sm" data-act="howto-done">${t("Got it")}</button></div>
