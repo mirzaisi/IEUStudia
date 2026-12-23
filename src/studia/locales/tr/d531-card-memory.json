@@ -1,0 +1,5 @@
+{
+  "_unit": "d531: the graphics card's memory taken by another program: a lecture the card has run waits for it and tries again, and the queue pauses when it stays full (jobs)",
+  "The graphics card's memory is full: another program may be using it. Trying again in {m} min.": "Ekran kartının belleği dolu: başka bir program onu kullanıyor olabilir. {m} dk sonra yeniden deneniyor.",
+  "Paused: the graphics card's memory stayed full. Close programs that use it (games, video editors, virtual machines), then press Continue.": "Duraklatıldı: ekran kartının belleği dolu kaldı. Onu kullanan programları (oyunlar, video düzenleyiciler, sanal makineler) kapat, sonra Devam et'e bas."
+}

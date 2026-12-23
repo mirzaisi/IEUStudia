@@ -20,6 +20,7 @@ import heapq
 import itertools
 import json
 import logging
+import math
 import os
 import queue
 import re
@@ -64,6 +65,12 @@ MIC_HOLD_MAX_S = 300  # a lecture waits for the mic at most this long at a time 
 MIC_UNUSED_S = 60     # a speech model loaded for a mic that was then cancelled is freed after this
 LENT_WAIT_MAX_S = 60  # a lecture waits at most this for a study plan to give the card back (_wait_for_lent)
 POWER_LOOK_S = 30.0   # while lectures are queued, whether the PC runs on its battery is read this often (_watch_power)
+# The graphics card ran out of memory again with a fresh model, though it has run this model: another program holds its
+# memory (a game, a video editor, a virtual machine). The lecture waits this long before each next try, going on from
+# its checkpoint; after the last one the queue pauses (JobManager._wait_for_card). Its line counts down every
+# OOM_TICK_S.
+OOM_WAITS_S = (120, 300, 600)
+OOM_TICK_S = 30.0
 DECODED_MAX = 2       # decoded lectures in memory at once (~345 MB each for 90 minutes): one transcribing, one next
 LOW_MEMORY_GB = 6.0   # below this (e.g. 4 GB laptops) only one
 MORE_MEMORY_GB = 12.0  # from this (16 GB PCs) one more: a second lecture on the graphics card, or one more ready
@@ -458,6 +465,9 @@ class JobManager:
         # the graphics card stopped working in the middle of a lecture (a driver reset or update): CUDA's error lasts
         # until IEUStudia closes, so the processor's engine that took over stays (see _transcribe)
         self._card_stopped = False
+        # the speech models a lecture was transcribed with on the graphics card in this session: the card can run them,
+        # so running out of its memory later waits for another program to give it back (_wait_for_card)
+        self._card_models: set[str] = set()
         self.setup_busy: Callable[[], bool] = lambda: False      # the setup still downloads models (the app sets it)
 
     # ------------------------------------------------------------------ public
@@ -1939,8 +1949,12 @@ class JobManager:
 
     def _transcribe_with(self, job: Job, settings: Settings) -> tuple[Any, Any]:
         """The lecture's transcript with the engine for these settings, and that engine; once more with a fresh one
-        when the graphics card (or a Mac's GPU) stopped working in the middle."""
-        for again in (False, True):
+        when the graphics card (or a Mac's GPU) stopped working in the middle. An NVIDIA card that ran out of memory
+        with the fresh one too, though it has run this model (_card_ran), waits for its memory and is tried again
+        (_wait_for_card) instead of failing the lecture."""
+        again = False                     # the engine that stopped was a fresh one already
+        waits = 0                         # waits for the card's memory so far (none again after a pause)
+        while True:
             engine = self._use_engine(settings)
             stopped: Optional[BaseException] = None
             device = ""
@@ -1954,25 +1968,34 @@ class JobManager:
             finally:
                 self._done_with_engine()
                 self._let_fallback_go(engine)
+            ran = str(getattr(engine, "model_name", "") or settings.model)
             if stopped is None:
-                break
+                if getattr(engine, "device", "") == "cuda":        # (the card can run this model: _card_ran)
+                    with self._lock:
+                        self._card_models.add(ran)
+                return engine, transcript
             # the graphics card failed in the middle of the lecture (a driver reset or update, a fault): such an error
             # lasts until the app closes, so every later lecture would fail on that engine within seconds. The lecture
             # is transcribed once more with a fresh one (going on from its checkpoint), which loads on the processor
             # when an NVIDIA card stays broken. A Mac's fresh one loads on its GPU again: never the processor on its own.
+            wait = again and device == "cuda" and _out_of_memory(stopped) and self._card_ran(job, ran)
             self.log.warning("The graphics card stopped working while %s was transcribed (%s)%s", job.id, stopped,
-                             "" if again else "; the speech model loads again")
+                             "; it waits for the card's memory" if wait else "" if again else
+                             "; the speech model loads again")
             if device == "cuda":          # (a Mac's GPU keeps no processor engine: nothing to hold on to)
                 self._card_stopped = self._card_stopped or not _out_of_memory(stopped)
             job.own_speed = False
             self._drop_engine(engine)
+            if wait:
+                waits = self._wait_for_card(job, waits)
+                continue
             if again:                     # in plain words, not CUDA's (it failed again with the fresh model)
                 if device == "mps":       # (its card offers the processor once)
                     raise MacGpuStopped(_card_stopped_text(stopped, device)) from stopped
                 raise ModelFailed(_card_stopped_text(stopped)) from stopped
+            again = True
             # (only when the engine that ran out really was Maximum accuracy: one that already fell back to Fast &
             # accurate at its load has its note, and is tried once more as it is)
-            ran = str(getattr(engine, "model_name", "") or settings.model)
             smaller = _mac_smaller(ran) if device == "mps" and _out_of_memory(stopped) else ""
             if smaller:
                 # Maximum accuracy ran out of a Mac's memory mid-way: the second try is Fast & accurate, as when it
@@ -1982,7 +2005,62 @@ class JobManager:
                          "lecture.")
                 if note not in job.notes:
                     job.notes.append(note)
-        return engine, transcript
+
+    def _card_ran(self, job: Job, model: str) -> bool:
+        """The graphics card has shown it can run this model: a lecture was transcribed with it on the card in this
+        session, or some of this lecture's passages were (Job.passages counts them, a checkpoint's too, whose key holds
+        the card and the model). One that ran out of memory from the first batch on may be too small for the model:
+        its lecture fails in plain words at once, as before (nobody waits for memory that never comes)."""
+        with self._lock:
+            if model in self._card_models:
+                return True
+        return job.passages[0] > 0
+
+    def _wait_for_card(self, job: Job, waits: int) -> int:
+        """The graphics card ran out of memory again with a fresh model, though it has run this model (_card_ran):
+        another program holds its memory (a game, a video editor, a virtual machine), which passes. On 23 Dec 2026 a
+        batch on the owner's 8 GB card failed three lectures in a row so, each next one loading a model while Blender
+        and an emulator still used the card. The lecture waits OOM_WAITS_S[waits] instead (its engine is dropped
+        already, so IEUStudia's own share of the card is free meanwhile) and is then tried with a fresh model, going on
+        from its checkpoint. Still full after the last wait: the queue pauses and a toast says what to do. The lecture
+        stays first in it, and Continue tries it again with the waits from the start. Returns the waits done so far."""
+        if job.audio is not None:         # (meanwhile in half the memory, as while it waited for its turn)
+            job.audio = _to_int16(job.audio)
+        if waits < len(OOM_WAITS_S):
+            self.log.info("%s waits %d s for the graphics card's memory", job.id, OOM_WAITS_S[waits])
+            self._card_full_wait(job, OOM_WAITS_S[waits])
+            return waits + 1
+        self.log.warning("The graphics card's memory stayed full while %s waited for it: the queue pauses", job.id)
+        note = t("Paused: the graphics card's memory stayed full. Close programs that use it (games, video editors, "
+                 "virtual machines), then press Continue.")
+        self.pause(True)                  # (it takes self._lock: never called under it or self._q)
+        self.emit({"type": "toast", "level": "warning", "message": note})
+        self._update(job, "transcribing", job.progress, note, force=True, step="turn")
+        self._hold(job)                   # until Continue (Cancel still works)
+        return 0
+
+    def _card_full_wait(self, job: Job, seconds: float) -> None:
+        """Wait ``seconds`` for the graphics card's memory, the lecture's line counting down (in whole minutes, rounded
+        up, said again every OOM_TICK_S). Cancel ends it at once (Cancelled); while the queue is paused it holds, and
+        the time paused doesn't count. Its step is "turn": the jobs pane says "Waiting for the graphics card"."""
+        left, said, said_at = float(seconds), 0, 0.0
+        while left > 0:
+            if job.cancel.is_set():
+                raise Cancelled()
+            if not self._run.is_set():
+                self._hold(job)           # (the line is said again after the pause)
+                said = 0
+                continue
+            mins, now = max(1, math.ceil(left / 60)), time.monotonic()
+            if mins != said or now - said_at >= OOM_TICK_S:
+                self._update(job, "transcribing", job.progress,
+                             t("The graphics card's memory is full: another program may be using it. Trying again in "
+                               "{m} min.", m=mins), force=True, step="turn")
+                said, said_at = mins, now
+            job.cancel.wait(min(0.25, left))
+            left -= time.monotonic() - now
+        if job.cancel.is_set():
+            raise Cancelled()
 
     def _save_transcript(self, job: Job, engine: Any, transcript: Any) -> None:
         info = getattr(engine, "device_info", None)
