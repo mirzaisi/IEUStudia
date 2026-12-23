@@ -388,6 +388,12 @@ class MacGpuFailed(RuntimeError):
     the lecture stops with this message, and its card offers to transcribe it once on the processor (jobs.py)."""
 
 
+class CardFull(RuntimeError):
+    """The speech model didn't load on an NVIDIA card for its memory, and the caller asked for no processor instead
+    (Engine.ensure_model's ``card_only``: jobs.py waits for a card that has run this model). The words are CTranslate2's
+    own."""
+
+
 def drop_damaged(model: str, path: Path, exc: BaseException) -> None:
     """The model at ``path`` didn't load on the processor: when it is IEUStudia's own download (not the shared Hugging
     Face cache, which other programs may use) and the error isn't about memory or a file another program holds, its

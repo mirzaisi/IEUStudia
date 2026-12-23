@@ -25,6 +25,7 @@ def test_processor_threads_are_capped_at_8(monkeypatch):
 
 
 def _fake_load(monkeypatch, gpu_fails=False):
+    """``gpu_fails``: the card's first pass fails (True: a missing cuBLAS; a text: those words)."""
     made = []
 
     class WM:
@@ -34,7 +35,7 @@ def _fake_load(monkeypatch, gpu_fails=False):
 
         def encode(self, x):
             if gpu_fails:
-                raise RuntimeError("cublas64_12.dll is not found")
+                raise RuntimeError(gpu_fails if isinstance(gpu_fails, str) else "cublas64_12.dll is not found")
 
     monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=WM))
     monkeypatch.setattr(tr, "local_model_path", lambda m, **k: "x")
@@ -56,6 +57,25 @@ def test_when_the_graphics_card_fails_the_processor_gets_its_threads(monkeypatch
     e = tr.Engine("large-v3-turbo")
     e.ensure_model(lambda *a: None)
     assert made == [("cuda", 1), ("cpu", 8)] and e._device == "cpu"
+
+
+def test_a_full_card_that_only_the_card_was_asked_for_raises_without_loading_on_the_processor(monkeypatch):
+    """jobs.py waits for a card that has run the model: a load there that failed for its memory first loaded the whole
+    model on the processor, only for it to be dropped again (about five times a cycle, on a PC that may be short of
+    memory itself). Asked for the card only, it raises CardFull at once; any other failure still falls back."""
+    from studia.engine.models import CardFull
+
+    made = _fake_load(monkeypatch, gpu_fails="CUDA failed with error out of memory")
+    e = tr.Engine("large-v3-turbo")
+    with pytest.raises(CardFull, match="out of memory"):
+        e.ensure_model(lambda *a: None, card_only=True)
+    assert made == [("cuda", 1)] and not e.loaded and not e.gpu_error and not e.card_threads
+    e.ensure_model(lambda *a: None)                      # not asked so: the processor takes over, as before
+    assert made == [("cuda", 1), ("cuda", 1), ("cpu", 8)] and e.device == "cpu" and "out of memory" in e.gpu_error
+    made = _fake_load(monkeypatch, gpu_fails=True)       # not its memory: the processor, also when asked for the card
+    e = tr.Engine("large-v3-turbo")
+    e.ensure_model(lambda *a: None, card_only=True)
+    assert made == [("cuda", 1), ("cpu", 8)] and e.device == "cpu" and "cublas" in e.gpu_error
 
 
 def test_batch_sizes(monkeypatch):

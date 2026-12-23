@@ -147,6 +147,42 @@ def test_out_of_graphics_memory_frees_the_speech_model_then_halves_the_prompt_th
         local_llm.one_shot("S", "a short text", "k")
 
 
+class _Gen:
+    unloaded = False
+
+    def unload_model(self):
+        self.unloaded = True
+
+
+def test_a_lecture_waiting_for_the_card_frees_only_an_idle_copy_there(fake, monkeypatch):
+    """jobs.py, before a lecture waits for the graphics card's memory (free_card): the offline model's copy on the card
+    goes unless an answer is being written with it, its parts and loads too; one on the processor stays."""
+    on_card, on_cpu = _Gen(), _Gen()
+    sizes = {"room": 3000, "answer": 3000, "used": 0.0}
+    monkeypatch.setattr(local_llm, "_loaded", {"k": {"device": "cuda", "gen": on_card, **sizes}})
+    seen = []
+
+    def generate(msgs, key, max_tokens=900, on_text=None, cancel=None):
+        seen.append((local_llm._writing, local_llm.free_card()))
+        return {"text": "ok", "usage": {"input_tokens": 1, "output_tokens": 1}}
+
+    monkeypatch.setattr(local_llm, "generate", generate)
+    local_llm.one_shot("S", "a short text", "k")
+    assert seen == [(1, False)] and local_llm._writing == 0 and not on_card.unloaded
+    assert local_llm.free_card() and local_llm._loaded == {} and on_card.unloaded
+    assert not local_llm.free_card()                             # nothing left on the card
+    local_llm._loaded["k"] = {"device": "cpu", "gen": on_cpu, **sizes}
+    assert not local_llm.free_card() and not on_cpu.unloaded and "k" in local_llm._loaded
+
+    def broken(msgs, key, max_tokens=900, on_text=None, cancel=None):
+        raise RuntimeError("something else")
+
+    monkeypatch.setattr(local_llm, "generate", broken)
+    with pytest.raises(RuntimeError):
+        local_llm.one_shot("S", "a short text", "k")
+    assert local_llm._writing == 0                               # (an answer that failed is no longer writing)
+
+
 def test_a_model_that_loads_on_the_processor_after_all_gets_the_processors_sizes(monkeypatch):
     from studia.engine import models
 

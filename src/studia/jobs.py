@@ -143,11 +143,11 @@ def _out_of_memory(exc: object) -> bool:
 
 class _CardStillFull(RuntimeError):
     """An engine for a lecture on a graphics card that has run its model (JobManager._card_ran: this session, or this
-    lecture's passages) couldn't load the model on the card for its memory, so it loaded on the processor
-    (Engine.ensure_model): another program holds the card. The processor would transcribe the lecture from its first
-    passage (a checkpoint is the card's): hours with Maximum accuracy. It waits for the card's memory instead
-    (JobManager._transcribe_with; the owner's choice, 23 Dec 2026). A card that hasn't run the model still hands the
-    lecture to the processor, as before."""
+    lecture's passages) couldn't load the model on the card for its memory (Engine.ensure_model's CardFull, or an
+    engine already loaded on the processor that way): another program holds the card. The processor would transcribe
+    the lecture from its first passage (a checkpoint is the card's): hours with Maximum accuracy. It waits for the
+    card's memory instead (JobManager._transcribe_with; the owner's choice, 23 Dec 2026). A card that hasn't run the
+    model still hands the lecture to the processor, as before."""
 
 
 def _card_stopped_text(exc: BaseException, device: str = "cuda") -> str:
@@ -226,13 +226,18 @@ def cpu_offer_ids(lib: Any) -> set[str]:
 
 def _takes_pace(fn: Any) -> bool:
     """The engine's transcribe can be told its pace (Engine.transcribe's ``pace``; a test's own fakes often can't)."""
+    return _takes(fn, "pace")
+
+
+def _takes(fn: Any, name: str) -> bool:
+    """``fn`` takes the keyword argument ``name`` (an engine's own; a test's fakes and the stub engine often don't)."""
     import inspect
 
     try:
         ps = inspect.signature(fn).parameters
     except (TypeError, ValueError):
         return False
-    return "pace" in ps or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values())
+    return name in ps or any(p.kind is inspect.Parameter.VAR_KEYWORD for p in ps.values())
 
 
 class EngineBusy(RuntimeError):
@@ -633,19 +638,22 @@ class JobManager:
         self._emit_queue()
         return True
 
-    def pause(self, on: bool, note: str = "") -> None:
+    def pause(self, on: bool, note: str = "") -> bool:
         """Pause or continue: nothing new starts, and the lecture being transcribed stops after its current
         passages. The PC may sleep while paused. Cancel still works. ``note``: why IEUStudia pauses it itself, which
         the queue bar says under its row for as long as it is paused (pause_note): a toast goes after a few seconds,
-        and a student who comes back to "Paused" may think they paused it."""
+        and a student who comes back to "Paused" may think they paused it. True if this call paused the queue or let it
+        go on; False if it already was so (also when only the note is new)."""
         with self._lock:
             if on and note and not self._run.is_set():
                 if note == self._pause_note:
-                    return
+                    return False
                 self._pause_note = note  # (paused by the student meanwhile: now it says why it stays paused)
+                changed = False
             elif on == (not self._run.is_set()) or (on and not self._jobs):
-                return
+                return False
             else:
+                changed = True
                 b = getattr(self, "_batch", None)
                 self._pause_note = note if on else ""
                 if on:
@@ -659,6 +667,7 @@ class JobManager:
                     if self._jobs:
                         self._awake.on()
         self._emit_queue()
+        return changed
 
     def paused(self) -> bool:
         return not self._run.is_set()
@@ -1785,18 +1794,24 @@ class JobManager:
         self._update(job, "transcribing", frac, detail, force=not m,    # a message without a time left is rare: show it
                      step="speech" if stage == "vad" else "transcribe")
 
-    def _ensure_model(self, engine: Any, job: Job) -> None:
+    def _ensure_model(self, engine: Any, job: Job, card_only: bool = False) -> None:
         """Download (the first time) and load the speech model for this lecture. However that ends, the page hears
         it: its queue bar shows "Downloading the speech model" until "ready" or "failed", and a cancel, a lost
         connection or a model that won't load used to leave that bar spinning, with no button, over an empty
-        queue. A download or load that fails says so, with what to do (model_failure)."""
-        from .engine.models import MacGpuFailed
+        queue. A download or load that fails says so, with what to do (model_failure). ``card_only``: the graphics
+        card has run this model (_run_engine's ``card_full``): a load there that fails for its memory doesn't load
+        on the processor instead (Engine.ensure_model's CardFull): _CardStillFull, the card is waited for."""
+        from .engine.models import CardFull, MacGpuFailed
 
         job.model_phase = ""
+        load = engine.ensure_model
         try:
-            engine.ensure_model(lambda st, f, d: self._engine_progress(job, st, f, d), job.cancel)
+            load(lambda st, f, d: self._engine_progress(job, st, f, d), job.cancel,
+                 **({"card_only": True} if card_only and _takes(load, "card_only") else {}))
         except BaseException as exc:
             self.emit({"type": "engine", "phase": "failed", "progress": 0.0, "message": ""})
+            if isinstance(exc, CardFull):
+                raise _CardStillFull(str(exc)) from exc
             if isinstance(exc, MacGpuFailed):         # (the engine's own plain words; its card offers the processor)
                 raise MacGpuStopped(str(exc)) from exc
             if job.model_phase and isinstance(exc, Exception) and not isinstance(exc, Cancelled):
@@ -1881,8 +1896,9 @@ class JobManager:
 
     def _run_engine(self, engine: Any, job: Job, settings: Settings, card_full: bool = False) -> Any:
         """The lecture's transcript, with this engine (its model loaded first if need be). ``card_full``: the graphics
-        card has run this model (_card_ran, see _transcribe_with): an engine that loaded on the processor for the
-        card's memory doesn't transcribe it (_CardStillFull)."""
+        card has run this model (_card_ran, see _transcribe_with): a model that can't load on the card for its memory
+        doesn't load on the processor (_ensure_model's ``card_only``), and an engine that loaded on the processor so
+        before doesn't transcribe it (_CardStillFull either way)."""
         units = getattr(job.speech, "units", None)
         job.model = getattr(engine, "model_name", "") or settings.model     # (said from the start: the pane, Settings)
         if getattr(engine, "loaded", False) and units is not None:
@@ -1892,7 +1908,7 @@ class JobManager:
                          force=True, step="transcribe")
         elif not getattr(engine, "loaded", False):
             self._update(job, "transcribing", 0.0, t("Preparing the speech model"), force=True, step="model")
-        self._ensure_model(engine, job)
+        self._ensure_model(engine, job, card_only=card_full)
         self.emit({"type": "engine", "phase": "ready", "progress": 1.0, "message": "Model ready"})
         err = str(getattr(engine, "gpu_error", "") or "")
         if card_full and getattr(engine, "device", "") == "cpu" and _out_of_memory(err):
@@ -1969,23 +1985,36 @@ class JobManager:
                     raise Cancelled()
                 time.sleep(0.5)
         self._wait_for_lent(job)                  # a study plan listening with the model gives it back first
-        settings = self.settings()
-        if job.cpu:                               # this once on the processor, as asked on its card (Settings stay)
-            settings = dc.replace(settings, device="cpu")
-        engine, transcript = self._transcribe_with(job, settings)
+        engine, transcript = self._transcribe_with(job, self._lecture_settings(job))
         self._drop_audio(job)
         transcript.delivery_id = job.id
         self._save_transcript(job, engine, transcript)
+
+    def _lecture_settings(self, job: Job, started: Optional[Settings] = None) -> Settings:
+        """The settings a lecture is transcribed with: Settings as they are now, on the processor this once when that
+        was asked on its card (job.cpu; Settings stay). ``started``: those it started with, after a wait for the
+        graphics card's memory or a Continue: a device chosen meanwhile (Processor) is used now, but the lecture keeps
+        its speech model and languages (its passages so far are theirs: api._model_note told the student so)."""
+        settings = self.settings()
+        if job.cpu:
+            settings = dc.replace(settings, device="cpu")
+        if started is not None:
+            settings = dc.replace(settings, model=started.model, languages=started.languages)
+        return settings
 
     def _transcribe_with(self, job: Job, settings: Settings) -> tuple[Any, Any]:
         """The lecture's transcript with the engine for these settings, and that engine; once more with a fresh one
         when the graphics card (or a Mac's GPU) stopped working in the middle. An NVIDIA card that ran out of memory
         with the fresh one too, though it has run this model (_card_ran), waits for its memory and is tried again
         (_wait_for_card) instead of failing the lecture; so does one whose model can't load on that card for its memory
-        (_CardStillFull), also at a lecture's start, instead of transcribing the lecture on the processor."""
+        (_CardStillFull), also at a lecture's start, instead of transcribing the lecture on the processor. Before it
+        waits, the offline AI's copy on the card goes when it isn't writing (local_llm.free_card), and the lecture is
+        tried again at once (once a wait). After a wait, or Continue, Settings are read again (_lecture_settings)."""
         again = False                     # the engine that stopped was a fresh one already
         waits = 0                         # waits for the card's memory so far (none again after a pause)
         full = False                      # the card ran out of memory with this lecture, and has run its model
+        freed = False                     # the offline AI was freed from the card since the last wait
+        shown = 0.0                       # how far it got before the card failed: said while it waits (not 0 %)
         while True:
             engine = self._use_engine(settings)
             stopped: Optional[BaseException] = None
@@ -2013,6 +2042,8 @@ class JobManager:
             # lasts until the app closes, so every later lecture would fail on that engine within seconds. The lecture
             # is transcribed once more with a fresh one (going on from its checkpoint), which loads on the processor
             # when an NVIDIA card stays broken. A Mac's fresh one loads on its GPU again: never the processor on its own.
+            if job.step == "transcribe":  # (not a fresh model's load, which says 0 %)
+                shown = max(shown, job.progress)
             full = device == "cuda" and _out_of_memory(stopped) and self._card_ran(job, ran)
             wait = again and full
             self.log.warning("The graphics card %s while %s was transcribed (%s)%s",
@@ -2024,7 +2055,11 @@ class JobManager:
             job.own_speed = False
             self._drop_engine(engine)
             if wait:
-                waits = self._wait_for_card(job, waits)
+                if not freed and self._free_ai_card(job):
+                    freed = True          # IEUStudia's own offline AI held the card: tried again at once
+                    continue
+                waits, freed = self._wait_for_card(job, waits, shown), False
+                settings = self._lecture_settings(job, settings)    # (Processor chosen meanwhile: used now)
                 continue
             if again:                     # in plain words, not CUDA's (it failed again with the fresh model)
                 if device == "mps":       # (its card offers the processor once)
@@ -2053,33 +2088,52 @@ class JobManager:
                 return True
         return job.passages[0] > 0
 
-    def _wait_for_card(self, job: Job, waits: int) -> int:
+    def _free_ai_card(self, job: Job) -> bool:
+        """Before a lecture waits for the graphics card's memory: the offline AI's copy on the card goes unless it is
+        writing now (local_llm.free_card; it loads again when next asked). qwen3-4b holds ~5.2 GB of an 8 GB card, so
+        the student's own offline AI can be what keeps the speech model off it. True if it went."""
+        try:
+            freed = local_llm.free_card()
+        except Exception:  # noqa: BLE001 - only a chance to free the card: the lecture waits as before
+            self.log.warning("Freeing the offline AI's graphics card memory failed", exc_info=True)
+            return False
+        if freed:
+            self.log.info("The offline AI's model left the graphics card for the speech model; %s is tried again now",
+                          job.id)
+        return freed
+
+    def _wait_for_card(self, job: Job, waits: int, progress: Optional[float] = None) -> int:
         """The graphics card ran out of memory again with a fresh model, though it has run this model (_card_ran):
         another program holds its memory (a game, a video editor, a virtual machine), which passes. On 23 Dec 2026 a
         batch on the owner's 8 GB card failed three lectures in a row so, each next one loading a model while Blender
         and an emulator still used the card. The lecture waits OOM_WAITS_S[waits] instead (its engine is dropped
-        already, so IEUStudia's own share of the card is free meanwhile) and is then tried with a fresh model, going on
-        from its checkpoint. Still full after the last wait: the queue pauses and a toast says what to do. The lecture
-        stays first in it, and Continue tries it again with the waits from the start. Returns the waits done so far."""
+        already, and the offline AI's copy too unless it is writing: _free_ai_card) and is then tried with a fresh
+        model, going on from its checkpoint. Still full after the last wait: the queue pauses and a toast says what to
+        do (once: not when it was paused so already). The lecture stays first in it, and Continue tries it again with
+        the waits from the start. ``progress``: how far it got before (its line keeps that, not a fresh model's 0 %).
+        Returns the waits done so far."""
+        progress = job.progress if progress is None else progress
         if job.audio is not None:         # (meanwhile in half the memory, as while it waited for its turn)
             job.audio = _to_int16(job.audio)
         if waits < len(OOM_WAITS_S):
             self.log.info("%s waits %d s for the graphics card's memory", job.id, OOM_WAITS_S[waits])
-            self._card_full_wait(job, OOM_WAITS_S[waits])
+            self._card_full_wait(job, OOM_WAITS_S[waits], progress)
             return waits + 1
         self.log.warning("The graphics card's memory stayed full while %s waited for it: the queue pauses", job.id)
         note = t("Paused: the graphics card's memory stayed full. Close programs that use it (games, video editors, "
                  "virtual machines), then press Continue.")
-        self.pause(True, note)            # (it takes self._lock: never called under it or self._q)
-        self.emit({"type": "toast", "level": "warning", "message": note})
-        self._update(job, "transcribing", job.progress, note, force=True, step="turn")
+        if self.pause(True, note):        # (it takes self._lock: never called under it or self._q)
+            self.emit({"type": "toast", "level": "warning", "message": note})
+        self._update(job, "transcribing", progress, note, force=True, step="turn")
         self._hold(job)                   # until Continue (Cancel still works)
         return 0
 
-    def _card_full_wait(self, job: Job, seconds: float) -> None:
+    def _card_full_wait(self, job: Job, seconds: float, progress: Optional[float] = None) -> None:
         """Wait ``seconds`` for the graphics card's memory, the lecture's line counting down (in whole minutes, rounded
-        up, said again every OOM_TICK_S). Cancel ends it at once (Cancelled); while the queue is paused it holds, and
-        the time paused doesn't count. Its step is "turn": the jobs pane says "Waiting for the graphics card"."""
+        up, said again every OOM_TICK_S) at ``progress`` (else where it is). Cancel ends it at once (Cancelled); while
+        the queue is paused it holds, and the time paused doesn't count. Its step is "turn": the jobs pane says
+        "Waiting for the graphics card"."""
+        progress = job.progress if progress is None else progress
         left, said, said_at = float(seconds), 0, 0.0
         while left > 0:
             if job.cancel.is_set():
@@ -2090,7 +2144,7 @@ class JobManager:
                 continue
             mins, now = max(1, math.ceil(left / 60)), time.monotonic()
             if mins != said or now - said_at >= OOM_TICK_S:
-                self._update(job, "transcribing", job.progress,
+                self._update(job, "transcribing", progress,
                              t("The graphics card's memory is full: another program may be using it. Trying again in "
                                "{m} min.", m=mins), force=True, step="turn")
                 said, said_at = mins, now

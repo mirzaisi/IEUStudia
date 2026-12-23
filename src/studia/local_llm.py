@@ -42,6 +42,7 @@ MIN_GPU_BUDGET = 1000                 # out of graphics memory with less: the pr
 CPU_BUDGET, CPU_ANSWER = 2500, 1200   # the processor is slow with long prompts and writes a few words per second
 # frees the graphics card before the model loads there: True if it freed something (jobs.py: an idle speech model)
 make_room: Optional[Callable[[], bool]] = None
+_writing = 0                          # answers being written now (_with_less_memory): free_card leaves the model then
 
 
 def _preset(key: str) -> dict[str, Any]:
@@ -184,23 +185,46 @@ def _card_cant(exc: BaseException) -> bool:
 
 def _with_less_memory(key: str, run: Callable[[], Any]) -> Any:
     """run(); when the graphics card runs out of memory, again with less (see _less_memory); when it can't run the
-    model at all, again on the processor."""
+    model at all, again on the processor. Counted as writing meanwhile (free_card), its loads and parts too."""
+    global _writing
     moved = False
-    while True:
-        try:
-            return run()
-        except RuntimeError as exc:
-            if not _out_of_memory(exc):
-                if moved or device_of(key) != "cuda" or not _card_cant(exc):
-                    raise
-                log.warning("The graphics card can't run the offline AI; it runs on the processor (%s)", exc)
-                _load(key, cpu=True)
-                moved = True
-                continue
-            if not _less_memory(key):
-                log.warning("The offline AI ran out of memory with nothing left to try: %s", exc)
-                raise RuntimeError(t(NO_MEMORY)) from exc
-            log.warning("The offline AI ran out of graphics memory; trying again with less (%s)", exc)
+    with _lock:
+        _writing += 1
+    try:
+        while True:
+            try:
+                return run()
+            except RuntimeError as exc:
+                if not _out_of_memory(exc):
+                    if moved or device_of(key) != "cuda" or not _card_cant(exc):
+                        raise
+                    log.warning("The graphics card can't run the offline AI; it runs on the processor (%s)", exc)
+                    _load(key, cpu=True)
+                    moved = True
+                    continue
+                if not _less_memory(key):
+                    log.warning("The offline AI ran out of memory with nothing left to try: %s", exc)
+                    raise RuntimeError(t(NO_MEMORY)) from exc
+                log.warning("The offline AI ran out of graphics memory; trying again with less (%s)", exc)
+    finally:
+        with _lock:
+            _writing -= 1
+
+
+def free_card() -> bool:
+    """A lecture's speech model can't get the graphics card's memory (jobs.py, before it waits for it): the offline
+    model's copy on the card goes, as when it is idle (_idle_unloader), unless an answer is being written now. It loads
+    again when next asked. True if one went."""
+    with _lock:
+        if _writing:
+            return False
+        gone = [_loaded.pop(k) for k in [k for k, hit in _loaded.items() if hit.get("device") == "cuda"]]
+    for hit in gone:                  # (freed now: its idle unloader's thread holds it for up to a minute more)
+        with contextlib.suppress(Exception):
+            getattr(hit.get("gen"), "unload_model", lambda: None)()
+    if gone:
+        log.info("Offline AI model unloaded to free the graphics card for the speech model")
+    return bool(gone)
 
 
 def _idle_unloader(key: str, hit: dict[str, Any]) -> None:

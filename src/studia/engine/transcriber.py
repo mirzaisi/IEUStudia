@@ -26,8 +26,9 @@ from .core import (SR, UNCLEAR, DecodeOptions, Decoded, Unit, UnitDecoder, ai_wr
                    hallucination_score, segment_language, sort_by_duration, speech_units, wait_for_ai,
                    without_made_up_lines)
 from . import models as _models
-from .models import (GPU_DEVICES, MODEL_PRESETS, MacGpuFailed, delete_model, detect_gpu, download_model, drop_damaged,
-                     local_model_path, model_is_downloaded, model_size_mb, resolve_device, setup_cuda_dlls)
+from .models import (GPU_DEVICES, MODEL_PRESETS, CardFull, MacGpuFailed, delete_model, detect_gpu, download_model,
+                     drop_damaged, local_model_path, model_is_downloaded, model_size_mb, resolve_device,
+                     setup_cuda_dlls)
 
 __all__ = ["Engine", "Cancelled", "NoSpeech", "MODEL_PRESETS", "detect_gpu", "model_is_downloaded",
            "delete_model", "ENGINE_VERSION", "Speech", "find_speech"]
@@ -273,7 +274,12 @@ class Engine:
         return {"device": self._device, "compute_type": self._compute,
                 "gpu": gpu.get("name", "") if self._device == "cuda" else "", "warning": self._warning}
 
-    def ensure_model(self, progress: Progress, cancel: Optional[threading.Event] = None) -> None:
+    def ensure_model(self, progress: Progress, cancel: Optional[threading.Event] = None,
+                     card_only: bool = False) -> None:
+        """Download (the first time) and load the model. On an NVIDIA card a load that fails there loads on the
+        processor instead (gpu_error says why). ``card_only``: the card has run this model (jobs.py waits for its
+        memory): a load there that fails for its memory raises CardFull instead, without loading the whole model on
+        the processor only for it to be dropped again. Any other failure still falls back."""
         with self._lock:
             if self._wm is not None:
                 return
@@ -344,6 +350,13 @@ class Engine:
                     if device != "cuda":
                         drop_damaged(self.model_name, path, exc)        # its files damaged: downloaded afresh next
                         raise
+                    if card_only and _memory_error(exc):
+                        wm = None              # (what loaded is freed now, not kept by the error's frame meanwhile)
+                        drive_card(self.card_threads, False)
+                        self.card_threads = set()
+                        self.log.warning("The graphics card's memory is full: the speech model didn't load on it (%s)",
+                                         exc)
+                        raise CardFull(str(exc)) from exc
                     self.log.warning("GPU initialisation failed, falling back to CPU: %s", exc)
                     self.gpu_error = str(exc) or exc.__class__.__name__     # (jobs.py remembers a card that can't)
                     self.gpu_tried = device
