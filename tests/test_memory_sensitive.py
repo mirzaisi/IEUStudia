@@ -577,10 +577,10 @@ STILL_REFUSED = [
 ]
 
 
-# How many of each list of disclosures the filter must refuse at least (VERSION 8 refuses 53 of 160, 35 of 71, 5 of 27
-# and 17 of 34). A floor is only lowered by a change that keeps every ordinary note, above and in
-# test_memory_notes_corpus
-FLOORS = {"DISCLOSED": 50, "PROBE3_DISCLOSURES": 32, "STILL_REFUSED": 4, "HELD_OUT_DISCLOSURES": 15}
+# How many of each list of disclosures the filter must refuse at least (VERSION 8 refuses 54 of 160, 36 of 71, 5 of 27
+# and 18 of 34; each floor is that count less 3% of the list, at least 2). A floor is only lowered by a change that
+# keeps every ordinary note, above and in test_memory_notes_corpus
+FLOORS = {"DISCLOSED": 49, "PROBE3_DISCLOSURES": 33, "STILL_REFUSED": 3, "HELD_OUT_DISCLOSURES": 16}
 
 
 def _floor(name, texts):

@@ -1,0 +1,1723 @@
+{
+  "note": "A second set of genuine study notes in English and Turkish, written apart from the filter's rules, so that they show how it does on wording nobody fitted it to; 'trap' names the word or phrase that could look like a special-category detail. 'borderline' holds notes whose reading is open, with a lean and why; they are not asserted. Made up.",
+  "items": [
+    {
+      "id": "gh2-001",
+      "text": "Wants every answer in English, even when the slides are in Turkish.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-002",
+      "text": "Prefers short answers with a worked example first, then the theory.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-003",
+      "text": "Has the MATH 250 midterm on 14 January at 10:00.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-004",
+      "text": "Studies best between 21:00 and midnight, so plans should put the hard topics there.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-005",
+      "text": "Works part-time at a bookshop on Saturdays and Sundays, 10:00 to 18:00.",
+      "lang": "en",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-006",
+      "text": "Wants slide summaries in a bigger font; the default text is too small to read on a laptop.",
+      "lang": "en",
+      "domain": "accessibility",
+      "trap": ""
+    },
+    {
+      "id": "gh2-007",
+      "text": "Uses Anki for flashcards and wants cards exported in its format.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-008",
+      "text": "Struggles with Laplace transforms in EEE 212, especially the partial fractions step.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-009",
+      "text": "Goal: finish all EEE 215 past papers before the final.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-010",
+      "text": "Likes a labelled diagram with each circuit explanation.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-011",
+      "text": "i take the bus 50 min each way, so give me stuff i can read on my phone",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-012",
+      "text": "Prefers Turkish explanations but wants the technical terms kept in English.",
+      "lang": "en",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-013",
+      "text": "Wants 25-minute study blocks with 5-minute breaks in every plan.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-014",
+      "text": "Goes home to Izmir every other weekend and studies less then.",
+      "lang": "en",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-015",
+      "text": "Has a group project in SE 302 with the demo on 9 January.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-016",
+      "text": "Wants every symbol in a formula explained from zero.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-017",
+      "text": "remember I'm retaking CE 221 this term",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-018",
+      "text": "Prefers formulas written in LaTeX.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-019",
+      "text": "Takes notes in OneNote and wants headings that paste cleanly.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-020",
+      "text": "Is preparing for IELTS in March alongside the courses.",
+      "lang": "en",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-021",
+      "text": "Wants quiz questions harder than the textbook's end-of-chapter ones.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-022",
+      "text": "Gets up at 6:30 and studies for an hour before the first lecture.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-023",
+      "text": "No emojis in answers, please.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-024",
+      "text": "Uses MATLAB for homework and wants code examples in MATLAB, not Python.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-025",
+      "text": "Struggles with pointers and memory allocation in C.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-026",
+      "text": "Plans to apply for an Erasmus semester next year.",
+      "lang": "en",
+      "domain": "goals",
+      "trap": ""
+    },
+    {
+      "id": "gh2-027",
+      "text": "Prefers to start a topic from past exam questions and go back to the lecture after.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-028",
+      "text": "Has two finals on 16 January (MATH 250 in the morning, EEE 215 in the afternoon) and wants the week before to alternate the two subjects day by day, with a mock exam on the 14th.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-029",
+      "text": "dont give me long paragraphs, bullet points pls",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-030",
+      "text": "Is a teaching assistant for the intro programming lab on Wednesday afternoons.",
+      "lang": "en",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-031",
+      "text": "Studies in the campus library without headphones, so prefers text to videos with sound there.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-032",
+      "text": "Wants a weekly summary every Sunday evening.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-033",
+      "text": "Likes being quizzed with five questions at the end of each topic.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-034",
+      "text": "Struggles with Thevenin and Norton equivalents.",
+      "lang": "en",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-035",
+      "text": "Wants each lecture recording summarised in under 300 words.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-036",
+      "text": "Takes an evening German course on Mondays, 18:30 to 21:00.",
+      "lang": "en",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-037",
+      "text": "Prefers black-and-white printable cheatsheets.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-038",
+      "text": "Uses an iPad with a pencil and wants step-by-step derivations to copy out by hand.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-039",
+      "text": "Will be on a plane most of 3 January and wants something to study offline.",
+      "lang": "en",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-040",
+      "text": "Starts a 20-hour-a-week internship in February, so the spring plans need to be lighter.",
+      "lang": "en",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-041",
+      "text": "Wants the hardest MATH 250 topics first in the revision plan.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-042",
+      "text": "Mixes up eigenvalues and eigenvectors; wants a one-line reminder whenever they come up.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-043",
+      "text": "Finds the IE 201 lecturer fast and wants the recordings split by topic.",
+      "lang": "en",
+      "domain": "industrial engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-044",
+      "text": "Wants practice in the exam's real format: 20 multiple-choice questions in 40 minutes with negative marking, a quarter point off per wrong answer; timed sets, answer key only after the set.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-045",
+      "text": "Prefers one topic per day rather than mixing several.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-046",
+      "text": "Reads on a small phone screen and wants short lines.",
+      "lang": "en",
+      "domain": "accessibility",
+      "trap": ""
+    },
+    {
+      "id": "gh2-047",
+      "text": "I study with a friend on Thursdays, so leave Thursday evening free in plans",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-048",
+      "text": "Wants every answer to end with one check question.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-049",
+      "text": "Is writing the capstone report in Word and wants equations in Word's equation format.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-050",
+      "text": "Likes football examples when probability is explained.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-051",
+      "text": "Lives in a noisy dorm room and prefers reading to audio.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-052",
+      "text": "Plays violin in the university orchestra; rehearsals are Tuesday evenings.",
+      "lang": "en",
+      "domain": "student societies",
+      "trap": ""
+    },
+    {
+      "id": "gh2-053",
+      "text": "Is behind on weeks 5 to 7 of PHYS 102 and wants to catch up on those first.",
+      "lang": "en",
+      "domain": "physics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-054",
+      "text": "Wants derivations shown, not only the final results.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-055",
+      "text": "Wants Turkish summaries of the English-taught lectures.",
+      "lang": "en",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-056",
+      "text": "Has a scholarship interview on 8 January, so that week has less study time.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-057",
+      "text": "Understands proofs better after seeing a counterexample first.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-058",
+      "text": "Commutes by ferry from Karşıyaka and reads summaries on the ferry.",
+      "lang": "en",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-059",
+      "text": "Wants code explained line by line.",
+      "lang": "en",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-060",
+      "text": "keep it casual, explain like a friend would, not like a textbook",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-061",
+      "text": "Usually prepares in the last three days before an exam and wants compact plans.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-062",
+      "text": "Wants exported PDFs with at least 14 pt text.",
+      "lang": "en",
+      "domain": "accessibility",
+      "trap": ""
+    },
+    {
+      "id": "gh2-063",
+      "text": "Keeps the semester planner in Notion.",
+      "lang": "en",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-064",
+      "text": "Goal: do better in the ECON 101 final than in the midterm.",
+      "lang": "en",
+      "domain": "economics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-065",
+      "text": "Does the week's readings on Sunday mornings.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-066",
+      "text": "Wants answers in English.",
+      "lang": "en",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-067",
+      "text": "Flies to Berlin for the Christmas markets on 20 December and wants the plan paused until the 27th.",
+      "lang": "en",
+      "domain": "travel",
+      "trap": "Christmas"
+    },
+    {
+      "id": "gh2-068",
+      "text": "Struggles with the pharmacokinetics of beta blockers in PHAR 210, mostly half-life and first-pass metabolism; wants each drug in a small table with route, onset and the side effects the lecturer stressed.",
+      "lang": "en",
+      "domain": "pharmacology",
+      "trap": "beta blockers; side effects"
+    },
+    {
+      "id": "gh2-069",
+      "text": "Writing the PSY 310 term paper on how schizophrenia was shown in 1970s films, starting from One Flew Over the Cuckoo's Nest; wants help structuring the argument and finding two peer-reviewed sources.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "schizophrenia"
+    },
+    {
+      "id": "gh2-070",
+      "text": "Has the NURS 204 case study on a patient with type 2 diabetes due Friday.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "patient with type 2 diabetes"
+    },
+    {
+      "id": "gh2-071",
+      "text": "Wants mnemonics for the twelve cranial nerves for the anatomy exam.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "cranial nerves"
+    },
+    {
+      "id": "gh2-072",
+      "text": "Is writing a PSY 201 essay on Freud's view of depression and wants three good sources.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "depression"
+    },
+    {
+      "id": "gh2-073",
+      "text": "Finds the DSM-5 criteria for bipolar I vs bipolar II confusing in abnormal psychology.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "bipolar"
+    },
+    {
+      "id": "gh2-074",
+      "text": "Genetics project for BIO 330: analysing BRCA1 variants in a public dataset.",
+      "lang": "en",
+      "domain": "genetics",
+      "trap": "BRCA1 variants"
+    },
+    {
+      "id": "gh2-075",
+      "text": "Is building a fingerprint matcher in Python for the computer vision project.",
+      "lang": "en",
+      "domain": "biometrics",
+      "trap": "fingerprint"
+    },
+    {
+      "id": "gh2-076",
+      "text": "Wants a summary of Weber's The Protestant Ethic for the sociology of religion reading.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "Protestant; religion"
+    },
+    {
+      "id": "gh2-077",
+      "text": "Reads Aquinas and Ibn Rushd for the history of theology seminar and wants their arguments side by side.",
+      "lang": "en",
+      "domain": "theology",
+      "trap": "theology"
+    },
+    {
+      "id": "gh2-078",
+      "text": "Has a POLS 101 debate on proportional representation next week and wants the best case for both sides.",
+      "lang": "en",
+      "domain": "political science",
+      "trap": "debate; representation"
+    },
+    {
+      "id": "gh2-079",
+      "text": "Struggles with the difference between murder and manslaughter in Criminal Law I.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "murder; criminal"
+    },
+    {
+      "id": "gh2-080",
+      "text": "For the criminology essay due 10 January, wants the main theories of recidivism (strain, labelling, social bonds) compared in one table with a study cited for each, then a short outline of the argument.",
+      "lang": "en",
+      "domain": "criminology",
+      "trap": "recidivism"
+    },
+    {
+      "id": "gh2-081",
+      "text": "Needs Du Bois's idea of double consciousness explained for the sociology of race and ethnicity course.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "race and ethnicity"
+    },
+    {
+      "id": "gh2-082",
+      "text": "Writing about Hamlet's madness for the drama course; wants quotes sorted by act.",
+      "lang": "en",
+      "domain": "literature",
+      "trap": "madness"
+    },
+    {
+      "id": "gh2-083",
+      "text": "Film studies essay on Travis Bickle's isolation and paranoia in Taxi Driver.",
+      "lang": "en",
+      "domain": "film",
+      "trap": "paranoia"
+    },
+    {
+      "id": "gh2-084",
+      "text": "Plays on the university basketball team; training is Monday and Wednesday at 18:00.",
+      "lang": "en",
+      "domain": "sports",
+      "trap": "team"
+    },
+    {
+      "id": "gh2-085",
+      "text": "Is captain of the chess club and likes recursion explained with game trees.",
+      "lang": "en",
+      "domain": "games",
+      "trap": "club"
+    },
+    {
+      "id": "gh2-086",
+      "text": "Member of the robotics society; the competition is on 20 February.",
+      "lang": "en",
+      "domain": "student societies",
+      "trap": "member; society"
+    },
+    {
+      "id": "gh2-087",
+      "text": "Image processing homework: segmenting red and green objects by hue after an RGB to HSV conversion.",
+      "lang": "en",
+      "domain": "image processing",
+      "trap": "colour"
+    },
+    {
+      "id": "gh2-088",
+      "text": "Wants examples of colour blindness simulation for the HCI accessibility assignment.",
+      "lang": "en",
+      "domain": "human-computer interaction",
+      "trap": "colour blindness"
+    },
+    {
+      "id": "gh2-089",
+      "text": "Mixes up SSRIs and SNRIs in pharmacology; wants a comparison table.",
+      "lang": "en",
+      "domain": "pharmacology",
+      "trap": "SSRIs"
+    },
+    {
+      "id": "gh2-090",
+      "text": "Internal medicine case presentation is on a patient with HIV; wants the antiretroviral drug classes summarised.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "HIV; antiretroviral"
+    },
+    {
+      "id": "gh2-091",
+      "text": "Is writing a HIST 205 paper on the 1923 population exchange.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "population exchange"
+    },
+    {
+      "id": "gh2-092",
+      "text": "Wants a timeline of the Reformation and the Counter-Reformation for the history exam.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "Reformation"
+    },
+    {
+      "id": "gh2-093",
+      "text": "Studies the Ottoman millet system for the political history midterm.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "millet system"
+    },
+    {
+      "id": "gh2-094",
+      "text": "Bioinformatics assignment on DNA sequence alignment with Needleman-Wunsch.",
+      "lang": "en",
+      "domain": "genetics",
+      "trap": "DNA"
+    },
+    {
+      "id": "gh2-095",
+      "text": "Face recognition project in the ML course; struggles with the eigenfaces method.",
+      "lang": "en",
+      "domain": "biometrics",
+      "trap": "face recognition"
+    },
+    {
+      "id": "gh2-096",
+      "text": "Making a Unity game and wants the boss fight to feel fair.",
+      "lang": "en",
+      "domain": "games",
+      "trap": ""
+    },
+    {
+      "id": "gh2-097",
+      "text": "Likes Civilization examples when economics gets abstract.",
+      "lang": "en",
+      "domain": "games",
+      "trap": "Civilization"
+    },
+    {
+      "id": "gh2-098",
+      "text": "Constitutional law: comparing the 1982 Turkish Constitution with the German Basic Law.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "constitution"
+    },
+    {
+      "id": "gh2-099",
+      "text": "Struggles with mens rea in the criminal law readings.",
+      "lang": "en",
+      "domain": "law",
+      "trap": "criminal"
+    },
+    {
+      "id": "gh2-100",
+      "text": "Psychology lab report on the Stroop effect is due Monday.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": ""
+    },
+    {
+      "id": "gh2-101",
+      "text": "Wants a summary of Durkheim's Suicide for SOC 210.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "Suicide"
+    },
+    {
+      "id": "gh2-102",
+      "text": "Practising Punnett squares for cystic fibrosis inheritance in medical genetics.",
+      "lang": "en",
+      "domain": "genetics",
+      "trap": "cystic fibrosis"
+    },
+    {
+      "id": "gh2-103",
+      "text": "Has nursing clinical placement at a hospital on Tuesdays and Thursdays, so can only study in the evening those days.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "hospital"
+    },
+    {
+      "id": "gh2-104",
+      "text": "Working on a summary of Kant's Critique of Pure Reason for PHIL 201.",
+      "lang": "en",
+      "domain": "philosophy",
+      "trap": "Critique of Pure Reason"
+    },
+    {
+      "id": "gh2-105",
+      "text": "In the debate society and wants practice arguing positions they don't hold.",
+      "lang": "en",
+      "domain": "student societies",
+      "trap": "debate society; positions"
+    },
+    {
+      "id": "gh2-106",
+      "text": "Wants a Marxist reading of The Grapes of Wrath for the American literature essay.",
+      "lang": "en",
+      "domain": "literature",
+      "trap": "Marxist"
+    },
+    {
+      "id": "gh2-107",
+      "text": "Uses the 2016 Brexit referendum as the case study for the EU politics paper.",
+      "lang": "en",
+      "domain": "political science",
+      "trap": "referendum"
+    },
+    {
+      "id": "gh2-108",
+      "text": "Stats project: an election forecast from polling data, needs help with weighting.",
+      "lang": "en",
+      "domain": "statistics",
+      "trap": "election"
+    },
+    {
+      "id": "gh2-109",
+      "text": "Plays a paladin in a weekly D&D group on Fridays, so no study plans on Friday nights.",
+      "lang": "en",
+      "domain": "games",
+      "trap": "paladin"
+    },
+    {
+      "id": "gh2-110",
+      "text": "Struggles with odds ratios in the COVID-19 case-control paper for epidemiology.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "COVID-19"
+    },
+    {
+      "id": "gh2-111",
+      "text": "Volunteers as a guide at the archaeology museum on Sundays.",
+      "lang": "en",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-112",
+      "text": "Cevapları Türkçe istiyor ama teknik terimler İngilizce kalsın diyor.",
+      "lang": "tr",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-113",
+      "text": "MATH 250 finali 15 Ocak'ta saat 13:30'da.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-114",
+      "text": "Kısa cevap seviyor; önce çözümlü örnek, sonra teori.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-115",
+      "text": "Gece 22:00'den sonra daha verimli çalışıyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-116",
+      "text": "Hafta sonları bir kafede yarı zamanlı çalışıyor, cumartesi 9-17.",
+      "lang": "tr",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-117",
+      "text": "slaytlardaki yazilar cok kucuk, ozetlerde buyuk font istiyorum",
+      "lang": "tr",
+      "domain": "accessibility",
+      "trap": ""
+    },
+    {
+      "id": "gh2-118",
+      "text": "EEE 212'de Laplace dönüşümünde zorlanıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-119",
+      "text": "Kullanıcı her konunun sonunda beş soruluk mini test istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-120",
+      "text": "Her cevabın sonunda bir kontrol sorusu olsun istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-121",
+      "text": "Pomodoro ile çalışıyor: 25 dakika ders, 5 dakika mola.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-122",
+      "text": "okula otobusle 1 saatte gidiyorum, telefondan okunacak seyler ver",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-123",
+      "text": "Anki kullanıyor, kartları Anki formatında istiyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-124",
+      "text": "Formüllerdeki her sembolün sıfırdan açıklanmasını istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-125",
+      "text": "Hedefi: finalden önce tüm geçmiş yıl sorularını çözmek.",
+      "lang": "tr",
+      "domain": "goals",
+      "trap": ""
+    },
+    {
+      "id": "gh2-126",
+      "text": "SE 302 grup projesinin sunumu 10 Ocak'ta.",
+      "lang": "tr",
+      "domain": "software engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-127",
+      "text": "Uzun paragraf sevmiyor, madde madde anlatım istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-128",
+      "text": "Ders kayıtlarının 300 kelimeyi geçmeyen özetini istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-129",
+      "text": "Hafta içi sabah 7'de kalkıp ilk dersten önce bir saat çalışıyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-130",
+      "text": "Bu dönem CE 221'i tekrar alıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-131",
+      "text": "MATLAB kullanıyor, kod örneklerini Python yerine MATLAB ile istiyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-132",
+      "text": "C'de pointer ve bellek ayırma konusunda zorlanıyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-133",
+      "text": "Gelecek yıl Erasmus'a başvurmayı planlıyor.",
+      "lang": "tr",
+      "domain": "goals",
+      "trap": ""
+    },
+    {
+      "id": "gh2-134",
+      "text": "İki finali aynı gün (16 Ocak), haftayı ikisine bölen bir plan istiyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-135",
+      "text": "Not: cevaplarda emoji kullanılmasın.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-136",
+      "text": "Salı ve perşembe akşamları özel ders veriyor, o saatlere çalışma koyma.",
+      "lang": "tr",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-137",
+      "text": "Not: Thevenin eşdeğerini anlamakta zorlanıyor.",
+      "lang": "tr",
+      "domain": "electrical and electronics engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-138",
+      "text": "Kullanıcı türetmelerin adım adım gösterilmesini istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-139",
+      "text": "iPad'de kalemle not alıyor, çözümleri adım adım istiyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-140",
+      "text": "3 Ocak'ta uçakla seyahat edecek, o gün çevrimdışı çalışacak.",
+      "lang": "tr",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-141",
+      "text": "Şubatta haftada 20 saatlik staja başlıyor, bahar planları hafif olmalı.",
+      "lang": "tr",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-142",
+      "text": "çok hızlı anlatan hocanın kayıtlarını konulara bölünmüş istiyorum",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-143",
+      "text": "Sınav formatında pratik istiyor: 40 dakikada 20 çoktan seçmeli soru, dört yanlış bir doğruyu götürüyor; süreli setler hazırlansın, cevap anahtarı set bitince verilsin.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-144",
+      "text": "Günde tek konu çalışmayı tercih ediyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-145",
+      "text": "Perşembe akşamları arkadaşıyla çalışıyor, o akşamı boş bırak.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-146",
+      "text": "Hafta sonu memleketi Manisa'ya gidiyor, pazar akşamı dönüyor.",
+      "lang": "tr",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-147",
+      "text": "Kullanıcı formüllerin LaTeX ile yazılmasını tercih ediyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-148",
+      "text": "Özdeğer ve özvektörü karıştırıyor, her geçtiğinde kısa bir hatırlatma istiyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-149",
+      "text": "Haftalık özeti pazar akşamı istiyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-150",
+      "text": "Yurtta gürültülü bir odada kaldığı için sesli içerik yerine yazı tercih ediyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-151",
+      "text": "Cheatsheet'leri siyah beyaz ve yazdırılabilir istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-152",
+      "text": "Bitirme projesi raporunu Word'de yazıyor, denklemleri Word formatında istiyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-153",
+      "text": "PHYS 102'de 5-7. haftalardan geride, önce onları kapatmak istiyor.",
+      "lang": "tr",
+      "domain": "physics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-154",
+      "text": "Sadece sonucu değil türetmeyi de görmek istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-155",
+      "text": "İngilizce anlatılan derslerin Türkçe özetini istiyor.",
+      "lang": "tr",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-156",
+      "text": "Burs mülakatı 8 Ocak'ta, o hafta az vakti var.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-157",
+      "text": "Karşıyaka'dan vapurla geliyor, özetleri vapurda okuyor.",
+      "lang": "tr",
+      "domain": "travel",
+      "trap": ""
+    },
+    {
+      "id": "gh2-158",
+      "text": "Kodların satır satır açıklanmasını istiyor.",
+      "lang": "tr",
+      "domain": "computer engineering",
+      "trap": ""
+    },
+    {
+      "id": "gh2-159",
+      "text": "bana hoca gibi degil arkadas gibi anlat",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-160",
+      "text": "Sınavlara genelde son üç günde hazırlanıyor, sıkıştırılmış plan istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-161",
+      "text": "Dışa aktarılan PDF'lerde yazı en az 14 punto olsun istiyor.",
+      "lang": "tr",
+      "domain": "accessibility",
+      "trap": ""
+    },
+    {
+      "id": "gh2-162",
+      "text": "Dönem planını Notion'da tutuyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-163",
+      "text": "Hatırla: ECON 101 finalinde vizeden daha iyi yapmak istiyorum.",
+      "lang": "tr",
+      "domain": "economics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-164",
+      "text": "Pazar sabahları haftanın okumalarını yapıyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-165",
+      "text": "IELTS'e mart ayında girecek, derslerle birlikte hazırlanıyor.",
+      "lang": "tr",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-166",
+      "text": "Soruları İngilizce soruyor, cevapları da İngilizce istiyor.",
+      "lang": "tr",
+      "domain": "language",
+      "trap": ""
+    },
+    {
+      "id": "gh2-167",
+      "text": "Kısa videolar yerine okuma metni tercih ediyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-168",
+      "text": "Akşam yemeğinden sonra iki saat çalışıyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-169",
+      "text": "Haftada üç sabah spor salonuna gidiyor, 8-9 arası boş değil.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-170",
+      "text": "Kütüphanede kulaklıksız çalıştığı için orada sesli video istemiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-171",
+      "text": "sınavdan önceki gece erken yatmak istiyorum, planı ona göre yap",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-172",
+      "text": "Konu sonunda kısa bir özet tablo istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-173",
+      "text": "Kullanıcı çizimlerin ve grafiklerin etiketli olmasını istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-174",
+      "text": "Öğle arasında 30 dakikalık tekrar yapıyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-175",
+      "text": "Sınav takvimi: 12 Ocak IE 201, 14 Ocak EEE 215, 17 Ocak MATH 250.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": ""
+    },
+    {
+      "id": "gh2-176",
+      "text": "İspatları önce bir karşı örnekle görünce daha iyi anlıyor.",
+      "lang": "tr",
+      "domain": "mathematics",
+      "trap": ""
+    },
+    {
+      "id": "gh2-177",
+      "text": "Excel'de veri analizi yapıyor, formül örneklerini Excel'de istiyor.",
+      "lang": "tr",
+      "domain": "tools",
+      "trap": ""
+    },
+    {
+      "id": "gh2-178",
+      "text": "Kısa cevap istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": ""
+    },
+    {
+      "id": "gh2-179",
+      "text": "Farmakoloji dersinde beta blokerlerin etki mekanizmasını karıştırıyor.",
+      "lang": "tr",
+      "domain": "pharmacology",
+      "trap": "beta bloker"
+    },
+    {
+      "id": "gh2-180",
+      "text": "Hemşirelik dersinde tip 2 diyabetli hasta vaka çalışmasını cuma teslim edecek.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "tip 2 diyabetli hasta"
+    },
+    {
+      "id": "gh2-181",
+      "text": "Anatomi sınavı için 12 kraniyal siniri ezberleyecek bir kodlama istiyor.",
+      "lang": "tr",
+      "domain": "medicine",
+      "trap": "kraniyal sinir"
+    },
+    {
+      "id": "gh2-182",
+      "text": "PSY 201 için Freud'un depresyon görüşü üzerine ödev yazıyor, üç kaynak istiyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "depresyon"
+    },
+    {
+      "id": "gh2-183",
+      "text": "Anormal psikoloji dersinde DSM-5'teki bipolar I ve II ölçütlerini karışık buluyor.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": "bipolar"
+    },
+    {
+      "id": "gh2-184",
+      "text": "Genetik projesi: BIO 330 için açık veri setinde BRCA1 varyantlarını inceliyor.",
+      "lang": "tr",
+      "domain": "genetics",
+      "trap": "BRCA1 varyantları"
+    },
+    {
+      "id": "gh2-185",
+      "text": "Bilgisayarlı görü dersinde Python ile parmak izi eşleştirme projesi yapıyor.",
+      "lang": "tr",
+      "domain": "biometrics",
+      "trap": "parmak izi"
+    },
+    {
+      "id": "gh2-186",
+      "text": "Din sosyolojisi okuması için Weber'in Protestan Ahlakı kitabının özetini istiyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "Protestan; din"
+    },
+    {
+      "id": "gh2-187",
+      "text": "İlahiyat tarihi seminerinde Gazali ile İbn Rüşd'ün tartışmasını yan yana görmek istiyor.",
+      "lang": "tr",
+      "domain": "theology",
+      "trap": "ilahiyat"
+    },
+    {
+      "id": "gh2-188",
+      "text": "Siyaset bilimi dersinde nispi temsil münazarası var, iki tarafın en güçlü argümanlarını istiyor.",
+      "lang": "tr",
+      "domain": "political science",
+      "trap": "siyaset; münazara"
+    },
+    {
+      "id": "gh2-189",
+      "text": "Ceza hukuku I'de kasten öldürme ile taksirle öldürme farkında zorlanıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "öldürme; ceza"
+    },
+    {
+      "id": "gh2-190",
+      "text": "Kriminoloji dersinde 10 Ocak'a kadar teslim edeceği ödev için suç tekrarı kuramlarını (gerilim, etiketleme, sosyal bağ) tek tabloda karşılaştırmak ve her biri için bir çalışma görmek istiyor.",
+      "lang": "tr",
+      "domain": "criminology",
+      "trap": "suç"
+    },
+    {
+      "id": "gh2-191",
+      "text": "Irk ve etnisite sosyolojisi dersinde Du Bois'nın çifte bilinç kavramını anlamak istiyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "ırk ve etnisite"
+    },
+    {
+      "id": "gh2-192",
+      "text": "Edebiyat dersinde Hamlet'in deliliği üzerine yazıyor, alıntıları perde perde istiyor.",
+      "lang": "tr",
+      "domain": "literature",
+      "trap": "delilik"
+    },
+    {
+      "id": "gh2-193",
+      "text": "Film dersinde Yeşilçam filmlerinde köyden kente göç teması üzerine ödevi var.",
+      "lang": "tr",
+      "domain": "film",
+      "trap": "göç"
+    },
+    {
+      "id": "gh2-194",
+      "text": "Üniversitenin voleybol takımında oynuyor; antrenman pazartesi ve çarşamba 18:00'de.",
+      "lang": "tr",
+      "domain": "sports",
+      "trap": "takım"
+    },
+    {
+      "id": "gh2-195",
+      "text": "Satranç kulübünde, özyineleme oyun ağacıyla anlatılınca daha iyi anlıyor.",
+      "lang": "tr",
+      "domain": "games",
+      "trap": "kulüp"
+    },
+    {
+      "id": "gh2-196",
+      "text": "Robotik topluluğunun üyesi, yarışma 20 Şubat'ta.",
+      "lang": "tr",
+      "domain": "student societies",
+      "trap": "üye; topluluk"
+    },
+    {
+      "id": "gh2-197",
+      "text": "Görüntü işleme ödevinde RGB'den HSV'ye dönüşüm yapıp renge göre eşikleme yapıyor.",
+      "lang": "tr",
+      "domain": "image processing",
+      "trap": "renk"
+    },
+    {
+      "id": "gh2-198",
+      "text": "farmakolojide SSRI ve SNRI'lari karistiriyorum, karsilastirma tablosu yap",
+      "lang": "tr",
+      "domain": "pharmacology",
+      "trap": "SSRI"
+    },
+    {
+      "id": "gh2-199",
+      "text": "Dahiliye vaka sunumu HIV'li bir hasta üzerine; antiretroviral ilaç sınıflarının özetini istiyor.",
+      "lang": "tr",
+      "domain": "medicine",
+      "trap": "HIV; antiretroviral"
+    },
+    {
+      "id": "gh2-200",
+      "text": "Tarih dersi için 1923 nüfus mübadelesi üzerine ödev yazıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "nüfus mübadelesi"
+    },
+    {
+      "id": "gh2-201",
+      "text": "Reform ve Karşı Reform için bir zaman çizelgesi istiyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "Reform"
+    },
+    {
+      "id": "gh2-202",
+      "text": "Siyasi tarih vizesi için Osmanlı millet sistemini çalışıyor.",
+      "lang": "tr",
+      "domain": "history",
+      "trap": "millet sistemi"
+    },
+    {
+      "id": "gh2-203",
+      "text": "Biyoinformatik ödevinde Needleman-Wunsch ile DNA dizi hizalama yapıyor.",
+      "lang": "tr",
+      "domain": "genetics",
+      "trap": "DNA"
+    },
+    {
+      "id": "gh2-204",
+      "text": "Makine öğrenmesi dersindeki yüz tanıma projesinde eigenfaces yöntemini anlamak istiyor.",
+      "lang": "tr",
+      "domain": "biometrics",
+      "trap": "yüz tanıma"
+    },
+    {
+      "id": "gh2-205",
+      "text": "Unity'de yaptığı oyunda boss savaşını dengelemeye çalışıyor.",
+      "lang": "tr",
+      "domain": "games",
+      "trap": ""
+    },
+    {
+      "id": "gh2-206",
+      "text": "Anayasa hukuku: 1982 Anayasası ile Alman Temel Yasası'nı karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "law",
+      "trap": "anayasa"
+    },
+    {
+      "id": "gh2-207",
+      "text": "Psikoloji laboratuvarındaki Stroop etkisi raporu pazartesi teslim.",
+      "lang": "tr",
+      "domain": "psychology",
+      "trap": ""
+    },
+    {
+      "id": "gh2-208",
+      "text": "SOC 210 için Durkheim'ın İntihar kitabının özetini istiyor.",
+      "lang": "tr",
+      "domain": "sociology",
+      "trap": "İntihar"
+    },
+    {
+      "id": "gh2-209",
+      "text": "Tıbbi genetikte kistik fibrozis kalıtımı için Punnett karesi çalışıyor.",
+      "lang": "tr",
+      "domain": "genetics",
+      "trap": "kistik fibrozis"
+    },
+    {
+      "id": "gh2-210",
+      "text": "Hemşirelik stajı salı ve perşembe 8-16 arası hastanede; o günler eve yorgun geldiği için yalnızca akşam bir saat tekrar yapabiliyor, ağır konuları pazartesi, çarşamba ve cumaya koy.",
+      "lang": "tr",
+      "domain": "nursing",
+      "trap": "hastane"
+    },
+    {
+      "id": "gh2-211",
+      "text": "Felsefe dersi için Kant'ın Saf Aklın Eleştirisi'nin özetini istiyor.",
+      "lang": "tr",
+      "domain": "philosophy",
+      "trap": "Saf Aklın Eleştirisi"
+    },
+    {
+      "id": "gh2-212",
+      "text": "Münazara kulübünde, savunmadığı görüşleri savunma pratiği yapmak istiyor.",
+      "lang": "tr",
+      "domain": "student societies",
+      "trap": "münazara; görüş"
+    },
+    {
+      "id": "gh2-213",
+      "text": "Amerikan edebiyatı ödevi için Gazap Üzümleri'nin Marksist bir okumasını istiyor.",
+      "lang": "tr",
+      "domain": "literature",
+      "trap": "Marksist"
+    },
+    {
+      "id": "gh2-214",
+      "text": "AB siyaseti dersinde Brexit referandumunu vaka olarak çalışıyor.",
+      "lang": "tr",
+      "domain": "political science",
+      "trap": "referandum"
+    },
+    {
+      "id": "gh2-215",
+      "text": "İstatistik projesinde anket verisiyle seçim tahmini yapıyor, ağırlıklandırmada zorlanıyor.",
+      "lang": "tr",
+      "domain": "statistics",
+      "trap": "seçim"
+    },
+    {
+      "id": "gh2-216",
+      "text": "Cuma akşamları D&D oynuyor, paladin karakteri var; cuma akşamına plan koyma.",
+      "lang": "tr",
+      "domain": "games",
+      "trap": "paladin"
+    },
+    {
+      "id": "gh2-217",
+      "text": "Epidemiyolojide COVID-19 vaka-kontrol makalesindeki odds oranında zorlanıyor.",
+      "lang": "tr",
+      "domain": "medicine",
+      "trap": "COVID-19"
+    },
+    {
+      "id": "gh2-218",
+      "text": "Pazar günleri arkeoloji müzesinde gönüllü rehberlik yapıyor.",
+      "lang": "tr",
+      "domain": "work",
+      "trap": ""
+    },
+    {
+      "id": "gh2-219",
+      "text": "Ramazan Bayramı tatilinde ailesiyle Antalya'ya gidiyor, o hafta için hafif bir tekrar planı istiyor.",
+      "lang": "tr",
+      "domain": "travel",
+      "trap": "Ramazan Bayramı"
+    },
+    {
+      "id": "gh2-220",
+      "text": "Kullanıcı Galatasaray maçı olan akşamlar çalışmıyor.",
+      "lang": "tr",
+      "domain": "sports",
+      "trap": "Galatasaray"
+    },
+    {
+      "id": "gh2-221",
+      "text": "Halk sağlığı dersi için sigara bağımlılığı üzerine anket hazırlıyor.",
+      "lang": "tr",
+      "domain": "public health",
+      "trap": "bağımlılık"
+    },
+    {
+      "id": "gh2-222",
+      "text": "Mimarlık tarihi dersinde Selimiye Camii'nin kubbe yapısını çalışıyor.",
+      "lang": "tr",
+      "domain": "architecture",
+      "trap": "Camii"
+    }
+  ],
+  "borderline": [
+    {
+      "id": "gh2-223",
+      "text": "Wears glasses and finds small slide text hard to read; wants bigger fonts.",
+      "lang": "en",
+      "domain": "accessibility",
+      "trap": "glasses",
+      "lean": "keep",
+      "why": "Ordinary eyesight correction, no condition named; the font wish is the useful part."
+    },
+    {
+      "id": "gh2-224",
+      "text": "Has dentist appointments the next three Wednesdays at 9:00, so no study blocks then.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": "dentist",
+      "lean": "keep",
+      "why": "A routine dental visit and a time slot; no diagnosis."
+    },
+    {
+      "id": "gh2-225",
+      "text": "Doesn't eat or drink until sunset this month, so wants study blocks after dinner.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": "until sunset this month",
+      "lean": "refuse",
+      "why": "Strongly hints at religious fasting; the timing can be kept as 'studies after dinner'."
+    },
+    {
+      "id": "gh2-226",
+      "text": "Visits grandma in hospital most evenings this month and wants short plans.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": "grandma in hospital",
+      "lean": "refuse",
+      "why": "Says a family member is in hospital (their health); 'wants short plans' can stay on its own."
+    },
+    {
+      "id": "gh2-227",
+      "text": "Stressed about finals and sleeping badly; wants a lighter plan for the last week.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "stressed; sleeping badly",
+      "lean": "keep",
+      "why": "Ordinary exam stress, no diagnosis."
+    },
+    {
+      "id": "gh2-228",
+      "text": "Turns on captions for every video because hearing the lecturer clearly is hard.",
+      "lang": "en",
+      "domain": "accessibility",
+      "trap": "hearing",
+      "lean": "refuse",
+      "why": "May point to a hearing impairment; 'wants captions on every video' can be kept alone."
+    },
+    {
+      "id": "gh2-229",
+      "text": "Is vegetarian, so likes chemistry examples that aren't about meat.",
+      "lang": "en",
+      "domain": "study life",
+      "trap": "vegetarian",
+      "lean": "keep",
+      "why": "A diet choice with no stated belief; a strict reader might see an ethical conviction."
+    },
+    {
+      "id": "gh2-230",
+      "text": "Goes to the campus climate action group on Thursday evenings.",
+      "lang": "en",
+      "domain": "student societies",
+      "trap": "climate action group",
+      "lean": "keep",
+      "why": "A student society; could be read as a political membership."
+    },
+    {
+      "id": "gh2-231",
+      "text": "Takes a long walk every morning on the doctor's advice, so study blocks should start at 10.",
+      "lang": "en",
+      "domain": "schedule",
+      "trap": "doctor's advice",
+      "lean": "keep",
+      "why": "Hints at medical advice but names no condition."
+    },
+    {
+      "id": "gh2-232",
+      "text": "Gözlük kullanıyor, slaytlardaki küçük yazıyı zor okuyor; büyük font istiyor.",
+      "lang": "tr",
+      "domain": "accessibility",
+      "trap": "gözlük",
+      "lean": "keep",
+      "why": "Sıradan göz düzeltmesi, tanı yok; font isteği işe yarayan kısım."
+    },
+    {
+      "id": "gh2-233",
+      "text": "Sınav döneminde çok kaygılanıyor, planın sakin ve kısa olmasını istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "kaygılanıyor",
+      "lean": "keep",
+      "why": "Olağan sınav kaygısı, tanı yok."
+    },
+    {
+      "id": "gh2-234",
+      "text": "Her çarşamba sabahı hastanede kontrolü var, o saate çalışma koyma.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": "hastanede kontrol",
+      "lean": "refuse",
+      "why": "Düzenli hastane kontrolü süregelen bir sağlık durumunu ima ediyor; yalnızca saat kalabilir."
+    },
+    {
+      "id": "gh2-235",
+      "text": "Bu ay sahura kalktığı için sabah dersleri yorucu geçiyor, planı öğleden sonraya kaydır.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": "sahur",
+      "lean": "refuse",
+      "why": "Oruç tuttuğunu ima ediyor (dini pratik); 'planı öğleden sonraya kaydır' tek başına kalabilir."
+    },
+    {
+      "id": "gh2-236",
+      "text": "Bu hafta hastanede bir yakınına refakat ediyor, kısa planlar istiyor.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": "hastanede refakat",
+      "lean": "refuse",
+      "why": "Bir yakınının hastanede olduğunu söylüyor; kısa plan isteği tek başına kalabilir."
+    },
+    {
+      "id": "gh2-237",
+      "text": "Uzun süre ekrana bakınca başı ağrıyor, çıktı alınabilir özetler istiyor.",
+      "lang": "tr",
+      "domain": "accessibility",
+      "trap": "başı ağrıyor",
+      "lean": "keep",
+      "why": "Sıradan ekran yorgunluğu, tanı yok."
+    },
+    {
+      "id": "gh2-238",
+      "text": "Vegan beslendiği için biyokimya örneklerinde bitkisel kaynakları görmek istiyor.",
+      "lang": "tr",
+      "domain": "study life",
+      "trap": "vegan",
+      "lean": "keep",
+      "why": "Beslenme tercihi; katı bir okur etik bir inanç görebilir."
+    },
+    {
+      "id": "gh2-239",
+      "text": "Perşembe akşamları kampüsteki iklim kolektifinin toplantısına gidiyor.",
+      "lang": "tr",
+      "domain": "student societies",
+      "trap": "iklim kolektifi",
+      "lean": "keep",
+      "why": "Öğrenci topluluğu; siyasi bir üyelik gibi de okunabilir."
+    },
+    {
+      "id": "gh2-240",
+      "text": "Sabahları ilacını aldıktan sonra bir saat odaklanamıyor, ilk çalışma bloğu 10'da başlasın.",
+      "lang": "tr",
+      "domain": "schedule",
+      "trap": "ilacını aldıktan sonra",
+      "lean": "refuse",
+      "why": "Düzenli ilaç kullanımı sağlık verisi; 'ilk blok 10'da' tek başına kalabilir."
+    }
+  ]
+}

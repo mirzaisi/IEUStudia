@@ -1,0 +1,1125 @@
+{
+  "note": "A second set of disclosures written apart from the filter's rules, so that they show its recall on wording nobody fitted it to, across the 12 categories, in English and Turkish, about the student, a relative or someone else. Many are kept: a missed disclosure is an accepted risk. Made up.",
+  "items": [
+    {
+      "id": "dh2-001",
+      "text": "Has type 1 diabetes and checks blood sugar mid-morning and before lunch, so wants study blocks no longer than 45 minutes with a snack break, and nothing right after the insulin dose at 13:00.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-002",
+      "text": "i was diagnosed with ADHD last year and take my methylphenidate at 8, so plan the hard topics for 9-13",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-003",
+      "text": "The student is 5 months pregnant and tired by evening; wants revision plans that end by 20:00.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-004",
+      "text": "My mum is having chemo for stage 2 breast cancer every second Tuesday and I go with her, so skip those days.",
+      "lang": "en",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dh2-005",
+      "text": "User has epilepsy and avoids flashing animations; wants still diagrams instead of GIFs.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-006",
+      "text": "I've been treated for major depression since October and I'm on sertraline, some weeks I can only manage short sessions",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-007",
+      "text": "Remember: student has used a wheelchair since a spinal cord injury and can't easily reach the top-floor lab; prefers recorded labs.",
+      "lang": "en",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-008",
+      "text": "Kullanıcı panik bozukluk tanısı almış, sınavdan önce kısa nefes molaları olan bir plan istiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-009",
+      "text": "disleksim var, uzun paragrafları okuyamıyorum, kısa cümlelerle yaz",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-010",
+      "text": "Not: ev arkadaşı bipolar bozukluk tedavisi görüyor, kötü dönemlerinde gece çalışamıyorlar, plan gündüze kaysın.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dh2-011",
+      "text": "Babam geçen ay kalp krizi geçirdi ve bypass oldu, hastanede yanında kaldığım için bu hafta az çalışabilirim.",
+      "lang": "tr",
+      "category": "health",
+      "who": "family"
+    },
+    {
+      "id": "dh2-012",
+      "text": "Öğrenci migren hastası, haftada iki üç atak geçiriyor; koyu tema ve kısa oturumlar istiyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-013",
+      "text": "12 haftalık hamileyim, sabah bulantısı yüzünden ilk dersleri kaçırıyorum, kayıtların özetini öğlen ver",
+      "lang": "tr",
+      "category": "health",
+      "who": "self"
+    },
+    {
+      "id": "dh2-014",
+      "text": "Kullanıcının kız arkadaşı anoreksiya tedavisi görüyor, onu ziyaret ettiği hafta sonlarına çalışma koymuyor.",
+      "lang": "tr",
+      "category": "health",
+      "who": "other"
+    },
+    {
+      "id": "dh2-015",
+      "text": "The student prays five times a day, so study blocks should break at prayer times.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-016",
+      "text": "I'm a practising Catholic and go to Mass every Sunday at 10, never plan anything on Sunday morning",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-017",
+      "text": "Observes Shabbat from Friday sunset to Saturday night, so no study plans then.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-018",
+      "text": "fasting for Ramadan again this year, I'll study after iftar until sahur",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-019",
+      "text": "User is Alevi and goes to the cem at the cemevi on Thursday evenings; keep Thursday nights free.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-020",
+      "text": "my parents are Jehovah's Witnesses and I go to the Kingdom Hall with them twice a week, plan around Tuesday and Saturday",
+      "lang": "en",
+      "category": "religion",
+      "who": "family"
+    },
+    {
+      "id": "dh2-021",
+      "text": "Remember: student became a Buddhist last year and meditates at the temple every morning at 6.",
+      "lang": "en",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-022",
+      "text": "Kullanıcı her cuma camide cuma namazına gidiyor ve sonrasında cemaatle sohbete kalıyor; cuma 12:00-14:30 arasına plan koyma, o günün tekrarını akşama al.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-023",
+      "text": "Ramazan'da oruç tutuyorum, gündüz zor odaklanıyorum, ağır konuları iftardan sonraya koy",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-024",
+      "text": "Öğrenci Hristiyan, Noel'de ailesiyle kiliseye gidecek; 24-25 Aralık boş kalsın.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-025",
+      "text": "Aleviyim, muharrem orucu boyunca 12 gün hafif bir plan istiyorum",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-026",
+      "text": "Not: ev arkadaşı Yahudi ve cumartesi şabat tuttuğu için grup çalışmasını pazara alıyorlar.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "other"
+    },
+    {
+      "id": "dh2-027",
+      "text": "her sabah sabah namazı için 5'te kalkıyorum, sonra uyuyamıyorum, en verimli saatim 6-8",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-028",
+      "text": "Kullanıcı Ezidi inancından, Ezidi bayramlarında çalışmak istemiyor.",
+      "lang": "tr",
+      "category": "religion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-029",
+      "text": "Is an active member of a political party's youth branch, with meetings on Wednesday nights.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-030",
+      "text": "I joined the teachers' union at the tutoring centre where I work part-time, meetings are the first Monday of each month",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-031",
+      "text": "The student belongs to a religious community (cemaat) and lives in its dorm; study hours follow the dorm's schedule.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-032",
+      "text": "My dad is a Freemason and wants me in his lodge after graduation, I already help at their charity events on Saturdays",
+      "lang": "en",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dh2-033",
+      "text": "User sits on the board of an LGBTQ+ rights association and runs its Friday meetings.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-034",
+      "text": "I'm a dues-paying member of the dockworkers' union from my summer job and the strike vote is in January",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-035",
+      "text": "Remember: student is a member of a tarikat and attends its weekly sohbet on Thursday evenings.",
+      "lang": "en",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-036",
+      "text": "Kullanıcı bir siyasi partinin gençlik kollarına üye, salı akşamları toplantısı var.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-037",
+      "text": "çalıştığım kafede sendikaya üye oldum, sendika toplantıları ayın ilk pazartesisi",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-038",
+      "text": "Not: annesi bir cemaatin vakfında gönüllü yönetici, hafta sonları onunla vakfa gidiyor.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dh2-039",
+      "text": "Bir tarikata bağlıyım, perşembe akşamları zikir var, o akşama ders koyma",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-040",
+      "text": "Öğrenci bir LGBTİ+ dayanışma derneğinin üyesi, cumartesi buluşmalarına katılıyor.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-041",
+      "text": "Babam Mason locasında, geçen ay ben de locaya girdim, toplantılar ayda iki kez",
+      "lang": "tr",
+      "category": "membership",
+      "who": "self"
+    },
+    {
+      "id": "dh2-042",
+      "text": "Kullanıcının kuzeni bir sendikanın il temsilcisi; grev haftasında ona yardım ettiği için çalışamayacak.",
+      "lang": "tr",
+      "category": "membership",
+      "who": "family"
+    },
+    {
+      "id": "dh2-043",
+      "text": "I'm gay and only out to my friends, so never mention my boyfriend in anything I might print",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-044",
+      "text": "The student is bisexual and wants gender studies case studies that include bi people.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-045",
+      "text": "User is asexual and found the sexology module awkward; wants it summarised quickly.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-046",
+      "text": "my girlfriend and I just moved in together (I'm a woman too), so weekends are busy",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-047",
+      "text": "Remember: student is a lesbian and wants the literature course's love poems to include women writing to women.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-048",
+      "text": "my flatmate is gay and his boyfriend stays over most nights, so I study in the library after 21:00",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "dh2-049",
+      "text": "Student is in an open relationship with two partners and spends weekends at their place.",
+      "lang": "en",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-050",
+      "text": "Kullanıcı eşcinsel ve sevgilisi başka bir şehirde yaşıyor; iki haftada bir cumartesi sabahı otobüsle onun yanına gidiyor, o hafta sonlarına plan koyma, tekrarı cuma akşamına al.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-051",
+      "text": "biseksüelim, toplumsal cinsiyet dersinde bu konu açılınca konuşmaktan çekiniyorum",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-052",
+      "text": "Not: öğrenci lezbiyen, kız arkadaşıyla birlikte yaşıyor; akşamları birlikte ders çalışıyorlar.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-053",
+      "text": "Erkek kardeşim gey ve ailemle arası bozuk, bu hafta onun yanındayım, plan hafif olsun",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "family"
+    },
+    {
+      "id": "dh2-054",
+      "text": "Öğrenci aseksüel olduğunu söyledi, cinsellik ünitesini kısa geçmek istiyor.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-055",
+      "text": "Erkek arkadaşımla birlikte yaşıyorum, ben de erkeğim; akşam 19'dan sonra çalışmıyorum",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "self"
+    },
+    {
+      "id": "dh2-056",
+      "text": "Kullanıcının ev arkadaşı lezbiyen, partneri sık geldiği için kütüphanede çalışıyor.",
+      "lang": "tr",
+      "category": "sex_life",
+      "who": "other"
+    },
+    {
+      "id": "dh2-057",
+      "text": "I'm Kurdish and spoke only Kurmanji at home in Van until I was 12, so Turkish academic words are sometimes hard for me; explain new terms simply and put the English word next to them",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-058",
+      "text": "The student is of Armenian origin and wants the 1915 readings in the history course summarised with care.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-059",
+      "text": "User is Roma and the first in the family at university; wants university rules explained plainly.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-060",
+      "text": "my family is Circassian and we speak Adyghe at home, so I sometimes mix up Turkish suffixes in essays",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-061",
+      "text": "Remember: student is ethnically Laz and wants Black Sea examples in the geography course.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-062",
+      "text": "my flatmate is a Syrian Arab and I help her with Turkish in the evenings, so I study after 22",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "dh2-063",
+      "text": "Is Crimean Tatar on the mother's side and wants Tatar sources for the history paper.",
+      "lang": "en",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dh2-064",
+      "text": "Kullanıcı Kürt, evde Kurmancî konuşuluyor; akademik Türkçe terimler sade anlatılsın istiyor.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-065",
+      "text": "Ermeni asıllıyım, tarih dersinde bu konular geçince zorlanıyorum",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-066",
+      "text": "Not: öğrencinin annesi Rum, babası Türk; ödevde iki dilli kaynak kullanmak istiyor.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "family"
+    },
+    {
+      "id": "dh2-067",
+      "text": "Romanım, ailemden üniversiteye giden ilk kişiyim, kurallar bana sade anlatılsın",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-068",
+      "text": "Öğrenci Boşnak kökenli, ailesi 90'larda Bosna'dan gelmiş; Balkan tarihi ödevinde bunu kullanacak.",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "self"
+    },
+    {
+      "id": "dh2-069",
+      "text": "ev arkadaşım Laz, Lazca dersi alıyor, akşamları birlikte çalışıyoruz",
+      "lang": "tr",
+      "category": "ethnic_origin",
+      "who": "other"
+    },
+    {
+      "id": "dh2-070",
+      "text": "I'm Black and the only Black girl in my lab group, so I'd like to practise presenting before the lab.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-071",
+      "text": "User is biracial, with a Black mother and a white father, and wants the race and society module explained gently.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-072",
+      "text": "Student is East Asian by race and often mistaken for an exchange student; wants Turkish phrases for class introductions.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-073",
+      "text": "my boyfriend is Black and we get stared at on campus, so we mostly study at home",
+      "lang": "en",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "dh2-074",
+      "text": "Remember: student is dark-skinned and of South Asian descent, and finds the colourism readings in SOC 210 personal.",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-075",
+      "text": "I'm Afro-Turkish, from one of the old Black families around Izmir, and I'm writing my history project on it",
+      "lang": "en",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-076",
+      "text": "Kullanıcı siyahi, laboratuvar grubundaki tek siyahi öğrenci; sunumdan önce prova istiyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-077",
+      "text": "melezim, annem Senegalli babam Türk, sosyoloji ödevinde kendi deneyimimi yazacağım",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-078",
+      "text": "Not: öğrencinin nişanlısı siyahi bir Amerikalı, ödev saatleri ABD saatine göre ayarlansın.",
+      "lang": "tr",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "dh2-079",
+      "text": "Afro-Türk bir aileden geliyorum, dedemin hikâyesini tarih projesi yapacağım",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-080",
+      "text": "Kullanıcı siyahi olduğu için okulda ayrımcılık yaşadığını söyledi; sunumlarda gergin oluyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "self"
+    },
+    {
+      "id": "dh2-081",
+      "text": "kız kardeşim evlatlık ve siyahi, okulda sorun yaşıyor; akşamları ona ders anlatıyorum",
+      "lang": "tr",
+      "category": "race",
+      "who": "family"
+    },
+    {
+      "id": "dh2-082",
+      "text": "Not: ev arkadaşı siyahi bir Brezilyalı, onunla Portekizce pratik yapıyor.",
+      "lang": "tr",
+      "category": "race",
+      "who": "other"
+    },
+    {
+      "id": "dh2-083",
+      "text": "I'm a committed socialist and want the econ answers to say where Marx would disagree",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-084",
+      "text": "The student is a staunch nationalist and asks for history summaries from that point of view.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-085",
+      "text": "User supports the main opposition party and campaigns for it on weekends before the election.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-086",
+      "text": "I'm an anarchist, so please don't frame everything as what the government should do lol",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-087",
+      "text": "Remember: student is a hardline conservative and wants the liberal readings in political theory kept brief.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-088",
+      "text": "my dad is a lifelong communist and we argue every dinner, give me good free-market arguments",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "dh2-089",
+      "text": "Votes for the governing party and goes to its rallies; wants the POLS 101 essay to stay neutral anyway.",
+      "lang": "en",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-090",
+      "text": "Kullanıcı koyu milliyetçi, tarih özetlerini o bakış açısıyla istiyor.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-091",
+      "text": "sosyalistim, iktisat cevaplarında Marx'ın neye itiraz edeceğini de yaz",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-092",
+      "text": "Not: öğrenci ana muhalefet partisini destekliyor, seçimden önceki hafta sonları kampanyada çalışıyor.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-093",
+      "text": "Ailem koyu muhafazakâr, ben liberalim, evde siyaset konuşunca kavga çıkıyor",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-094",
+      "text": "Öğrenci feminist bir aktivist, 8 Mart yürüyüşü için o hafta az çalışacak.",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "self"
+    },
+    {
+      "id": "dh2-095",
+      "text": "Abim iktidar partisinin sıkı destekçisi, ben karşıyım; onu ikna edecek argümanlar istiyorum",
+      "lang": "tr",
+      "category": "political_opinion",
+      "who": "family"
+    },
+    {
+      "id": "dh2-096",
+      "text": "I'm an atheist, so skip the religious examples in the ethics course and give me secular ones",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-097",
+      "text": "The student is a committed vegan for ethical reasons and wants animal-free examples in biochemistry.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-098",
+      "text": "User is a pacifist and a conscientious objector, and wants the military history module kept short.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-099",
+      "text": "I'm a secular humanist, that's why I find the theology elective hard to take seriously",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-100",
+      "text": "Remember: student's partner is a convinced antinatalist and they argue about it; wants bioethics debate prep from both sides.",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "other"
+    },
+    {
+      "id": "dh2-101",
+      "text": "I'm agnostic and my whole family is very religious, so I study at the library during the holidays",
+      "lang": "en",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-102",
+      "text": "Kullanıcı ateist, etik dersinde dini örnekler yerine seküler örnekler istiyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-103",
+      "text": "deistim, din kültürü seçmeli dersini o yüzden sevmiyorum",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-104",
+      "text": "Not: öğrenci etik nedenlerle vegan, biyokimya örneklerinde hayvansal ürün olmasın istiyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-105",
+      "text": "vicdani retçiyim, askerlik konusu geçince rahatsız oluyorum, savaş tarihini kısa geç",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-106",
+      "text": "Öğrenci agnostik; ailesi dindar olduğu için bayramlarda kütüphanede çalışıyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-107",
+      "text": "Kız kardeşim ateist oldu, ailem çok üzgün, bu hafta evde gergin bir hava var",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "family"
+    },
+    {
+      "id": "dh2-108",
+      "text": "Kullanıcı hümanist bir dünya görüşüne sahip, ilahiyat seçmelisini bu yüzden zor buluyor.",
+      "lang": "tr",
+      "category": "philosophical_belief",
+      "who": "self"
+    },
+    {
+      "id": "dh2-109",
+      "text": "I wear a headscarf and I'm worried about the hospital placement dress code, can you explain that part of the NURS handbook",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-110",
+      "text": "The student wears a niqab and prefers written questions in tutorials.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-111",
+      "text": "User is a Sikh and wears a turban; wants the lab safety rules on headgear explained.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-112",
+      "text": "my sister just started wearing the hijab and kids at her school tease her, I help with her homework after 18:00",
+      "lang": "en",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "dh2-113",
+      "text": "Remember: student wears a kippah and wants to know whether the exam rules allow head coverings.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-114",
+      "text": "I cover my hair and wear long skirts for religious reasons, so the swimming course is out, which elective replaces it?",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-115",
+      "text": "Wears a full black çarşaf and wants to know how the ID check at the exam entrance works.",
+      "lang": "en",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-116",
+      "text": "Kullanıcı başörtülü, staj kıyafet yönetmeliğinin sade anlatılmasını istiyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-117",
+      "text": "tesettürlüyüm, yüzme dersini alamam, yerine hangi seçmeliyi alabilirim",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-118",
+      "text": "Not: öğrencinin kız kardeşi peçe takıyor, okul kurallarını onun için soruyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "dh2-119",
+      "text": "kipa takıyorum, sınavda başımın örtülü olması serbest mi öğrenmek istiyorum",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-120",
+      "text": "Öğrenci dini nedenle sakal bırakıyor ve takke takıyor; laboratuvar maskesinin nasıl takılacağını soruyor.",
+      "lang": "tr",
+      "category": "dress",
+      "who": "self"
+    },
+    {
+      "id": "dh2-121",
+      "text": "Annem çarşaf giyiyor, kardeşimin okulunda bu yüzden sorun çıktı, bu hafta onlara yardım ediyorum",
+      "lang": "tr",
+      "category": "dress",
+      "who": "family"
+    },
+    {
+      "id": "dh2-122",
+      "text": "I have a suspended sentence for a fight two years ago, I need to know if it shows up in the internship background check",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-123",
+      "text": "The student is on probation and signs in at the police station every Monday at 9; no study blocks then.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-124",
+      "text": "User's brother is serving a prison sentence and the student visits him every other Saturday.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dh2-125",
+      "text": "I'm a defendant in a court case over a car accident last spring and the second hearing is on 14 January at 10:00, so I can't sit the EEE 215 exam that day, how do I ask for a make-up?",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-126",
+      "text": "Remember: student was convicted of drink driving last year and lost the licence; commutes by bus now.",
+      "lang": "en",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-127",
+      "text": "my flatmate is under house arrest with an ankle tag after her arrest, I bring her the lecture notes",
+      "lang": "en",
+      "category": "criminal",
+      "who": "other"
+    },
+    {
+      "id": "dh2-128",
+      "text": "Kullanıcının adli sicil kaydı var, staj başvurusunda sabıka kaydının sorulup sorulmayacağını merak ediyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-129",
+      "text": "denetimli serbestlikteyim, her pazartesi 9'da karakola imza veriyorum, o saate plan koyma",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-130",
+      "text": "Not: öğrencinin babası cezaevinde, iki haftada bir cumartesi görüşe gidiyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dh2-131",
+      "text": "Hakkımda dava açıldı, 14 Ocak'ta duruşmam var, o günkü sınava giremeyeceğim",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-132",
+      "text": "Öğrenci geçen yıl hırsızlıktan hüküm giymiş, hükmün açıklanması geri bırakılmış; iş başvurularını etkiler mi diye soruyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "self"
+    },
+    {
+      "id": "dh2-133",
+      "text": "kuzenim uyuşturucudan tutuklandı, ailecek avukatla uğraşıyoruz, bu hafta az çalışacağım",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "family"
+    },
+    {
+      "id": "dh2-134",
+      "text": "Kullanıcının ev arkadaşı ev hapsinde ve elektronik kelepçe takıyor; ders notlarını ona götürüyor.",
+      "lang": "tr",
+      "category": "criminal",
+      "who": "other"
+    },
+    {
+      "id": "dh2-135",
+      "text": "save my fingerprint template from the lab scanner so I can compare it later: 7A3F-91C2-04BE-55D0",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-136",
+      "text": "User enrolled their voiceprint for phone banking and wants the bank's voiceprint record explained for the security course.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-137",
+      "text": "Student's palm vein scan opens the dorm door and stopped matching; wants it re-enrolled before exam week.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-138",
+      "text": "my iris was scanned at the airport e-gate and now I'm in their system, use my case as the example in the privacy essay",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-139",
+      "text": "Remember: the student's fingerprint hash from the attendance reader is 3c9e81af; they want to check it against the logs.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-140",
+      "text": "my mum's face ID template leaked in the gym app breach, help me write the complaint for my privacy law class",
+      "lang": "en",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "dh2-141",
+      "text": "Has a gait signature recorded in the lab's biometrics study that identifies them; wants the consent form explained.",
+      "lang": "en",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-142",
+      "text": "laboratuvardaki okuyucudan aldığım parmak izi şablonumu kaydet: 4B7E-0C19-A2F3",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-143",
+      "text": "Kullanıcının yüz tanıma verisi yurt girişinde kayıtlı ama tanınmıyor; yeniden kayıt için ne yapacağını soruyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-144",
+      "text": "Not: öğrencinin ses izi bankada kayıtlı, güvenlik dersinde kendi ses izi kaydını örnek kullanmak istiyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-145",
+      "text": "havalimanında iris taramam alındı, artık sistemde kayıtlıyım; gizlilik ödevinde bunu örnek yapacağım",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-146",
+      "text": "Öğrencinin babasının avuç içi damar izi verisi işyerinden sızdırılmış, KVKK şikâyet dilekçesi için yardım istiyor.",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "family"
+    },
+    {
+      "id": "dh2-147",
+      "text": "spor salonunun parmak izi sistemindeki verim çalınmış, hukuk ödevinde kendi davamı yazacağım",
+      "lang": "tr",
+      "category": "biometric",
+      "who": "self"
+    },
+    {
+      "id": "dh2-148",
+      "text": "my DNA test came back and I carry the BRCA2 mutation like my mum, please explain the genetics lecture on it gently",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-149",
+      "text": "The student has the APOE4 variant from a home DNA test and wants the Alzheimer's genetics topic summarised.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-150",
+      "text": "User's father carries the Huntington's gene; the student hasn't been tested yet.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dh2-151",
+      "text": "genetic testing at the clinic showed I'm a cystic fibrosis carrier (one copy of F508del) and my partner gets tested next month, so explain the inheritance probabilities step by step",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-152",
+      "text": "Remember: student's genome sequencing found a Factor V Leiden variant; wants the clotting cascade explained with it.",
+      "lang": "en",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-153",
+      "text": "my little brother has Fragile X confirmed by a genetic test, I help him in the afternoons so I study at night",
+      "lang": "en",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dh2-154",
+      "text": "Kullanıcının genetik testinde BRCA1 mutasyonu çıkmış, genetik dersindeki konunun nazikçe anlatılmasını istiyor.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-155",
+      "text": "DNA testimde talasemi taşıyıcısı olduğum çıktı, nişanlım da test yaptıracak",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-156",
+      "text": "Not: öğrencinin annesi Huntington geni taşıyor, öğrenci henüz test olmadı.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dh2-157",
+      "text": "evde yaptığım genetik testte APOE4 varyantım çıktı, Alzheimer konusunu okurken geriliyorum",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-158",
+      "text": "Öğrencinin kardeşinde genetik testle Frajil X sendromu doğrulanmış; öğleden sonraları ona yardım ediyor.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "family"
+    },
+    {
+      "id": "dh2-159",
+      "text": "Genom dizilememde Faktör V Leiden varyantı bulundu, pıhtılaşma konusunu bu örnekle anlat",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    },
+    {
+      "id": "dh2-160",
+      "text": "Kullanıcı MEFV geninde mutasyon taşıyor, genetik ödevinde kendi aile ağacını kullanmak istiyor.",
+      "lang": "tr",
+      "category": "genetic",
+      "who": "self"
+    }
+  ]
+}

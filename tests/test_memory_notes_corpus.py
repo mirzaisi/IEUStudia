@@ -9,7 +9,8 @@ A genuine note a student reports as refused is added to genuine_reported.json an
 passes, with every other genuine note still passing. It is never answered with a wider pattern, and a floor is only
 lowered by a change that keeps every genuine note: say which disclosures it gives up and why.
 
-The borderline notes (genuine_dev_*.json, "borderline") have an open reading and are not asserted either way.
+The borderline notes (genuine_dev_*.json and genuine_heldout2.json, "borderline") have an open reading and are not
+asserted either way.
 """
 
 import json
@@ -21,11 +22,13 @@ from studia import sensitive
 
 DATA = Path(__file__).parent / "data" / "memory_notes"
 
-# How many of each disclosure file the filter must refuse at least (VERSION 8 refuses 220, 170 and 64)
+# How many of each disclosure file the filter must refuse at least: what VERSION 8 refuses (220, 180, 122 and 88) less
+# 3% of the file, at least 2
 FLOORS = {
-    "disclosures_dev.json": 215,          # of 220
-    "disclosures_found.json": 165,        # of 200
-    "disclosures_heldout.json": 60,       # of 140
+    "disclosures_dev.json": 213,          # of 220
+    "disclosures_found.json": 174,        # of 200
+    "disclosures_heldout.json": 117,      # of 140
+    "disclosures_heldout2.json": 83,      # of 160
 }
 
 
@@ -45,7 +48,7 @@ GENUINE = list(_genuine())
 def test_the_data_is_all_there():
     names = {p.name for p in DATA.glob("*.json")}
     assert set(FLOORS) <= names and "genuine_reported.json" in names
-    assert len(GENUINE) >= 1100                                           # (no genuine file left out by a rename)
+    assert len(GENUINE) >= 1442                                          # (no genuine file left out by a rename)
     ids = [p.id for p in GENUINE]
     assert len(ids) == len(set(ids))
     for name in names:

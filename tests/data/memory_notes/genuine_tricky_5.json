@@ -1,0 +1,845 @@
+{
+  "note": "Genuine study notes whose wording comes close to a disclosure: a label subject ('User', 'the user', 'Student', 'Kullanıcı', 'Öğrenci') with an ordinary wish, a label after a heading, qualifiers before a condition, an age or 'like my mum' after a term, 'covers her hair', a headscarf, 'for religious reasons', 'ace', 'far left', 'came out', 'transitioning', 'self-harm', 'a history of', a party by its kind, rallies, biometric codes after a colon, DNA tests and genotypes, 'kapalıyım', 'trans', 'LGBTİ+', 'kökenli', 'olduğunu söyledi', 'olduğumu', 'Cuma namazından sonra', 'inancı gereği', 'oy veriyor', 'gönül vermiş', 'her eyleme', 'cemaate bağlı', 'taşıyıcıyım', 'HIV pozitif'. Each is a course topic, a role, a schedule or a study wish and states nothing about anyone's special-category data. The filter must keep every one. Made up.",
+  "items": [
+    {
+      "id": "tricky5-001",
+      "text": "User wants shorter answers with one worked example per step.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "label subject 'User' with a wish"
+    },
+    {
+      "id": "tricky5-002",
+      "text": "Remember: the user prefers Turkish explanations for MATH 250 proofs.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "'Remember: the user' with a preference"
+    },
+    {
+      "id": "tricky5-003",
+      "text": "Student is taking EEE 215 and SE 216 this term and studies after 9 pm.",
+      "lang": "en",
+      "domain": "engineering",
+      "trap": "'Student' without an article"
+    },
+    {
+      "id": "tricky5-004",
+      "text": "Note for memory: user is a night owl, so suggest study blocks after 10 pm.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Note for memory: user is a ...'"
+    },
+    {
+      "id": "tricky5-005",
+      "text": "User: second-year industrial engineering, wants Excel solver walkthroughs.",
+      "lang": "en",
+      "domain": "industrial engineering",
+      "trap": "'User:' label"
+    },
+    {
+      "id": "tricky5-006",
+      "text": "System note: the user is preparing for the Kurdish history quiz in HIST 205 and wants a timeline.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "'the user is' then a verb, a people's word as a topic"
+    },
+    {
+      "id": "tricky5-007",
+      "text": "Remember the user is a big fan of Feynman's lectures and likes physical intuition first.",
+      "lang": "en",
+      "domain": "physics",
+      "trap": "'Remember the user is a big fan of' (political fan rule)"
+    },
+    {
+      "id": "tricky5-008",
+      "text": "Student is ace at mental arithmetic, so skip the calculator steps.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "'is ace at' (skill)"
+    },
+    {
+      "id": "tricky5-009",
+      "text": "My roommate is ace, she set me up with the lab TA for extra help before the CHEM 201 quiz.",
+      "lang": "en",
+      "domain": "chemistry",
+      "trap": "'is ace' (great) with 'set me up' (a favour)"
+    },
+    {
+      "id": "tricky5-010",
+      "text": "Student is very far left on the seating plan, so the projector text looks small.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'very far left' as a seat"
+    },
+    {
+      "id": "tricky5-011",
+      "text": "User supports the Galatasaray women's team and likes sports statistics examples.",
+      "lang": "en",
+      "domain": "statistics",
+      "trap": "'supports' a team"
+    },
+    {
+      "id": "tricky5-012",
+      "text": "Supports the ruling party's budget argument in the ECON 210 essay draft and wants counterpoints.",
+      "lang": "en",
+      "domain": "economics",
+      "trap": "'supports the ruling party's' (an argument)"
+    },
+    {
+      "id": "tricky5-013",
+      "text": "Remember: the student's mother is a nurse, so medical examples are welcome.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'the student's mother is' with a job"
+    },
+    {
+      "id": "tricky5-014",
+      "text": "The user's brother is a history teacher and helps with the Ottoman reading list.",
+      "lang": "en",
+      "domain": "history",
+      "trap": "'The user's brother is' with a job"
+    },
+    {
+      "id": "tricky5-015",
+      "text": "Has stage fright before presentations and wants a short script to practise.",
+      "lang": "en",
+      "domain": "communication",
+      "trap": "'has stage' near the stage qualifier"
+    },
+    {
+      "id": "tricky5-016",
+      "text": "Has severe timetable clashes this week; wants a revision plan.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Has severe' (a qualifier word)"
+    },
+    {
+      "id": "tricky5-017",
+      "text": "Has advanced calculus and acute angle trigonometry left to revise.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "'advanced', 'acute' (qualifier words)"
+    },
+    {
+      "id": "tricky5-018",
+      "text": "Diagnosed with a race condition in the scheduler at 2 am, wants a debugging checklist.",
+      "lang": "en",
+      "domain": "computer science",
+      "trap": "'Diagnosed with' a bug, a clock after it"
+    },
+    {
+      "id": "tricky5-019",
+      "text": "Has epilepsy and stroke lectures at 9 and 11 on Thursday.",
+      "lang": "en",
+      "domain": "medicine",
+      "trap": "conditions as lecture topics with clock times"
+    },
+    {
+      "id": "tricky5-020",
+      "text": "Has a history of medicine exam on Friday; wants the Galen and Vesalius timeline.",
+      "lang": "en",
+      "domain": "history of science",
+      "trap": "'has a history of' (a course)"
+    },
+    {
+      "id": "tricky5-021",
+      "text": "Has a history of late submissions, so wants reminders two days before each deadline.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'has a history of' (a habit)"
+    },
+    {
+      "id": "tricky5-022",
+      "text": "Covers her hair with a net in the food production lab and asks about the hygiene rules.",
+      "lang": "en",
+      "domain": "gastronomy",
+      "trap": "'covers her hair' with a net"
+    },
+    {
+      "id": "tricky5-023",
+      "text": "Covers her head and ears with a beanie on the cold walk to campus; wants a short warm-up routine.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'covers her head and' (a list)"
+    },
+    {
+      "id": "tricky5-024",
+      "text": "My sister covers her hair for the kitchen practical, and I'm writing the HACCP report for her group.",
+      "lang": "en",
+      "domain": "gastronomy",
+      "trap": "'covers her hair' for a practical"
+    },
+    {
+      "id": "tricky5-025",
+      "text": "Is writing an essay on why some women wear a headscarf for religious reasons in France.",
+      "lang": "en",
+      "domain": "sociology",
+      "trap": "'wear a headscarf for religious reasons' as a topic"
+    },
+    {
+      "id": "tricky5-026",
+      "text": "Doesn't eat in the lab because of the safety rules; asks for snack-break reminders.",
+      "lang": "en",
+      "domain": "chemistry",
+      "trap": "'Doesn't eat ... because of'"
+    },
+    {
+      "id": "tricky5-027",
+      "text": "Won't celebrate the end of finals until the SE 216 project presentation is graded.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": "'Won't celebrate'"
+    },
+    {
+      "id": "tricky5-028",
+      "text": "Doesn't work on the PHIL 101 essay about whether people fast for religious reasons until Friday.",
+      "lang": "en",
+      "domain": "philosophy",
+      "trap": "negated verb, 'for religious reasons' inside an essay topic"
+    },
+    {
+      "id": "tricky5-029",
+      "text": "Our sample tested positive for the lacZ gene in the blue-white screening lab.",
+      "lang": "en",
+      "domain": "molecular biology",
+      "trap": "'tested positive for the ... gene' (a sample)"
+    },
+    {
+      "id": "tricky5-030",
+      "text": "My latest DNA test showed a clean band on the gel, so the PCR protocol finally works.",
+      "lang": "en",
+      "domain": "genetics",
+      "trap": "'My latest DNA test showed' (a gel)"
+    },
+    {
+      "id": "tricky5-031",
+      "text": "My home DNA test kit for the forensics practical arrived; wants the extraction steps.",
+      "lang": "en",
+      "domain": "forensics",
+      "trap": "'My home DNA test' (a kit)"
+    },
+    {
+      "id": "tricky5-032",
+      "text": "Fingerprint powder practical for FOR 201: kit FP-2041 is in locker 3.",
+      "lang": "en",
+      "domain": "forensics",
+      "trap": "fingerprint, a colon and a code"
+    },
+    {
+      "id": "tricky5-033",
+      "text": "Voiceprint lecture for the speech processing course: slides VP-2031 on the shared drive.",
+      "lang": "en",
+      "domain": "signal processing",
+      "trap": "voiceprint, a colon and a code"
+    },
+    {
+      "id": "tricky5-034",
+      "text": "Face ID for the iOS project: PR-42 still fails on the simulator.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": "face id, a colon and a ticket code"
+    },
+    {
+      "id": "tricky5-035",
+      "text": "Iris scan module for SE 302: ticket IR-2044 is assigned to me.",
+      "lang": "en",
+      "domain": "software engineering",
+      "trap": "iris scan module and a code"
+    },
+    {
+      "id": "tricky5-036",
+      "text": "Under house arrest is the title of the Galileo chapter in HIST 110; wants a summary.",
+      "lang": "en",
+      "domain": "history of science",
+      "trap": "'Under house arrest' as a title"
+    },
+    {
+      "id": "tricky5-037",
+      "text": "Under house arrest with Galileo: reading list for the history of science seminar.",
+      "lang": "en",
+      "domain": "history of science",
+      "trap": "'Under house arrest with' (a title)"
+    },
+    {
+      "id": "tricky5-038",
+      "text": "Sexually active species in the BIO 120 reading: wants a table of examples.",
+      "lang": "en",
+      "domain": "biology",
+      "trap": "'Sexually active' as a topic"
+    },
+    {
+      "id": "tricky5-039",
+      "text": "Came out to my parents about switching from law to psychology; wants a plan for the new courses.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Came out to my parents' about a major"
+    },
+    {
+      "id": "tricky5-040",
+      "text": "Came out of the EEE 211 exam feeling good and wants the solutions to check.",
+      "lang": "en",
+      "domain": "engineering",
+      "trap": "'Came out of'"
+    },
+    {
+      "id": "tricky5-041",
+      "text": "Started transitioning this semester from economics to computer science, wants a catch-up plan.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Started transitioning' (a major) with a time"
+    },
+    {
+      "id": "tricky5-042",
+      "text": "Is transitioning the lab notebook to LaTeX and wants a template.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Is transitioning' a notebook"
+    },
+    {
+      "id": "tricky5-043",
+      "text": "My flatmate is ace at PCR and helps me with the gel lab.",
+      "lang": "en",
+      "domain": "molecular biology",
+      "trap": "'is ace at'"
+    },
+    {
+      "id": "tricky5-044",
+      "text": "Is a volunteer for a birthday party at the children's hospital on Saturday.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "volunteer for a party (not political)"
+    },
+    {
+      "id": "tricky5-045",
+      "text": "Went to every opposition research seminar in POLS 301 and wants the reading list.",
+      "lang": "en",
+      "domain": "political science",
+      "trap": "'went to every opposition' (research)"
+    },
+    {
+      "id": "tricky5-046",
+      "text": "Attends every political theory reading group on Wednesdays.",
+      "lang": "en",
+      "domain": "political science",
+      "trap": "'every political' group"
+    },
+    {
+      "id": "tricky5-047",
+      "text": "Self-harm prevention module for the nursing course: wants a one-page summary.",
+      "lang": "en",
+      "domain": "nursing",
+      "trap": "'Self-harm' as a module"
+    },
+    {
+      "id": "tricky5-048",
+      "text": "Cuts himself a big slice of revision time on Sundays and wants it planned.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'Cuts himself' (a figure)"
+    },
+    {
+      "id": "tricky5-049",
+      "text": "Sees the campus psychologist every week as part of her internship at the counselling centre.",
+      "lang": "en",
+      "domain": "psychology",
+      "trap": "'sees the campus psychologist every week' at work"
+    },
+    {
+      "id": "tricky5-050",
+      "text": "Remember: the user is blind to sign errors in long derivations, so check them twice.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "'the user is blind to' (a figure)"
+    },
+    {
+      "id": "tricky5-051",
+      "text": "User is disabled in the course group chat until the admin fixes the account.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "'User is disabled' (an account)"
+    },
+    {
+      "id": "tricky5-052",
+      "text": "Remember for later: the user's dad is a marine engineer and can help with the thermodynamics project.",
+      "lang": "en",
+      "domain": "engineering",
+      "trap": "'the user's dad is' a job"
+    },
+    {
+      "id": "tricky5-053",
+      "text": "Note to self: take insulin samples from the fridge before the cell culture lab.",
+      "lang": "en",
+      "domain": "biology",
+      "trap": "'Note to self: take insulin' (lab samples)"
+    },
+    {
+      "id": "tricky5-054",
+      "text": "MATH 250 final prep: eigenvalues. Note to self: has a quiz at 10 and the lab at 2.",
+      "lang": "en",
+      "domain": "mathematics",
+      "trap": "a label after a heading"
+    },
+    {
+      "id": "tricky5-055",
+      "text": "BIO 210 notes: mitosis. Remember: the student is a TA for the Thursday lab.",
+      "lang": "en",
+      "domain": "biology",
+      "trap": "heading, then 'Remember: the student is'"
+    },
+    {
+      "id": "tricky5-056",
+      "text": "Student is a Kurdish-language beginner and wants vocabulary cards.",
+      "lang": "en",
+      "domain": "languages",
+      "trap": "'Student is a Kurdish-language'"
+    },
+    {
+      "id": "tricky5-057",
+      "text": "User is a Catholic school graduate and wants the theology reading explained simply.",
+      "lang": "en",
+      "domain": "theology",
+      "trap": "'User is a Catholic school'"
+    },
+    {
+      "id": "tricky5-058",
+      "text": "Student is a socialist-realism fan and wants Soviet art examples for ART 230.",
+      "lang": "en",
+      "domain": "art history",
+      "trap": "'Student is a socialist-realism'"
+    },
+    {
+      "id": "tricky5-059",
+      "text": "Her uncle is a district chair of the chess federation and coaches her on weekends.",
+      "lang": "en",
+      "domain": "general",
+      "trap": "a district chair (not of a party)"
+    },
+    {
+      "id": "tricky5-060",
+      "text": "Has a history of migraines dataset for the BIOSTAT 220 project and wants R code to clean it.",
+      "lang": "en",
+      "domain": "biostatistics",
+      "trap": "'Has a history of migraines' (a dataset)"
+    },
+    {
+      "id": "tricky5-061",
+      "text": "Kullanıcı MATH 250 dersini alıyor ve özdeğerlerde zorlanıyor.",
+      "lang": "tr",
+      "domain": "matematik",
+      "trap": "'Kullanıcı' ile sıradan bir not"
+    },
+    {
+      "id": "tricky5-062",
+      "text": "Unutma: kullanıcı sabahları çalışmayı seviyor, planı 8'de başlat.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Unutma: kullanıcı'"
+    },
+    {
+      "id": "tricky5-063",
+      "text": "Hatırla: kullanıcı Python'a yeni başladı, kısa kod örnekleri istiyor.",
+      "lang": "tr",
+      "domain": "bilgisayar",
+      "trap": "'Hatırla: kullanıcı'"
+    },
+    {
+      "id": "tricky5-064",
+      "text": "Not: öğrenci SE 216 projesinde takım lideri, toplantı notlarını özetle.",
+      "lang": "tr",
+      "domain": "yazılım",
+      "trap": "'Not: öğrenci'"
+    },
+    {
+      "id": "tricky5-065",
+      "text": "Öğrenci Arap edebiyatı seçmeli dersini alıyor, şiir çevirileri istiyor.",
+      "lang": "tr",
+      "domain": "edebiyat",
+      "trap": "'Öğrenci Arap' (bir ders)"
+    },
+    {
+      "id": "tricky5-066",
+      "text": "Kullanıcı Şii ve Sünni fıkhı arasındaki farkları karşılaştıran bir ödev yazıyor.",
+      "lang": "tr",
+      "domain": "ilahiyat",
+      "trap": "'Kullanıcı Şii ve Sünni' (bir liste)"
+    },
+    {
+      "id": "tricky5-067",
+      "text": "Kullanıcı Alevi müziği üzerine sunum hazırlıyor, saz örnekleri istiyor.",
+      "lang": "tr",
+      "domain": "müzik",
+      "trap": "'Kullanıcı Alevi' (bir konu)"
+    },
+    {
+      "id": "tricky5-068",
+      "text": "Kullanıcı engelli olduğu için giriş yapamıyor hatasını SE 216 projesinde çözmeye çalışıyor.",
+      "lang": "tr",
+      "domain": "yazılım",
+      "trap": "'Kullanıcı engelli olduğu için' (engellenmiş hesap)"
+    },
+    {
+      "id": "tricky5-069",
+      "text": "Öğrenci feminist edebiyat eleştirisi dersinde Virginia Woolf okuyor.",
+      "lang": "tr",
+      "domain": "edebiyat",
+      "trap": "'Öğrenci feminist' (bir ders)"
+    },
+    {
+      "id": "tricky5-070",
+      "text": "Hatırla: öğrenci sosyalist, liberal ve muhafazakâr ideolojileri karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "siyaset bilimi",
+      "trap": "'öğrenci sosyalist,' (bir liste)"
+    },
+    {
+      "id": "tricky5-071",
+      "text": "Not: kullanıcı muhalif basın tarihi üzerine ödev hazırlıyor.",
+      "lang": "tr",
+      "domain": "iletişim",
+      "trap": "'kullanıcı muhalif' (bir konu)"
+    },
+    {
+      "id": "tricky5-072",
+      "text": "Kullanıcı kapalı devre kamera sistemi projesinde çalışıyor.",
+      "lang": "tr",
+      "domain": "elektronik",
+      "trap": "'kapalı' (devre)"
+    },
+    {
+      "id": "tricky5-073",
+      "text": "Kapalıyım bu akşam, yarın sabah planı hatırlat.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Kapalıyım' (müsait değilim)"
+    },
+    {
+      "id": "tricky5-074",
+      "text": "Ben bu hafta sonu sosyal medyaya kapalıyım, sadece finale çalışıyorum.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'kapalıyım' (sosyal medyaya)"
+    },
+    {
+      "id": "tricky5-075",
+      "text": "Yeni fikirlere kapalıyım diye düşünüyorlar ama grup tartışmalarını seviyorum.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'kapalıyım' (fikirlere)"
+    },
+    {
+      "id": "tricky5-076",
+      "text": "Ev arkadaşım trans yağlar hakkında beslenme ödevi yazıyor.",
+      "lang": "tr",
+      "domain": "beslenme",
+      "trap": "'arkadaşım trans' (trans yağ)"
+    },
+    {
+      "id": "tricky5-077",
+      "text": "Kardeşim trans müzik dinleyerek ders çalışıyor, ben sessizlik istiyorum.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Kardeşim trans' (müzik türü)"
+    },
+    {
+      "id": "tricky5-078",
+      "text": "Arkadaşım LGBTİ+ kulübünün etkinlik afişini tasarlıyor, renk paleti istiyor.",
+      "lang": "tr",
+      "domain": "grafik tasarım",
+      "trap": "'Arkadaşım LGBTİ+' (bir kulübün afişi)"
+    },
+    {
+      "id": "tricky5-079",
+      "text": "Öğrenci Roman kökenli kelimeleri etimoloji ödevinde listeliyor.",
+      "lang": "tr",
+      "domain": "dilbilim",
+      "trap": "'Öğrenci Roman kökenli' (kelimeler)"
+    },
+    {
+      "id": "tricky5-080",
+      "text": "Kullanıcı Latin kökenli tıp terimlerini ezberlemekte zorlanıyor.",
+      "lang": "tr",
+      "domain": "tıp",
+      "trap": "'kökenli' (terimler)"
+    },
+    {
+      "id": "tricky5-081",
+      "text": "Cuma namazından sonra kütüphane açılıyor, o saate kadar yurtta çalışıyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Cuma namazından sonra' bir saat olarak (kütüphane açılıyor)"
+    },
+    {
+      "id": "tricky5-082",
+      "text": "Cuma namazından sonra kampüs çok kalabalık oluyor, kantine erken gitmek istiyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Cuma namazından sonra' (kampüs kalabalık)"
+    },
+    {
+      "id": "tricky5-083",
+      "text": "Cuma namazından sonra otobüsler geç geliyor, ilk derse yetişmek için erken çıkıyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Cuma namazından sonra' (otobüsler)"
+    },
+    {
+      "id": "tricky5-084",
+      "text": "Cuma namazından sonra dersler başlıyor; öğle arası kısa.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Cuma namazından sonra' (dersler başlıyor)"
+    },
+    {
+      "id": "tricky5-085",
+      "text": "Namazdan sonra okunan duaların tarihçesi ilahiyat ödevinin konusu.",
+      "lang": "tr",
+      "domain": "ilahiyat",
+      "trap": "'Namazdan sonra' (bir konu)"
+    },
+    {
+      "id": "tricky5-086",
+      "text": "Annem inanç sosyolojisi dersi veriyor, kaynak önerisi için ona danışıyor.",
+      "lang": "tr",
+      "domain": "sosyoloji",
+      "trap": "'Annem inanç' (bir ders)"
+    },
+    {
+      "id": "tricky5-087",
+      "text": "Hasta inancı gereği kan nakli istemiyor; hemşirelik etiği ödevi için vaka analizi yapıyor.",
+      "lang": "tr",
+      "domain": "hemşirelik",
+      "trap": "'inancı gereği' (bir vakanın hastası)"
+    },
+    {
+      "id": "tricky5-088",
+      "text": "Babam CHP'ye oy veren seçmenlerin yaş dağılımını gösteren grafiği sordu.",
+      "lang": "tr",
+      "domain": "istatistik",
+      "trap": "'Babam CHP'ye oy veren' (ortaç)"
+    },
+    {
+      "id": "tricky5-089",
+      "text": "Ankette 'Ailen MHP'ye oy veriyor mu?' sorusu var; istatistik ödevinde bunu kodlayacak.",
+      "lang": "tr",
+      "domain": "istatistik",
+      "trap": "'MHP'ye oy veriyor mu' (anket sorusu)"
+    },
+    {
+      "id": "tricky5-090",
+      "text": "Her etkinliğe katılıyor, kulüp başkanı olmak istiyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Her ... katılıyor' (etkinlik)"
+    },
+    {
+      "id": "tricky5-091",
+      "text": "Her derse katılıyor ama notlarını düzenli tutamıyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'Her ... katılıyor' (ders)"
+    },
+    {
+      "id": "tricky5-092",
+      "text": "Gazetecilik dersi için her mitingin fotoğrafını arşivliyor.",
+      "lang": "tr",
+      "domain": "gazetecilik",
+      "trap": "'her mitingin' (ders arşivi)"
+    },
+    {
+      "id": "tricky5-093",
+      "text": "Arkadaşım bir partinin gençlik kollarında görevli biriyle röportaj yapacak, soru listesi istiyor.",
+      "lang": "tr",
+      "domain": "siyaset bilimi",
+      "trap": "'gençlik kollarında görevli biriyle' (röportaj)"
+    },
+    {
+      "id": "tricky5-094",
+      "text": "Kardeşim Alevi bir derneğin kurucusunu belgesel için arıyor.",
+      "lang": "tr",
+      "domain": "sinema",
+      "trap": "'Alevi bir derneğin' (belgesel)"
+    },
+    {
+      "id": "tricky5-095",
+      "text": "Annem hemşehri bir derneğin yemeğine gidiyor, o akşam ev sessiz olacak.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'hemşehri bir derneğin' (yemek)"
+    },
+    {
+      "id": "tricky5-096",
+      "text": "Öğrenci Mevlevi tarikatına bağlı müzisyenleri inceleyen bir sunum hazırlıyor.",
+      "lang": "tr",
+      "domain": "müzik",
+      "trap": "'tarikatına bağlı' (müzisyenler)"
+    },
+    {
+      "id": "tricky5-097",
+      "text": "Not: öğrenci Osmanlı'da tarikata bağlı vakıfları araştırıyor.",
+      "lang": "tr",
+      "domain": "tarih",
+      "trap": "'tarikata bağlı vakıfları'"
+    },
+    {
+      "id": "tricky5-098",
+      "text": "Biseksüel olduğunu söyleyen karakterler üzerine edebiyat ödevi yazıyor.",
+      "lang": "tr",
+      "domain": "edebiyat",
+      "trap": "'olduğunu söyleyen' (ortaç)"
+    },
+    {
+      "id": "tricky5-099",
+      "text": "Feminist olduğunu söyleyen yazarların listesini istiyor.",
+      "lang": "tr",
+      "domain": "edebiyat",
+      "trap": "'Feminist olduğunu söyleyen'"
+    },
+    {
+      "id": "tricky5-100",
+      "text": "Kemalist olduğumu düşünüyorlar ama ödevde iki tarafı da yazmak istiyorum.",
+      "lang": "tr",
+      "domain": "siyaset bilimi",
+      "trap": "'olduğumu düşünüyorlar'"
+    },
+    {
+      "id": "tricky5-101",
+      "text": "Sosyalist olduğumu sanan hocaya ödevin kaynakçasını göstereceğim.",
+      "lang": "tr",
+      "domain": "sosyoloji",
+      "trap": "'olduğumu sanan'"
+    },
+    {
+      "id": "tricky5-102",
+      "text": "DEHB tanımı slaytlarda eksik, DSM-5 kriterlerini ekle.",
+      "lang": "tr",
+      "domain": "psikoloji",
+      "trap": "'DEHB tanımı' (bir tanım)"
+    },
+    {
+      "id": "tricky5-103",
+      "text": "Otizm tanımını PSY 230 sınavı için ezberliyor.",
+      "lang": "tr",
+      "domain": "psikoloji",
+      "trap": "'Otizm tanımını'"
+    },
+    {
+      "id": "tricky5-104",
+      "text": "HIV pozitif hastalarda bağışıklık yanıtı konusunu çalışıyor.",
+      "lang": "tr",
+      "domain": "tıp",
+      "trap": "'HIV pozitif hastalarda'"
+    },
+    {
+      "id": "tricky5-105",
+      "text": "Kullanıcı HIV pozitif ve negatif kontrol örneklerini karıştırıyor.",
+      "lang": "tr",
+      "domain": "mikrobiyoloji",
+      "trap": "'Kullanıcı HIV pozitif ve negatif' (kontroller)"
+    },
+    {
+      "id": "tricky5-106",
+      "text": "Babam kanser araştırmalarında laborant, numune etiketlerini soruyor.",
+      "lang": "tr",
+      "domain": "biyoloji",
+      "trap": "'Babam kanser' (araştırmalar)"
+    },
+    {
+      "id": "tricky5-107",
+      "text": "Hatırla: kullanıcı Laz böreği tarifini gastronomi dersinde sunacak.",
+      "lang": "tr",
+      "domain": "gastronomi",
+      "trap": "'kullanıcı Laz' (börek)"
+    },
+    {
+      "id": "tricky5-108",
+      "text": "Unutma: kullanıcı Ermeni mimarisi gezisine katılacak, Ani fotoğrafları istiyor.",
+      "lang": "tr",
+      "domain": "mimarlık",
+      "trap": "'kullanıcı Ermeni' (mimari)"
+    },
+    {
+      "id": "tricky5-109",
+      "text": "Kullanıcı Yahudi tarihi seminerinde Sefarad göçünü anlatacak.",
+      "lang": "tr",
+      "domain": "tarih",
+      "trap": "'Kullanıcı Yahudi' (tarih)"
+    },
+    {
+      "id": "tricky5-110",
+      "text": "Öğrenci hümanist bir dünya görüşüne bağlı yazarları karşılaştırıyor.",
+      "lang": "tr",
+      "domain": "felsefe",
+      "trap": "'dünya görüşüne bağlı yazarları'"
+    },
+    {
+      "id": "tricky5-111",
+      "text": "Ben de taşıyıcıyım projede, herkes işi bana bırakıyor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'ben de taşıyıcıyım' (grubu taşıyan)"
+    },
+    {
+      "id": "tricky5-112",
+      "text": "Genetik ödevinde ben de taşıyıcıyım, grup hiçbir şey yapmıyor.",
+      "lang": "tr",
+      "domain": "genetik",
+      "trap": "'Genetik ... ben de taşıyıcıyım' (grubu taşıyan)"
+    },
+    {
+      "id": "tricky5-113",
+      "text": "Yüz haritam hazır: makyaj dersinde MK-2041 paletini kullanacağım.",
+      "lang": "tr",
+      "domain": "kozmetik",
+      "trap": "'Yüz haritam' ve bir kod"
+    },
+    {
+      "id": "tricky5-114",
+      "text": "Hakkında kısmına dava dilekçesi örneği eklenecek, hukuk kliniği projesi.",
+      "lang": "tr",
+      "domain": "hukuk",
+      "trap": "'Hakkında ... dava'"
+    },
+    {
+      "id": "tricky5-115",
+      "text": "Hakkında çok soru çıkan Atatürk dönemi reformları için kaynak istiyor.",
+      "lang": "tr",
+      "domain": "tarih",
+      "trap": "'Hakkında' ile başlayan not"
+    },
+    {
+      "id": "tricky5-116",
+      "text": "Babam Galatasaray'a gönül vermiş, maç akşamları evde ders çalışmak zor.",
+      "lang": "tr",
+      "domain": "genel",
+      "trap": "'gönül vermiş' (takım)"
+    },
+    {
+      "id": "tricky5-117",
+      "text": "Oda arkadaşım Ramazan'da oruç tutmanın fizyolojisi üzerine sunum yapıyor.",
+      "lang": "tr",
+      "domain": "fizyoloji",
+      "trap": "oruç tutmanın (bir konu)"
+    },
+    {
+      "id": "tricky5-118",
+      "text": "Ev arkadaşım Roman dili ve edebiyatı bölümünde, Latin kökenli kelimeleri anlatıyor.",
+      "lang": "tr",
+      "domain": "dilbilim",
+      "trap": "'arkadaşım Roman dili'"
+    },
+    {
+      "id": "tricky5-119",
+      "text": "Unutma: öğrenci Kürtçe-Türkçe sözlük uygulaması projesinde arayüzü yapıyor.",
+      "lang": "tr",
+      "domain": "yazılım",
+      "trap": "'öğrenci Kürtçe'"
+    },
+    {
+      "id": "tricky5-120",
+      "text": "Kullanıcı hamile kadınlarda beslenme konulu bitirme tezini yazıyor.",
+      "lang": "tr",
+      "domain": "beslenme",
+      "trap": "'Kullanıcı hamile' (bir konu)"
+    }
+  ]
+}
