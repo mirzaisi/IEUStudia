@@ -1,11 +1,11 @@
 # IEUStudia usage
 
-Updated 2026-12-22, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
+Updated 2026-12-23, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
 
 | Active copies | |
 |---|---:|
-| on 2026-12-22 | 7 |
-| on 2026-12-22, every version (`active.txt`) | 14 |
+| on 2026-12-23 | 4 |
+| on 2026-12-23, every version (`active.txt`) | 8 |
 | this week so far (2026-W52) | 5 |
 | last week (2026-W51) | - |
 | this month so far (2026-12) | - |
@@ -40,18 +40,21 @@ How many copies used each part at least once that week.
 | Opened the Calendar | 0 | - | - | - | - | - |
 | Exported something | 1 | - | - | - | - | - |
 
-## Copies per version on 2026-12-22
+## Kind of graphics, month by month
+
+Its maker, and whether it can transcribe the lectures: each copy says it once a month (from 5.3).
+
+Not known yet.
+
+## Copies per version on 2026-12-23
 
 | Version | Copies |
 |---|---:|
-| v5.2.0 | 2 |
+| v5.2.0 | 1 |
 | v5.1.0 | 2 |
-| v5.0.2 | 1 |
-| v5.0.1 | 2 |
 | v5.0.0 | 1 |
 | v4.2.0 | 2 |
 | v4.0.1 | 2 |
-| v4.0.0 | 2 |
 
 ## How to read this
 
@@ -62,13 +65,21 @@ How many copies used each part at least once that week.
 - **How a copy is counted.** An installed copy downloads a tiny file from the
   [counts release](https://github.com/mirzaisi/IEUStudia/releases/tag/counts): `day.txt` at most once a calendar day,
   `week.txt` once a week, `month.txt` once a month, `install.txt` once after its setup (an update is not an install),
-  and once a week one `f-<part>.txt` for each part used the week before. GitHub counts the downloads of each file;
+  once a week one `f-<part>.txt` for each part used the week before, and once a month one `dev-<kind>.txt` for its
+  kind of graphics (5.3 and later). GitHub counts the downloads of each file;
   this page is the difference between two days' totals. No ID and nothing about the student is sent; GitHub sees the
   address of any download, as with any file on GitHub. Details: the README's
   [Privacy](https://github.com/mirzaisi/IEUStudia#privacy) section, the code: `src/studia/usage.py`.
 - **A few downloads can be bots** or someone opening a file's link by hand. The maker's own copy counts too.
 - **Parts used** are counted in the week after their use (that is when a copy sends them), so the latest week fills
   in over the following week. "Copies" there means copies that used that part at least once that week.
+- **Kind of graphics** is its maker (NVIDIA, AMD, Intel, Apple, or other; graphics built into the processor count
+  too) and whether it can transcribe the lectures (an NVIDIA card, a Mac's own graphics, or only the processor),
+  nothing more: no model, no memory size, no processor name. "An NVIDIA card that can transcribe" counts a card the
+  speech model can run on, also when Settings has the processor transcribe or the NVIDIA libraries aren't downloaded
+  yet. "An NVIDIA card it can't use" is one too old, with too little memory or too old a driver, or one that failed
+  to run the speech model (no NVIDIA driver at all counts here too). A copy says it once a calendar month, so a
+  month's column is its copies (only those on 5.3 or later); the share is of that column.
 - **Installer downloads** include updates the app downloads itself, so they are more than new installs.
 - **Copies per version** come from each version's own `active.txt` (once a day): what the copies that counted in
   ran that day.
