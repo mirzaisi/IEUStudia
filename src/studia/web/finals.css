@@ -37,6 +37,13 @@
 .fn-today .fn-plan { padding: 6px 16px; gap: 0; }
 /* (the column is narrower than the Finals block was: what to do wraps to a second line rather than being cut) */
 .fn-today .fn-text b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* (a Transcribe with its time there: the time goes under the button's word, so what to do keeps its line and its
+   course and exam show whole, as the other items' do; txvoice.css .tx-est) */
+.fn-today .fn-plan { container-type: inline-size; }
+@container (max-width: 420px) {
+  .fn-item .btn:has(.tx-est) { flex-direction: column; gap: 1px; height: auto; min-height: 30px; padding: 4px 8px; line-height: 15px; }
+  .fn-item .btn .tx-est { margin: 0; padding: 0; border: 0; }
+}
 @media (max-width: 1100px) {
   .fn-wrap { grid-template-columns: minmax(0, 1fr); }
 }
@@ -75,7 +82,8 @@
 .fn-letters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 /* the best letter within reach (also said in the line above it): a frame, not a colour alone */
 .fn-letter.best { box-shadow: inset 0 0 0 2px var(--text); }
-.fn-letter { display: grid; gap: 2px; padding: 8px 4px; text-align: center; border-radius: 10px; background: var(--soft); }
+/* (5.3: 2 px at the sides, so "out of reach" and "any score" stay on one line in seven cells, in both languages) */
+.fn-letter { display: grid; gap: 2px; padding: 8px 2px; text-align: center; border-radius: 10px; background: var(--soft); }
 .fn-letter b { font-weight: 700; }
 .fn-letter span { font-size: 15px; font-weight: 600; }
 .fn-letter.any span, .fn-letter.out span { font-size: 12px; font-weight: 500; color: var(--text-2); line-height: 15px; }

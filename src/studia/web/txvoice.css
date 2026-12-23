@@ -13,10 +13,14 @@
 .wk-tx-p { font-variant-numeric: tabular-nums; color: var(--text); margin-left: -3px; }
 .wk-tx-p:empty { display: none; }
 .wk-tx.busy .count { min-width: 20px; height: 19px; padding: 0 6px; font-size: 11.5px; background: var(--card); color: var(--text); }
-/* ---- (5.3) how long a Transcribe button's lectures take on this PC (app.js txTag), after its words, quieter (lighter
-   and smaller, in the button's own colour: a faded one fell under the contrast the buttons keep) */
-.btn .tx-est { margin-left: 2px; font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.btn .tx-est::before { content: "·"; margin-right: 5px; }
+/* ---- (5.3) how long a Transcribe button's lectures take on this PC (app.js txTag), after its words, as a quieter part
+   of its own: lighter and smaller, set off by a thin rule (a middle dot after a word or a count looked stray), in the
+   button's own colour (a faded one fell under the contrast the buttons keep) */
+.btn .tx-est { margin-left: 2px; padding-left: 8px; border-left: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+  font-size: 12px; font-weight: 500; line-height: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* (in a narrow Today's plan the time goes under the button's word, so what to do keeps its line: finals.css) */
+/* a time said in a line of text: whole on its line, never "2–5" with "dk" alone on the next (app.js txAboutHTML) */
+.tx-keep { white-space: nowrap; }
 /* the first days' card: its step 2 is the button, with the time under it */
 .howto-step .howto-tx { margin: 0 0 5px; }
 .howto-step .howto-tx + span { display: block; }

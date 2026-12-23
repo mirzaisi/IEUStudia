@@ -164,20 +164,29 @@
     const q = queuedNow(), todo = room.material.todo.filter((k) => !q.has(k));
     return todo.length === room.material.todo.length ? room : { ...room, material: { ...room.material, todo } };
   }
+  // (5.3) the lectures the next exam's cover offers to transcribe now (its Transcribe; none while its room is read):
+  // Today's plan leaves them out, so one lecture isn't offered twice side by side (finals.js planNow)
+  const roomOf = (x) => fresh(H.room && H.room.k === `${x.c.id}|${x.key || x.e.name}` ? H.room : null);
+  function coverTodo(x) {
+    const room = x ? roomOf(x) : null, s = stepOf(room);
+    return s && s.k === "transcribe" ? room.material.todo.slice() : [];
+  }
+  St.homeCovered = () => new Set(H.cover || []);      // (finals.js: Today's plan, as Home last drew it)
   function heroHTML(x) {
-    const c = x.c, k = `${c.id}|${x.key || x.e.name}`, room = fresh(H.room && H.room.k === k ? H.room : null);
+    const c = x.c, room = roomOf(x);
     loadRoom(x);
     const day = x.when.split(" · ").filter((s) => s && s !== x.r.rel).join(" · ");
     const facts = [day ? `<span>${I("calendar", "sm")}${esc(day)}</span>` : "", x.weeks.length ? `<span>${I("layers", "sm")}${esc(cap(weeksText(x)))}</span>` : ""].join("");
     // (5.3) the next step when it is to transcribe is a button of its own beside Open (still a click: nothing is
     // transcribed without one), with how long it takes on this PC where its words were
     const s = stepOf(room), tx = s && s.k === "transcribe", audio = tx && St.examTodoAudio ? St.examTodoAudio(room) : 0;
-    const line = tx ? St.txAbout(audio) : s ? t("Next: {step}", { step: stepText(s) }) : "";
+    // (the time whole on its line: "2–5" and "dk" never split when the line wraps)
+    const line = tx ? St.txAboutHTML(audio) : s ? esc(t("Next: {step}", { step: stepText(s) })) : "";
     const txBtn = tx ? `<button class="btn h5-tx" data-act="h5-tx" data-cid="${esc(c.id)}"${St.txTitle(audio)}>${I("wave", "sm")} ${esc(t.n(s.n, "Transcribe {n} lecture", "Transcribe {n} lectures"))}</button>` : "";
     return `<article class="card h5-hero tone"${tone(c)}><div class="cover">${Cv() ? Cv().art(c) : ""}<div class="cover-text">
         <span class="code">${codeOf(c)}</span><h2>${esc(x.e.name)}</h2><p class="h5-facts">${facts}</p></div>${countHTML(x)}</div>
       <div class="h5-parts"><div class="h5-meters${room ? "" : " wait"}">${parts(room).map(meterHTML).join("")}</div>
-        <div class="h5-step${tx ? " two" : ""}">${line ? `<small>${esc(line)}</small>` : ""}${txBtn}
+        <div class="h5-step${tx ? " two" : ""}">${line ? `<small>${line}</small>` : ""}${txBtn}
           <button class="btn primary h5-go" data-act="ready-open" data-cid="${esc(c.id)}" data-key="${esc(x.key)}" data-name="${esc(x.e.name)}">${t.html("Open {exam}", { exam: x.e.name })}${I("arrow-right", "sm")}</button></div></div></article>`;
   }
 
@@ -397,7 +406,9 @@
     const hero = soon()[0] || null, coming = comingItems(hero);
     // (5.3, finals.js) in the finals fortnight Today's plan is the top of the right column, beside the next exam's
     // cover, when it has something for today; Carry on under it keeps fewer things (two beside a plan of one, else
-    // CARRY_FINALS), so the column stays about the cover's height. {html, n} or null
+    // CARRY_FINALS), so the column stays about the cover's height. {html, n} or null. (The lectures the cover offers
+    // to transcribe are not offered again in the plan: H.cover)
+    H.cover = coverTodo(hero);
     const plan = hero && St.finalsPlan ? St.finalsPlan() : null;
     const carry = carryItems().slice(0, !plan ? CARRY_MAX : plan.n === 1 ? 2 : CARRY_FINALS);
     const wk = daysWeek();
