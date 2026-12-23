@@ -12,6 +12,7 @@ import queue
 import sys
 import threading
 import time
+import weakref
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
 
@@ -44,6 +45,9 @@ _EVENTS_JS = ("(function (a) { var f = window.__lsEvent; if (!f) return; "
               "for (var i = 0; i < a.length; i++) { try { f(a[i]); } catch (x) { console.error(x); } } })(%s)")
 
 
+_made: "weakref.WeakSet[Api]" = weakref.WeakSet()   # every Api made in this process (tests/conftest.py closes a test's)
+
+
 def events_script(events: list[dict[str, Any]]) -> str:
     """One script that hands the page all these events in order (one that fails doesn't stop the others)."""
     parts = []
@@ -62,20 +66,25 @@ def _material_wait(seconds: float) -> None:
 
 
 def turns(interval_s: float, sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
-          back: Callable[[], bool] = lambda: False) -> Iterator[None]:
+          back: Callable[[], bool] = lambda: False, ended: Callable[[], bool] = lambda: False) -> Iterator[None]:
     """A turn every ``interval_s`` by the wall clock: Windows' waits don't count the hours the PC slept, so a window
     left open overnight would otherwise wait its whole interval after the PC wakes up. A turn that came due while the
-    PC slept comes BACK_S after it woke (Wi-Fi first); one also comes whenever ``back()`` says so."""
+    PC slept comes BACK_S after it woke (Wi-Fi first); one also comes whenever ``back()`` says so. No more turns once
+    ``ended()`` says so (the window closed: Api._close)."""
     from .agent import BACK_S
 
     last = clock()
     while True:
         before = clock()
         sleep(STEP_S)
+        if ended():
+            return
         now = clock()
         if now - last >= interval_s or now < last:         # (or the clock was set back)
             if now - before > STEP_S + 60:                 # the PC slept
                 sleep(BACK_S)
+                if ended():
+                    return
                 now = clock()
             last = now
             yield
@@ -176,6 +185,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         self._notify_lock = threading.Lock()
         self._remind_lock = threading.Lock()
         self._remind_waits = False                      # a reminder came due while nobody was at the PC
+        self._closed = threading.Event()                # the window closed: no more quiet syncs or reminders (_close)
+        _made.add(self)
         threading.Thread(target=self._dispatch, name="ui-events", daemon=True).start()
         if services is not None:
             self._set_services(services)
@@ -183,6 +194,13 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
     # pywebview exposes public attributes too: keep non-API state private (leading underscore)
     def _attach(self, window: Any) -> None:
         self._window = window
+
+    def _close(self) -> None:
+        """The window closed: the quiet sync and the reminders start nothing more (their threads end within STEP_S).
+        Before, they went on while the copy ended, and in the tests for every later test: an app the tests opened and
+        closed 30 minutes earlier synced with a later test's IEULearn and saved password (5.3.0 CI, test_sync: five
+        sign-ins instead of three)."""
+        self._closed.set()
 
     def _set_services(self, services: Services) -> None:
         """The app's services start in the background while the window opens; calls wait for them."""
@@ -248,7 +266,7 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         with them the heads-up) show up by themselves; soon after the PC wakes up if one came due meanwhile. Nothing
         is downloaded or transcribed, and a failure only shows in the top bar (no sign-in screen popping up while
         you read)."""
-        for _ in turns(AUTO_SYNC_S, sleep):
+        for _ in turns(AUTO_SYNC_S, sleep, ended=self._closed.is_set):
             try:
                 if self._services is None or not self._services.sync.has_credentials():
                     continue
@@ -391,7 +409,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
         """While the app is open, every REMIND_EVERY_S: the reminders that came due meanwhile (a deadline's "3 hours
         before" doesn't wait for the next sync, half an hour away), and one that waited for you as soon as you're
         back. From what is on this PC only."""
-        for _ in turns(REMIND_EVERY_S, sleep, back=lambda: self._remind_waits and idle_seconds() <= AWAY_S):
+        for _ in turns(REMIND_EVERY_S, sleep, back=lambda: self._remind_waits and idle_seconds() <= AWAY_S,
+                       ended=self._closed.is_set):
             try:
                 if self._services is not None:
                     self._remind()

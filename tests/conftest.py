@@ -108,6 +108,7 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setattr(health, "on_change", lambda: None)
     yield tmp_path / "home"
     swapped = _stood_in_for_sleep(sleep_swaps)   # (before monkeypatch undoes a stand-in it put in: that runs after this)
+    _close_apis()
     _end_late_calls()
     _wait_for_answers()
     paths.set_profile_dir("")
@@ -124,6 +125,20 @@ def isolated_home(tmp_path, tmp_path_factory, monkeypatch):
 def _stood_in_for_sleep(swaps_before: int) -> bool:
     """A stand-in for time.sleep is still there, or one went in since swaps_before (and maybe out again)."""
     return time.sleep is not _SLEEP or _SLEEP_SWAPS[0] != swaps_before
+
+
+def _close_apis() -> None:
+    """Every Api a test made is closed with it, as the app closes its own when the window closes (Api._close): its
+    quiet sync and reminders came due half an hour later in another test, and synced with that test's fake IEULearn
+    and saved password (5.3.0 CI: test_app_restart's app, closed at 07:10, signed in twice more in test_sync's
+    test_a_refusal_once_then_a_sign_in_that_works_forgets_the_refusal at 07:40)."""
+    api = sys.modules.get("studia.api")
+    made = getattr(api, "_made", None)
+    if made is None:
+        return
+    for a in list(made):
+        a._close()
+    made.clear()
 
 
 def _end_late_calls(seconds: float = 10.0) -> None:

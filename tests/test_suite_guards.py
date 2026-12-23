@@ -134,6 +134,35 @@ def test_a_stand_in_for_time_sleep_gone_again_by_the_tests_end_is_caught_too():
     assert not conftest._stood_in_for_sleep(before)
 
 
+# ------------------------------------------------------------------------------- an Api a test leaves behind
+def test_an_api_a_test_made_starts_no_sync_after_its_test(monkeypatch):
+    """5.3.0 CI: test_app_restart's app, closed 30 minutes earlier, still had its quiet sync, which came due in
+    test_sync and signed in to that test's fake IEULearn with its saved password (five sign-ins instead of three).
+    Every Api a test made is closed with it (conftest._close_apis): its quiet sync ends and syncs nothing more."""
+    import types
+
+    from studia import api as api_mod
+
+    monkeypatch.setattr(api_mod, "AUTO_SYNC_S", 0.0)          # a turn at every look at the clock...
+    monkeypatch.setattr(api_mod, "STEP_S", 0.01)              # ...every 10 ms
+    a = api_mod.Api()
+    a._services = types.SimpleNamespace(sync=types.SimpleNamespace(has_credentials=lambda: True))
+    synced = []
+    a._run_sync = lambda quiet=False: synced.append(quiet) or a._sync_lock.release()
+    loop = threading.Thread(target=a._auto_sync_loop, name="auto-sync", daemon=True)
+    loop.start()
+    end = time.monotonic() + 10
+    while not synced and time.monotonic() < end:
+        time.sleep(0.01)
+    assert synced and synced[0] is True and a in api_mod._made           # it syncs, quietly, while its test runs
+    conftest._close_apis()                                    # (what isolated_home does at the test's end)
+    loop.join(5)
+    assert not loop.is_alive() and a not in api_mod._made
+    n = len(synced)
+    time.sleep(0.1)
+    assert len(synced) == n
+
+
 # ------------------------------------------------------------------------ the release's second run of the tests
 def _release_test_step() -> str:
     wf = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")

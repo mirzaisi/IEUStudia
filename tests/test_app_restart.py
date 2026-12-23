@@ -59,6 +59,7 @@ def test_switching_profiles_restarts_into_the_other_account(isolated_home, monke
     app._main(["--debug"])
     assert seen["switch"]["ok"] and accounts.load()[0] == other.id
     assert seen["window"].closing_result == [True]                       # no "transcription running" question
+    assert seen["window"].api._closed.is_set()          # its quiet sync and reminders ended with the window
     restarts = [c for c in calls if c[1:3] == ["-m", "studia.app"]]
     splashes = [c for c in calls if any(str(x).endswith("splash.py") for x in c)]
     assert len(restarts) == 1 and restarts[0][3:] == ["--debug", "--restarted"]

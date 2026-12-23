@@ -967,6 +967,7 @@ def _main(argv: Optional[list[str]] = None) -> Optional[str]:
     finally:
         if blank is not None:
             blank.remove()
+        api._close()                             # no quiet sync or reminder starts while this copy ends
     _stop_watchdog(watchdog)
     try:                                         # a start meanwhile waits for this copy instead of calling it stuck
         from .osutil import mark_instance
