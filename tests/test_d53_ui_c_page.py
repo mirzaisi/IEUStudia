@@ -6,6 +6,7 @@ its line on the time no longer both open with "Bu bilgisayarda"."""
 import json
 
 import test_page_feedback as feedback
+from edge_page import browser, run as page_run
 
 from studia import i18n
 from studia.outputs.common import format_duration
@@ -55,3 +56,15 @@ def test_the_turkish_question_and_its_time_dont_both_open_with_on_this_pc():
     title = tr["Transcribe {n} class day of {course} on this PC?"]
     for line in ("About {time} on this PC, one lecture after another.", "Transcribed one after another on this PC; this can take hours."):
         assert tr[line].startswith("Bu bilgisayarda") and not title.startswith("Bu bilgisayarda"), (title, tr[line])
+
+
+@browser
+def test_settings_what_is_counted_link_stays_whole(tmp_path):
+    # (its row's text grew with the facts above: in Turkish "Neler sayılıyor" fell over two lines)
+    out = page_run(tmp_path, """
+    St.go({ name: "settings" }); await tick(200); St.settingsGo("sec-about", true); await until(() => $("#set-usage a.ext")); await tick(60);
+    const a = $("#set-usage a.ext");
+    out.link = [a.textContent, getComputedStyle(a).whiteSpace, a.getClientRects().length];
+""")
+    assert "error" not in out, out
+    assert out["link"] == ["What is counted", "nowrap", 1], out

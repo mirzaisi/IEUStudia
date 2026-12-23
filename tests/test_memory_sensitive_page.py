@@ -26,6 +26,8 @@ def test_a_held_note_is_listed_with_why_and_an_edit_that_passes_sends_it_again(t
                 held().querySelector(".mem-kind").textContent];
     out.buttons = [!!held().querySelector("[data-act=mem-edit]"), !!held().querySelector("[data-act=mem-del]")];
     out.others = [$$(".mem-item").length, $$(".mem-held").length];
+    const cs = getComputedStyle(held().querySelector(".mem-held"));
+    out.wrap = cs.textWrapStyle || cs.textWrap || "";                // (its second line never one word alone)
     // an edit with the same detail: not saved, said at the box, the words stay there to change
     held().querySelector("[data-act=mem-edit]").click(); await tick(60);
     const was = St.mocks.memory_update;
@@ -48,6 +50,7 @@ def test_a_held_note_is_listed_with_why_and_an_edit_that_passes_sends_it_again(t
     assert "error" not in out, out
     assert out["list"] == ["Diyabetim var, yavaş anlat", WHY, "Preferences"], out
     assert out["buttons"] == [True, True] and out["others"][1] == 1          # (the other notes: no mark)
+    assert "pretty" in out["wrap"], out
     assert out["err"] == [NOT_SAVED, "Diyabetim var", "true", "mem-edit-err", True], out
     assert out["saidOnce"] == 1                                                # (at the box, not in a toast too)
     assert out["cleared"] == [True, None]

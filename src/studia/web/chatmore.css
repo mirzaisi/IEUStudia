@@ -98,6 +98,6 @@
 /* (5.3.0) a kept note that is not sent to the AI (memory.py's held), and what was not saved, at its box */
 .mem-item.held { border-style: dashed; }
 .mem-item.held .grow > span { color: var(--text-2); }
-.mem-held { display: flex; gap: 5px; align-items: flex-start; margin-top: 3px; font-size: 12px; color: var(--text-3); }
+.mem-held { display: flex; gap: 5px; align-items: flex-start; margin-top: 3px; font-size: 12px; color: var(--text-3); text-wrap: pretty; }   /* (no "sil." alone on its second line) */
 .mem-held .i { flex: none; margin-top: 2px; }
 .err.mem-err { margin: 6px 0 0; }
