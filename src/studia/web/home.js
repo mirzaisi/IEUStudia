@@ -522,7 +522,7 @@
   const TX_ASK = 6;
   async function txExam(keys, c, el, audio) {
     if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-      text: St.longBatchText(audio), ok: t.n(keys.length, "Transcribe {n} lecture", "Transcribe {n} lectures") }))) return null;
+      text: St.longBatchText(audio), ok: t.n(keys.length, "Transcribe {n} class day", "Transcribe {n} class days") }))) return null;   // (as its title: a class day can have more than one part, and each is queued)
     const focused = document.activeElement === el;
     el.disabled = true;
     const r = await call("transcribe_days", keys);

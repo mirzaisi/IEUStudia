@@ -1272,10 +1272,10 @@ button.link:hover { text-decoration-color: currentColor; }
 /* the logo is a black tile: on the dark theme a hairline keeps its edge */
 :root[data-theme="dark"] .logo-img, :root[data-theme="dark"] .home-logo { filter: drop-shadow(0 0 1px rgba(255, 255, 255, .45)); }
 .q-batch { color: var(--text-3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* a batch transcribed on battery (app.js qPowerHTML): a few amber words in the pane and at the start of the queue
-   bar's second line, before what the lecture does (cut with it when the bar is narrow; the title keeps its room) */
+/* a batch transcribed on battery (app.js qPowerHTML): a few amber words in the pane and on a third line of the queue
+   bar, under what the lecture does: the title and that line keep all their room */
 .q-power { color: var(--amber); font-size: 12px; white-space: nowrap; }
-.q-detail .q-power { margin-right: 10px; }
+.q-text > .q-power { display: block; overflow: hidden; text-overflow: ellipsis; }
 .pill.other-sec { background: var(--slate-soft); color: var(--slate); }
 
 /* ------------------------------------------------------------------ Solvequill, the maker's other app (solvequill.js) */

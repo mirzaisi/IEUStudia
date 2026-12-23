@@ -401,8 +401,9 @@ notes in Documents are never deleted.
 - Your EkoID password is sent only to learn.ieu.edu.tr. On your PC it's stored encrypted with Windows DPAPI, so only
   your Windows account can read it (on a Mac, with a key in your Keychain; on Linux, in your desktop's keyring).
 - There's no IEUStudia server and no account, and nothing follows you. An installed copy takes part in anonymous
-  counts: how many copies are in use, which parts of the app get used and the kind of graphics, with no ID (see
-  below). The numbers are public on the [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md).
+  counts: copies in use, parts used and, once a month, the kind of graphics (its maker, and whether it can
+  transcribe), with no ID (see below). The numbers are public on the
+  [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md).
 - Course text goes to Anthropic or OpenAI only when you use an AI feature, under your own account. Files with grades,
   attendance or a class list are never picked for the AI on their own, and class lists stay out of export zips.
 - App data (settings, the encrypted login, your library, models, logs) is in `%LOCALAPPDATA%\IEUStudia`.
@@ -427,7 +428,8 @@ notes in Documents are never deleted.
   transcribing, making videos, a study guide, a cheatsheet, a review sheet, a quiz or flashcards, taking a quiz,
   studying flashcards, opening an exam's page or the Calendar, exporting) is kept on your PC as a short list of names,
   with no counts and no content. The next week it downloads one `f-<part>.txt` for each, then deletes the list.
-  Once a month it downloads one `dev-<kind>.txt` for the kind of graphics: `dev-nvidia.txt` (an NVIDIA card that can
+  Once a month it downloads one `dev-<kind>.txt` for the kind of graphics (its maker, and whether it can transcribe;
+  graphics built into the processor count too): `dev-nvidia.txt` (an NVIDIA card that can
   transcribe, also when Settings has the processor do it), `dev-mac.txt` (a Mac), or, when only the processor can,
   `dev-cpu-nvidia.txt` (an NVIDIA card the speech model can't use), `dev-cpu-amd.txt`, `dev-cpu-intel.txt` or
   `dev-cpu-other.txt` (who made the graphics). Nothing more about the PC: no model, no memory size, no processor name.

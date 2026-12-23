@@ -1,9 +1,9 @@
 """The page's part of keeping a long batch going (app.js, catchup.js and chatactions.js in node, the queue bar in Edge):
 Get lectures ready says that Windows sleeps when the lid closes, only for a batch of 2 hours or more and only on
 Windows, and so does the chat's question for many class days (the course page's and the exam page's: their own tests);
-the queue bar and its pane say "Plug in to keep going" while a batch of lectures runs on battery, at the start of the
-bar's second line so the lecture's title keeps its room, and nothing for one lecture, a paused queue, a batch about to
-end or a PC plugged in."""
+the queue bar and its pane say "Plug in to keep going" while a batch of lectures runs on battery, on a line of its own
+under the bar's second line so the lecture's title and what it does keep their room, and nothing for one lecture, a
+paused queue, a batch about to end or a PC plugged in."""
 
 import json
 
@@ -78,9 +78,8 @@ def test_the_queue_bar_says_plug_in_while_a_batch_runs_on_battery(tmp_path):
 """)
     plug = "Plug in to keep going"
     assert plug in out["battery"] and 'title="Your PC is on battery. It may run out before the lectures are done."' in out["tip"]
-    # (in the bar's second line, before what the lecture does: not beside its title)
-    assert '<div class="q-detail"><span class="q-power"' in out["tip"]
-    assert '<span class="q-dtext">Transcribing</span>' in out["tip"]
+    # (a line of its own under what the lecture does: not beside its title, and not on that line, which it cut)
+    assert '<div class="q-detail"><span class="q-dtext">Transcribing</span></div><span class="q-power"' in out["tip"]
     assert plug in out["last"] and plug in out["long"]
     assert all(plug not in out[k] for k in ("plugged", "one", "paused", "older", "short"))
     assert "Devam etmesi için prize tak" in out["tr"]
@@ -183,22 +182,29 @@ def test_a_batch_well_under_two_hours_of_work_says_nothing_about_the_night(tmp_p
 
 
 @browser
-def test_the_battery_line_leaves_the_lecture_title_its_room(tmp_path):
+def test_the_battery_line_leaves_the_lecture_title_and_what_it_does_their_room(tmp_path):
     """Beside the bar's text it took 130-160 px from the title column (51 px left for "EEE 215 · 13 Eki 11:00" in
-    Turkish at 1280 px): now it starts the second line, and the title is as wide with it as without. The lecture's
-    progress keeps updating after it."""
+    Turkish at 1280 px); at the start of the second line it cut what the lecture does to "Transcribing passage 12 o…"
+    ("Transcribing p…" in Turkish). Now it is a third line: the title and that line are as wide with it as without,
+    neither that line nor its own words are cut, at 1280 by 800 and 1024 by 640, and the bar grows by that one line.
+    The lecture's progress keeps updating after it, and the batch's time of whole hours says no "0 min"."""
     body = """
-    const job = (id, stage) => ({ id, title: "EEE 215 · 13 Oct 11:00", stage, progress: 0.2, detail: "Transcribing passage 12 of 90" });
-    const jobs = [job("r1", "transcribing"), job("r2", "queued"), job("r3", "queued")], batch = { finished: 0, done: 0, failed: 0, total: 3 };
+    const said = { en: "Transcribing passage 12 of 90", tr: "Parça 12/90 yazıya dökülüyor" };
+    const job = (id, stage, lang) => ({ id, title: "EEE 215 · 13 Oct 11:00", stage, progress: 0.2, detail: said[lang] });
+    const jobs = (lang) => [job("r1", "transcribing", lang), job("r2", "queued", lang), job("r3", "queued", lang)];
+    const batch = { finished: 0, done: 0, failed: 0, total: 3, left_s: 3 * 3600 };
     const w = (s) => Math.round($(s).getBoundingClientRect().width);
-    const look = async (battery) => { window.__lsEvent({ type: "queue", jobs, batch, paused: false, battery }); await tick(80);
+    const cut = (e) => !!e && e.scrollWidth > e.clientWidth + 1;
+    const look = async (battery, lang) => { window.__lsEvent({ type: "queue", jobs: jobs(lang), batch, paused: false, battery }); await tick(80);
       const p = $(".q-main .q-power");
-      return { title: w(".q-main .q-title"), text: w(".q-main .q-text"), power: !!(p && p.checkVisibility() && p.closest(".q-detail")) }; };
-    out.en = [await look(false), await look(true)];
+      return { title: w(".q-main .q-title"), detail: w(".q-main .q-detail"), cut: cut($(".q-main .q-detail")), powerCut: cut(p),
+        power: !!(p && p.checkVisibility() && p.parentElement.matches(".q-text") && p.previousElementSibling.matches(".q-detail")),
+        h: Math.round($("#queue").getBoundingClientRect().height), batch: ($(".q-main .q-batch") || {}).textContent || "" }; };
+    out.en = [await look(false, "en"), await look(true, "en")];
     t.load({ lang: "tr", table: %s }); St.render();
-    out.tr = [await look(false), await look(true)];
-    window.__lsEvent({ type: "job", ...jobs[0], progress: 0.3, detail: "Transcribing passage 13 of 90" }); await tick(50);
-    out.after = $(".q-main .q-detail").textContent;
+    out.tr = [await look(false, "tr"), await look(true, "tr")];
+    window.__lsEvent({ type: "job", ...jobs("tr")[0], progress: 0.3, detail: "Parça 13/90 yazıya dökülüyor" }); await tick(50);
+    out.after = [$(".q-main .q-detail").textContent, $(".q-main .q-power").textContent];
     window.__lsEvent({ type: "queue", jobs: [], batch: {} });
 """ % json.dumps(i18n.table("tr"), ensure_ascii=False)
     for size in ("1280,800", "1024,640"):
@@ -207,4 +213,8 @@ def test_the_battery_line_leaves_the_lecture_title_its_room(tmp_path):
             plain, battery = out[lang]
             assert not plain["power"] and battery["power"], (size, lang, out[lang])
             assert abs(battery["title"] - plain["title"]) <= 1 and battery["title"] >= 200, (size, lang, out[lang])
-        assert "Devam etmesi için prize tak" in out["after"] and "13 of 90" in out["after"], out["after"]
+            assert abs(battery["detail"] - plain["detail"]) <= 1 and not battery["cut"] and not battery["powerCut"], (size, lang, out[lang])
+            assert 10 <= battery["h"] - plain["h"] <= 22, (size, lang, out[lang])          # (one line of 12 px text)
+        assert out["en"][1]["batch"] == "0 of 3 done · about 3 h left", out["en"]
+        assert out["tr"][1]["batch"] == "0/3 bitti · yaklaşık 3 sa kaldı", out["tr"]
+        assert "13/90" in out["after"][0] and "Devam etmesi için prize tak" in out["after"][1], out["after"]
