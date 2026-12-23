@@ -142,10 +142,12 @@ def _out_of_memory(exc: object) -> bool:
 
 
 class _CardStillFull(RuntimeError):
-    """A fresh engine for a lecture whose graphics card ran out of memory (and has run its model) couldn't load the
-    model on the card for its memory, so it loaded on the processor (Engine.ensure_model). The processor would start
-    the lecture again from its first passage (its checkpoint is the card's): hours with Maximum accuracy. It waits for
-    the card's memory instead (JobManager._transcribe_with)."""
+    """An engine for a lecture on a graphics card that has run its model (JobManager._card_ran: this session, or this
+    lecture's passages) couldn't load the model on the card for its memory, so it loaded on the processor
+    (Engine.ensure_model): another program holds the card. The processor would transcribe the lecture from its first
+    passage (a checkpoint is the card's): hours with Maximum accuracy. It waits for the card's memory instead
+    (JobManager._transcribe_with; the owner's choice, 23 Dec 2026). A card that hasn't run the model still hands the
+    lecture to the processor, as before."""
 
 
 def _card_stopped_text(exc: BaseException, device: str = "cuda") -> str:
@@ -1879,8 +1881,8 @@ class JobManager:
 
     def _run_engine(self, engine: Any, job: Job, settings: Settings, card_full: bool = False) -> Any:
         """The lecture's transcript, with this engine (its model loaded first if need be). ``card_full``: the graphics
-        card ran out of memory with this lecture and has run its model (_transcribe_with): an engine that loaded on the
-        processor for the card's memory doesn't transcribe it (_CardStillFull)."""
+        card has run this model (_card_ran, see _transcribe_with): an engine that loaded on the processor for the
+        card's memory doesn't transcribe it (_CardStillFull)."""
         units = getattr(job.speech, "units", None)
         job.model = getattr(engine, "model_name", "") or settings.model     # (said from the start: the pane, Settings)
         if getattr(engine, "loaded", False) and units is not None:
@@ -1979,8 +1981,8 @@ class JobManager:
         """The lecture's transcript with the engine for these settings, and that engine; once more with a fresh one
         when the graphics card (or a Mac's GPU) stopped working in the middle. An NVIDIA card that ran out of memory
         with the fresh one too, though it has run this model (_card_ran), waits for its memory and is tried again
-        (_wait_for_card) instead of failing the lecture; so does a fresh one that then can't load the model on the
-        card for its memory (_CardStillFull), instead of starting the lecture again on the processor."""
+        (_wait_for_card) instead of failing the lecture; so does one whose model can't load on that card for its memory
+        (_CardStillFull), also at a lecture's start, instead of transcribing the lecture on the processor."""
         again = False                     # the engine that stopped was a fresh one already
         waits = 0                         # waits for the card's memory so far (none again after a pause)
         full = False                      # the card ran out of memory with this lecture, and has run its model
@@ -1989,7 +1991,8 @@ class JobManager:
             stopped: Optional[BaseException] = None
             device = ""
             try:
-                transcript = self._run_engine(engine, job, settings, card_full=full)
+                model = str(getattr(engine, "model_name", "") or settings.model)
+                transcript = self._run_engine(engine, job, settings, card_full=full or self._card_ran(job, model))
             except _CardStillFull as exc:
                 device, stopped = "cuda", exc
             except Exception as exc:

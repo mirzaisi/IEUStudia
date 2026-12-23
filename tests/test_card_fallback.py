@@ -349,6 +349,24 @@ def test_a_fresh_model_that_cant_load_on_the_full_card_waits_instead_of_starting
     assert not jm._card_stopped and _record() == {}
 
 
+def test_a_lecture_whose_model_cant_load_on_a_card_that_ran_it_this_session_waits_too(env, monkeypatch):
+    """The owner's choice (23 Dec 2026, "Kart için de beklesin"): the card transcribed a lecture with this model, the
+    model was freed meanwhile (idle), and the next lecture's model can't load on the card because another program
+    holds its memory. It waits for the card instead of transcribing on the processor (hours with Maximum accuracy)."""
+    jm, loads, state = _filling(env, monkeypatch, batches=0, at_load=["", "full", "full", "full"])
+    jm.enqueue(["r2"])
+    assert wait_for(lambda: finals(env["events"], "r2"))
+    assert wait_for(lambda: jm.unload_engine())        # (freed while idle, as after IDLE_UNLOAD_S)
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: finals(env["events"], "r1"))
+    end = finals(env["events"], "r1")[0]
+    assert end["stage"] == "done" and end["device"] == "cuda" and not end["error"] and not end["notes"]
+    # its own load, the fresh one at once, then one after each wait
+    assert loads == ["cuda", "cpu", "cpu", "cpu", "cuda"] and state["ran"] == ["cuda", "cuda"]
+    assert len(_said(env, "r1", WAITING)) == 2 and not jm.paused() and not _toasts(env)
+    assert not jm._card_stopped and _record() == {}
+
+
 def test_a_card_that_never_ran_the_model_still_hands_the_lecture_to_the_processor(env, monkeypatch):
     """Out of memory from the first batch on, then a fresh model that can't load on the card: the processor
     transcribes the lecture, as before (it had no passages on the card to lose)."""
