@@ -74,8 +74,17 @@ LOOK = """
     const r = (el) => el.getBoundingClientRect();
     const row = $("#view .fn-today .fn-item[data-kind=transcribe]"), b = row.querySelector(".fn-text b"), sub = row.querySelector(".fn-text small");
     const btn = row.querySelector("[data-act=fn-tx]"), est = btn.querySelector(".tx-est");
-    out.plan = { title: b.textContent, titleH: Math.round(r(b).height), subWhole: sub.scrollWidth <= sub.clientWidth + 1, sub: sub.textContent,
-      inRow: r(btn).right <= r(row).right + 1, est: est ? est.textContent : "", btn: btn.innerText.replace(/\\s+/g, " ").trim() };
+    // (what the title and its course and exam need, measured in the font the runner has: Linux's are wider)
+    const ctx = document.createElement("canvas").getContext("2d");
+    const need = (e) => { const cs = getComputedStyle(e); ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; return Math.ceil(ctx.measureText(e.textContent).width); };
+    // (the button's word is a bare text node: a range measures it)
+    const bcs = getComputedStyle(btn), parts = [...btn.childNodes].filter((n) => n.nodeType === 1 || n.textContent.trim())
+      .map((n) => { if (n.nodeType === 1) return r(n).width; const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().width; });
+    out.plan = { title: b.textContent, titleH: Math.round(r(b).height), titleNeed: need(b), subNeed: need(sub), room: Math.floor(b.parentElement.clientWidth),
+      lineH: parseFloat(getComputedStyle(b).lineHeight), subWhole: sub.scrollWidth <= sub.clientWidth + 1, sub: sub.textContent,
+      inRow: r(btn).right <= r(row).right + 1, est: est ? est.textContent : "", btn: btn.innerText.replace(/\\s+/g, " ").trim(),
+      btnW: r(btn).width, btnNeed: (bcs.flexDirection === "column" ? Math.max(...parts) : parts.reduce((a, w) => a + w, 0) + (parseFloat(bcs.columnGap) || 0) * (parts.length - 1))
+        + parseFloat(bcs.paddingLeft) + parseFloat(bcs.paddingRight) + parseFloat(bcs.borderLeftWidth) + parseFloat(bcs.borderRightWidth) };
     // a button's time: a part of its own, set off by a thin rule, no middle dot
     const part = (e) => ({ dot: getComputedStyle(e, "::before").content, rule: getComputedStyle(e).borderLeftWidth, size: parseFloat(getComputedStyle(e).fontSize),
       under: getComputedStyle(e.parentElement).flexDirection === "column" });
@@ -98,7 +107,16 @@ def test_the_plans_transcribe_keeps_its_line_and_a_buttons_time_is_a_quiet_part(
     assert "error" not in out, out
     p = out["plan"]
     assert p["title"] == ("Transcribe 1 lecture" if lang == "en" else "1 dersi yazıya dök")
-    assert p["titleH"] <= 21 and p["subWhole"] and p["inRow"], p                    # one line; its course and exam whole
+    # what to do on one line, and its course and exam whole, wherever they fit the room the button leaves (a wider
+    # font than Windows' may need two lines in the narrow plan beside the cover: what to do wraps, never cut, and its
+    # course and exam are cut with an ellipsis at the end); the button no wider than its word and time need, so it never
+    # takes the title's room (the time beside the word did, and pushed "Transcribe 1 lecture" over two lines)
+    assert p["inRow"] and p["btnW"] <= p["btnNeed"] + 6, p
+    assert p["titleH"] <= 2 * p["lineH"] + 1, p
+    if p["titleNeed"] + 4 <= p["room"]:                                               # (4 px: canvas and layout round apart)
+        assert p["titleH"] <= p["lineH"] + 1, p
+    if p["subNeed"] + 4 <= p["room"]:
+        assert p["subWhole"], p
     assert p["sub"] == "MATH 240 · Final Exam" and p["est"] and "·" not in p["btn"], p
     # (in the narrow plan beside the cover, 1280 wide, the time goes under the word, with no rule; else after it)
     assert out["part"]["under"] == (size == "1280,800") and not out["course"]["under"], out
@@ -114,7 +132,11 @@ GRADES = """
       await until(() => $("#overlay .fn-calc") && $$("#overlay .fn-letter").length); await tick(150); };
     const look = () => ({
       order: $$("#overlay .fn-w").map((w) => [...w.children].map((x) => (x.tagName === "INPUT" ? "box" : x.textContent)).join(" ")),
-      cells: $$("#overlay .fn-letter span").map((s) => [s.textContent, s.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(s).fontSize), s.scrollWidth <= s.clientWidth + 1]) });
+      cells: $$("#overlay .fn-letter span").map((s) => [s.textContent, s.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(s).fontSize), s.scrollWidth <= s.clientWidth + 1]),
+      // (each cell inside the dialog's row of letters, none over another: with a wider font they go on to a next row)
+      boxes: $$("#overlay .fn-letter").map((c) => { const b = c.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }),
+      row: (({ left, right }) => [left, right])($("#overlay .fn-letters").getBoundingClientRect()),
+      across: $("#overlay .modal").scrollWidth <= $("#overlay .modal").clientWidth + 1 });
     if ("%(lang)s" === "tr") t.load({ lang: "tr", table: %(tr)s });
     St.go({ name: "course", courseId: "%(cid)s", tab: "overview" }); await until(() => $("#view .ov-card .fn-grade-btn")); await tick(200);
     out.card = $("#view .fn-grade-btn").closest(".ov-card").textContent;
@@ -139,3 +161,9 @@ def test_the_grade_dialog_writes_percent_as_the_language_does_and_each_letter_on
     assert words[0] in texts and words[1] in texts, texts
     for text, one, whole in out["any"]["cells"] + out["out"]["cells"]:
         assert one and whole, (text, one, whole)                                      # one line each, not cut
+    for seen in (out["any"], out["out"]):
+        assert seen["across"], seen
+        boxes = seen["boxes"]
+        assert all(seen["row"][0] - 1 <= b[0] and b[2] <= seen["row"][1] + 1 for b in boxes), seen
+        assert not any(a[0] < b[2] - 1 and b[0] < a[2] - 1 and a[1] < b[3] - 1 and b[1] < a[3] - 1
+                       for i, a in enumerate(boxes) for b in boxes[i + 1:]), seen       # none over another

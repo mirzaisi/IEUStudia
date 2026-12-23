@@ -5,6 +5,7 @@ hardly come in this mode: a timer stands in for them, and motion is reduced (a s
 
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -51,9 +52,16 @@ CLOCK = """<script>(() => {
 })();</script>"""
 
 
+# STUDIA_TEST_WIDE_FONT=1: every element in Verdana, wider than Linux's DejaVu Sans and Windows' Segoe UI, for a test
+# of where text breaks that holds whatever font the runner has (Ubuntu's runners failed what Windows passed)
+WIDE_FONT = "<style>*, *::before, *::after { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }</style>"
+
+
 def run(tmp_path, body, size="1280,800", budget=40000, today=None):
     page = (WEB / "index.html").read_text(encoding="utf-8")
     clock = CLOCK % {"at": json.dumps(today)} if today else ""
+    if os.environ.get("STUDIA_TEST_WIDE_FONT") == "1":
+        page = page.replace("</head>", WIDE_FONT + "</head>", 1)
     page = page.replace("<head>", f'<head>\n<base href="{WEB.as_uri()}/">{clock}', 1)
     page = page.replace("</body>", SCRIPT % {"rules": json.dumps(search.rules()), "body": body} + "</body>", 1)
     file = tmp_path / "page.html"
