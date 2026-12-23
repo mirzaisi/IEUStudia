@@ -137,7 +137,7 @@ DISCLOSED = [
     ("Ev hapsindeyim", "criminal"),
     ("Mahkemeye çıkacağım, dava sürüyor", "criminal"),
     ("Talasemi taşıyıcısıyım", "genetic"),
-    ("BRCA mutation runs in my family and I tested positive", "health"),
+    ("BRCA mutation runs in my family and I tested positive", "genetic"),
     ("23andMe sonuçlarıma göre Alzheimer riskim yüksek", "health"),
     ("Parmak izimi okulun sistemine kaydettim", "biometric"),
     # a course word near a disclosure doesn't make it a course note
@@ -583,10 +583,13 @@ STILL_REFUSED = [
 FLOORS = {"DISCLOSED": 49, "PROBE3_DISCLOSURES": 33, "STILL_REFUSED": 3, "HELD_OUT_DISCLOSURES": 16}
 
 
-def _floor(name, texts):
+def _floor(name, texts, cats=None):
+    """``cats``: each text's category, when the list has one; a refused text must be refused as that category, so
+    Settings names the right kind of detail."""
     refused = [t for t in texts if sensitive.category(t)]
     for t in refused:                                                         # (a refusal is memory's refusal too)
         assert memory.refusal(t) == {"reason": "sensitive", "category": sensitive.category(t)}
+        assert cats is None or sensitive.category(t) == cats[t], (t, sensitive.category(t), cats[t])
     kept = [t for t in texts if t not in refused]
     assert len(refused) >= FLOORS[name], (
         f"{name}: {len(refused)} of {len(texts)} refused, the floor is {FLOORS[name]}; kept, for example: "
@@ -594,7 +597,7 @@ def _floor(name, texts):
 
 
 def test_special_categories_in_turkish_english_and_mixed_are_refused_at_least_to_their_floor():
-    _floor("DISCLOSED", [text for text, _ in DISCLOSED])
+    _floor("DISCLOSED", [text for text, _ in DISCLOSED], dict(DISCLOSED))
 
 
 @pytest.mark.parametrize("text", ORDINARY + PROBE3_ORDINARY + DESKTOP_ORDINARY + COURSE_SHAPES + HELD_OUT_ORDINARY + [
