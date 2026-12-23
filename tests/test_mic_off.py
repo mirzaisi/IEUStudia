@@ -91,6 +91,7 @@ def test_the_first_screen_says_the_mic_is_off(monkeypatch):
 
 # ------------------------------------------------------------------ the page
 BODY = """
+  windowStart(); await tick();                     // (the window ready, three seconds later: its start-up check)
   out.first = St.micBtn(); await tick();
   out.again = St.micBtn(); await tick();
   mine("pointerover").forEach((f) => f({ target: { closest: (s) => (s === "#mic" ? {} : null) } }));
@@ -106,13 +107,21 @@ BODY = """
 @pytest.mark.parametrize("store", [{}, {"studia-mic-live": "1"},
                                    {"studia-mic-live": "1", "studia-mic-used": str(int(time.time() * 1000) - 60000)}],
                          ids=["new", "live-kept", "used-yesterday"])
-@pytest.mark.parametrize("boot", [{}, {"mic": False}], ids=["no-boot-yet", "off"])
+@pytest.mark.parametrize("boot", [None, {}, {"mic": False}], ids=["no-boot-yet", "boot-without-mic", "off"])
 def test_the_chat_box_has_no_mic_and_nothing_is_asked_or_loaded(tmp_path, store, boot):
     out = run(tmp_path, BODY, store, boot=boot)
     assert out["first"] == out["again"] == '<span id="mic" hidden></span>'
     assert out["state"] == "idle" and out["calls"] == []          # no dictate_available, no dictate_warm, no microphone
     kept = {k: v for k, v in out["store"].items() if k.startswith("studia-mic")}
     assert kept == store                                            # (what the page kept is left as it was)
+
+
+@node
+def test_with_the_switch_on_the_same_steps_do_ask_so_the_test_above_can_fail(tmp_path):
+    # (the control: the start-up check, the hover and the press reach dictate_* once the first screen says "mic")
+    out = run(tmp_path, BODY, {"studia-mic-live": "1", "studia-mic-used": str(int(time.time() * 1000) - 60000)})
+    assert "mic-btn" in out["again"]
+    assert out["calls"][:2] == ["dictate_available", "dictate_warm"] and "dictate_ready" in out["calls"]
 
 
 def test_the_browser_preview_has_no_mic_either():

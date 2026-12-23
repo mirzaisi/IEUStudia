@@ -7,7 +7,7 @@ start-up without loading what the parts need (dictate.py loads numpy)."""
 # too slowly, even on his own PC with a graphics card. While it is off the chat's box has no mic button, whatever the
 # page kept from earlier use (studia-mic-live, studia-mic-used); its speech model is never loaded or warmed for it;
 # lectures never wait for it; every dictate_* call refuses; and the window doesn't let the page use the microphone.
-# To bring it back, set this to True, put it back in README.md (What it does, The chat, the speech models and
-# Privacy) and say so in the release notes. The tests turn it on for the mic's own tests (tests/test_r4_mic.py,
-# tests/test_r6_mic.py) and check it off by default (tests/test_mic_off.py).
+# To bring it back, set this to True, put it back in README.md (What it does, The chat, the speech models, Privacy
+# and the parts listed under the anonymous counts) and say so in the release notes. The tests turn it on for the mic's
+# own tests (tests/test_r4_mic.py, tests/test_r6_mic.py) and check it off by default (tests/test_mic_off.py).
 CHAT_MIC = False
