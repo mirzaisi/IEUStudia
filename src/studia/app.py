@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, features
 from .i18n import t
 from .osutil import acquire_single_instance, focus_window, set_app_id
 
@@ -455,7 +455,8 @@ PAGE_ALLOWS = frozenset({"ClipboardRead", "Autoplay"})
 # the microphone: the chat's mic (web/mic.js), only while the window shows the app's own page (web/index.html); what it
 # hears is turned into text on this PC (dictate.py). WebView2 names only the asking origin ("file:///", checked in a
 # real window: never the page's path), so the page shown is checked as well (_on_permission: the window's Source). A
-# drawing's frame has an opaque origin (sandboxed, chatdraw.js), never a file: one, and asks for nothing.
+# drawing's frame has an opaque origin (sandboxed, chatdraw.js), never a file: one, and asks for nothing. While the
+# chat's mic is turned off (features.CHAT_MIC, 5.3.0) the microphone is turned down for every page.
 OWN_PAGE_ALLOWS = frozenset({"Microphone"})
 OWN_PAGE = (WEB / "index.html").as_uri()
 
@@ -469,10 +470,12 @@ def _plain_uri(uri: str) -> str:
 def permission_answer(uri: str, kind: str, page: str = "") -> bool:
     """Whether IEUStudia's window allows a permission it was asked for: ``uri``, the origin asking (IEUStudia's own is
     a file: page, see _main: WebView2 says "file:///"); ``kind``, the name of WebView2's CoreWebView2PermissionKind;
-    ``page``, the page the window shows (the microphone: only for the app's own, OWN_PAGE)."""
+    ``page``, the page the window shows (the microphone: only for the app's own, OWN_PAGE, and only while the chat's
+    mic is turned on, features.CHAT_MIC)."""
     if not (uri or "").lower().startswith("file:"):
         return False
-    return kind in PAGE_ALLOWS or (kind in OWN_PAGE_ALLOWS and _plain_uri(page) == _plain_uri(OWN_PAGE))
+    return kind in PAGE_ALLOWS or (kind in OWN_PAGE_ALLOWS and features.CHAT_MIC
+                                   and _plain_uri(page) == _plain_uri(OWN_PAGE))
 
 
 def _on_permission(sender: Any, args: Any) -> None:

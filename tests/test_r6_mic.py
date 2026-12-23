@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from studia import dictate, i18n
+from studia import dictate, features, i18n
 from studia import jobs as jobs_mod
 from studia.config import Settings
 
@@ -103,6 +103,12 @@ def fake_jobs(wm, device="cuda", busy=None, load_s=0.0):
 def pcm(seconds, loud=True):
     x = (np.sin(np.arange(int(SR * seconds)) / 8) * (8000 if loud else 0)).astype("<i2")
     return x.tobytes()
+
+
+@pytest.fixture(autouse=True)
+def mic_on(monkeypatch):
+    # (turned off in 5.3.0, features.CHAT_MIC: these tests turn it on to test the mic's own code; off: test_mic_off.py)
+    monkeypatch.setattr(features, "CHAT_MIC", True)
 
 
 @pytest.fixture
@@ -498,17 +504,25 @@ globalThis.AudioContext = class { constructor(o) { this.sampleRate = (o && o.sam
 globalThis.AudioWorkletNode = class { constructor() { node = this; this.port = { postMessage: (m) => { calls.push(["worklet", m]);
   if (m === "flush") Promise.resolve().then(() => { this.port.onmessage({ data: new Float32Array(1600).fill(0.2) }); this.port.onmessage({ data: "flushed" }); }); } }; }
   connect() {} disconnect() {} };
-globalThis.addEventListener = () => {}; globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+// (the window's own listeners and the timers are kept, never run by themselves: windowStart runs mic.js's own)
+const winOn = {}, timers = [];
+globalThis.addEventListener = (n, f) => { (winOn[n] = winOn[n] || []).push(f); };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 const later = setTimeout;
-globalThis.setInterval = () => 0; globalThis.setTimeout = () => 0; globalThis.clearInterval = () => {};
+globalThis.setInterval = () => 0; globalThis.setTimeout = (f) => { timers.push(f); return 0; }; globalThis.clearInterval = () => {};
 for (const f of ["i18n.js", "icons.js", "app.js"]) require(web + "/" + f);
 const St = globalThis.Studia, S = St.S, A = St.A;
+const boot = %(boot)s;                                 // (get_bootstrap's "mic": features.CHAT_MIC; null: not loaded yet)
+if (boot) S.boot = { ...(S.boot || {}), ...boot };
 const toasts = [];
 St.toast = (m, level, action) => toasts.push([m, level, action ? action.act : null]);
 St.sendChat = () => { calls.push(["send", els["#chat-input"].value]); };
 const had = Object.fromEntries(Object.entries(listeners).map(([k, v]) => [k, v.length]));
+const hadWin = (winOn.pywebviewready || []).length, hadTimers = timers.length;
 require(web + "/mic.js");
 const mine = (k) => (listeners[k] || []).slice(had[k] || 0);
+// the window is ready and three seconds pass: mic.js's own start-up check runs (and nothing else of app.js)
+const windowStart = () => { (winOn.pywebviewready || []).slice(hadWin).forEach((f) => f()); timers.slice(hadTimers).forEach((f) => f()); };
 const tick = (ms = 30) => new Promise((r) => later(r, ms));
 const spy = (name, answer) => { St.mocks[name] = (...a) => { calls.push([name, ...a]); return typeof answer === "function" ? answer(...a) : answer; }; };
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\\s+/g, " ").trim();
@@ -532,10 +546,14 @@ const out = {};
 """
 
 
-def run(tmp_path, body, store=None):
+MIC_ON = {"mic": True}
+
+
+def run(tmp_path, body, store=None, boot=MIC_ON):
+    """``boot``: what get_bootstrap gave the page (the mic on, as these tests need it); None: not loaded yet."""
     script = tmp_path / "r6.js"
-    script.write_text(HARNESS % {"web": json.dumps(WEB.as_posix()), "body": body, "store": json.dumps(store or {})},
-                      encoding="utf-8")
+    script.write_text(HARNESS % {"web": json.dumps(WEB.as_posix()), "body": body, "store": json.dumps(store or {}),
+                                 "boot": json.dumps(boot)}, encoding="utf-8")
     r = subprocess.run(["node", str(script)], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)

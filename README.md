@@ -81,8 +81,7 @@ as *Fast & accurate*, IEUStudia never switches to another model or to the proces
 *Settings → Lectures* sends every lecture to the processor.
 
 On a MacBook Air, expect it to take longer. An Air has no fan, so under a long full load the chip slows down as it
-warms up, and a long transcription uses a lot of battery: keep it plugged in. The microphone in the chat isn't there
-yet.
+warms up, and a long transcription uses a lot of battery: keep it plugged in.
 
 ## What it does
 
@@ -90,7 +89,7 @@ yet.
 - **Courses**: each week's topics, slides and recordings, and what your lecturer said about quizzes and exams.
 - **Exam pages**: what a quiz or exam covers, what's still missing and how ready you are.
 - **Lectures as text**: recordings are transcribed on your own PC. Search them and jump to the moment something was said.
-- **Ask**: a chat that reads your whole course. Ask it to make something and it starts. Or speak your question: the mic writes it as you talk, on your PC.
+- **Ask**: a chat that reads your whole course. Ask it to make something and it starts.
 - **Make**: *Videos*, *Study guide*, *Cheatsheet*, *Quiz* or *Cards*, set to your next exam.
 - **My study**: everything you made, your cards for today and the questions you got wrong.
 - **Calendar**: quizzes, exams, deadlines and class days, with reminders.
@@ -222,10 +221,6 @@ any transcribed lecture: it reads the course's files too.
   quiz, the weeks, the minutes), with *Change* and *Stop*. What a chat made is listed at its top.
 - When it isn't sure what you mean, it asks you, with options to pick from.
 - After an answer it may suggest up to three next steps. Nothing starts until you press one.
-- The mic button writes what you say into the box while you talk, on your PC, with your speech model. Nothing leaves
-  your PC, and you read the text and change it before *Send* (or press *Send* while talking: it stops and sends). It
-  needs an NVIDIA graphics card the app can use and fast enough for it; on other PCs there is no mic button (Windows'
-  own *Win+H* types by voice anywhere).
 - Select anything you don't get in an answer, a cheatsheet or a study guide, and *Teach me this* explains it from
   zero. Its check question waits for your try, with a hint, a bigger hint or one worked step when you're stuck.
 - Files with grades, attendance or a class list are never picked for the AI on their own. You can still add one
@@ -317,7 +312,7 @@ plans show the caption quotes behind every video.
 ## Transcription and speech models
 
 Lectures are transcribed on your PC with [faster-whisper](https://github.com/SYSTRAN/faster-whisper). The setup picks
-a model that fits your PC; change it in *Settings → Lectures*. The mic in the chat uses the same model.
+a model that fits your PC; change it in *Settings → Lectures*.
 
 | Model | Download | Best for |
 |---|---|---|
@@ -409,8 +404,7 @@ notes in Documents are never deleted.
   counts: how many copies are in use, which parts of the app get used and the kind of graphics, with no ID (see
   below). The numbers are public on the [usage page](https://github.com/mirzaisi/IEUStudia/blob/usage/USAGE.md).
 - Course text goes to Anthropic or OpenAI only when you use an AI feature, under your own account. Files with grades,
-  attendance or a class list are never picked for the AI on their own, and class lists stay out of export zips. The
-  mic's sound is turned into text on your PC, in memory only, and never saved.
+  attendance or a class list are never picked for the AI on their own, and class lists stay out of export zips.
 - App data (settings, the encrypted login, your library, models, logs) is in `%LOCALAPPDATA%\IEUStudia`.
   Transcripts, notes and downloaded files go to `Documents\IEUStudia`.
 
@@ -429,8 +423,8 @@ notes in Documents are never deleted.
 - **The anonymous counts.** An installed copy downloads tiny files from the project's own
   [counts release](https://github.com/mirzaisi/IEUStudia/releases/tag/counts): `day.txt` at most once a day,
   `week.txt` once a week, `month.txt` once a month, `install.txt` once after its first setup (an update is not a
-  new install), and its own version's `active.txt` once a day. Which parts you used in a week (a chat question, the
-  mic, transcribing, making videos, a study guide, a cheatsheet, a review sheet, a quiz or flashcards, taking a quiz,
+  new install), and its own version's `active.txt` once a day. Which parts you used in a week (a chat question,
+  transcribing, making videos, a study guide, a cheatsheet, a review sheet, a quiz or flashcards, taking a quiz,
   studying flashcards, opening an exam's page or the Calendar, exporting) is kept on your PC as a short list of names,
   with no counts and no content. The next week it downloads one `f-<part>.txt` for each, then deletes the list.
   Once a month it downloads one `dev-<kind>.txt` for the kind of graphics: `dev-nvidia.txt` (an NVIDIA card that can

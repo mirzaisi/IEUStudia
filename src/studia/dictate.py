@@ -18,6 +18,9 @@ them) turns the mic off for that model for a week (SLOW_KEEP_S). Nothing leaves 
 is in memory only, its words are not saved or logged (only how long it took). The model is the lectures' own
 (jobs.dictation_engine). A lecture being transcribed finishes the batch in hand and waits between its passages while
 the mic is on (jobs.mic_start, lectures_wait, mic_end), then goes on. Never another model: without the chosen one on this PC the mic says so.
+
+Turned off for now (5.3.0, owner: too slow even on his PC): features.CHAT_MIC. While it is off nothing here starts,
+holds a lecture or loads the speech model (ready, warm, prepare and live_start refuse).
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from typing import Any, Optional
 
 import numpy as np
 
+from . import features
 from .i18n import t
 
 log = logging.getLogger("studia")
@@ -88,6 +92,11 @@ def _nothing() -> str:
 def _slow() -> str:
     return t("Live typing needs a graphics card this PC can use for the speech model. Windows' own typing by voice "
              "works: Win+H.")
+
+
+def _off() -> str:
+    """The mic is turned off for now (features.CHAT_MIC): the page never shows it then, so this is never seen there."""
+    return t("The mic can't be used in this window.")
 
 
 def _too_slow_now() -> str:
@@ -165,7 +174,9 @@ def ready(jobs: Any, settings: Any) -> dict[str, Any]:
 
     model = str(getattr(settings, "model", "") or "")
     out: dict[str, Any] = {"ready": False, "why": "", "error": "", "model": model, "label": model_label(model)}
-    if jobs is not None and jobs.setup_busy():
+    if not features.CHAT_MIC:            # turned off for now (5.3.0): nothing held, nothing loaded
+        out.update(why="off", error=_off())
+    elif jobs is not None and jobs.setup_busy():
         out.update(why="setup", error=t("The speech model is still downloading. Try the mic once it's done."))
     elif not model or not model_is_downloaded(model):
         # (it comes with the first lecture transcribed: Settings has no download of its own)
@@ -188,8 +199,8 @@ def warm(jobs: Any, settings: Any) -> bool:
     from .engine.models import model_is_downloaded
 
     model = str(getattr(settings, "model", "") or "")
-    if (jobs is None or jobs.setup_busy() or jobs.engine_loaded() or not model or not model_is_downloaded(model)
-            or not live_available(jobs, settings)):
+    if (not features.CHAT_MIC or jobs is None or jobs.setup_busy() or jobs.engine_loaded() or not model
+            or not model_is_downloaded(model) or not live_available(jobs, settings)):
         return False
     prepare(jobs)
     return True
@@ -211,7 +222,7 @@ _preparing = threading.Lock()
 def prepare(jobs: Any) -> None:
     """Load the chosen speech model in the background (the mic was pressed: by the time the microphone is on it is
     there, or nearly). Not when it is loaded, or loading already."""
-    if jobs is None or jobs.engine_loaded() or not _preparing.acquire(blocking=False):
+    if not features.CHAT_MIC or jobs is None or jobs.engine_loaded() or not _preparing.acquire(blocking=False):
         return
 
     def run() -> None:
@@ -569,6 +580,8 @@ _sessions: dict[str, Live] = {}
 
 def live_start(jobs: Any) -> dict[str, Any]:
     """The microphone is on (after ready): its live part starts. {"ok", "id"}. Another one still open is ended."""
+    if not features.CHAT_MIC:
+        return {"ok": False, "why": "off", "error": _off()}
     for old in list(_sessions.values()):
         old.cancel()
     s = Live(jobs)
