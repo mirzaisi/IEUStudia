@@ -242,6 +242,7 @@ class Engine:
         self._last_dominant = "en"
         self._mine = threading.local()       # per transcribing thread (two lectures may share the model on the card)
         self._oom_batch = 0
+        self._card_full = ""                 # the card's out-of-memory error, until a call on it works again
         self.card_threads: set[int] = set()  # the native threads that drive the graphics card (see drive_card)
 
     # ------------------------------------------------------------------ model lifecycle
@@ -358,6 +359,7 @@ class Engine:
                         raise
             self._wm, self._device, self._compute = wm, device, compute
             self._oom_batch = 0          # a batch that ran out of GPU memory stays smaller until the model unloads
+            self._card_full = ""
             self._decoder = UnitDecoder(wm)
             supported = set(getattr(wm, "supported_languages", []) or [])
             if supported:
@@ -466,6 +468,7 @@ class Engine:
             self._wm = None
             self._decoder = None
             self._oom_batch = 0
+            self._card_full = ""
             self.card_threads = set()
 
     find_speech = staticmethod(find_speech)
@@ -614,7 +617,14 @@ class Engine:
                          priors: Optional[list] = None) -> list[list[Decoded]]:
         """Encode once, generate once per language pass. Halves the batch on CUDA out-of-memory. ``feats``: the
         batch's features, when they were computed ahead. ``priors``: gets the language-ID head's prior of each
-        passage (UnitDecoder.language_prior) appended."""
+        passage (UnitDecoder.language_prior) appended.
+
+        On the graphics card, the first call after it ran out of memory that fails with another error (23 Dec 2026:
+        "parallel_for failed: cudaErrorInvalidDevice: invalid device ordinal", and the card worked on afterwards) raises
+        it as the out-of-memory error it follows. That call can be the half batch, the second listen after the retries
+        stopped, or the next lecture's first batch after its second listen stopped: the second listen, the retries and
+        jobs.py know that error (a fresh model, plain words), and CUDA's raw text failed two lectures. A Mac's GPU and
+        the processor keep their own errors."""
         dec = self._decoder
         assert dec is not None
         try:
@@ -622,29 +632,26 @@ class Engine:
             lid = dec.language_prior(enc, self._languages()) if priors is not None else []
             passes = [dec.generate(enc, batch, langs, opts) for langs in langs_per_pass]
         except RuntimeError as exc:
+            if self._device == "cuda":
+                if _memory_error(exc):
+                    self._card_full = str(exc) or "CUDA failed with error out of memory"
+                elif self._card_full:
+                    raise RuntimeError(f"{self._card_full} (then: {exc})") from exc
             if "out of memory" not in str(exc).lower() or len(batch) == 1:
                 raise
             half = len(batch) // 2
             self.log.warning("GPU out of memory with %d passages per batch; retrying with %d%s", len(batch), half,
                              _commit_text() if self._device == "cuda" else "")
             self._oom_batch = half
-            try:
-                a = self._encode_generate(audio, batch[:half], [l[:half] for l in langs_per_pass], opts, priors=priors)
-                b = self._encode_generate(audio, batch[half:], [l[half:] for l in langs_per_pass], opts, priors=priors)
-            except RuntimeError as again:
-                # the half batch failed at once with another error that running out of memory left behind (23 Dec
-                # 2026: "parallel_for failed: cudaErrorInvalidDevice: invalid device ordinal", and the card worked on
-                # afterwards): raised as the out-of-memory error it is, which jobs.py knows (a fresh model, plain
-                # words), not as CUDA's raw text on the lecture. A Mac's GPU keeps its own errors
-                if self._device != "cuda" or _memory_error(again):
-                    raise
-                raise exc from again
+            a = self._encode_generate(audio, batch[:half], [l[:half] for l in langs_per_pass], opts, priors=priors)
+            b = self._encode_generate(audio, batch[half:], [l[half:] for l in langs_per_pass], opts, priors=priors)
             return [x + y for x, y in zip(a, b)]
+        self._card_full = ""             # (a call on the card worked: what running out of memory left is gone)
         if priors is not None:
             priors.extend(lid)
         return passes
 
-    def _card_full(self, exc: BaseException) -> bool:
+    def _card_is_full(self, exc: BaseException) -> bool:
         """The graphics card ran out of memory (CTranslate2's error on an NVIDIA card; not a Mac's GPU, whose MLX
         errors stop the lecture as before, nor the processor)."""
         return self._device == "cuda" and isinstance(exc, RuntimeError) and _memory_error(exc)
@@ -795,8 +802,10 @@ class Engine:
                                            for k, c in enumerate(cands)]
         best_conf = [max((d.conf for d in c if hallucination_score(d, units[k].dur) < 0.75), default=0.0)
                      for k, c in enumerate(cands)]
+        self._mine.retries_full = False
         chosen = self._retry_bad(audio, units, chosen, opts, cancel, progress, best_conf)
-        chosen = self._relisten(audio, units, cands, chosen, best_conf, opts, cancel, progress)
+        if not self._mine.retries_full:   # (the card full in the retries: it would be in the second listen too)
+            chosen = self._relisten(audio, units, cands, chosen, best_conf, opts, cancel, progress)
         return chosen, best_conf
 
     def _relisten(self, audio: np.ndarray, units: list[Unit], cands: list[list[Decoded]],
@@ -844,7 +853,7 @@ class Engine:
             try:
                 heard = self._encode_generate(audio, batch, passes, plain)
             except RuntimeError as exc:
-                if not self._card_full(exc):
+                if not self._card_is_full(exc):
                     raise
                 self._relisten_stopped(g, len(lost), exc)
                 break
@@ -853,7 +862,7 @@ class Engine:
                 try:
                     heard += self._encode_generate(audio, batch, own, sampled)
                 except RuntimeError as exc:
-                    if not self._card_full(exc):
+                    if not self._card_is_full(exc):
                         raise
                     full = exc                         # (this group's plain decodes are still used, below)
             for j, k in enumerate(idx):
@@ -898,7 +907,8 @@ class Engine:
         """Re-decode units with repetition loops / very low confidence using temperature fallback. A passage below
         MIN_CONF in both languages (``best_conf``) is not retried: it becomes [unclear] whatever a retry finds, and on
         the processor every retry costs another encoder pass. The graphics card running out of memory ends the retries:
-        the passages keep what they have (the main pass is done, and is not thrown away for them)."""
+        the passages keep what they have (the main pass is done, and is not thrown away for them), and the second listen
+        is left out (_decode_units)."""
         dec = self._decoder
         assert dec is not None
         bad = [k for k, d in enumerate(chosen)
@@ -929,10 +939,11 @@ class Engine:
                 try:
                     retry = self._encode_generate(audio, batch, [langs], DecodeOptions(temperature=temp, best_of=3))[0]
                 except RuntimeError as exc:
-                    if not self._card_full(exc):
+                    if not self._card_is_full(exc):
                         raise
                     self.log.warning("The graphics card ran out of memory while checking passages again: the rest keep "
-                                     "what they have (%s)%s", exc, _commit_text())
+                                     "what they have, and the second listen is left out (%s)%s", exc, _commit_text())
+                    self._mine.retries_full = True
                     return chosen
                 for k, d in zip(idx, retry):
                     old = chosen[k]

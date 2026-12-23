@@ -197,7 +197,9 @@ class _Full(FakeEngine):
     """Another program holds the graphics card's memory: the next ``state["full"]`` runs run out of it, each after
     ``state["batches"]`` batches of the lecture's 10 passages (0: at once, as on a card too small for the model).
     ``state["error"]`` makes what the card says (out of memory by default, or a fault); ``state["device"]``: "cuda",
-    or a Mac's "mps". ``loads``: where each engine loaded."""
+    or a Mac's "mps". ``state["at_load"]``: what each load in turn found ("full": the card's memory, so the
+    processor took over, as in Engine.ensure_model; after the list, the card works). ``loads``: where each engine
+    loaded; ``state["ran"]``: where each one transcribed."""
     model_name = "large-v3-turbo"
     device_pref = "auto"
 
@@ -210,6 +212,8 @@ class _Full(FakeEngine):
         if self.loaded:
             return
         self.device = self.state.get("device", "cuda")
+        if (self.state.get("at_load") or [""]).pop(0) == "full":
+            self.device, self.gpu_error = "cpu", FULL
         self.loads.append(self.device)
         self.loaded, self.device_info = True, {"device": self.device}
         progress("model-load", 1.0, "ready")
@@ -218,6 +222,9 @@ class _Full(FakeEngine):
         self.loaded, self.device = False, ""
 
     def transcribe(self, audio, progress, cancel, meta):
+        self.state.setdefault("ran", []).append(self.device)
+        if self.device == "cpu":
+            return super().transcribe(audio, progress, cancel, meta)
         for k in range(self.state.get("batches", 0)):
             progress("transcribe", 0.05 + 0.088 * (k + 1), f"Transcribing passage {k + 1} of 10")
         if self.state.get("full", 0) > 0:
@@ -304,11 +311,53 @@ def test_a_card_that_stays_full_pauses_the_queue_and_continue_tries_again(env, m
     assert jm.paused() and job.where == "run" and job.stage == "transcribing" and not finals(env["events"], "r1")
     assert env["lib"].get_recording("r1").status == "transcribing"
     assert loads == ["cuda"] * 4 and state["full"] == 1 and len(_said(env, "r1", WAITING)) == 2
+    # the queue bar says why it is paused for as long as it is (the toast goes after a few seconds)
+    queue = [e for e in env["events"] if e.get("type") == "queue"]
+    assert queue[-1]["paused"] and queue[-1]["pause_note"] == toasts[0]["message"] == jm.pause_note()
     jm.pause(False)                    # Continue: one more out of memory, a wait (not a pause), then it goes on
     assert wait_for(lambda: finals(env["events"], "r1"))
     end = finals(env["events"], "r1")[0]
     assert end["stage"] == "done" and loads == ["cuda"] * 6 and len(_said(env, "r1", WAITING)) == 3
-    assert len(_toasts(env)) == 1 and not jm.paused()
+    assert len(_toasts(env)) == 1 and not jm.paused() and jm.pause_note() == ""
+    resumed = next(e for e in env["events"][env["events"].index(queue[-1]) + 1:] if e.get("type") == "queue")
+    assert not resumed["paused"] and resumed["pause_note"] == ""
+
+
+def test_a_pause_of_the_students_own_says_no_reason(env, monkeypatch):
+    jm, loads, state = _filling(env, monkeypatch, batches=3, full=2)
+    monkeypatch.setattr(jobs_mod, "OOM_WAITS_S", (1.0,))
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: _said(env, "r1", WAITING))
+    jm.pause(True)
+    assert jm.paused() and jm.pause_note() == "" and jm.queue_event()["pause_note"] == ""
+    jm.pause(False)
+    assert wait_for(lambda: finals(env["events"], "r1"))
+
+
+def test_a_fresh_model_that_cant_load_on_the_full_card_waits_instead_of_starting_over_on_the_processor(env,
+                                                                                                   monkeypatch):
+    """A fresh model that couldn't get the card's memory loaded on the processor (Engine.ensure_model), whose
+    checkpoint key is another: the card's passages were thrown away and the lecture was transcribed again from its
+    first passage on the processor (hours with Maximum accuracy). On a card that has run the model it waits now."""
+    jm, loads, state = _filling(env, monkeypatch, batches=3, full=1, at_load=["", "full", "full"])
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: finals(env["events"], "r1"))
+    end = finals(env["events"], "r1")[0]
+    assert end["stage"] == "done" and end["device"] == "cuda" and not end["error"] and not end["notes"]
+    assert loads == ["cuda", "cpu", "cpu", "cuda"] and state["ran"] == ["cuda", "cuda"]
+    assert len(_said(env, "r1", WAITING)) == 2 and not jm.paused() and not _toasts(env)
+    assert not jm._card_stopped and _record() == {}
+
+
+def test_a_card_that_never_ran_the_model_still_hands_the_lecture_to_the_processor(env, monkeypatch):
+    """Out of memory from the first batch on, then a fresh model that can't load on the card: the processor
+    transcribes the lecture, as before (it had no passages on the card to lose)."""
+    jm, loads, state = _filling(env, monkeypatch, batches=0, full=1, at_load=["", "full"])
+    jm.enqueue(["r1"])
+    assert wait_for(lambda: finals(env["events"], "r1"))
+    end = finals(env["events"], "r1")[0]
+    assert end["stage"] == "done" and end["device"] == "cpu" and not end["error"]
+    assert loads == ["cuda", "cpu"] and state["ran"] == ["cuda", "cpu"] and not _said(env, "r1", WAITING)
 
 
 STOPPED_TEXT = "The graphics card stopped working while this lecture was transcribed"

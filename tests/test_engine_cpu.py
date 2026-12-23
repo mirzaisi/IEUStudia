@@ -251,6 +251,74 @@ def test_a_lecture_whose_second_listen_runs_out_of_memory_is_still_transcribed(m
     assert min(best[17:]) >= tr.RELISTEN_SURE and "3 of 3 passages were listened to again" in caplog.text
 
 
+ORDINAL = "parallel_for failed: cudaErrorInvalidDevice: invalid device ordinal"
+
+
+class FullAtTheRetry(SecondListen):
+    """SecondListen's lecture with a repetition loop at passage 5 as well: its retry at a temperature (one passage, so
+    no smaller batch to try) can't get the card's memory, and the call after it fails with what that left behind (23
+    Dec 2026: "parallel_for failed: … invalid device ordinal")."""
+
+    def __init__(self):
+        super().__init__()
+        self.left = False
+
+    def generate(self, enc, batch, langs, opts):
+        ks = [u.start // (6 * SR) for u in batch]
+        if self.left:
+            self.left = False
+            self.calls.append(("after", ks))
+            raise RuntimeError(ORDINAL)
+        if not isinstance(opts, core.RelistenOptions) and opts.temperature > 0:
+            self.calls.append(("retry", ks))
+            self.left = True
+            raise RuntimeError(FULL)
+        out = super().generate(enc, batch, langs, opts)
+        return [_d(d.lang, LOOP, -0.3, cr=2.6) if k == 5 and self.calls[-1][0] == "main" else d
+                for k, d in zip(ks, out)]
+
+
+def test_the_card_full_at_the_retries_leaves_the_second_listen_out_and_the_next_lecture_gets_a_fresh_model(
+        monkeypatch, caplog):
+    """The second listen right after the retries ran out of memory with one passage was the call that met what that
+    left behind: CUDA's raw text failed the lecture, with no fresh model. It is left out now (the card is full: it
+    would be there too), and the next lecture's first batch that meets it says it as running out of memory, which
+    jobs.py knows (a fresh model, plain words)."""
+    import types
+
+    from studia import jobs
+
+    monkeypatch.setattr(tr, "detect_gpu", lambda *a, **k: {"vram_mb": 8000})
+    e = Engine("small")
+    e._device, e._decoder = "cuda", FullAtTheRetry()
+    with caplog.at_level(logging.WARNING, logger="studia"):
+        chosen, best = e._decode_units(AUDIO20, UNITS20, lambda *a: None, None)
+    assert [d.text for d in chosen[:5]] == [f"Passage {k} is clear." for k in range(5)] and chosen[5].text == LOOP
+    kinds = [kind for kind, ks in e._decoder.calls]
+    assert kinds.count("retry") == 1 and not {"plain", "sampled", "after"} & set(kinds)       # no second listen
+    assert "and the second listen is left out" in caplog.text
+    with pytest.raises(RuntimeError) as got:                 # the next lecture, on the same model
+        e._decode_units(AUDIO20, UNITS20, lambda *a: None, None)
+    assert str(got.value) == f"{FULL} (then: {ORDINAL})" and str(got.value.__cause__) == ORDINAL
+    assert jobs._card_stopped(types.SimpleNamespace(device="cuda"), got.value)
+
+
+def test_the_next_lecture_after_a_second_listen_that_ran_out_of_memory_gets_a_fresh_model():
+    """A second listen out of memory with one passage keeps the lecture, and the model stays loaded: the next
+    lecture's first call met what that left behind, and failed with CUDA's raw text."""
+    import types
+
+    from studia import jobs
+
+    e, out = _relisten("cuda", lambda kind, k: RuntimeError(FULL) if kind == "sampled" and k == 18 else None)
+    assert out[17].text == "The sampled listen heard passage 17."
+    e._decoder.fail = lambda kind, k: RuntimeError(ORDINAL)
+    with pytest.raises(RuntimeError) as got:
+        e._encode_generate(AUDIO20, UNITS20[:4], [["en"] * 4], DecodeOptions())
+    assert str(got.value) == f"{FULL} (then: {ORDINAL})"
+    assert jobs._card_stopped(types.SimpleNamespace(device="cuda"), got.value)
+
+
 @pytest.mark.parametrize("device, error", [("cuda", "other"), ("cuda", "cancelled"), ("cpu", FULL), ("mps", FULL)])
 def test_other_errors_in_the_second_listen_still_stop_the_lecture(device, error):
     """A mistake, a cancel, the processor running out of memory and a Mac's GPU (whose MLX errors jobs.py handles)

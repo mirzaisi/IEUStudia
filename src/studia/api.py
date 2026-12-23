@@ -619,7 +619,8 @@ class Api(PracticeApi, ExamRoomApi, ChecksApi, FinalsApi):
             "profile": profile.__dict__ if profile else None,
             "settings": self._s.settings.to_json(), "last_sync": self._s.lib.get_meta("last_sync"),
             "courses": self._course_views() if signed_in else [], "queue": self._s.jobs.snapshot(),
-            "paused": self._s.jobs.paused(), "resume": self._s.jobs.leftover_view() if signed_in else None,
+            "paused": self._s.jobs.paused(), "pause_note": self._s.jobs.pause_note(),
+            "resume": self._s.jobs.leftover_view() if signed_in else None,
             "pending_downloads": self._pending_downloads(), "downloading": self._setup_running,
             "notes": notes, "draw": drawing.guarded(),     # chat answers' drawings shown (web/chatdraw.js)
             "mic": features.CHAT_MIC,                     # the chat's mic offered at all (web/mic.js; off in 5.3.0)

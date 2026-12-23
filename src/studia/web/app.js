@@ -86,7 +86,7 @@
         if (!S.queue.length) S.engine = null;            // the speech model is downloaded or loaded only for a lecture
         S.batch = e.batch || {}; S.batch._at = performance.now(); S.battery = !!e.battery;
         if (!!e.paused !== !!S.paused) S.pausedAt = e.paused ? performance.now() : 0;
-        S.paused = !!e.paused; renderQueue();
+        S.paused = !!e.paused; S.pauseNote = e.pause_note || ""; renderQueue();
         if (Studia.onEvents.queue) Studia.onEvents.queue(e);       // (an exam page's "1 lecture queued": examroom.js)
         break;
       }
@@ -2555,11 +2555,16 @@
     const more = jobs.length > 1 ? `<button class="btn ghost sm" data-act="queue-toggle" aria-expanded="${open}">${open ? t("Hide") : t("+{n} more", { n: jobs.length - 1 })}</button>` : "";
     const b = S.batch || {};
     const batch = b.total > 1 ? `<span class="q-batch" title="${esc(t("Lectures finished in this batch"))}">${esc(qBatchText(b))}</span>` : "";
+    // paused by IEUStudia itself (jobs.JobManager.pause's note: the graphics card's memory stayed full): why, and what
+    // to do, on a line of its own under the bar, the bar's width, until Continue. Its toast goes after a few seconds,
+    // and a student back after the waits saw only "Paused" and may have thought they paused it. (Beside the bar's
+    // button it had 320 px at 1024 wide: three lines.)
+    const why = paused && !eng && S.pauseNote ? `<div class="q-why">${I("alert", "xs")}<span>${esc(S.pauseNote)}</span></div>` : "";
     el.innerHTML = `<div class="q-main"><div class="q-icon">${paused ? I("pause") : SPIN()}</div><div class="q-text"><div class="q-title">${title}</div><div class="q-detail">${paused ? t("Your PC may sleep until you continue.") : `<span class="q-dtext">${detail}</span>`}</div>${qPowerHTML()}</div>
       ${batch}<div class="bar ${p || paused ? "" : "indet"}"><i class="glide" style="transform:${scaleX(p)}"></i></div>${more}
       <button class="btn ghost icon sm" data-act="queue-expand" aria-controls="qpane" aria-expanded="${!!S.qpOpen}" title="${esc(t("Show each lecture's steps and details"))}">${I("chevron-up", "sm")}</button>
       ${cur && !eng ? `<button class="btn ${paused ? "primary" : "ghost"} sm" data-act="queue-pause" title="${esc(paused ? t("Go on transcribing") : t("Pause: the lecture being transcribed stops after the passages it is on. Nothing is lost."))}">${I(paused ? "play" : "pause", "sm")}<span class="lbl"> ${paused ? t("Continue") : t("Pause")}</span></button>` : ""}
-      ${cur ? `<button class="btn ghost sm" data-act="cancel-all" title="${esc(t("Cancel everything in the queue"))}">${I("stop", "sm")}<span class="lbl"> ${t("Cancel")}</span></button>` : ""}</div>
+      ${cur ? `<button class="btn ghost sm" data-act="cancel-all" title="${esc(t("Cancel everything in the queue"))}">${I("stop", "sm")}<span class="lbl"> ${t("Cancel")}</span></button>` : ""}</div>${why}
       ${open ? `<div class="q-list">${jobs.map((j, i) => `<div class="q-item" data-id="${esc(j.id)}"><span class="n">${esc(j.title)}</span><span class="pill">${label(j)}</span>
         <div class="bar"><i class="glide" style="transform:${scaleX(j.progress)}"></i></div>
         ${j.stage === "queued" && !j.local && i > 1 ? `<button class="btn ghost sm" data-act="queue-first" data-id="${esc(j.id)}" title="${esc(t("Transcribe this one before the others still waiting"))}">${t("Do next")}</button>` : j.first ? `<span class="dim sm">${t("next")}</span>` : ""}
@@ -3295,7 +3300,7 @@
         ok: t("Cancel all"), cancel: t("Keep them"), danger: true }))) return;
       call("cancel", null);
     },
-    "queue-pause": async () => { const r = await call("queue_pause", !S.paused); if (r.ok) { S.paused = r.paused; renderQueue(); } },
+    "queue-pause": async () => { const r = await call("queue_pause", !S.paused); if (r.ok) { S.paused = r.paused; S.pauseNote = ""; renderQueue(); } },   // (the student's own pause has no note)
     "queue-first": async (el) => { const r = await call("queue_first", el.dataset.id); if (r.ok) toast(t("Moved to the front of the queue."), "info"); },
     "queue-toggle": () => { S.qList = !S.qList; renderQueue(); },
     "queue-expand": () => (S.qpOpen ? closePane() : openPane()),
@@ -3817,7 +3822,7 @@
     if (!b.ok) { startupError(b.error || t("IEUStudia could not start.")); return; }
     S.boot = b; S.settings = b.settings || {}; S.profile = b.profile; setCourses(b.courses); S.queue = b.queue || []; S.queue.forEach((j) => stamp(j)); S.lastSync = b.last_sync;
     S.profiles = b.profiles || []; S.profileId = b.profile_id || "main";
-    S.limits = b.limits || {}; S.update = b.update || {}; S.paused = !!b.paused; S.pausedAt = S.paused ? performance.now() : 0; S.resume = b.resume || null;
+    S.limits = b.limits || {}; S.update = b.update || {}; S.paused = !!b.paused; S.pauseNote = b.pause_note || ""; S.pausedAt = S.paused ? performance.now() : 0; S.resume = b.resume || null;
     if (b.downloading && Studia.setup) Studia.setup.running = true;            // the setup's download goes on
     if (b.system) S.system = { ...S.system, ...b.system };
     applyTheme();
