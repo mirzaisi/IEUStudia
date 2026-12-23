@@ -522,7 +522,7 @@
   const TX_ASK = 6;
   async function txExam(keys, c, el, audio) {
     if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-      text: St.longBatchText(audio), ok: t.n(keys.length, "Transcribe {n} class day", "Transcribe {n} class days") }))) return null;   // (as its title: a class day can have more than one part, and each is queued)
+      text: St.longBatchText(audio), keep: [St.txSpan(audio)], ok: t.n(keys.length, "Transcribe {n} class day", "Transcribe {n} class days") }))) return null;   // (as its title: a class day can have more than one part, and each is queued)
     const focused = document.activeElement === el;
     el.disabled = true;
     const r = await call("transcribe_days", keys);
@@ -558,7 +558,7 @@
     const w = weekToDo();
     if (!w || !w.keys.length) return;
     if (w.keys.length > TX_ASK && !(await St.ask({ title: t.n(w.keys.length, "Transcribe this week's {n} lecture on this PC?", "Transcribe this week's {n} lectures on this PC?"),
-      text: St.longBatchText(w.audio), ok: t("Transcribe") }))) return;
+      text: St.longBatchText(w.audio), keep: [St.txSpan(w.audio)], ok: t("Transcribe") }))) return;
     el.disabled = true;
     const by = new Map();
     w.keys.forEach((k) => { const cid = k.split("|")[0]; by.set(cid, [...(by.get(cid) || []), k]); });

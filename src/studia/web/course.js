@@ -1065,9 +1065,9 @@
     },
     "crs-tx": async (el) => {
       const c = St.findCourse(el.dataset.id); if (!c) return;
-      const keys = txTodo((c.days || []).filter((x) => x.mine !== false)).map((x) => x.day_key);
+      const keys = txTodo((c.days || []).filter((x) => x.mine !== false)).map((x) => x.day_key), audio = St.daysAudio(keys);
       if (keys.length > TX_ASK && !(await St.ask({ title: t.n(keys.length, "Transcribe {n} class day of {course} on this PC?", "Transcribe {n} class days of {course} on this PC?", { course: c.code || "" }),
-        text: St.longBatchText(St.daysAudio(keys)), ok: t("Transcribe missing lectures") }))) return;     // (how long, with Windows' lid line)
+        text: St.longBatchText(audio), keep: [St.txSpan(audio)], ok: t("Transcribe missing lectures") }))) return;     // (how long, with Windows' lid line; the time whole)
       await txDays(c, keys, el);
     },
     "crs-tx-cancel": async (el) => {

@@ -103,10 +103,12 @@
     const bits = bitsOf(r).map(([ic, b, tip]) => `<span${tip ? ` title="${esc(tip)}"` : ""}>${I(ic, "sm")}${esc(b)}</span>`).join(""), can = !!r.list && bits;
     // (the counts open their exact list: what goes, by name)
     const counts = can ? `<button type="button" class="ca-bits ca-open" data-act="ca-list" aria-expanded="${listOpen}"${listOpen ? ` aria-controls="ca-ls"` : ""} title="${esc(t("See exactly what it reads"))}">${bits}${I("chevron-down", "xs caret")}</button>`
-      : `<span class="ca-bits">${bits}</span>`;
-    return `<div class="ca-line tone${listOpen && can ? " open" : ""}" id="ca-line"${toneOf(x)} ${tokens ? `title="${esc(t("~{k}", { k: St.pagesTok ? St.pagesTok(tokens) : St.pagesOf(tokens) }))}"` : ""}><span class="ca-head">${esc(headText(r))}</span>
-      ${counts}${missing}
-      <button type="button" class="link ca-change" data-act="ca-change">${esc(t("Change"))}</button>${listOpen && can ? listHTML(r) : ""}</div>`;
+      : bits ? `<span class="ca-bits">${bits}</span>` : "";
+    // (5.3.1) Change goes with the last part before it (the counts, else the words) in one piece, so it is never alone
+    // on a line of its own: 1280 wide, the counts filled the line and Change went under them by itself
+    const parts = [`<span class="ca-head">${esc(headText(r))}</span>`, counts, missing].filter(Boolean), end = parts.pop();
+    return `<div class="ca-line tone${listOpen && can ? " open" : ""}" id="ca-line"${toneOf(x)} ${tokens ? `title="${esc(t("~{k}", { k: St.pagesTok ? St.pagesTok(tokens) : St.pagesOf(tokens) }))}"` : ""}>${parts.join("")}
+      <span class="ca-end">${end}<button type="button" class="link ca-change" data-act="ca-change">${esc(t("Change"))}</button></span>${listOpen && can ? listHTML(r) : ""}</div>`;
   };
   St.readingRender = () => {
     const el = $("#ca-line"); if (el) el.outerHTML = St.readingLineHTML();

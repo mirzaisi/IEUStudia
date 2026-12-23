@@ -76,6 +76,10 @@
   background: var(--tone-mid, var(--soft)); color: var(--tone-text, var(--text)); font-weight: 500; }
 .ca-missing { color: var(--orange-text, var(--amber)); }
 .ca-change { font-size: 13px; }
+/* Change and the part before it in one piece (chatauto.js readingLineHTML): they go to the next line together, and
+   where even that line is too narrow the part wraps inside, Change beside its last line */
+.ca-end { display: inline-flex; gap: inherit; align-items: center; align-items: last baseline; min-width: 0; max-width: 100%; }
+.ca-end > .ca-change { flex: none; }
 
 /* the model and the reasoning level: one quiet button in the box, one menu */
 .ca-model { display: inline-flex; gap: 6px; align-items: center; color: var(--text-2); font-weight: 500; }

@@ -1877,7 +1877,11 @@
   const txAbout = (audio_s) => { const s = txSpan(audio_s); return s ? t("About {time} on this PC", { time: s }) : ""; };
   // (5.3) the same line as markup for a narrow place: the time stays whole on its line ("2–5 dk" never split
   // from its unit when the line wraps: txvoice.css .tx-keep)
-  const txAboutHTML = (audio_s) => { const s = txSpan(audio_s); return s ? esc(txAbout(audio_s)).replace(esc(s), `<span class="tx-keep">${esc(s)}</span>`) : ""; };
+  const txAboutHTML = (audio_s) => { const s = txSpan(audio_s); return s ? keepWhole(txAbout(audio_s), [s]) : ""; };
+  // a text as markup, each of ``keep`` (the first time it is in it) whole on its line: a time in a dialog's text too
+  // (5.3.1: ask's ``keep``, the many class days' questions: St.txSpan)
+  const keepWhole = (text, keep) => (keep || []).filter(Boolean)
+    .reduce((h, k) => h.replace(esc(k), () => `<span class="tx-keep">${esc(k)}</span>`), esc(text));
   // inside a Transcribe button, after its words, as a quieter part of its own (txvoice.css), and its title (" title=…",
   // with what the button said there before)
   const txTag = (audio_s) => { const s = txSpan(audio_s); return s ? `<span class="tx-est">${esc(s)}</span>` : ""; };
@@ -3065,7 +3069,9 @@
   // from what opened the question never answers it. It opens over a dialog that is already open and leaves that one
   // as it is. Resolves true or false; asked for a line of text (``value``: what the box starts with), what was
   // typed, or null.
-  // {title, text, ok, cancel, danger, value, placeholder}. Called as Studia.ask (the page tests answer it)
+  // {title, text, keep, ok, cancel, danger, value, placeholder}: ``keep``, words of the text that stay whole on their
+  // line (a time: "4.5–13.5 h" never split from its unit, as txAboutHTML keeps it). Called as Studia.ask (the page
+  // tests answer it)
   let asking = null;               // the question open now: {box, answer}
   function ask(o) {
     if (asking) asking.answer(false);            // one at a time: a new one answers the one left open with Cancel
@@ -3075,7 +3081,7 @@
       const box = document.createElement("div");
       box.className = "backdrop ask-back"; box.id = "ask";
       box.innerHTML = `<div class="modal ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-title"${o.text ? ' aria-describedby="ask-text"' : ""} tabindex="-1">
-        <h2 id="ask-title">${esc(o.title)}</h2>${o.text ? `<p class="lead" id="ask-text">${esc(o.text)}</p>` : ""}
+        <h2 id="ask-title">${esc(o.title)}</h2>${o.text ? `<p class="lead" id="ask-text">${keepWhole(o.text, o.keep)}</p>` : ""}
         ${typing ? `<input class="input" id="ask-value" autocomplete="off" spellcheck="false" value="${esc(o.value)}"${o.placeholder ? ` placeholder="${esc(o.placeholder)}"` : ""}>` : ""}
         <div class="actions"><button class="btn" data-ask="no">${esc(o.cancel || t("Cancel"))}</button>
           <button class="btn primary${o.danger ? " danger" : ""}" data-ask="yes">${esc(o.ok || t("OK"))}</button></div></div>`;
