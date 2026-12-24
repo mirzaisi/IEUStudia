@@ -73,6 +73,36 @@ def test_pressed_weeks_are_the_quizs_everywhere_and_undo_takes_them_back(api):
     assert _everywhere(api) == guess
 
 
+def test_a_cards_weeks_are_saved_while_the_exam_covers_just_them(api):
+    """5.3.2 (exam_chat_weeks_saved, the card's done state): a press, its Undo, a second press, the student's own
+    weeks, weeks the exam had already and a later announcement; asking saves nothing."""
+    saved = lambda weeks, name="Quiz 3": api.exam_chat_weeks_saved("c", name, weeks)["saved"]   # noqa: E731
+    guess = _everywhere(api)
+    assert not saved([3, 9, 10]) and saved([12, 11, 10, 9]) and _everywhere(api) == guess     # (the guess already)
+    r = api.exam_chat_weeks("c", "3. quiz", [3, 9, 10])
+    assert saved([10, 3, 9]) and saved([3, 9, 10, 29]) and not saved([9, 10, 11, 12])       # (29: no such week)
+    room = api.exam_room("c", "quiz:3")["room"]["assessment"]
+    assert room["weeks"] == [3, 9, 10] and room["origin"]["from"] == "chat"                  # the exam plan, its room
+    api.exam_undo_weeks("c", "quiz:3", r["undo"])
+    assert not saved([3, 9, 10])
+    assert api.exam_chat_weeks("c", "Quiz 3", [3, 9, 10])["saved"] and saved([3, 9, 10])    # a second press
+    api.exam_set_weeks("c", "quiz:3", [11])
+    assert not saved([3, 9, 10]) and saved([11])                                              # the student's own
+    assert api.exam_chat_weeks("c", "Quiz 3", [3, 9, 10])["ask"] and not saved([3, 9, 10])    # (Keep mine)
+    api.exam_chat_weeks("c", "Quiz 3", [3, 9, 10], True)
+    assert saved([3, 9, 10])
+    api._s.lib.merge_announcements("c", [Announcement("a2", "About Quiz 3", "Dr X", dt.datetime.combine(TODAY, dt.time(0)),
+                                                      "Quiz 3 will cover weeks 9 and 10.")], first_sync=False)
+    api.exam_set_weeks("c", "quiz:3", [])
+    api.exam_chat_weeks("c", "Quiz 3", [3, 9, 10])
+    api._s.lib.merge_announcements("c", [Announcement("a3", "Quiz 3 again", "Dr X", dt.datetime.combine(TODAY, dt.time(1)),
+                                                      "Quiz 3 will cover weeks 10 and 11.")], first_sync=False)
+    assert not saved([3, 9, 10]) and saved([10, 11])                                          # a later announcement
+    assert api.exam_chat_weeks_saved("c", "Quiz 9", [3]) == {"ok": True, "exam": None, "saved": False}
+    assert not saved([]) and not saved([29])
+    assert not api.exam_chat_weeks_saved("gone", "Quiz 3", [3])["ok"]
+
+
 def test_a_plans_prompt_has_the_saved_weeks_not_the_announced_ones(api):
     """The dialogs say weeks 3, 9 and 10, and the AI was told the announced ones."""
     from studia.plans import gather

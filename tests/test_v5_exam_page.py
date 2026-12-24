@@ -60,6 +60,78 @@ def test_only_a_press_keeps_the_weeks_and_it_can_be_undone(tmp_path):
 
 
 @node
+def test_the_card_shows_its_weeks_saved_after_a_redraw_and_in_the_chat_opened_again_until_they_change(tmp_path):
+    """5.3.2: its button says where the weeks go and is done (with the Exam room) once they are the exam's: at once
+    after the press, after a redraw, in the chat opened again and from the start when the exam had them already. An
+    Undo, the student's own weeks kept or a later announcement make it a button again; a second press saves again."""
+    out = page(tmp_path, """
+  let weeks = Q3.weeks, from = "guessed";                     // Quiz 3 as the app has it (exams.py), presses change it
+  const now = () => ({ ...Q3, weeks, weeks_from: from });
+  spy("exam_chat_weeks", (cid, name, w, replace) => {
+    if (String(w) === String(weeks)) return { ok: true, saved: false, exam: now() };
+    if (from === "yours" && !replace) return { ok: true, saved: false, ask: true, weeks: w, exam: now() };
+    const undo = { weeks, from }; weeks = w; from = "chat"; return { ok: true, saved: true, exam: now(), undo };
+  });
+  let hold = false;                                           // (a check that doesn't answer: the press alone shows it)
+  spy("exam_chat_weeks_saved", (cid, name, w) => (hold ? new Promise(() => {}) : { ok: true, exam: now(), saved: String(w) === String(weeks) }));
+  spy("exam_undo_weeks", (cid, key, before) => { weeks = before.weeks; from = before.from; return { ok: true, exam: now() }; });
+  let answer = false; St.ask = async () => answer;
+  const a = { action: "exam_weeks", focus: "Quiz 3", weeks: [3, 9, 10] };
+  const draw = () => St.actionCards(block(a), 2, false, { seq: 2, status: "done", usage: {} }).html;
+  const card = (h = draw()) => ({ text: text(h.split('<div class="act-sugs">')[0]), done: /<button class="btn sm" disabled>/.test(h), room: /data-act="ready-open" data-cid="c1" data-key="quiz:3"/.test(h) });
+  const shown = async () => { draw(); await tick(); return card(); };      // (asked, then drawn with the answer)
+  const checks = () => called("exam_chat_weeks_saved").length;
+  const save = async () => { A["chat-action"]({ dataset: { key: "2:0" } }); await tick(); return card(); };
+  const reopen = () => chat(block(a));
+  reopen();
+  out.before = await shown(); out.asked = called("exam_chat_weeks_saved")[0];
+  hold = true; out.pressed = await save(); hold = false; out.saves = called("exam_chat_weeks");
+  const n = checks(); out.redrawn = card(); out.redrawnChecks = checks() - n;
+  reopen(); out.reopened = await shown(); out.reopenedChecks = checks() - n;
+  await A["exam-weeks-undo"]({ dataset: { cid: "c1", key: "quiz:3", before: JSON.stringify({ weeks: Q3.weeks, from: "guessed" }) } });
+  out.undone = await shown(); out.undoneWeeks = weeks;
+  out.again = await save(); out.savesAgain = called("exam_chat_weeks").length;
+  weeks = [11]; from = "yours"; reopen();
+  out.mine = await shown();
+  await save(); out.keptCard = await shown(); out.keptWeeks = weeks;
+  answer = true; out.replaced = await save(); out.replacedWith = called("exam_chat_weeks").pop();
+  weeks = [9, 10]; from = "announced"; reopen();                          // an announcement said the coverage since
+  out.announced = await shown();
+  weeks = [3, 9, 10]; from = "announced"; reopen();                       // what the exam covers already
+  const saves = called("exam_chat_weeks").length; out.equal = await shown(); out.equalSaves = called("exam_chat_weeks").length - saves;
+  weeks = [5]; from = "yours"; St.examWeeksChanged(); out.roomSet = await shown();      // set in the Exam room meanwhile
+""")
+    assert out["before"] == {"text": "Quiz 3 covers weeks 3, 9, 10 Every tool then uses these weeks. Save to exam plan", "done": False, "room": False}
+    assert out["asked"] == ["c1", "Quiz 3", [3, 9, 10]]
+    assert out["pressed"] == {"text": "Quiz 3 covers weeks 3, 9, 10 Every tool uses these weeks now. · Exam room Saved to exam plan", "done": True, "room": True}
+    assert out["saves"] == [["c1", "Quiz 3", [3, 9, 10], False]]
+    assert out["redrawn"] == out["pressed"] and out["redrawnChecks"] == 0
+    assert out["reopened"] == out["pressed"] and out["reopenedChecks"] == 1
+    assert out["undone"] == out["before"] and out["undoneWeeks"] == [9, 10, 11, 12]
+    assert out["again"] == out["pressed"] and out["savesAgain"] == 2
+    assert out["mine"] == out["before"]
+    assert out["keptCard"] == out["before"] and out["keptWeeks"] == [11]          # Keep mine: still a button
+    assert out["replaced"] == out["pressed"] and out["replacedWith"] == ["c1", "Quiz 3", [3, 9, 10], True]
+    assert out["announced"] == out["before"]
+    assert out["equal"] == out["pressed"] and out["equalSaves"] == 0
+    assert out["roomSet"] == out["before"]
+
+
+@node
+def test_the_preview_keeps_a_pressed_card_saved_until_its_undo(tmp_path):
+    out = run(tmp_path, """
+  S.cd.c1 = { assessments: [{ key: "quiz:3", kind: "quiz", name: "Quiz 3", weeks: [9, 10, 11, 12], weeks_from: "guessed" }] };
+  const was = await St.mocks.exam_chat_weeks_saved("c1", "Quiz 3", [3, 9, 10]);
+  const saved = await St.mocks.exam_chat_weeks("c1", "Quiz 3", [3, 9, 10]);
+  const after = await St.mocks.exam_chat_weeks_saved("c1", "Quiz 3", [3, 9, 10]);
+  await St.mocks.exam_undo_weeks("c1", "quiz:3");
+  out.states = [was.saved, saved.saved, after.saved, (await St.mocks.exam_chat_weeks_saved("c1", "Quiz 3", [3, 9, 10])).saved,
+    (await St.mocks.exam_chat_weeks_saved("c1", "Quiz 3", [9, 10, 11, 12])).saved];
+""")
+    assert out["states"] == [False, True, True, False, True]
+
+
+@node
 def test_saving_weeks_it_has_already_says_so(tmp_path):
     out = page(tmp_path, """
   const now = { ...Q3, weeks: [3, 9, 10], weeks_from: "chat" };
