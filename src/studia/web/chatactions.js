@@ -42,7 +42,7 @@
       prep_pack: [t("Study guide"), [code, w, focus].filter(Boolean).join(" · "), t("Set it up…")],
       // (the Make window, create.js, filled: "Cheatsheet · Quiz 3 · weeks 3, 9, 10 · Make")
       make: St.make ? [MAKES()[makeKind(a)] || t("Make"), [a.focus, w].filter(Boolean).join(" · ") || code, t("Make")] : null,
-      exam_weeks: focusOf(a) && w ? [t("{name} covers {weeks}", { name: a.focus, weeks: w }), t("Every tool then uses these weeks."), t("Save")] : null,
+      exam_weeks: focusOf(a) && w ? [t("{name} covers {weeks}", { name: a.focus, weeks: w }), t("Every tool then uses these weeks."), t("Save to exam plan")] : null,
       get_ready: [a.focus || t("The next quiz or exam"), code, t("Open")],
       transcribe: [t("Transcribe lectures"), `${code} · ${a.date || w || t("missing lectures")}`, t("Transcribe…")],
       download_files: [t("Download files"), `${code} · ${w || t("all weeks")}`, t("Download…")],
@@ -179,6 +179,8 @@
       if (!line && isNow(a) && (live(rec) || starting[nowKey(seq, bi)] || (m && m.status === "done"))) { line = nowHTML(seq, bi, a, rec, cid); return; }
       if (chips.length + cards.length >= room) return;
       const [title, d, label] = describe(a, cid);
+      const sv = a.action === "exam_weeks" ? savedWeeks(cid, a) : null;
+      if (sv && sv.saved) { cards.push(weeksSavedHTML(title, sv.exam, cid)); return; }
       if (MAKERS.includes(a.action)) {
         chips.push(`<button class="btn sm act-sug" data-act="chat-action" data-key="${key}" title="${esc(d)}">${I(ICON[a.action] || "zap", "sm")} ${esc(sugLabel(a))}</button>`);
         return;
@@ -500,6 +502,42 @@
   function weeksChanged(cid) {          // every page that shows them
     if (St.reloadCourse) St.reloadCourse(cid);
     if (S.view.name === "exam" && St.examroom) St.examroom.load(S.view.courseId, S.view.key || "", true);
+    weeksAgain();
+  }
+  // (5.3.2) An exam's weeks card shows them saved (its button done, a link to the Exam room) while the exam covers just
+  // the card's weeks, as the app says (exam_chat_weeks_saved): after its press, and from the start when they were its
+  // weeks already. An Undo, other weeks set since or a later announcement make it a button again. Asked once for each
+  // card of a chat as it is opened, and again after weeks change here; a card shows what it showed until the answer.
+  let weeksFor = null, weeksGen = 0;
+  const weeksNow = {};                  // "course|exam|weeks" -> { exam, saved, gen }
+  const weeksKey = (cid, a) => `${cid}|${focusOf(a)}|${nums(a.weeks)}`;
+  function savedWeeks(cid, a) {
+    const c = S.chat.data;
+    if (weeksFor !== c) { weeksFor = c; weeksGen++; for (const k in weeksNow) delete weeksNow[k]; }
+    const k = weeksKey(cid, a), got = weeksNow[k];
+    if (got && got.gen === weeksGen) return got;
+    const gen = weeksGen, was = got ? got.saved : false;
+    weeksNow[k] = { exam: got && got.exam, saved: was, gen };
+    call("exam_chat_weeks_saved", cid, focusOf(a), nums(a.weeks)).then((r) => {
+      if (gen !== weeksGen || !r || !r.ok) return;
+      weeksNow[k] = { exam: r.exam, saved: !!r.saved, gen };
+      if (!!r.saved !== was) weekCards(c);            // (every answer with the same card: the chat may repeat it)
+    });
+    return weeksNow[k];
+  }
+  function weekCards(c) {               // the open chat's answers with an exam's weeks card, drawn again
+    if (c && c === S.chat.data) (c.messages || []).forEach((m) => { if (m.role === "assistant" && /exam_weeks/.test(m.text || "")) redrawAt(c.id, m.seq); });
+  }
+  function weeksAgain(e) {              // weeks changed here: every exam's weeks card of the open chat asks again
+    weeksGen++;
+    if (e) weeksNow[e.k] = { exam: e.exam, saved: true, gen: weeksGen };        // (the one just saved: done at once)
+    weekCards(S.chat.data);
+  }
+  St.examWeeksChanged = () => weeksAgain();       // (set in the Exam room: examroom.js)
+  function weeksSavedHTML(title, e, cid) {
+    const room = e && e.key ? ` · <button class="link" data-act="ready-open" data-cid="${esc(cid)}" data-key="${esc(e.key)}" data-name="${esc(e.name || "")}">${esc(t("Exam room"))}</button>` : "";
+    return `<div class="act-card done"><span class="act-ico">${I("check", "sm")}</span><div class="grow"><b>${esc(title)}</b><div class="d">${esc(t("Every tool uses these weeks now."))}${room}</div></div>
+        <button class="btn sm" disabled>${I("check", "sm")} ${esc(t("Saved to exam plan"))}</button></div>`;
   }
   // A suggestion the student pressed names an exam and its weeks: kept for it when the app has others (exams.py), with
   // Undo. Weeks they set themself are asked about first. Returns the exam as it is then (null for one the app doesn't
@@ -538,6 +576,7 @@
     const d = ["transcribe", "download_files", "get_ready"].includes(a.action) ? await detail(cid) : null;
     switch (a.action) {
       case "exam_weeks":
+        if (said) weeksAgain({ k: weeksKey(cid, a), exam });
         if (!exam) toast(t("{name} isn't in this course's plan, so nothing was saved.", { name: focus }), "info");
         else if (!said) toast(covers(exam), "info");       // (they were its weeks already, or the student kept theirs)
         return;
@@ -982,9 +1021,11 @@
   });
 
   // ------------------------------------------------------------------ browser preview (mock)
+  const mockKept = {};                  // "course|key" -> the weeks a press kept (exam_chat_weeks), till its Undo
   const mockExam = (cid, name) => {
     const e = ((S.cd[cid] || {}).assessments || []).find((x) => x.key === name || x.name.toLowerCase() === String(name || "").toLowerCase());
-    return e ? { key: e.key, name: e.name, kind: e.kind, weeks: e.weeks || [], weeks_from: e.weeks_from || "guessed", ahead: e.ahead !== false, date: (e.on || {}).date || "", listed: true } : null;
+    const kept = e && mockKept[`${cid}|${e.key}`];
+    return e ? { key: e.key, name: e.name, kind: e.kind, weeks: kept || e.weeks || [], weeks_from: kept ? "chat" : e.weeks_from || "guessed", ahead: e.ahead !== false, date: (e.on || {}).date || "", listed: true } : null;
   };
   St.mocks.exam_match = (cid, name) => ({ ok: true, exam: mockExam(cid, name) });
   // (made up as exams.match reads a question: "the midterm" / "vize" is the midterm, "3. quiz" Quiz 3, "final" the final)
@@ -997,9 +1038,15 @@
   }) });
   St.mocks.exam_chat_weeks = (cid, name, weeks) => {
     const e = mockExam(cid, name), now = nums(weeks);
-    return e && String(now) !== String(e.weeks) ? { ok: true, exam: { ...e, weeks: now, weeks_from: "chat" }, saved: true, undo: {} } : { ok: true, exam: e, saved: false };
+    if (!e || !now.length || String(now) === String(e.weeks)) return { ok: true, exam: e, saved: false };
+    mockKept[`${cid}|${e.key}`] = now;
+    return { ok: true, exam: { ...e, weeks: now, weeks_from: "chat" }, saved: true, undo: {} };
   };
-  St.mocks.exam_undo_weeks = (cid, key) => ({ ok: true, exam: mockExam(cid, key) });
+  St.mocks.exam_chat_weeks_saved = (cid, name, weeks) => {
+    const e = mockExam(cid, name), now = nums(weeks);
+    return { ok: true, exam: e, saved: !!e && !!now.length && String(now) === String(e.weeks) };
+  };
+  St.mocks.exam_undo_weeks = (cid, key) => { delete mockKept[`${cid}|${key}`]; return { ok: true, exam: mockExam(cid, key) }; };
   // the saved answers' started jobs, claimed once (chat.py's ChatService.act; a record is kept also for a line never
   // claimed: Change's)
   const acted = {};

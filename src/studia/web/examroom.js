@@ -516,6 +516,7 @@
     ER.room = r.room; ER.pick = null;
     renderView();
     if (St.reloadCourse) St.reloadCourse(ER.cid);       // (Home's Coming up and the course page's top: the new day)
+    if (St.examWeeksChanged) St.examWeeksChanged();     // (a chat's weeks card beside it asks again: chatactions.js)
   }
 
   // ------------------------------------------------------------------ wiring

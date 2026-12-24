@@ -630,15 +630,11 @@ class ExamRoomApi:
         exam_undo_weeks takes back to}. Weeks the student set themself stay until they say so ("ask": true; then
         ``replace``)."""
         from . import exams, quizzes
-        from .views import course_detail
 
         cid, lib = str(course_id or ""), self._s.lib
-        d = course_detail(lib, self._s.settings, cid)
+        d, e, nos = self._chat_weeks_of(cid, name, weeks)
         if d is None:
             return {"ok": False, "error": t("This course is no longer in your list.")}
-        e = exams.match(d, name, lib)
-        have = {w["no"] for w in d.get("weeks") or []}
-        nos = sorted({int(n) for n in weeks or [] if str(n).isdigit() and int(n) in have})
         if e is None or not nos or nos == sorted(e.get("weeks") or []):
             return {"ok": True, "exam": exams.brief(d, e), "saved": False}
         if e.get("weeks_from") == "yours" and not replace:
@@ -647,6 +643,30 @@ class ExamRoomApi:
         quizzes.set_weeks(lib, cid, e["key"], nos, "chat", e)
         return {"ok": True, "exam": {**(exams.brief(d, e) or {}), "weeks": nos, "weeks_from": "chat"}, "saved": True,
                 "undo": before}
+
+    def _chat_weeks_of(self, cid: str, name: str, weeks: Optional[list[int]]) -> tuple[Any, Any, list[int]]:
+        """The course, the quiz or exam a chat's suggestion names (None: not in the plan) and its weeks the course has."""
+        from . import exams
+        from .views import course_detail
+
+        d = course_detail(self._s.lib, self._s.settings, cid)
+        if d is None:
+            return None, None, []
+        have = {w["no"] for w in d.get("weeks") or []}
+        return d, exams.match(d, name, self._s.lib), sorted({int(n) for n in weeks or [] if str(n).isdigit() and int(n) in have})
+
+    @_safe
+    def exam_chat_weeks_saved(self, course_id: str, name: str, weeks: Optional[list[int]] = None) -> dict[str, Any]:
+        """Whether a quiz or exam covers just the weeks a chat's suggestion names, as exam_chat_weeks would save them
+        (5.3.2: its card shows them saved, also after a redraw, an Undo or a later announcement). {"exam": as it is now,
+        or None, "saved"}. Nothing is saved."""
+        from . import exams
+
+        d, e, nos = self._chat_weeks_of(str(course_id or ""), name, weeks)
+        if d is None:
+            return {"ok": False, "error": t("This course is no longer in your list.")}
+        return {"ok": True, "exam": exams.brief(d, e),
+                "saved": bool(e is not None and nos and nos == sorted(e.get("weeks") or []))}
 
     @_safe
     def exam_undo_weeks(self, course_id: str, key: str, before: Optional[dict[str, Any]] = None) -> dict[str, Any]:
