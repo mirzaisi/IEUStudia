@@ -118,6 +118,34 @@ def test_the_card_shows_its_weeks_saved_after_a_redraw_and_in_the_chat_opened_ag
 
 
 @node
+def test_the_same_card_in_two_answers_follows_the_exam_in_both(tmp_path):
+    """The chat suggested it twice: one check, and its answer draws both again (from the start, after a press of the
+    second and after its Undo)."""
+    out = page(tmp_path, """
+  let weeks = [3, 9, 10];                                     // (the exam covers them already)
+  spy("exam_chat_weeks_saved", (cid, name, w) => ({ ok: true, exam: { ...Q3, weeks }, saved: String(w) === String(weeks) }));
+  spy("exam_chat_weeks", (cid, name, w) => { const undo = { weeks, from: "guessed" }; weeks = w; return { ok: true, saved: true, exam: { ...Q3, weeks: w, weeks_from: "chat" }, undo }; });
+  spy("exam_undo_weeks", (cid, key, before) => { weeks = before.weeks; return { ok: true, exam: { ...Q3, weeks } }; });
+  const a = { action: "exam_weeks", focus: "Quiz 3", weeks: [3, 9, 10] };
+  const html = {};                                            // each answer as the chat shows it (app.js draws it again)
+  St.renderChatMsg = (m) => { html[m.seq] = St.actionCards(m.text, m.seq, false, m).html; };
+  const done = () => [2, 4].map((s) => /<button class="btn sm" disabled>/.test(html[s] || ""));
+  const drawAll = () => S.chat.data.messages.filter((m) => m.role === "assistant").forEach(St.renderChatMsg);
+  chat(block(a), block(a)); drawAll(); await tick();
+  out.fromStart = done(); out.checks = called("exam_chat_weeks_saved").length;
+  weeks = Q3.weeks; chat(block(a), block(a)); drawAll(); await tick();
+  out.reopened = done();
+  A["chat-action"]({ dataset: { key: "4:0" } }); await tick(); out.pressed = done();
+  await A["exam-weeks-undo"]({ dataset: { cid: "c1", key: "quiz:3", before: JSON.stringify({ weeks: Q3.weeks, from: "guessed" }) } });
+  await tick(); out.undone = done();
+""")
+    assert out["fromStart"] == [True, True] and out["checks"] == 1
+    assert out["reopened"] == [False, False]
+    assert out["pressed"] == [True, True]
+    assert out["undone"] == [False, False]
+
+
+@node
 def test_the_preview_keeps_a_pressed_card_saved_until_its_undo(tmp_path):
     out = run(tmp_path, """
   S.cd.c1 = { assessments: [{ key: "quiz:3", kind: "quiz", name: "Quiz 3", weeks: [9, 10, 11, 12], weeks_from: "guessed" }] };

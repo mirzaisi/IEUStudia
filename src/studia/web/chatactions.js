@@ -179,7 +179,7 @@
       if (!line && isNow(a) && (live(rec) || starting[nowKey(seq, bi)] || (m && m.status === "done"))) { line = nowHTML(seq, bi, a, rec, cid); return; }
       if (chips.length + cards.length >= room) return;
       const [title, d, label] = describe(a, cid);
-      const sv = a.action === "exam_weeks" ? savedWeeks(cid, a, seq) : null;
+      const sv = a.action === "exam_weeks" ? savedWeeks(cid, a) : null;
       if (sv && sv.saved) { cards.push(weeksSavedHTML(title, sv.exam, cid)); return; }
       if (MAKERS.includes(a.action)) {
         chips.push(`<button class="btn sm act-sug" data-act="chat-action" data-key="${key}" title="${esc(d)}">${I(ICON[a.action] || "zap", "sm")} ${esc(sugLabel(a))}</button>`);
@@ -511,7 +511,7 @@
   let weeksFor = null, weeksGen = 0;
   const weeksNow = {};                  // "course|exam|weeks" -> { exam, saved, gen }
   const weeksKey = (cid, a) => `${cid}|${focusOf(a)}|${nums(a.weeks)}`;
-  function savedWeeks(cid, a, seq) {
+  function savedWeeks(cid, a) {
     const c = S.chat.data;
     if (weeksFor !== c) { weeksFor = c; weeksGen++; for (const k in weeksNow) delete weeksNow[k]; }
     const k = weeksKey(cid, a), got = weeksNow[k];
@@ -521,14 +521,17 @@
     call("exam_chat_weeks_saved", cid, focusOf(a), nums(a.weeks)).then((r) => {
       if (gen !== weeksGen || !r || !r.ok) return;
       weeksNow[k] = { exam: r.exam, saved: !!r.saved, gen };
-      if (!!r.saved !== was && c) redrawAt(c.id, seq);
+      if (!!r.saved !== was) weekCards(c);            // (every answer with the same card: the chat may repeat it)
     });
     return weeksNow[k];
   }
+  function weekCards(c) {               // the open chat's answers with an exam's weeks card, drawn again
+    if (c && c === S.chat.data) (c.messages || []).forEach((m) => { if (m.role === "assistant" && /exam_weeks/.test(m.text || "")) redrawAt(c.id, m.seq); });
+  }
   function weeksAgain(e) {              // weeks changed here: every exam's weeks card of the open chat asks again
-    const c = S.chat.data; weeksGen++;
+    weeksGen++;
     if (e) weeksNow[e.k] = { exam: e.exam, saved: true, gen: weeksGen };        // (the one just saved: done at once)
-    if (c) (c.messages || []).forEach((m) => { if (m.role === "assistant" && /exam_weeks/.test(m.text || "")) redrawAt(c.id, m.seq); });
+    weekCards(S.chat.data);
   }
   St.examWeeksChanged = () => weeksAgain();       // (set in the Exam room: examroom.js)
   function weeksSavedHTML(title, e, cid) {
