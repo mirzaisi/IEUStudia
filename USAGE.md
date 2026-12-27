@@ -1,12 +1,12 @@
 # IEUStudia usage
 
-Updated 2026-12-26, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
+Updated 2026-12-27, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
 
 | Active copies | |
 |---|---:|
-| on 2026-12-26 | 7 |
-| on 2026-12-26, every version (`active.txt`) | 9 |
-| this week so far (2026-W52) | 9 |
+| on 2026-12-27 | 11 |
+| on 2026-12-27, every version (`active.txt`) | 11 |
+| this week so far (2026-W52) | 11 |
 | last week (2026-W51) | - |
 | this month so far (2026-12) | - |
 | last month (2026-11) | - |
@@ -17,28 +17,28 @@ Updated 2026-12-26, from GitHub's download counters (kept every day since 2026-1
 
 | Week | Active copies | New installs | Installer downloads |
 |---|---:|---:|---:|
-| 2026-W52 (so far) | 9 | 1 | 21 |
+| 2026-W52 | 11 | 1 | 23 |
 
 ## Parts used, week by week
 
 How many copies used each part at least once that week.
 
-| Part | 2026-W51 (so far) | 2026-W50 | 2026-W49 | 2026-W48 | 2026-W47 | 2026-W46 |
+| Part | 2026-W52 | 2026-W51 | 2026-W50 | 2026-W49 | 2026-W48 | 2026-W47 |
 |---|---:|---:|---:|---:|---:|---:|
-| Asked a question in a chat | 2 | - | - | - | - | - |
-| Used the mic | 0 | - | - | - | - | - |
-| Transcribed a lecture | 2 | - | - | - | - | - |
-| Made a video plan | 1 | - | - | - | - | - |
-| Made a study guide | 0 | - | - | - | - | - |
-| Made a cheatsheet | 1 | - | - | - | - | - |
-| Made a review sheet | 0 | - | - | - | - | - |
-| Made a quiz | 0 | - | - | - | - | - |
-| Made flashcards | 0 | - | - | - | - | - |
-| Took a quiz | 0 | - | - | - | - | - |
-| Studied flashcards | 0 | - | - | - | - | - |
-| Opened an exam's page | 1 | - | - | - | - | - |
-| Opened the Calendar | 0 | - | - | - | - | - |
-| Exported something | 1 | - | - | - | - | - |
+| Asked a question in a chat | - | 3 | - | - | - | - |
+| Used the mic | - | 0 | - | - | - | - |
+| Transcribed a lecture | - | 3 | - | - | - | - |
+| Made a video plan | - | 2 | - | - | - | - |
+| Made a study guide | - | 0 | - | - | - | - |
+| Made a cheatsheet | - | 1 | - | - | - | - |
+| Made a review sheet | - | 1 | - | - | - | - |
+| Made a quiz | - | 1 | - | - | - | - |
+| Made flashcards | - | 1 | - | - | - | - |
+| Took a quiz | - | 0 | - | - | - | - |
+| Studied flashcards | - | 1 | - | - | - | - |
+| Opened an exam's page | - | 2 | - | - | - | - |
+| Opened the Calendar | - | 1 | - | - | - | - |
+| Exported something | - | 1 | - | - | - | - |
 
 ## Kind of graphics, month by month
 
@@ -46,16 +46,16 @@ Its maker, and whether it can transcribe the lectures: each copy says it once a 
 
 Not known yet.
 
-## Copies per version on 2026-12-26
+## Copies per version on 2026-12-27
 
 | Version | Copies |
 |---|---:|
-| v5.3.1 | 2 |
+| v5.3.1 | 5 |
+| v5.3.0 | 1 |
 | v5.1.0 | 2 |
+| v5.0.2 | 1 |
 | v5.0.1 | 1 |
 | v5.0.0 | 1 |
-| v4.2.0 | 1 |
-| v4.0.0 | 2 |
 
 ## How to read this
 
