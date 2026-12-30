@@ -1,11 +1,11 @@
 # IEUStudia usage
 
-Updated 2026-12-29, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
+Updated 2026-12-30, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
 
 | Active copies | |
 |---|---:|
-| on 2026-12-29 | 9 |
-| on 2026-12-29, every version (`active.txt`) | 13 |
+| on 2026-12-30 | 9 |
+| on 2026-12-30, every version (`active.txt`) | 12 |
 | this week so far (2026-W53) | 9 |
 | last week (2026-W52) | 11 |
 | this month so far (2026-12) | - |
@@ -17,7 +17,7 @@ Updated 2026-12-29, from GitHub's download counters (kept every day since 2026-1
 
 | Week | Active copies | New installs | Installer downloads |
 |---|---:|---:|---:|
-| 2026-W53 (so far) | 9 | 0 | 0 |
+| 2026-W53 (so far) | 9 | 0 | 2 |
 | 2026-W52 | 11 | 1 | 23 |
 
 ## Parts used, week by week
@@ -47,13 +47,12 @@ Its maker, and whether it can transcribe the lectures: each copy says it once a 
 
 Not known yet.
 
-## Copies per version on 2026-12-29
+## Copies per version on 2026-12-30
 
 | Version | Copies |
 |---|---:|
 | v5.3.1 | 6 |
-| v5.1.0 | 1 |
-| v5.0.2 | 2 |
+| v5.1.0 | 2 |
 | v5.0.0 | 1 |
 | v4.3.0 | 1 |
 | v4.0.1 | 1 |
