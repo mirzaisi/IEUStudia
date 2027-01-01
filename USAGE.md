@@ -1,15 +1,15 @@
 # IEUStudia usage
 
-Updated 2026-12-31, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
+Updated 2027-01-01, from GitHub's download counters (kept every day since 2026-12-15). How the counting works, and what it misses: [below](#how-to-read-this).
 
 | Active copies | |
 |---|---:|
-| on 2026-12-31 | 8 |
-| on 2026-12-31, every version (`active.txt`) | 11 |
+| on 2027-01-01 | 7 |
+| on 2027-01-01, every version (`active.txt`) | 9 |
 | this week so far (2026-W53) | 11 |
 | last week (2026-W52) | 11 |
-| this month so far (2026-12) | - |
-| last month (2026-11) | - |
+| this month so far (2027-01) | 8 |
+| last month (2026-12) | - |
 
 ![Active copies a day and a week](usage.svg)
 
@@ -45,16 +45,23 @@ How many copies used each part at least once that week.
 
 Its maker, and whether it can transcribe the lectures: each copy says it once a month (from 5.3).
 
-Not known yet.
+| Kind of graphics | 2026-12 | 2027-01 (so far) |
+|---|---:|---:|
+| An NVIDIA card that can transcribe | - | 4 (80%) |
+| Processor: an NVIDIA card it can't use | - | 0 (0%) |
+| Processor: AMD graphics | - | 0 (0%) |
+| Processor: Intel graphics | - | 1 (20%) |
+| Processor: other or unknown graphics | - | 0 (0%) |
+| A Mac (Apple's graphics) | - | 0 (0%) |
 
-## Copies per version on 2026-12-31
+## Copies per version on 2027-01-01
 
 | Version | Copies |
 |---|---:|
-| v5.3.1 | 6 |
+| v5.3.1 | 4 |
 | v5.1.0 | 1 |
+| v5.0.2 | 1 |
 | v5.0.0 | 1 |
-| v4.3.0 | 1 |
 | v4.0.1 | 1 |
 | v4.0.0 | 1 |
 
